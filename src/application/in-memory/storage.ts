@@ -9,6 +9,7 @@ import {
 } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import type { Taste } from '../ports/taste.ts';
+import { readProfile } from './profile.ts';
 import { findRepeat, save } from './save.ts';
 import { entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
@@ -102,6 +103,7 @@ export function createInMemoryStorage(newId: NewId): {
   };
 
   const taste: Taste = {
+    readProfile: async (limits) => readProfile(state, limits),
     findSuggestions: async (ids) =>
       ids.map((id) => recordsOf(state, 'suggestion').find((each) => each.id === id) ?? null),
     listSuggestions: async (outcome, page) =>

@@ -1,0 +1,122 @@
+import { recordIdOf } from '#domain/change.ts';
+import type { Stub } from '#domain/stub.ts';
+import { MAX_DISLIKED_RATING, MIN_LIKED_RATING } from '#domain/taste-profile.ts';
+import type { Title } from '#domain/title.ts';
+import { latestAnswer } from '#domain/title-history.ts';
+import type { Viewing } from '#domain/viewing.ts';
+import type { Listed, ProfileLimits, ProfileRecords, TitleRef } from '../ports/taste.ts';
+import { entriesIn, type InMemoryState, recordsOf } from './state.ts';
+
+function refOf({ id, kind, name, year }: Title): TitleRef {
+  return { titleId: id, kind, name, year };
+}
+
+/** The first of them, in the order that the keys give, each highest first. */
+function first<Item>(
+  all: readonly Item[],
+  keysOf: (item: Item) => readonly (number | string)[],
+  limit: number,
+): Listed<Item> {
+  const compare = (one: Item, other: Item) => {
+    const others = keysOf(other);
+    const place = keysOf(one).findIndex((key, index) => key !== others[index]);
+    if (place === -1) return 0;
+    return (keysOf(one)[place] ?? 0) > (others[place] ?? 0) ? -1 : 1;
+  };
+  return { total: all.length, items: [...all].sort(compare).slice(0, limit) };
+}
+
+/** Of the highest season, then the last date, then the newest, of those that have a reaction. */
+function latestReaction(viewings: readonly Viewing[]) {
+  const [latest] = first(
+    viewings.filter(({ reaction }) => reaction !== null),
+    ({ seasonNumber, watchedOn, id }) => [seasonNumber ?? -1, watchedOn ?? '', id],
+    1,
+  ).items;
+  return {
+    viewingReaction: latest?.reaction ?? null,
+    reactionSeason: latest?.seasonNumber ?? null,
+  };
+}
+
+/** Who made the newest change to a record. Change IDs sort by time. */
+function lastWriter({ changes }: InMemoryState, recordId: string) {
+  const [last] = first(
+    changes.filter((change) => recordIdOf(change) === recordId),
+    ({ id }) => [id],
+    1,
+  ).items;
+  if (!last) throw new Error('Every record was written by a change');
+  return { actor: last.actor, clientName: last.clientName };
+}
+
+export function readProfile(state: InMemoryState, limits: ProfileLimits): ProfileRecords {
+  const entries = entriesIn(state);
+  const stubs = entries.flatMap(({ title, stub }) => (stub ? [{ title: refOf(title), stub }] : []));
+  const stubsWhere = (
+    holds: (stub: Stub) => boolean,
+    keysOf: (stub: Stub) => readonly (number | string)[],
+    limit: number,
+  ) => {
+    const found = stubs.filter(({ stub }) => holds(stub));
+    const { total, items } = first(found, ({ stub }) => keysOf(stub), limit);
+    const profiled = items.map(({ title, stub: { status, rating, reaction } }) => {
+      return { title, status, rating, reaction };
+    });
+    return { total, items: profiled };
+  };
+  const viewings = entries.flatMap(({ title, viewings: own }) =>
+    own
+      .filter(({ watchedOn }) => watchedOn !== null)
+      .map((viewing) => ({ title: refOf(title), viewing })),
+  );
+  const dismissals = entries.flatMap(({ title, suggestions }) => {
+    const suggestion = latestAnswer(suggestions);
+    return suggestion?.outcome === 'dismissed' ? [{ title: refOf(title), suggestion }] : [];
+  });
+  const dropped = stubsWhere(
+    ({ status }) => status === 'dropped',
+    ({ updatedAt, id }) => [updatedAt.getTime(), id],
+    limits.dropped,
+  );
+  const viewingsOf = ({ titleId }: TitleRef) =>
+    entries.find(({ title }) => title.id === titleId)?.viewings ?? [];
+  const rules = first(
+    recordsOf(state, 'taste_rule').filter(({ active }) => active),
+    ({ createdAt, id }) => [createdAt.getTime(), id],
+    limits.rules,
+  );
+  return {
+    liked: stubsWhere(
+      ({ rating }) => rating !== null && rating >= MIN_LIKED_RATING,
+      ({ rating, id }) => [rating ?? 0, id],
+      limits.liked,
+    ),
+    disliked: stubsWhere(
+      ({ rating }) => rating !== null && rating <= MAX_DISLIKED_RATING,
+      ({ rating, id }) => [-(rating ?? 0), id],
+      limits.disliked,
+    ),
+    dropped: {
+      total: dropped.total,
+      items: dropped.items.map((item) => ({
+        ...item,
+        ...latestReaction(viewingsOf(item.title)),
+      })),
+    },
+    recentViewings: first(
+      viewings,
+      ({ viewing }) => [viewing.watchedOn ?? '', viewing.id],
+      limits.recentViewings,
+    ),
+    rules: {
+      total: rules.total,
+      items: rules.items.map((rule) => ({ rule, lastWrittenBy: lastWriter(state, rule.id) })),
+    },
+    dismissals: first(
+      dismissals,
+      ({ suggestion }) => [suggestion.updatedAt.getTime(), suggestion.id],
+      limits.dismissals,
+    ),
+  };
+}
