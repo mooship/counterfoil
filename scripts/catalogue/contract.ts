@@ -38,79 +38,90 @@ export type ProviderSetUp = (
   state?: 'up' | 'down',
 ) => CatalogueProvider;
 
+type Holdings = {
+  /** Two or more, each with "lighthouse" in its name, of the kinds that the provider holds. */
+  records: readonly [InventedRecord, ...InventedRecord[]];
+  /** An ID of the provider's own form that it has no record for. */
+  unknownId: string;
+};
+
 /** What every `CatalogueProvider` does, the in-memory one included. */
-export function catalogueContract(setUp: ProviderSetUp): void {
+export function catalogueContract(
+  setUp: ProviderSetUp,
+  { records, unknownId }: Holdings = { records: [film, series], unknownId: 'Q999999' },
+): void {
   const { signal } = new AbortController();
+  const [first] = records;
 
   describe('search', () => {
     test('gives identity, kind, year, genres, language and external IDs', async () => {
-      const provider = setUp([film, series]);
+      const provider = setUp(records);
 
       const found = await provider.search({ text: 'lighthouse' }, signal);
 
-      expect(found).toHaveLength(2);
+      expect(found.map(({ name }) => name)).toEqual(records.map(({ name }) => name));
       expect(found[0]).toMatchObject({
-        externalId: film.externalId,
+        externalId: first.externalId,
         source: provider.id,
-        kind: 'film',
-        name: film.name,
-        year: 1987,
-        genres: ['drama', 'mystery'],
-        originalLanguage: 'ja',
+        kind: first.kind,
+        name: first.name,
+        year: first.year,
+        genres: first.genres,
+        originalLanguage: first.originalLanguage,
       });
       expect(found[0]?.externalIds).toContainEqual({
         provider: provider.id,
-        externalId: film.externalId,
+        externalId: first.externalId,
       });
-      expect(found[0]?.externalIds).toContainEqual({ provider: 'imdb', externalId: film.imdbId });
+      expect(found[0]?.externalIds).toContainEqual({ provider: 'imdb', externalId: first.imdbId });
       expect(found[0]?.sourceLicence).toBeTruthy();
-      expect(found[1]).toMatchObject({ kind: 'series', name: series.name });
     });
 
-    test('keeps to the kind asked for', async () => {
-      const found = await setUp([film, series]).search(
-        { text: 'lighthouse', kind: 'series' },
-        signal,
-      );
+    test.each(['film', 'series'] as const)('keeps to a %s when asked to', async (kind) => {
+      const found = await setUp(records).search({ text: 'lighthouse', kind }, signal);
 
-      expect(found.map(({ name }) => name)).toEqual([series.name]);
+      expect(found.map(({ name }) => name)).toEqual(
+        records.filter((record) => record.kind === kind).map(({ name }) => name),
+      );
     });
 
     test('finds nothing when nothing matches, or nothing was asked', async () => {
       expect(await setUp([]).search({ text: 'lighthouse' }, signal)).toEqual([]);
-      expect(await setUp([film]).search({ text: '  ' }, signal)).toEqual([]);
+      expect(await setUp(records).search({ text: '  ' }, signal)).toEqual([]);
     });
   });
 
   describe('getTitle', () => {
     test('gives the title that search found', async () => {
-      const found = await setUp([film]).getTitle(film.externalId, signal);
+      const found = await setUp(records).getTitle(first.externalId, signal);
 
       expect(found).toMatchObject({
-        externalId: film.externalId,
-        name: film.name,
-        year: 1987,
+        externalId: first.externalId,
+        name: first.name,
+        year: first.year,
         alternativeNames: [],
+        seasons: [],
       });
     });
 
     test('gives null for an ID it does not have, or could never have', async () => {
-      const provider = setUp([film]);
+      const provider = setUp(records);
 
-      expect(await provider.getTitle('Q999999', signal)).toBeNull();
+      expect(await provider.getTitle(unknownId, signal)).toBeNull();
       expect(await provider.getTitle('nonsense } ?', signal)).toBeNull();
     });
   });
 
   describe('failure', () => {
     test('is a CatalogueError that names the provider', async () => {
-      const provider = setUp([film], 'down');
+      const provider = setUp(records, 'down');
 
+      // One at a time, so that neither rejects with nothing yet waiting for it.
       for (const call of [
-        provider.search({ text: 'lighthouse' }, signal),
-        provider.getTitle(film.externalId, signal),
+        () => provider.search({ text: 'lighthouse' }, signal),
+        () => provider.getTitle(first.externalId, signal),
       ]) {
-        const error = await call.catch((thrown: unknown) => thrown);
+        const error = await call().catch((thrown: unknown) => thrown);
         expect(error).toBeInstanceOf(CatalogueError);
         expect(error).toMatchObject({ provider: provider.id, reason: 'unavailable' });
       }
@@ -119,7 +130,7 @@ export function catalogueContract(setUp: ProviderSetUp): void {
     test('is not what an aborted call gives', async () => {
       const reason = new Error('No longer wanted');
 
-      const call = setUp([film]).search({ text: 'lighthouse' }, AbortSignal.abort(reason));
+      const call = setUp(records).search({ text: 'lighthouse' }, AbortSignal.abort(reason));
 
       await expect(call).rejects.toBe(reason);
     });
