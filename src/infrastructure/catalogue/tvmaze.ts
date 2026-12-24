@@ -2,9 +2,9 @@ import { z } from 'zod';
 import type {
   CatalogueCandidate,
   CatalogueProvider,
-  CatalogueSeason,
   CatalogueTitle,
 } from '#application/ports/catalogue-provider.ts';
+import type { Season } from '#domain/season.ts';
 import { cleanText } from './clean-text.ts';
 import { type Clock, createJsonFetcher, type Fetch } from './fetch-json.ts';
 import { isTvmazeImage } from './tvmaze-image.ts';
@@ -64,7 +64,7 @@ function yearOf(text: string | null | undefined): number | null {
 }
 
 const countOf = (value: number | null | undefined) =>
-  value && Number.isInteger(value) && value > 0 ? value : null;
+  value && Number.isSafeInteger(value) && value > 0 ? value : null;
 
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   amp: '&',
@@ -126,8 +126,8 @@ function genresOf(genres: readonly string[]): string[] {
   return [...new Set(cleaned.filter(Boolean))].sort();
 }
 
-function seasonsOf(seasons: readonly z.infer<typeof seasonSchema>[]): CatalogueSeason[] {
-  const byNumber = new Map<number, CatalogueSeason>();
+function seasonsOf(seasons: readonly z.infer<typeof seasonSchema>[]): Season[] {
+  const byNumber = new Map<number, Season>();
   for (const season of seasons.slice(0, MAX_SEASONS)) {
     const number = countOf(season.number);
     if (number === null || byNumber.has(number)) continue;

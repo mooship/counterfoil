@@ -1,3 +1,4 @@
+import type { Season } from '#domain/season.ts';
 import type { Title, TitleKind } from '#domain/title.ts';
 
 export type ProviderId = 'tvmaze' | 'wikidata';
@@ -22,19 +23,11 @@ export type CatalogueCandidate = Pick<
   sourceLicence: string;
 };
 
-export type CatalogueSeason = {
-  number: number;
-  name: string | null;
-  episodeCount: number | null;
-  /** A day, as in `2004-03-01`, which may be still to come. */
-  premieredOn: string | null;
-};
-
 /** All that the provider knows. What it does not know is null or empty. */
 export type CatalogueTitle = CatalogueCandidate &
   Pick<Title, 'alternativeNames' | 'runtimeMinutes' | 'overview' | 'imageRef'> & {
     /** In order, each number once. Empty for a film. */
-    seasons: CatalogueSeason[];
+    seasons: Season[];
   };
 
 export type CatalogueFailureReason = 'rate_limited' | 'timed_out' | 'unavailable' | 'bad_response';

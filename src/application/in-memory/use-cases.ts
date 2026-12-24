@@ -71,6 +71,8 @@ export function createTestLibrary() {
   return {
     ...useCases,
     ports,
+    seasons: storage.seasons,
+    jobs: storage.jobs,
     newId,
     wait: (minutes: number) => {
       time += minutes * 60_000;

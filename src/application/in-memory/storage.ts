@@ -1,6 +1,7 @@
 import { recordIdOf } from '#domain/change.ts';
 import { nameKey, wordsIn } from '#domain/search-text.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
+import type { Jobs } from '../ports/jobs.ts';
 import {
   type Library,
   type LibraryEntry,
@@ -8,9 +9,11 @@ import {
   MAX_NAME_MATCHES,
 } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
+import type { Seasons } from '../ports/seasons.ts';
 import type { Taste } from '../ports/taste.ts';
 import { readProfile } from './profile.ts';
 import { findRepeat, save } from './save.ts';
+import { createInMemoryJobs, createInMemorySeasons } from './seasons.ts';
 import { entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
 
@@ -28,8 +31,22 @@ export function createInMemoryStorage(newId: NewId): {
   library: Library;
   changeLog: ChangeLog;
   taste: Taste;
+  seasons: Seasons;
+  jobs: Jobs;
 } {
-  let state: InMemoryState = { records: new Map(), changes: [], requests: new Map() };
+  let state: InMemoryState = {
+    records: new Map(),
+    changes: [],
+    requests: new Map(),
+    seasons: new Map(),
+    jobs: new Map(),
+  };
+  const store = {
+    read: () => state,
+    write: (next: InMemoryState) => {
+      state = next;
+    },
+  };
   const entryWhere = (matches: (entry: LibraryEntry) => boolean) =>
     entriesIn(state).find(matches) ?? null;
 
@@ -126,5 +143,11 @@ export function createInMemoryStorage(newId: NewId): {
       ),
   };
 
-  return { library, changeLog, taste };
+  return {
+    library,
+    changeLog,
+    taste,
+    seasons: createInMemorySeasons(store, newId),
+    jobs: createInMemoryJobs(store),
+  };
 }

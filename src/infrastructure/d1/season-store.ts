@@ -1,0 +1,174 @@
+import { eq, type Query, type SQL, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/d1';
+import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
+import type { NewId } from '#application/ports/new-id.ts';
+import { pageSize, toPage } from '#application/ports/page.ts';
+import type { LinkedSeries, RefreshStep, Seasons } from '#application/ports/seasons.ts';
+import { seasonSchema } from '#domain/season.ts';
+import { titleSchema } from '#domain/title.ts';
+import { titleColumns } from './columns.ts';
+import { saveJob } from './job-store.ts';
+import { withSafeErrors } from './safe-errors.ts';
+import { seasons, titles } from './schema.ts';
+
+const dayOf = (milliseconds: SQL) => sql`date(${milliseconds} / 1000, 'unixepoch')`;
+
+/** The last day that the owner can have watched, for a viewing whose date is not exact. */
+const latestDay = sql`case date_precision
+  when 'day' then watched_on
+  when 'month' then min(date(watched_on, 'start of month', '+1 month', '-1 day'), ${dayOf(sql`viewings.created_at`)})
+  when 'year' then min(substr(watched_on, 1, 4) || '-12-31', ${dayOf(sql`viewings.created_at`)})
+  else ${dayOf(sql`viewings.created_at`)}
+end`;
+
+/** The day a season counts from, and null if it is not known to be newer than the series. */
+const newFrom = sql`coalesce(seasons.premiered_on,
+  case when seasons.created_at > season_refreshes.created_at
+    then ${dayOf(sql`seasons.created_at`)} end)`;
+
+/**
+ * Statements that act only if the job was saved just before them in the same batch, and
+ * only for series that still have the link that was asked about.
+ */
+function saveSeries({ provider, refreshed, job, now }: RefreshStep, newId: NewId): SQL[] {
+  if (refreshed.length === 0) return [];
+  const at = now.getTime();
+  const series = JSON.stringify(
+    refreshed.map(({ titleId, externalId, endYear }) => ({ titleId, externalId, endYear })),
+  );
+  const found = JSON.stringify(
+    refreshed.flatMap(({ titleId, externalId, seasons: own }) =>
+      own.map((season) => ({ ...season, titleId, externalId, id: newId() })),
+    ),
+  );
+  const counts = sql`exists (
+      select 1 from scheduled_jobs where name = ${job.name} and step_id = ${job.stepId}
+    ) and exists (
+      select 1 from title_external_ids as link
+      where link.provider = ${provider} and link.external_id = item.value ->> 'externalId'
+        and link.title_id = item.value ->> 'titleId'
+    )`;
+  /** Of series whose seasons came from another record, which was the wrong one. */
+  const relinked = sql`(
+    select title_id from json_each(${series}) as item
+    join season_refreshes on title_id = item.value ->> 'titleId'
+    where (season_refreshes.provider, season_refreshes.external_id)
+      is not (${provider}, item.value ->> 'externalId') and ${counts}
+  )`;
+  return [
+    sql`delete from seasons where title_id in ${relinked}`,
+    sql`delete from season_refreshes where title_id in ${relinked}`,
+    sql`insert into season_refreshes
+        (title_id, provider, external_id, end_year, created_at, updated_at)
+      select item.value ->> 'titleId', ${provider}, item.value ->> 'externalId',
+        item.value ->> 'endYear', ${at}, ${at}
+      from json_each(${series}) as item where ${counts}
+      on conflict (title_id) do update
+      set end_year = coalesce(excluded.end_year, end_year), updated_at = excluded.updated_at`,
+    sql`insert into seasons
+        (id, title_id, number, name, episode_count, premiered_on, created_at, updated_at)
+      select item.value ->> 'id', item.value ->> 'titleId', item.value ->> 'number',
+        item.value ->> 'name', item.value ->> 'episodeCount', item.value ->> 'premieredOn',
+        ${at}, ${at}
+      from json_each(${found}) as item where ${counts}
+      on conflict (title_id, number) do update
+      set name = coalesce(excluded.name, name),
+        episode_count = coalesce(excluded.episode_count, episode_count),
+        premiered_on = coalesce(excluded.premiered_on, premiered_on),
+        updated_at = excluded.updated_at
+      where (coalesce(excluded.name, name), coalesce(excluded.episode_count, episode_count),
+        coalesce(excluded.premiered_on, premiered_on)) is not (name, episode_count, premiered_on)`,
+  ];
+}
+
+export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
+  const db = drizzle(d1);
+  // Drizzle's own batch cannot bind the values of a statement written as SQL.
+  const dialect = new SQLiteSyncDialect();
+  const prepare = ({ sql: text, params }: Query) => d1.prepare(text).bind(...params);
+  return withSafeErrors<Seasons>({
+    listOngoing({ provider, after, year, limit }) {
+      return db.all<LinkedSeries>(sql`
+        select titles.id as titleId, link.external_id as externalId
+        from titles
+        cross join title_external_ids as link on link.provider = ${provider}
+          and link.external_id = (
+            -- With the plus sign it looks through the IDs of the title, and not of the provider.
+            select min(external_id) from title_external_ids
+            where title_id = titles.id and +provider = ${provider}
+          )
+        left join season_refreshes on season_refreshes.title_id = titles.id
+          and season_refreshes.provider = link.provider
+          and season_refreshes.external_id = link.external_id
+        where titles.id > ${after ?? ''} and titles.kind = 'series'
+          and exists (
+            select 1 from stubs where stubs.title_id = titles.id and stubs.status <> 'dropped'
+          )
+          and coalesce(titles.end_year > ${year}, 1)
+          and coalesce(season_refreshes.end_year > ${year}, 1)
+        order by titles.id limit ${limit}`);
+    },
+
+    async saveStep(step) {
+      const [saved] = await d1.batch([
+        prepare(saveJob(db, step.job, step.seen, step.now).toSQL()),
+        ...saveSeries(step, newId).map((statement) => prepare(dialect.sqlToQuery(statement))),
+      ]);
+      return saved?.results.length === 1;
+    },
+
+    async listNew({ includeDropped }, page) {
+      const { after } = page;
+      const size = pageSize(page);
+      // Each series is looked at once for its last day, and then only its own seasons are read.
+      const newest = sql`(
+        select seasons.id as season_id, ${newFrom} as new_from
+        from (
+          select stubs.id as stub_id, stubs.title_id, stubs.status, max(${latestDay}) as last_day
+          from viewings join stubs on stubs.id = viewings.stub_id
+          group by viewings.stub_id
+        ) as watched
+        cross join season_refreshes on season_refreshes.title_id = watched.title_id
+        cross join title_external_ids as link on link.provider = season_refreshes.provider
+          and link.external_id = season_refreshes.external_id and link.title_id = watched.title_id
+        cross join seasons on seasons.title_id = watched.title_id
+        where new_from > watched.last_day
+          and ${includeDropped ? sql`true` : sql`watched.status <> 'dropped'`}
+          and not exists (
+            select 1 from viewings where viewings.stub_id = watched.stub_id
+            and viewings.season_number = seasons.number
+          )
+          ${after ? sql`and (new_from, seasons.id) < (${after.sortedBy}, ${after.id})` : sql``}
+        order by new_from desc, seasons.id desc limit ${size + 1}
+      ) as newest`;
+      const rows = await db
+        .select({
+          title: titleColumns,
+          season: {
+            id: seasons.id,
+            number: seasons.number,
+            name: seasons.name,
+            episodeCount: seasons.episodeCount,
+            premieredOn: seasons.premieredOn,
+          },
+          newFrom: sql<string>`newest.new_from`,
+        })
+        .from(newest)
+        .crossJoin(seasons)
+        .crossJoin(titles)
+        .where(sql`${eq(seasons.id, sql`newest.season_id`)} and ${eq(titles.id, seasons.titleId)}`)
+        .orderBy(sql`newest.new_from desc, newest.season_id desc`);
+      const { items, next } = toPage(rows, size, ({ season, newFrom: sortedBy }) => ({
+        sortedBy,
+        id: season.id,
+      }));
+      return {
+        items: items.map(({ title, season }) => ({
+          title: titleSchema.parse(title),
+          season: seasonSchema.parse(season),
+        })),
+        next,
+      };
+    },
+  });
+}

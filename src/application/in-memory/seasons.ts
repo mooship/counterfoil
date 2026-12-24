@@ -1,0 +1,141 @@
+import { externalIdKey } from '#domain/title.ts';
+import type { Viewing } from '#domain/viewing.ts';
+import type { Jobs } from '../ports/jobs.ts';
+import type { NewId } from '../ports/new-id.ts';
+import type { RefreshedSeries, Seasons } from '../ports/seasons.ts';
+import { entriesIn, type InMemoryState, pageOf, type SeasonsOfSeries } from './state.ts';
+
+/** Reads the state, and replaces it when a step is saved. */
+type Store = { read(): InMemoryState; write(state: InMemoryState): void };
+
+const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+
+function lastDayOfMonth(day: string): string {
+  const date = new Date(`${day.slice(0, 7)}-01T00:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() + 1, 0);
+  return dayOf(date);
+}
+
+/** The last day that the owner can have watched. */
+function latestDay({ watchedOn, datePrecision, createdAt }: Viewing): string {
+  const logged = dayOf(createdAt);
+  if (watchedOn === null) return logged;
+  if (datePrecision === 'day') return watchedOn;
+  const end =
+    datePrecision === 'month' ? lastDayOfMonth(watchedOn) : `${watchedOn.slice(0, 4)}-12-31`;
+  if (logged < end) return logged;
+  return end;
+}
+
+/** What was known, with what the catalogue adds to it or corrects. */
+function merged(
+  known: SeasonsOfSeries | undefined,
+  { endYear, seasons }: RefreshedSeries,
+  link: SeasonsOfSeries['link'],
+  now: Date,
+  newId: NewId,
+): SeasonsOfSeries {
+  const kept = known && externalIdKey(known.link) === externalIdKey(link) ? known : undefined;
+  const byNumber = new Map(kept?.seasons.map((season) => [season.number, season]));
+  for (const season of seasons) {
+    const old = byNumber.get(season.number);
+    byNumber.set(season.number, {
+      id: old?.id ?? newId(),
+      createdAt: old?.createdAt ?? now,
+      number: season.number,
+      name: season.name ?? old?.name ?? null,
+      episodeCount: season.episodeCount ?? old?.episodeCount ?? null,
+      premieredOn: season.premieredOn ?? old?.premieredOn ?? null,
+    });
+  }
+  return {
+    link,
+    createdAt: kept?.createdAt ?? now,
+    endYear: endYear ?? kept?.endYear ?? null,
+    seasons: [...byNumber.values()],
+  };
+}
+
+export function createInMemoryJobs({ read, write }: Store): Jobs {
+  return {
+    find: async (name) => read().jobs.get(name) ?? null,
+    async save(job, seen) {
+      const state = read();
+      if ((state.jobs.get(job.name)?.stepId ?? null) !== seen) return false;
+      write({ ...state, jobs: new Map(state.jobs).set(job.name, job) });
+      return true;
+    },
+    async noteError(name, errorCode) {
+      const state = read();
+      const job = state.jobs.get(name);
+      if (job) write({ ...state, jobs: new Map(state.jobs).set(name, { ...job, errorCode }) });
+    },
+    listRuns: async () =>
+      [...read().jobs.values()]
+        .sort((one, other) => (one.name < other.name ? -1 : 1))
+        .map(({ stepId, position, stepsBegun, ...run }) => run),
+  };
+}
+
+export function createInMemorySeasons({ read, write }: Store, newId: NewId): Seasons {
+  return {
+    async listOngoing({ provider, after, year, limit }) {
+      const state = read();
+      const isOver = (endYear: number | null | undefined) =>
+        typeof endYear === 'number' && endYear <= year;
+      return entriesIn(state)
+        .filter(
+          ({ title, stub }) =>
+            title.kind === 'series' && stub && stub.status !== 'dropped' && !isOver(title.endYear),
+        )
+        .flatMap(({ title }) => {
+          const [link] = title.externalIds
+            .filter((id) => id.provider === provider)
+            .sort((one, other) => (one.externalId < other.externalId ? -1 : 1));
+          if (!link || (after !== null && title.id <= after)) return [];
+          const known = state.seasons.get(title.id);
+          const isSame = known && externalIdKey(known.link) === externalIdKey(link);
+          if (isSame && isOver(known.endYear)) return [];
+          return [{ titleId: title.id, externalId: link.externalId }];
+        })
+        .sort((one, other) => (one.titleId < other.titleId ? -1 : 1))
+        .slice(0, limit);
+    },
+
+    async saveStep({ provider, refreshed, job, seen, now }) {
+      const state = read();
+      if (state.jobs.get(job.name)?.stepId !== seen) return false;
+      const seasons = new Map(state.seasons);
+      for (const series of refreshed) {
+        const link = { provider, externalId: series.externalId };
+        const title = entriesIn(state).find((entry) => entry.title.id === series.titleId)?.title;
+        if (!title?.externalIds.some((id) => externalIdKey(id) === externalIdKey(link))) continue;
+        seasons.set(title.id, merged(seasons.get(title.id), series, link, now, newId));
+      }
+      write({ ...state, seasons, jobs: new Map(state.jobs).set(job.name, job) });
+      return true;
+    },
+
+    async listNew({ includeDropped }, page) {
+      const state = read();
+      const found = entriesIn(state).flatMap(({ title, stub, viewings }) => {
+        const known = state.seasons.get(title.id);
+        const lastDay = viewings.map(latestDay).sort().at(-1);
+        if (!known || !lastDay || (stub?.status === 'dropped' && !includeDropped)) return [];
+        if (!title.externalIds.some((id) => externalIdKey(id) === externalIdKey(known.link))) {
+          return [];
+        }
+        return known.seasons.flatMap(({ id, createdAt, ...season }) => {
+          const announced = createdAt > known.createdAt ? dayOf(createdAt) : null;
+          const newFrom = season.premieredOn ?? announced;
+          const isWatched = viewings.some(({ seasonNumber }) => seasonNumber === season.number);
+          return newFrom === null || newFrom <= lastDay || isWatched
+            ? []
+            : [{ id, newFrom, item: { title, season } }];
+        });
+      });
+      const { items, next } = pageOf(found, ({ id, newFrom }) => ({ sortedBy: newFrom, id }), page);
+      return { items: items.map(({ item }) => item), next };
+    },
+  };
+}

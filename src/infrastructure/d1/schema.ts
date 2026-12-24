@@ -12,6 +12,7 @@ import {
 import type { Scope } from '#domain/access.ts';
 import { type Actor, actorSchema, type ChangeEntity } from '#domain/change.ts';
 import { ratingSchema } from '#domain/rating.ts';
+import type { JobErrorCode, JobName } from '#domain/scheduled-job.ts';
 import { type Status, statusSchema } from '#domain/status.ts';
 import { stubColourSchema } from '#domain/stub-colour.ts';
 import { type SuggestionOutcome, suggestionOutcomeSchema } from '#domain/suggestion.ts';
@@ -145,6 +146,25 @@ export const seasons = sqliteTable(
   ],
 );
 
+/**
+ * Which catalogue record a series' seasons came from. A season with a later `created_at`
+ * than its series has here was announced since the seasons were first asked for.
+ */
+export const seasonRefreshes = sqliteTable(
+  'season_refreshes',
+  {
+    titleId: text('title_id')
+      .primaryKey()
+      .references(() => titles.id),
+    provider: text('provider').notNull(),
+    externalId: text('external_id').notNull(),
+    /** Set once the catalogue says that the series has ended. The title's own is the owner's. */
+    endYear: integer('end_year'),
+    ...timestamps(),
+  },
+  (table) => [check('season_refreshes_end_year', wholeNumber(table.endYear, sql`>= 0`))],
+);
+
 export const stubs = sqliteTable(
   'stubs',
   {
@@ -164,6 +184,7 @@ export const stubs = sqliteTable(
     uniqueIndex('stubs_title_id').on(table.titleId),
     index('stubs_status_updated_at').on(table.status, table.updatedAt),
     index('stubs_updated_at').on(table.updatedAt),
+    index('stubs_rating_id').on(table.rating, table.id),
     check('stubs_status', oneOf(table.status, statusSchema.options)),
     check('stubs_rating', validRating(table.rating)),
     check('stubs_colour', oneOf(table.colour, [...stubColourSchema.values])),
@@ -424,4 +445,33 @@ export const recentRegistrations = sqliteTable(
   'recent_registrations',
   { id: id(), count: integer('count').notNull(), ...timestamps() },
   (table) => [check('recent_registrations_id', oneOf(table.id, ['recent']))],
+);
+
+/**
+ * One row for each kind of scheduled work: its last run, or the one that is under way.
+ * It says how much was done and never on what.
+ */
+export const scheduledJobs = sqliteTable(
+  'scheduled_jobs',
+  {
+    /** Not checked against a list, as each new job would then have to rebuild the table. */
+    name: text('name').$type<JobName>().primaryKey(),
+    /** New with every write, so that of two steps that start from the same row one goes on. */
+    stepId: text('step_id').notNull(),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+    /** The last thing dealt with, after which the next step goes on. */
+    position: text('position'),
+    /** Steps begun since one was last completed, so more than one if a step was cut short. */
+    stepsBegun: integer('steps_begun').notNull(),
+    done: integer('done').notNull(),
+    failed: integer('failed').notNull(),
+    errorCode: text('error_code').$type<JobErrorCode>(),
+    ...timestamps(),
+  },
+  (table) => [
+    check('scheduled_jobs_steps_begun', wholeNumber(table.stepsBegun, sql`>= 0`)),
+    check('scheduled_jobs_done', wholeNumber(table.done, sql`>= 0`)),
+    check('scheduled_jobs_failed', wholeNumber(table.failed, sql`>= 0`)),
+  ],
 );

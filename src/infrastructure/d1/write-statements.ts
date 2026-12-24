@@ -196,6 +196,17 @@ function remove({ records }: Items, entity: ChangeEntity, which: string): Step {
   };
 }
 
+/** The catalogue's rows about a title that goes. They are no records, so nothing else names them. */
+function removeSeasons({ records }: Items): Step[] {
+  const deleted = records.title.filter(({ after }) => after === null);
+  return ['seasons', 'season_refreshes'].map((table) => ({
+    sql: `DELETE FROM ${table} WHERE title_id IN (
+      SELECT item.value ->> 'id' FROM json_each(?) AS item WHERE ${isDeleted} AND ${isMade}
+    )`,
+    list: deleted,
+  }));
+}
+
 function put({ records }: Items, entity: ChangeEntity): Step {
   const names = columnNames(entity);
   return {
@@ -296,6 +307,7 @@ export function carryOut(d1: D1Database, items: Items): D1PreparedStatement[] {
     remove(items, 'taste_rule', isDeleted),
     unlinkNames(genreTables, genres.records),
     unlinkExternalIds(items),
+    ...removeSeasons(items),
     remove(items, 'title', isDeleted),
     put(items, 'title'),
     ...linkNames(genreTables, genres.add),

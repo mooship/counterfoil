@@ -1,7 +1,11 @@
 import type { ChangeEntity } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
+import type { JobName } from '#domain/scheduled-job.ts';
+import type { Season } from '#domain/season.ts';
+import type { ExternalId } from '#domain/title.ts';
 import { seasonFitsKind } from '#domain/viewing.ts';
 import type { RecordedChange } from '../ports/change-log.ts';
+import type { JobState } from '../ports/jobs.ts';
 import type { KeyedRequest, LibraryEntry } from '../ports/library.ts';
 import { type Cursor, type Page, type PageRequest, pageSize, toPage } from '../ports/page.ts';
 import type { Contested } from '../writes.ts';
@@ -11,12 +15,25 @@ type RecordOf<Entity extends ChangeEntity> = Extract<LibraryRecord, { entity: En
 /** Enough to say again what became of a write. */
 export type Answer = { writeId: string; contested: Contested };
 
+/** Beside the records, because they are the catalogue's and not the owner's. */
+export type SeasonsOfSeries = {
+  /** The record that they came from. */
+  link: ExternalId;
+  /** When they were first asked for. */
+  createdAt: Date;
+  endYear: number | null;
+  seasons: readonly (Season & { id: string; createdAt: Date })[];
+};
+
 export type InMemoryState = {
   /** By ID. */
   records: ReadonlyMap<string, LibraryRecord>;
   changes: readonly RecordedChange[];
   /** By key. */
   requests: ReadonlyMap<string, { request: KeyedRequest; answers: Answer[] }>;
+  /** By title ID. */
+  seasons: ReadonlyMap<string, SeasonsOfSeries>;
+  jobs: ReadonlyMap<JobName, JobState>;
 };
 
 export function recordsOf<Entity extends ChangeEntity>(

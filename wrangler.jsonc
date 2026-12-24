@@ -10,6 +10,10 @@
   "send_metrics": false,
   "workers_dev": false,
   "preview_urls": false,
+  // The one trigger for all scheduled work, as an account may have only five. Every run does one
+  // small step of whatever is due, or reads one row if nothing is. Six in an hour get through
+  // 2,000 series in three days of the seven. They keep off the full hour, when others start.
+  "triggers": { "crons": ["3,13,23,33,43,53 * * * *"] },
   "assets": {
     "directory": "dist/client",
     // The Worker makes the page at /authorize out of the app's own.
