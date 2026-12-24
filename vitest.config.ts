@@ -26,6 +26,11 @@ export default mergeConfig(
         },
         {
           extends: true,
+          // Vite cannot see these before it runs, and would reload the tests when it finds them.
+          optimizeDeps: {
+            entries: ['src/client/**/*.{ts,tsx}'],
+            include: ['@vanilla-extract/recipes/createRuntimeFn'],
+          },
           test: {
             name: 'components',
             include: ['src/client/**/*.test.{ts,tsx}'],

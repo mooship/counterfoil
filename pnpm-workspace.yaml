@@ -5,6 +5,7 @@ savePrefix: ""
 engineStrict: true
 strictDepBuilds: true
 
-# Install scripts stay blocked. Lefthook installs its hooks from our own prepare script.
+# Install scripts stay blocked. esbuild works without its script, and our own prepare script runs Lefthook.
 allowBuilds:
+  esbuild: false
   lefthook: false
