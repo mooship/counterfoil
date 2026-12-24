@@ -1,5 +1,6 @@
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig, mergeConfig } from 'vitest/config';
+import { coverageExclusions, coverageFloors } from './coverage-policy.ts';
 import viteConfig from './vite.config.ts';
 
 export default mergeConfig(
@@ -10,20 +11,8 @@ export default mergeConfig(
       coverage: {
         provider: 'istanbul',
         include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', '.claude/hooks/*.ts'],
-        // The only exclusions: entry points, which only wire things together, and test files.
-        exclude: [
-          'src/client/main.tsx',
-          'scripts/commit-msg-hook.ts',
-          '.claude/hooks/check-command.ts',
-          '**/*.test.{ts,tsx}',
-          '**/test-setup.ts',
-        ],
-        thresholds: {
-          lines: 85,
-          branches: 85,
-          'src/domain/**': { lines: 95, branches: 95 },
-          'src/application/**': { lines: 95, branches: 95 },
-        },
+        exclude: coverageExclusions,
+        thresholds: coverageFloors,
       },
       projects: [
         {
