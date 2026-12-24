@@ -63,7 +63,7 @@ test('names every invalid value at once', () => {
 });
 
 test("takes the owner's time zone, if there is one", () => {
-  expect(readConfiguration({ ...valid, TIME_ZONE: 'Africa/Johannesburg' })).toMatchObject({
-    configuration: { timeZone: 'Africa/Johannesburg' },
+  expect(readConfiguration({ ...valid, TIME_ZONE: 'Europe/Helsinki' })).toMatchObject({
+    configuration: { timeZone: 'Europe/Helsinki' },
   });
 });
