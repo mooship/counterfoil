@@ -559,7 +559,7 @@ Theme, time zone, taste rules, connected apps with setup steps, passkeys and ses
 - Pending items are visibly marked. A conflict shows both versions and lets the owner choose.
 - Catalogue search needs a connection, but offline logging of a typed title is allowed and can be matched later.
 - Signing out clears local data, after a warning if anything is unsent.
-- A new version shows "Update ready" and reloads only when the owner accepts. Old clients must keep working against a new API for at least one release.
+- A new version shows "Update ready" and reloads only when the owner accepts. Old clients must keep working against a new API for at least 30 days, because there can be many deployments between two visits.
 
 ---
 
@@ -865,7 +865,7 @@ An agent receives the issue, the relevant spec sections and the diff, but not th
 | `add-migration` | Schema change, query plans, compatibility with the previous version, backup | W05 |
 | `add-mcp-tool` | Schema, scope, annotations, audit, undo, contract tests, tool snapshot | W14 |
 | `add-component` | Base UI behaviour, tokens only, every state, translations and tests | W17 |
-| `release` | Checks, notes, deployment, `verify` on production, rollback | W08 |
+| `release` | Following a deployment, `verify` on production, rollback, cutting a version | W08 |
 
 **The `verify` skill.** Passing tests show that the code does what its author expected. `verify` shows that the feature works. It runs before every pull request is marked ready, and again after every production deployment.
 
@@ -875,7 +875,7 @@ An agent receives the issue, the relevant spec sections and the diff, but not th
    - *API:* send requests, including one invalid and one unauthenticated.
    - *MCP:* connect a real client, call the tool, then read the data back through a different route.
    - *UI:* drive a browser at iPhone and desktop sizes, in both themes, and look at the screenshots. Check the console for errors.
-   - *Data:* apply migrations to an empty database and to one from the previous release.
+   - *Data:* apply migrations to an empty database and to one from the previous deployment, which the previous deployment's code must still be able to use.
    - *Offline:* cut the network, make a change, reconnect, and confirm it arrives once.
 4. **Try to break it:** at least one likely failure, such as a repeated request, a stale version or a provider that is down.
 5. **Report:** a short table on the pull request giving each criterion, what was done, what was seen, and pass, fail or not checked.
@@ -912,16 +912,24 @@ Limits as read on 24 December 2026: 100,000 requests a day, 10ms of CPU time per
 - Serve static assets without invoking the Worker wherever 3.3 allows.
 - If something cannot fit, report the measurement and options to the owner. Never upgrade the plan or enable billing.
 
-### 17.2 Releases
+### 17.2 Deployments and versions
 
-- `wrangler.jsonc` in the repository is generic and contains nothing about any real instance.
-- The first instance's hostname and values live in a protected GitHub environment. Releases deploy from tags after CI passes.
-- release-please maintains versions and the changelog from commit messages.
-- Migrations run before the new Worker and must be compatible with the previous version, so rolling back code is always safe.
-- Take a backup before any migration reaches production.
+**Every merge to `main` deploys.** A version never gates a deployment.
+
+1. CI runs again, on the merged commit. Nothing deploys unless it passes.
+2. If there are migrations, a backup is made and read back. Then they are applied.
+3. The new Worker goes live.
+4. The `verify` skill's production checks run. They cover `/healthz`, OAuth metadata, and a correct 401 from `/mcp`. A failure rolls back the code and opens an issue.
+
+- A failed step stops the deployment, and the old Worker keeps serving.
+- Deployments run one at a time. One in progress is never cancelled.
+- Changes that cannot affect the running app, such as documentation, do not deploy.
+- **Rolling back restores the code, not the database.** Every migration must therefore work with the code of the previous deployment. Dropping or renaming a column or table takes two merges: the first stops using it, and the second removes it once the first is confirmed live in production.
+- The first production deployment waits until `main` requires its checks.
+- `wrangler.jsonc` in the repository is generic and contains nothing about any real instance. The first instance's hostname and values live in the protected production environment, which only `main` can use.
+- There are no preview deployments or preview URLs.
+- release-please maintains versions and the changelog from commit messages, for people who run their own copy.
 - Workers Logs is on, following the logging rules in 14.2. Settings shows the last run and result of each scheduled job.
-- After deployment, the `verify` skill's production checks run. They cover `/healthz`, OAuth metadata, and a correct 401 from `/mcp`. A failure rolls back the code.
-- Preview deployments use separate databases and never touch the owner's data.
 - `stubs.timothybrits.co.za` is a Worker custom domain. The passkey relying-party ID is that full hostname, not the parent domain. Changing the hostname later invalidates passkeys and the Claude connection.
 
 ---
@@ -937,7 +945,7 @@ The owner creates the public repository. Claude then configures what its access 
 1. Turn on the protections in 14.4.
 2. Add a ruleset for `main`: pull requests only, required checks, up-to-date branches, no force pushes, and no deletion. Do not require an approving review: Claude and the owner share an account, and GitHub does not let authors approve their own pull requests. `CODEOWNERS` still requests the owner's review on outsiders' work.
 3. Default workflow permissions to read only, and require approval for outside contributors' workflows.
-4. Create the protected production environment, limited to release tags. Then add the local deny rules from 18.4.
+4. Create the protected production environment, limited to `main`. Then add the local deny rules from 18.4.
 5. Add this specification, the licence and `SECURITY.md` as the first commit.
 
 ### 18.2 Creating the issues
@@ -970,8 +978,8 @@ Claude works on its own by default. What limits it is how hard a mistake is to u
 
 | Level | Covers | Conditions |
 |---|---|---|
-| **Go** | Features, fixes, refactoring, tests, docs, UI, issues, patch and minor updates of existing dependencies; merging and releasing these | CI green, `code-reviewer` answered, `ui-reviewer` for UI, `verify` passed |
-| **Go carefully** | Auth, OAuth, MCP writes, migrations, deployment code, a new dependency; merging and releasing these | All of the above, plus `security-reviewer`, a fresh backup before any migration, read back and checked before a destructive one, and a note in the weekly summary |
+| **Go** | Features, fixes, refactoring, tests, docs, UI, issues, patch and minor updates of existing dependencies; merging these, which deploys them | CI green, `code-reviewer` answered, `ui-reviewer` for UI, `verify` passed |
+| **Go carefully** | Auth, OAuth, MCP writes, migrations, deployment code, a new dependency; merging these, which deploys them | All of the above, plus `security-reviewer`, a fresh backup before any migration, read back and checked before a destructive one, and a note in the weekly summary |
 | **Ask first** | Spending money or changing plans; secrets, accounts and permissions; any deletion of the owner's data other than by a reviewed migration; settled decisions; licence and privacy wording; merging outside contributors' work; the guardrails below | The owner approves in the issue |
 
 **Guardrails Claude may propose but not merge on its own review:** `AGENTS.md`, `CLAUDE.md`, `.claude/`, CI workflows, rulesets, `CODEOWNERS`, coverage floors, performance budgets, lint rules being loosened, and sections 14 and 18 of this document. An agent that can lower the bar will eventually find a good reason to. During W01 and W02 the owner reviews these once, as they are created.
@@ -985,7 +993,7 @@ Claude works on its own by default. What limits it is how hard a mistake is to u
 - **Guardrail changes get a second review.** Claude opens the pull request, labels it `needs-owner` and leaves it for the owner. CI adds that label to anything touching a guardrail path. The owner may hand these reviews to another Claude session. Claude then merges only the exact commit that session has cleared, with CI green, and never on its own review alone.
 - **Signed work.** Commits by Claude carry a `Co-Authored-By` trailer, and its issues and comments end with "Written by Claude". Anything unsigned from the owner's account is the owner speaking. Claude never writes an unsigned comment and never records an approval on the owner's behalf.
 - **No production credentials in the session.** Only the deployment workflow holds the Cloudflare token, scoped to this Worker and its storage. Claude does not use a local Wrangler login against production.
-- **Migrations.** The release workflow applies every migration, and none waits for approval. A migration that drops or rewrites data runs only after that release has made a backup and checked that it can be read. If either step fails, the release stops and the old version keeps serving.
+- **Migrations.** The deployment workflow applies every migration, and none waits for approval. Each runs only after that deployment has made a backup and checked that it can be read. If either step fails, the deployment stops and the old version keeps serving.
 - **Approvals.** Claude never approves a deployment.
 - **Rollback.** A failed production check rolls the code back automatically and opens an issue.
 
@@ -996,7 +1004,7 @@ If outside contributors or several agents join later, move Claude to its own Git
 - After three genuinely different failed attempts at the same problem, write up what was tried, label it `needs-owner` and move on.
 - If `main` is broken, fixing or reverting it comes before anything else.
 - Keep at most three pull requests open.
-- After two rollbacks in a day, stop releasing until the owner replies.
+- After two rollbacks in a day, stop merging anything that deploys until the owner replies.
 - Suspected leaked secret or compromise: stop, open a private advisory, and tell the owner at once.
 - **Pause switch:** if the repository variable `AGENT_PAUSED` is `true`, do nothing but read. Check it at the start of a session and before every merge. The deployment workflow checks it too.
 
