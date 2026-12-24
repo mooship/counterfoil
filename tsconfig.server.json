@@ -5,7 +5,6 @@
     "types": [],
     "outDir": "./node_modules/.cache/tsc/server"
   },
-  "include": ["src"],
-  "exclude": ["src/client"],
+  "include": ["src/domain", "src/application"],
   "references": []
 }
