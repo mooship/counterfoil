@@ -4,7 +4,7 @@ import { coverageExclusions, coverageFloors } from '../coverage-policy.ts';
 import vitestConfig from '../vitest.config.ts';
 
 test('no source file hides code from coverage with a comment', () => {
-  const files = globSync('{src,scripts}/**/*.{ts,tsx}');
+  const files = globSync('{src,scripts,.claude/hooks}/**/*.{ts,tsx}');
   const offenders = files.filter((file) =>
     /(istanbul|v8|c8|node:coverage)\s+ignore/.test(readFileSync(file, 'utf8')),
   );
@@ -20,7 +20,7 @@ test('the test run measures coverage against the agreed floors and exclusions', 
   expect(vitestConfig).toMatchObject({
     test: {
       coverage: {
-        include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+        include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', '.claude/hooks/*.ts'],
         exclude: coverageExclusions,
         thresholds: coverageFloors,
       },
