@@ -7,7 +7,7 @@ import type { Viewing } from '#domain/viewing.ts';
 import type { Listed, ProfileLimits, ProfileRecords, TitleRef } from '../ports/taste.ts';
 import { entriesIn, type InMemoryState, recordsOf } from './state.ts';
 
-function refOf({ id, kind, name, year }: Title): TitleRef {
+export function refOf({ id, kind, name, year }: Title): TitleRef {
   return { titleId: id, kind, name, year };
 }
 

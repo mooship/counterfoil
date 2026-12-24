@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { providerIdSchema } from './catalogue.ts';
 import { libraryRecordSchema } from './library-record.ts';
 import { idSchema } from './record.ts';
 
@@ -21,6 +22,12 @@ export const refusalCodeSchema = z.enum([
   'conflict',
   'already_undone',
   'newer_change',
+  'record_not_found',
+  'catalogue_failed',
+  'held_by_another',
+  'already_linked',
+  'kind_differs',
+  'imdb_differs',
 ]);
 export type RefusalCode = z.infer<typeof refusalCodeSchema>;
 
@@ -30,8 +37,16 @@ const acceptedSchema = z.object({
   outcome: z.enum(['saved', 'already_logged', 'unchanged']),
   /** What the item was about, as it was once the request was done. An undo shows only some viewings. */
   records: z.array(libraryRecordSchema),
-  /** What the item said that is not so in the library, now that the whole request is done. */
-  notSaved: z.array(z.enum(['completed', 'rating', 'reaction', 'resultingStatus', 'reason'])),
+  /**
+   * What the item said that is not so in the library, now that the whole request is done. A
+   * catalogue is named if its record could not be read, so that nothing came from it.
+   */
+  notSaved: z.array(
+    z.enum([
+      ...['completed', 'rating', 'reaction', 'resultingStatus', 'reason'],
+      ...providerIdSchema.options,
+    ] as const),
+  ),
   /** The write that made the records what they are here, which can be undone as a whole. */
   writeId: idSchema.nullable(),
   /**

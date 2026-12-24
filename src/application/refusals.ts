@@ -1,5 +1,4 @@
 import type { RefusalCode } from '#domain/item-reply.ts';
-import type { LinkResult } from './link-title.ts';
 
 /**
  * What each refusal means and what to do next, shared by the API and MCP. Like the
@@ -80,18 +79,28 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     nextStep:
       'Undo the newer change first, or answer the open suggestion that is in the way, if that is what the owner wants.',
   },
-};
-
-export type LinkProblem = Extract<LinkResult, { ok: false }>['problem'];
-
-/** Why a title was not linked to a catalogue record. */
-export const linkProblems: Record<LinkProblem, string> = {
-  no_title: 'No title in the library has this ID.',
-  no_record: 'The catalogue has no film or series with this ID.',
-  already_linked: 'This title is linked to another record of this catalogue already.',
-  kind_differs: 'One of the two is a film and the other a series.',
-  imdb_differs: 'The two have different IMDb IDs, so they are not the same title.',
-  held_by_another: 'Another title in the library is this one already.',
-  conflict: 'The title has changed, so nothing was written.',
-  provider_failed: 'The catalogue did not answer. Try again in a few minutes.',
+  record_not_found: {
+    message: 'The catalogue has no film or series of this kind with this ID.',
+    nextStep: 'Search again and use the IDs that come back, or add the title by hand.',
+  },
+  catalogue_failed: {
+    message: 'The catalogue did not answer, so nothing was written. Try again in a few minutes.',
+    nextStep: 'Send it again later as a new request, or add the title by hand and link it later.',
+  },
+  held_by_another: {
+    message: 'Another title in the library is this record already.',
+    nextStep: 'Use the title given here.',
+  },
+  already_linked: {
+    message: 'This title is linked to another record of this catalogue already.',
+    nextStep: 'Leave it as it is, or check that this is the right title.',
+  },
+  kind_differs: {
+    message: 'One of the two is a film and the other a series.',
+    nextStep: 'Look for a record of the same kind.',
+  },
+  imdb_differs: {
+    message: 'The two have different IMDb IDs, so they are not the same title.',
+    nextStep: 'Look for another record.',
+  },
 };

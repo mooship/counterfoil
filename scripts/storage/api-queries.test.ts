@@ -18,7 +18,9 @@ beforeAll(async () => {
 
 afterAll(() => local.close());
 
-type Reply = { items: { records: { record: { id: string } }[]; writeId: string }[] };
+type Item = { records: { record: { id: string } }[]; writeId: string };
+/** A write of one thing answers with an item, and any other with a list. */
+type Reply = Item & { items: Item[] };
 
 const record: CatalogueTitle = {
   externalId: 'Q900001',
@@ -39,12 +41,26 @@ const record: CatalogueTitle = {
   sourceLicence: 'CC0-1.0',
 };
 
+const other: CatalogueTitle = {
+  ...record,
+  externalId: 'Q900002',
+  name: 'Paper Harbour',
+  externalIds: [{ provider: 'wikidata', externalId: 'Q900002' }],
+};
+const show: CatalogueTitle = {
+  ...other,
+  externalId: '900002',
+  externalIds: [{ provider: 'tvmaze', externalId: '900002' }],
+  source: 'tvmaze',
+  sourceLicence: 'CC-BY-SA-4.0',
+};
+
 test('no request of the app needs more than half of the queries allowed', async () => {
   const watched = watch(local.d1);
   const instance = createInstance(watched.d1, {
     catalogues: {
-      wikidata: createInMemoryCatalogue([record]),
-      tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
+      wikidata: createInMemoryCatalogue([record, other]),
+      tvmaze: createInMemoryCatalogue([show], { id: 'tvmaze' }),
     },
   });
   const { cookie } = await seedPasskey(local.d1, newDevice(), {
@@ -66,7 +82,7 @@ test('no request of the app needs more than half of the queries allowed', async 
     expect([route, response.status]).toEqual([route, 200]);
     return (await response.json()) as Reply;
   };
-  const idIn = ({ items }: Reply) => items[0]?.records[0]?.record.id ?? '';
+  const idIn = ({ records }: Reply) => records[0]?.record.id ?? '';
 
   const titleIds: string[] = [];
   for (let place = 0; place < 25; place += 1) {
@@ -91,20 +107,26 @@ test('no request of the app needs more than half of the queries allowed', async 
   );
   expect(suggestions).toHaveLength(25);
 
-  await ask('GET /api/suggestions/open?limit=100');
+  await ask('GET /api/suggestions/open?limit=50');
   await ask('PATCH /api/suggestions', { suggestions });
   await ask('POST /api/viewings', { viewings: each({ seasonNumber: 1, ...day }) });
   await ask('PATCH /api/stubs', { stubs: each({ tags: ['cosy', 'rainy'] }) });
   const link = { titleId, provider: 'wikidata', externalId: 'Q900001' };
   await ask('POST /api/titles/link', link);
+  await ask('POST /api/titles/from-catalogues', {
+    kind: 'series',
+    records: [
+      { provider: 'wikidata', externalId: 'Q900002' },
+      { provider: 'tvmaze', externalId: '900002' },
+    ],
+  });
   await ask('POST /api/catalogue/search', { text: 'lantern' });
   await ask('POST /api/taste-rules', { kind: 'avoid', text: 'no prequels' });
-  await ask('GET /api/taste-rules?limit=100');
-  await ask('POST /api/stubs/search', { text: 'title', tag: 'cosy', limit: 100 });
+  await ask('GET /api/taste-rules?limit=50');
+  await ask('POST /api/stubs/search', { text: 'title', tag: 'cosy', limit: 50 });
   await ask(`GET /api/titles/${titleId}`, undefined, 'GET /api/titles/:id');
-  await ask('GET /api/viewings?limit=100');
-  await ask('GET /api/changes?limit=100');
-  await ask('GET /api/taste-profile');
+  await ask('GET /api/stubs/labels');
+  await ask('GET /api/changes?limit=50');
   const one = { viewings: [{ titleId, seasonNumber: 2 }] };
   const { items } = await ask('POST /api/viewings', one, 'POST /api/viewings, one');
   await ask('POST /api/changes/undo', { writeId: items[0]?.writeId });
@@ -117,12 +139,11 @@ test('no request of the app needs more than half of the queries allowed', async 
 
   expect(counts).toEqual({
     'DELETE /api/viewings': 17,
-    'GET /api/changes?limit=100': 3,
-    'GET /api/suggestions/open?limit=100': 3,
-    'GET /api/taste-profile': 14,
-    'GET /api/taste-rules?limit=100': 3,
+    'GET /api/changes?limit=50': 4,
+    'GET /api/stubs/labels': 5,
+    'GET /api/suggestions/open?limit=50': 3,
+    'GET /api/taste-rules?limit=50': 3,
     'GET /api/titles/:id': 6,
-    'GET /api/viewings?limit=100': 3,
     'PATCH /api/stubs': 15,
     'PATCH /api/suggestions': 16,
     'POST /api/catalogue/search': 6,
@@ -130,7 +151,8 @@ test('no request of the app needs more than half of the queries allowed', async 
     'POST /api/stubs/search': 4,
     'POST /api/taste-rules': 9,
     'POST /api/titles': 11,
-    'POST /api/titles/link': 18,
+    'POST /api/titles/from-catalogues': 18,
+    'POST /api/titles/link': 21,
     'POST /api/viewings': 15,
     'POST /api/viewings, one': 17,
   });

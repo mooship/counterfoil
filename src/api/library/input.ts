@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import type { z } from 'zod';
 import { idempotencyKeySchema } from '#domain/idempotency-key.ts';
 import { type ApiEnvironment, failure } from '../failure.ts';
@@ -9,7 +9,7 @@ import { readJsonBody } from '../json-body.ts';
  * which is where those of the API client come from.
  */
 
-/** A JSON body, and nothing else. */
+/** A JSON body, and nothing in the address beside it. */
 export function body<Schema extends z.ZodType<object>>(
   schema: Schema,
 ): MiddlewareHandler<
@@ -19,7 +19,7 @@ export function body<Schema extends z.ZodType<object>>(
 > {
   return async (context, next) => {
     const read = await readJsonBody(context, schema);
-    if (!read) return failure(context, 'invalid_input');
+    if (!read || hasQuery(context)) return failure(context, 'invalid_input');
     context.req.addValidatedData('json', read);
     return next();
   };
@@ -45,6 +45,12 @@ export function query<Schema extends z.ZodType<object>>(
     return next();
   };
 }
+
+const hasQuery = (context: Context) => Object.keys(context.req.queries()).length > 0;
+
+/** For a route that needs nothing but its path, so that no field is passed over in silence. */
+export const noQuery: MiddlewareHandler<ApiEnvironment> = async (context, next) =>
+  hasQuery(context) ? failure(context, 'invalid_input') : next();
 
 const KEY = 'Idempotency-Key';
 
