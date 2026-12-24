@@ -12,7 +12,12 @@ beforeEach(async () => {
   titleId = (await library.addTitle()).id;
 });
 
-const assistant = { actor: 'assistant', clientName: 'Example', key: 'one' } as const;
+const assistant = {
+  actor: 'assistant',
+  clientId: 'client-1',
+  clientName: 'Example',
+  key: 'one',
+} as const;
 const repeatOf = (first: RequestResult) => ({ ...first, isRepeat: true });
 
 test('a repeated request gives the first answer and writes nothing', async () => {
@@ -63,7 +68,7 @@ test('a repeated answer says that its write was undone since', async () => {
 
   const again = acceptedIn(await library.log(items, assistant));
 
-  expect(again).toEqual({ ...first, isUndone: true });
+  expect(again).toEqual({ ...first, wasUndone: true });
   expect((await library.entry(titleId))?.viewings).toEqual([]);
 });
 
@@ -92,13 +97,22 @@ test('the order of the fields does not make another request', async () => {
   );
 });
 
-test('two clients may use the same key', async () => {
+test.for([
+  ['two clients of the same name', { clientId: 'client-2' }],
+  ['the owner and an assistant', { actor: 'owner' }],
+] as const)('%s may use the same key', async ([_who, difference]) => {
   await library.update([{ titleId, status: 'want' }], assistant);
 
-  const other = { ...assistant, clientName: 'Another' };
-  const updated = await library.update([{ titleId, rating: 8 }], other);
+  const updated = await library.update([{ titleId, rating: 8 }], { ...assistant, ...difference });
 
   expect(codesIn(updated)).toEqual(['saved']);
+});
+
+test('a client that changes its name keeps its keys', async () => {
+  const first = await library.update([{ titleId, status: 'want' }], assistant);
+
+  const renamed = { ...assistant, clientName: 'Example 2' };
+  expect(await library.update([{ titleId, status: 'want' }], renamed)).toEqual(repeatOf(first));
 });
 
 test('a key lasts for 30 days', async () => {

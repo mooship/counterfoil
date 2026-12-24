@@ -51,7 +51,7 @@ test('one change undoes all that was written with it, and is recorded itself', a
   ]);
   const id = await lastChange();
 
-  const owner = { actor: 'owner', clientName: null } as const;
+  const owner = { actor: 'owner', clientId: null, clientName: null } as const;
   const undone = acceptedIn(await library.undo(id, owner));
 
   expect(await library.entry(titleId)).toEqual({
@@ -61,7 +61,9 @@ test('one change undoes all that was written with it, and is recorded itself', a
   const changes = await library.changes();
   const own = changes.filter(({ writeId }) => writeId === undone.writeId);
   expect(own).toHaveLength(3);
-  for (const change of own) expect(change).toMatchObject({ ...owner, operation: 'undo_change' });
+  for (const change of own) {
+    expect(change).toMatchObject({ actor: 'owner', clientName: null, operation: 'undo_change' });
+  }
   expect(changes.filter(({ undoneAt }) => undoneAt)).toHaveLength(3);
 });
 
@@ -95,7 +97,24 @@ test('what was undone is not undone again', async () => {
   const id = await lastChange();
   await library.undo(id);
 
-  expect(codesIn(await library.undo(id))).toEqual(['already_undone']);
+  const refused = refusedIn(await library.undo(id));
+
+  expect(refused).toMatchObject({ code: 'already_undone', blockedBy: null });
+});
+
+test('what was undone and brought back is undone through the change that brought it back', async () => {
+  await library.log([{ titleId }]);
+  const id = await lastChange();
+  await library.undo(id);
+  await library.undo(await lastChange());
+  const redone = (await library.changes()).filter(({ undoneAt }) => !undoneAt);
+
+  const { code, blockedBy } = refusedIn(await library.undo(id));
+
+  expect(code).toBe('already_undone');
+  expect(redone.map((change) => change.id)).toContain(blockedBy?.changeId);
+  expect(codesIn(await library.undo(blockedBy?.changeId ?? ''))).toEqual(['saved']);
+  expect((await library.entry(titleId))?.stub).toBeNull();
 });
 
 test('of two undos at once, one is done and the other refused', async () => {
@@ -291,7 +310,7 @@ test('a change from before writes had an ID is undone alone', async () => {
   const undone = await undoChange(
     { ...library.ports, changeLog: { ...changeLog, findChange: async () => old } },
     { changeId: id },
-    { actor: 'owner', clientName: null },
+    { actor: 'owner', clientId: null, clientName: null },
   );
 
   expect(codesIn(undone)).toEqual(['saved']);
@@ -308,7 +327,7 @@ test('an unrecorded change in the way is refused all the same', async () => {
   const refused = await undoChange(
     { ...library.ports, changeLog: { ...changeLog, listChanges } },
     { changeId: id },
-    { actor: 'owner', clientName: null },
+    { actor: 'owner', clientId: null, clientName: null },
   );
 
   expect(refusedIn(refused)).toMatchObject({ code: 'newer_change', blockedBy: null });

@@ -38,3 +38,19 @@ test('a title that may be there already is refused with the ones it may be', asy
   });
   expect(await codeFor({ year: 1980, isDifferent: true })).toBe('saved');
 });
+
+test('a name with no letters or digits is matched exactly', async () => {
+  const plus = await library.addTitle({ name: '+' });
+  await library.addTitle({ name: '+ +' });
+
+  const refused = refusedIn(await library.add({ kind: 'film', name: ' + ' }));
+
+  expect(refused.current).toEqual([{ entity: 'title', record: plus }]);
+  expect(codesIn(await library.add({ kind: 'film', name: '-' }))).toEqual(['saved']);
+});
+
+test('only a few of the titles with the same name are given', async () => {
+  for (let count = 0; count < 7; count += 1) await library.addTitle({ name: 'Dark' });
+
+  expect(refusedIn(await library.add({ kind: 'film', name: 'Dark' })).current).toHaveLength(5);
+});

@@ -26,7 +26,7 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     nextStep: 'Leave the season out, or check that this is the right title.',
   },
   date_in_future: {
-    message: 'This date has not come yet, so nothing can have been watched on it.',
+    message: 'This date has not come yet where the owner is.',
     nextStep: 'Check the date with the owner, or leave it out if it is not known.',
   },
   status_needed: {
@@ -43,8 +43,9 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
       'Look at the current records. If the change is still wanted, send it as a new request, with a new idempotency key.',
   },
   already_undone: {
-    message: 'This change was undone already.',
-    nextStep: 'To bring it back, undo the change that undid it.',
+    message: 'This change was undone at some point, and may have been brought back since.',
+    nextStep:
+      'Read the title to see how it is now. If a change is named here, that one brought it back, and can be undone instead.',
   },
   newer_change: {
     message: 'Something newer depends on this change, so it was not undone.',

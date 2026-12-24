@@ -44,12 +44,15 @@ test('what is left out of an update stays apart from what is cleared', () => {
   expect(parse({ tags: ['snug', 'cosy', 'snug'] })?.tags).toEqual(['cosy', 'snug']);
 });
 
-test.for([{}, { version: 1 }, { rating: undefined }, { status: null }, { stars: 5 }])(
-  'an update is refused with %j',
-  (fields) => {
-    expect(updateStubsSchema.safeParse({ stubs: [{ titleId, ...fields }] }).success).toBe(false);
-  },
-);
+test.for([
+  {},
+  { seen: { id: titleId, version: 1 } },
+  { rating: undefined },
+  { status: null },
+  { stars: 5 },
+])('an update is refused with %j', (fields) => {
+  expect(updateStubsSchema.safeParse({ stubs: [{ titleId, ...fields }] }).success).toBe(false);
+});
 
 test('a batch holds from one to 25 items', () => {
   const accepts = (count: number) =>
@@ -66,12 +69,12 @@ test('a title has a limited number of names and genres, and a stub of tags', () 
   const tags = (count: number) =>
     updateStubsSchema.safeParse({ stubs: [{ titleId, tags: names(count) }] }).success;
 
-  expect([title({ genres: names(50) }), title({ genres: names(51) })]).toEqual([true, false]);
+  expect([title({ genres: names(20) }), title({ genres: names(21) })]).toEqual([true, false]);
   expect([100, 101].map((count) => title({ alternativeNames: names(count) }))).toEqual([
     true,
     false,
   ]);
-  expect([50, 51].map(tags)).toEqual([true, false]);
+  expect([20, 21].map(tags)).toEqual([true, false]);
 });
 
 test('a title added by hand cannot claim to come from a catalogue', () => {
@@ -83,7 +86,10 @@ test('a title added by hand cannot claim to come from a catalogue', () => {
 });
 
 test('a deletion and an undo name one thing, and nothing else', () => {
-  expect(deleteViewingSchema.safeParse({ viewingId: titleId, version: 1 }).success).toBe(true);
+  expect(
+    deleteViewingSchema.safeParse({ viewingId: titleId, seen: { id: titleId, version: 1 } })
+      .success,
+  ).toBe(true);
   expect(deleteViewingSchema.safeParse({ viewingId: titleId, all: true }).success).toBe(false);
   expect(undoChangeSchema.safeParse({ changeId: titleId }).success).toBe(true);
   expect(undoChangeSchema.safeParse({ changeId: 'the last one' }).success).toBe(false);

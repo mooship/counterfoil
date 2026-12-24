@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { timeZoneSchema } from '#domain/viewing-date.ts';
 
 function isOrigin(value: string): boolean {
   const url = URL.parse(value);
@@ -13,6 +14,7 @@ const environmentSchema = z.object({
   CONTACT_URL: z.url({ protocol: /^(https|mailto)$/ }),
   WEB_ANALYTICS: z.enum(['on', 'off']),
   SETUP_TOKEN: z.string().min(32),
+  TIME_ZONE: timeZoneSchema.default('UTC'),
 });
 
 type Configuration = {
@@ -21,6 +23,7 @@ type Configuration = {
   contactUrl: string;
   webAnalytics: boolean;
   setupToken: string;
+  timeZone: string;
 };
 
 export type ConfigurationResult =
@@ -44,6 +47,7 @@ export function readConfiguration(environment: unknown): ConfigurationResult {
       contactUrl: data.CONTACT_URL,
       webAnalytics: data.WEB_ANALYTICS === 'on',
       setupToken: data.SETUP_TOKEN,
+      timeZone: data.TIME_ZONE,
     },
   };
 }

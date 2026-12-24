@@ -17,7 +17,9 @@ async function logOne() {
 test('a viewing is deleted, and what the stub says stays', async () => {
   const { titleId, viewing, stub } = await logOne();
 
-  const deleted = acceptedIn(await library.remove({ viewingId: viewing.id, version: 1 }));
+  const deleted = acceptedIn(
+    await library.remove({ viewingId: viewing.id, seen: { id: stub.id, version: 1 } }),
+  );
 
   expect(deleted.stub).toEqual({ ...stub, version: 2 });
   expect(await library.entry(titleId)).toMatchObject({ stub: deleted.stub, viewings: [] });
@@ -36,10 +38,12 @@ test('a viewing that is not there is refused', async () => {
 });
 
 test('a stale version is refused with the current stub', async () => {
-  const { titleId, viewing } = await logOne();
+  const { titleId, viewing, stub: old } = await logOne();
   const { stub } = acceptedIn(await library.update([{ titleId, rating: 3 }]));
 
-  const refused = refusedIn(await library.remove({ viewingId: viewing.id, version: 1 }));
+  const refused = refusedIn(
+    await library.remove({ viewingId: viewing.id, seen: { id: old.id, version: 1 } }),
+  );
 
   expect(refused).toMatchObject({ code: 'conflict', current: [{ record: stub }] });
   expect((await library.entry(titleId))?.viewings).toHaveLength(1);

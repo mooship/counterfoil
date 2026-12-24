@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
+import type { Stub } from '#domain/stub.ts';
 import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
@@ -8,6 +9,8 @@ beforeEach(async () => {
   library = createTestLibrary();
   titleId = (await library.addTitle()).id;
 });
+
+const versionOf = (stub: Stub | undefined) => stub && { id: stub.id, version: stub.version };
 
 const everything = {
   status: 'watched',
@@ -59,19 +62,23 @@ test('a stale version is refused with the current stub, and only that item', asy
   const newer = acceptedIn(await library.log([{ titleId }])).stub;
 
   const result = await library.update([
-    { titleId, version: seen?.version, rating: 2 },
-    { titleId, version: newer?.version, reaction: 'Slow' },
+    { titleId, seen: versionOf(seen), rating: 2 },
+    { titleId, seen: versionOf(newer), reaction: 'Slow' },
   ]);
 
+  // The version it is told of must be one that it can send next.
+  const { stub } = acceptedIn(result, 1);
+  expect(stub).toMatchObject({ rating: null, reaction: 'Slow', version: 3 });
   expect(refusedIn(result)).toMatchObject({
     code: 'conflict',
-    current: [{ entity: 'stub', record: newer }],
+    current: [{ entity: 'stub', record: stub }],
   });
-  expect(acceptedIn(result, 1).stub).toMatchObject({ rating: null, reaction: 'Slow' });
 });
 
 test('a version of a stub that is not there is stale', async () => {
-  const result = await library.update([{ titleId, version: 1, status: 'want' }]);
+  const result = await library.update([
+    { titleId, seen: { id: library.newId(), version: 1 }, status: 'want' },
+  ]);
 
   expect(refusedIn(result)).toMatchObject({ code: 'conflict', current: [{ entity: 'title' }] });
 });
@@ -90,4 +97,16 @@ test('an unknown title is refused', async () => {
   const result = await library.update([{ titleId: library.newId(), rating: 8 }]);
 
   expect(codesIn(result)).toEqual(['title_not_found']);
+});
+
+test('a version of an earlier stub is stale, even if the number is the same', async () => {
+  const first = acceptedIn(await library.update([{ titleId, status: 'want' }])).stub;
+  const [change] = await library.changes();
+  await library.undo(change?.id ?? '');
+  const second = acceptedIn(await library.update([{ titleId, status: 'watching' }])).stub;
+  expect(second?.version).toBe(first?.version);
+
+  const result = await library.update([{ titleId, seen: versionOf(first), rating: 2 }]);
+
+  expect(refusedIn(result)).toMatchObject({ code: 'conflict', current: [{ record: second }] });
 });

@@ -1,16 +1,16 @@
 import { z } from 'zod';
 import { batchOf } from './batch.ts';
 import { idSchema } from './record.ts';
-import { stubSchema } from './stub.ts';
+import { seenStubSchema, stubSchema } from './stub.ts';
 
-const { version, status, rating, reaction, whereWatched, tags } = stubSchema.shape;
+const { status, rating, reaction, whereWatched, tags } = stubSchema.shape;
 
 /** A field that is left out stays as it is, and null clears it. A status cannot be cleared. */
 const stubUpdateSchema = z
   .strictObject({
     titleId: idSchema,
-    /** The version that the caller has seen, to be told if there is a newer one. */
-    version: version.optional(),
+    /** What the caller has seen, to be told if there is something newer. */
+    seen: seenStubSchema.optional(),
     status: status.optional(),
     rating: rating.optional(),
     reaction: reaction.optional(),
@@ -19,7 +19,7 @@ const stubUpdateSchema = z
     tags: tags.nullable().optional(),
   })
   .refine(
-    ({ titleId: _title, version: _version, ...fields }) =>
+    ({ titleId: _title, seen: _seen, ...fields }) =>
       Object.values(fields).some((value) => value !== undefined),
     { error: 'There is nothing to change' },
   );

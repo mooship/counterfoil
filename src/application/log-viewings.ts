@@ -4,7 +4,6 @@ import { statusAfterViewing } from '#domain/status.ts';
 import { findRepeat, seasonFitsKind, type Viewing } from '#domain/viewing.ts';
 import { knownPartOf, todayIn, viewingDateSchema } from '#domain/viewing-date.ts';
 import {
-  accept,
   answerRequest,
   type Making,
   type RequestResult,
@@ -16,8 +15,10 @@ import { planStubs, type StubDraft } from './plan-stubs.ts';
 
 type ViewingToLog = LogViewings['viewings'][number];
 
-/** Where a day begins first. A date that has not come there has not come anywhere. */
-const EARLIEST_TIME_ZONE = 'Pacific/Kiritimati';
+export type LogPorts = WritePorts & {
+  /** The owner's, which says what day it is. */
+  timeZone: string;
+};
 
 function viewingFrom(item: ViewingToLog, stubId: string, { at, newId }: Making): Viewing {
   const { seasonNumber, completed, rating, reaction, datePrecision } = item;
@@ -26,33 +27,55 @@ function viewingFrom(item: ViewingToLog, stubId: string, { at, newId }: Making):
   return { ...made, seasonNumber, completed, rating, reaction, ...date };
 }
 
-/** Adds the viewing to the draft, and the effect that it has on the stub. */
-function addTo(draft: StubDraft, item: ViewingToLog, make: Making): Viewing {
-  const { title, viewings } = draft.entry;
-  const viewing = viewingFrom(item, draft.stub.id, make);
+/** Puts a viewing that is new or changed into the draft, and its effect on the stub. */
+function put(draft: StubDraft, viewing: Viewing, { resultingStatus }: ViewingToLog): void {
+  const { kind } = draft.entry.title;
+  const others = draft.viewings.filter(({ id }) => id !== viewing.id);
+  draft.viewings = [...others, viewing];
   const rating = overallRatingAfterViewing({
-    kind: title.kind,
+    kind,
     overall: draft.stub.rating,
-    viewing: item.rating,
-    isFirstViewing: viewings.length + draft.added.length === 0,
+    viewing: viewing.rating,
+    isFirstViewing: others.length === 0,
   });
-  draft.stub = { ...draft.stub, rating, status: statusAfterViewing({ ...item, kind: title.kind }) };
-  draft.added.push(viewing);
-  return viewing;
+  const status =
+    draft.isStatusSaid && !resultingStatus
+      ? draft.stub.status
+      : statusAfterViewing({ kind, completed: viewing.completed, resultingStatus });
+  draft.stub = { ...draft.stub, rating, status };
+  draft.isStatusSaid ||= resultingStatus !== undefined;
 }
 
-/** Records viewings. One that is logged already is left as it is, whatever else its item says. */
+/** What an item says that is not so in the library, now that it has been dealt with. */
+function notSavedOf(item: ViewingToLog, viewing: Viewing, { stub }: StubDraft) {
+  const { completed, rating, reaction, resultingStatus } = item;
+  const differs = {
+    completed: completed !== viewing.completed,
+    rating: rating !== null && rating !== viewing.rating,
+    reaction: reaction !== null && reaction !== viewing.reaction,
+    resultingStatus: resultingStatus !== undefined && resultingStatus !== stub.status,
+  };
+  return (['completed', 'rating', 'reaction', 'resultingStatus'] as const).filter(
+    (field) => differs[field],
+  );
+}
+
+/**
+ * Records viewings. Logging one again writes nothing, except that a viewing which was
+ * not finished can be finished. That fills in the rating and reaction if they are
+ * empty, and never replaces them. Each reply says what was not saved.
+ */
 export function logViewings(
-  ports: WritePorts,
+  ports: LogPorts,
   input: LogViewings,
   sender: Sender,
 ): Promise<RequestResult> {
   const request = { operation: 'log_viewings', input, sender };
   return answerRequest(ports, request, (make) => {
-    const today = todayIn(EARLIEST_TIME_ZONE, make.at);
+    const today = todayIn(ports.timeZone, make.at);
 
     return planStubs(ports.library, input.viewings, make, (item, draft) => {
-      const { title, stub, viewings } = draft.entry;
+      const { title } = draft.entry;
       if (!seasonFitsKind(title.kind, item.seasonNumber)) {
         const code = title.kind === 'series' ? 'season_needed' : 'season_not_allowed';
         return { reply: refuse(code) };
@@ -60,16 +83,25 @@ export function logViewings(
       const day = knownPartOf(item);
       if (day !== null && day > today) return { reply: refuse('date_in_future') };
 
-      const stored = findRepeat(item, viewings, make.at);
-      if (stored) {
-        const records = [
-          { entity: 'viewing', record: stored } as const,
-          ...(stub ? [{ entity: 'stub', record: stub } as const] : []),
-        ];
-        return { reply: accept('already_logged', records) };
+      const logged = findRepeat(item, draft.viewings, make.at);
+      if (!logged) {
+        const viewing = viewingFrom(item, draft.stub.id, make);
+        put(draft, viewing, item);
+        return { viewingId: viewing.id };
       }
-      const added = findRepeat(item, draft.added, make.at);
-      return added ? { viewing: added, isRepeat: true } : { viewing: addTo(draft, item, make) };
+      const isFinished = item.completed && !logged.completed;
+      const viewing = isFinished
+        ? {
+            ...logged,
+            completed: true,
+            rating: logged.rating ?? item.rating,
+            reaction: logged.reaction ?? item.reaction,
+            updatedAt: make.at,
+          }
+        : logged;
+      if (isFinished) put(draft, viewing, item);
+      const notSaved = notSavedOf(item, viewing, draft);
+      return { viewingId: viewing.id, isRepeat: !isFinished, notSaved };
     });
   });
 }

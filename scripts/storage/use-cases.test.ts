@@ -7,6 +7,7 @@ import { acceptedIn, codesIn, createUseCases } from '#application/in-memory/use-
 import type { RecordedChange } from '#application/ports/change-log.ts';
 import type { Cursor } from '#application/ports/page.ts';
 import { type Change, recordIdOf } from '#domain/change.ts';
+import type { Stub } from '#domain/stub.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import {
@@ -36,7 +37,7 @@ function createActor(storage: Storage) {
     now: () => time,
     randomBytes: (length) => new Uint8Array(length).fill(255),
   });
-  const ports = { ...storage, newId, now: () => new Date(time), hash: sha256 };
+  const ports = { ...storage, newId, now: () => new Date(time), hash: sha256, timeZone: 'UTC' };
   return {
     ...createUseCases(ports),
     ports,
@@ -70,7 +71,12 @@ test('no request of 25 items needs more than half of the queries allowed', async
   ) => {
     actor.wait(1);
     watched.ran.length = 0;
-    const result = await request({ actor: 'assistant', clientName: 'Example', key: name });
+    const result = await request({
+      actor: 'assistant',
+      clientId: 'one',
+      clientName: 'Example',
+      key: name,
+    });
     counts[name] = watched.ran.length;
     expect(new Set(codesIn(result))).toEqual(new Set([code]));
     return result;
@@ -93,7 +99,12 @@ test('no request of 25 items needs more than half of the queries allowed', async
   const tagged = titleIds.map((titleId) => ({ titleId, tags: ['cosy', 'rainy'] }));
   await count('update', (sender) => actor.update(tagged, sender));
   await count('repeat', () =>
-    actor.update(tagged, { actor: 'assistant', clientName: 'Example', key: 'update' }),
+    actor.update(tagged, {
+      actor: 'assistant',
+      clientId: 'one',
+      clientName: 'Example',
+      key: 'update',
+    }),
   );
 
   // The most that a batch can cost: every write loses a race, and its records are read again.
@@ -120,24 +131,53 @@ test('no request of 25 items needs more than half of the queries allowed', async
   for (const each of Object.values(counts)) expect(each).toBeLessThanOrEqual(QUERY_LIMIT / 2);
 });
 
-test('a full batch of the longest text fits in what the database takes at once', async () => {
-  const actor = inD1(local.d1);
+test('the longest text in a full batch fits in one value of the database', async () => {
+  // https://developers.cloudflare.com/d1/platform/limits/, read when it was last updated on
+  // 23 December 2026. The local database allows more, so the size is measured here.
+  const largestValue = 2_000_000;
+  const watched = watch(local.d1);
+  const actor = inD1(watched.d1);
+  const sender = (key: string): Sender => ({
+    actor: 'owner',
+    clientId: null,
+    clientName: null,
+    key,
+  });
   const titleIds: string[] = [];
   for (let place = 0; place < 25; place += 1) {
     const { title } = acceptedIn(await actor.add({ kind: 'film', name: `Title ${place}` }));
     titleIds.push(title?.id ?? '');
   }
-  // Of all that text can hold, this takes the most bytes for its length.
-  const reaction = '東'.repeat(4000);
-  const sender = (key: string): Sender => ({ actor: 'owner', clientName: null, key });
-  const saved = titleIds.map(() => 'saved');
+  const encoder = new TextEncoder();
+  const largest: number[] = [];
 
-  const stubs = titleIds.map((titleId) => ({ titleId, status: 'want', reaction }));
-  expect(codesIn(await actor.update(stubs, sender('one')))).toEqual(saved);
-  const viewings = titleIds.map((titleId) => ({ titleId, reaction }));
-  const logged = await actor.log(viewings, sender('two'));
-  expect(codesIn(logged)).toEqual(saved);
-  expect(await actor.log(viewings, sender('two'))).toEqual({ ...logged, isRepeat: true });
+  // Three bytes each in UTF-8, and one that is escaped, and escaped again in a stored reply.
+  for (const letter of ['東', '"']) {
+    const long = (length: number) => letter.repeat(length);
+    const tags = Array.from({ length: 20 }, (_, place) => `${place}`.padEnd(100, letter));
+    const texts = { reaction: long(4000), whereWatched: long(200), tags };
+    const day = { watchedOn: `20${letter === '"' ? 10 : 11}-01-01`, datePrecision: 'day' };
+    const viewings = titleIds.map((titleId) => ({ titleId, ...day, reaction: long(4000) }));
+    const begun = viewings.map((viewing) => ({ ...viewing, completed: false }));
+    watched.ran.length = 0;
+    for (const result of [
+      await actor.update(
+        titleIds.map((titleId) => ({ titleId, status: 'want', ...texts })),
+        sender(`${letter} one`),
+      ),
+      await actor.log(begun, sender(`${letter} two`)),
+      // The most of all: the stub and the viewing, each before and after.
+      await actor.log(viewings, sender(`${letter} three`)),
+    ]) {
+      expect(codesIn(result)).toEqual(titleIds.map(() => 'saved'));
+    }
+    const values = watched.ran.flatMap(({ values: bound }) => bound);
+    largest.push(Math.max(...values.map((value) => encoder.encode(String(value)).length)));
+  }
+
+  expect(Math.max(...largest)).toBeLessThanOrEqual(largestValue);
+  // Close enough to the limit to show that this is the most there can be.
+  expect(Math.min(...largest)).toBeGreaterThan(largestValue / 2);
 });
 
 const small = fc.nat({ max: 7 });
@@ -150,6 +190,7 @@ const rarely = <Value>(value: fc.Arbitrary<Value>) =>
 const viewingItem = fc.record({
   title: small,
   season: fc.nat({ max: 2 }),
+  completed: flag,
   rating,
   date: fc.constantFrom('2020-01-01', '2024-05-06', null),
   isRewatch: flag,
@@ -161,7 +202,7 @@ const stubItem = fc.record({
   rating: maybe(rating),
   reaction: maybe(fc.constantFrom('Slow', null)),
   tags: maybe(fc.option(fc.subarray(['cosy', 'rainy', 'snug']))),
-  version: rarely(fc.integer({ min: 1, max: 4 })),
+  seen: rarely(fc.integer({ min: 1, max: 4 })),
 });
 const step = fc.record({
   /** A clock that stands still between two requests must not matter. */
@@ -230,9 +271,13 @@ async function writeOther(
   return saved.outcome === 'done' ? saved.results.map(({ saved: isSaved }) => isSaved) : null;
 }
 
-/** Carries out a step, with the numbers picking from whatever there is by then. */
-async function take(actor: Actor, { does, key }: Step, changes: readonly RecordedChange[]) {
-  const sender: Sender = { actor: 'assistant', clientName: 'Example', key };
+const seenStub = (stub: Stub | null | undefined, version: number | undefined) => ({
+  seen: stub && version ? { id: stub.id, version } : undefined,
+});
+
+/** Turns a step into a request, with the numbers picking from whatever there is by then. */
+async function requestFor(actor: Actor, { does, key }: Step, changes: readonly RecordedChange[]) {
+  const sender: Sender = { actor: 'assistant', clientId: 'one', clientName: 'Example', key };
   const found = await actor.ports.library.findEntries([
     ...new Set(changes.filter(({ entity }) => entity === 'title').map(recordIdOf)),
   ]);
@@ -242,14 +287,15 @@ async function take(actor: Actor, { does, key }: Step, changes: readonly Recorde
     createdAt: actor.ports.now(),
     updatedAt: actor.ports.now(),
   };
-  if ('kind' in does) return actor.add({ ...does, name: 'Lantern Bay', isDifferent: true }, sender);
+  if ('kind' in does)
+    return () => actor.add({ ...does, name: 'Lantern Bay', isDifferent: true }, sender);
   if ('undo' in does) {
     const change = pick(changes, does.undo);
-    return change && actor.undo(change.id, sender);
+    return change && (() => actor.undo(change.id, sender));
   }
   if ('addRule' in does) {
     const rule = { ...made, kind: 'avoid', text: does.addRule, active: true } as const;
-    return writeOther(actor, [{ entity: 'taste_rule', before: null, after: rule }]);
+    return () => writeOther(actor, [{ entity: 'taste_rule', before: null, after: rule }]);
   }
   if (entries.length === 0) return;
   if ('log' in does) {
@@ -264,45 +310,47 @@ async function take(actor: Actor, { does, key }: Step, changes: readonly Recorde
         datePrecision: date === null ? 'unknown' : 'day',
       };
     });
-    return actor.log(viewings, sender);
+    return () => actor.log(viewings, sender);
   }
   if ('update' in does) {
-    const stubs = does.update.map(({ title, ...item }) => ({
+    const stubs = does.update.map(({ title, seen, ...item }) => ({
       ...item,
+      ...seenStub(pick(entries, title)?.stub, seen),
       titleId: pick(entries, title)?.title.id,
       status: Object.values(item).every((value) => value === undefined) ? 'want' : item.status,
     }));
-    const useful = stubs.filter(({ titleId: _title, version: _version, ...fields }) =>
+    const useful = stubs.filter(({ titleId: _title, seen: _seen, ...fields }) =>
       Object.values(fields).some((value) => value !== undefined),
     );
-    return useful.length > 0 ? actor.update(useful, sender) : undefined;
+    return useful.length > 0 ? () => actor.update(useful, sender) : undefined;
   }
   if ('removeViewing' in does) {
     const viewing = pick(
       entries.flatMap(({ viewings }) => viewings),
       does.removeViewing,
     );
-    return viewing && actor.remove({ viewingId: viewing.id }, sender);
+    return viewing && (() => actor.remove({ viewingId: viewing.id }, sender));
   }
   if ('suggest' in does) {
     const titleId = pick(entries, does.suggest)?.title.id;
     const suggestion = { ...made, titleId, reason: 'Slow', outcome: 'open', outcomeReason: null };
-    return writeOther(actor, [{ entity: 'suggestion', before: null, after: suggestion }]);
+    return () => writeOther(actor, [{ entity: 'suggestion', before: null, after: suggestion }]);
   }
   const entry = pick(entries, does.correctKind);
   if (!entry) return;
   const { title, stub, viewings } = entry;
   const isFilm = title.kind === 'film';
-  return writeOther(actor, [
-    { entity: 'title', before: title, after: { ...title, kind: isFilm ? 'series' : 'film' } },
-    ...(stub
-      ? [{ entity: 'stub', before: stub, after: { ...stub, version: stub.version + 1 } } as const]
-      : []),
-    ...viewings.map((viewing) => {
-      const after = { ...viewing, seasonNumber: isFilm ? 1 : null };
-      return { entity: 'viewing', before: viewing, after } as const;
-    }),
-  ]);
+  return () =>
+    writeOther(actor, [
+      { entity: 'title', before: title, after: { ...title, kind: isFilm ? 'series' : 'film' } },
+      ...(stub
+        ? [{ entity: 'stub', before: stub, after: { ...stub, version: stub.version + 1 } } as const]
+        : []),
+      ...viewings.map((viewing) => {
+        const after = { ...viewing, seasonNumber: isFilm ? 1 : null };
+        return { entity: 'viewing', before: viewing, after } as const;
+      }),
+    ]);
 }
 
 /** Write IDs differ between the two versions, so what counts is whether there is one. */
@@ -327,9 +375,10 @@ async function thereAndBack(actor: Actor, steps: readonly Step[], outcomes: Set<
   for (const each of steps) {
     if (each.waits) actor.wait(1);
     const known = new Set(changes.map(({ writeId }) => writeId));
-    const result = await take(actor, each, changes);
-    if (result && 'ok' in result && each.key && !('removeViewing' in each.does)) {
-      const again = await take(actor, each, changes);
+    const request = await requestFor(actor, each, changes);
+    const result = await request?.();
+    if (result && 'ok' in result && each.key) {
+      const again = await request?.();
       expect(again).toEqual(result.ok ? { ...result, isRepeat: true } : result);
     }
     if (result && 'ok' in result) {

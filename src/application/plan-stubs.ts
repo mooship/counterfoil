@@ -1,7 +1,7 @@
 import type { ItemReply } from '#domain/item-reply.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Viewing } from '#domain/viewing.ts';
-import { accept, type Making, type PlannedItem, refuse } from './answer-request.ts';
+import { type Accepted, accept, type Making, type PlannedItem, refuse } from './answer-request.ts';
 import { canonicalJson } from './canonical-json.ts';
 import type { Library, LibraryEntry, Write } from './ports/library.ts';
 
@@ -11,11 +11,26 @@ export type StubDraft = {
   stub: Stub;
   /** Whether the title had a stub, or an item has given it a status for a new one. */
   hasStatus: boolean;
-  added: Viewing[];
+  /** Whether an item said what the status is, which beats any that is worked out. */
+  isStatusSaid: boolean;
+  /** All the viewings of the title, with those that items added or finished. */
+  viewings: Viewing[];
 };
 
-/** What one item came to: an answer that needs no write, or a change to the draft. */
-type Step = { reply: ItemReply } | { reply?: undefined; viewing?: Viewing; isRepeat?: boolean };
+/** What one item came to. */
+type Step =
+  /** An answer that does not depend on what the other items do. */
+  | { reply: ItemReply }
+  /** The caller has seen an older stub, and is to be told how it is after this request. */
+  | { reply?: undefined; isStale: true }
+  /** The draft has what the item asked for, except for `notSaved`. */
+  | {
+      reply?: undefined;
+      isStale?: false;
+      viewingId?: string;
+      isRepeat?: boolean;
+      notSaved?: Accepted['notSaved'];
+    };
 
 function draftOf(entry: LibraryEntry, { at, newId }: Making): StubDraft {
   const blank: Stub = {
@@ -31,21 +46,31 @@ function draftOf(entry: LibraryEntry, { at, newId }: Making): StubDraft {
     tags: [],
     version: 0,
   };
-  return { entry, stub: entry.stub ?? blank, hasStatus: entry.stub !== null, added: [] };
+  return {
+    entry,
+    stub: entry.stub ?? blank,
+    hasStatus: entry.stub !== null,
+    isStatusSaid: false,
+    viewings: entry.viewings,
+  };
 }
 
 /** The stub as it will be, and the write that makes it so if anything is different. */
 function finish(
-  { entry, stub: draft, added }: StubDraft,
+  { entry, stub: draft, hasStatus, viewings }: StubDraft,
   { at, change }: Making,
 ): { stub: Stub; write?: Write } {
-  if (added.length === 0 && canonicalJson(draft) === canonicalJson(entry.stub)) {
+  const changed = viewings.filter((viewing) => !entry.viewings.includes(viewing));
+  const isSame = !hasStatus || canonicalJson(draft) === canonicalJson(entry.stub);
+  if (changed.length === 0 && isSame) {
     return { stub: draft };
   }
   const stub = { ...draft, version: draft.version + 1, updatedAt: at };
   const changes = [
     change('stub', entry.stub, stub),
-    ...added.map((viewing) => change('viewing', null, viewing)),
+    ...changed.map((viewing) =>
+      change('viewing', entry.viewings.find(({ id }) => id === viewing.id) ?? null, viewing),
+    ),
   ];
   return { stub, write: { changes } };
 }
@@ -76,13 +101,17 @@ export async function planStubs<Item extends { titleId: string }>(
     if (step.reply) return { reply: step.reply };
     const { stub, write } = finished.get(step.draft) ?? finish(step.draft, make);
     finished.set(step.draft, { stub, ...(write && { write }) });
+    const { entry, hasStatus, viewings } = step.draft;
+    const stubRecord = { entity: 'stub', record: stub } as const;
+    if (step.isStale) {
+      const current = hasStatus ? stubRecord : ({ entity: 'title', record: entry.title } as const);
+      return { reply: refuse('conflict', [current]), write };
+    }
     const saved = write ? 'saved' : 'unchanged';
-    return {
-      reply: accept(step.isRepeat ? 'already_logged' : saved, [
-        ...(step.viewing ? [{ entity: 'viewing', record: step.viewing } as const] : []),
-        { entity: 'stub', record: stub },
-      ]),
-      write,
-    };
+    const shown = viewings
+      .filter(({ id }) => id === step.viewingId)
+      .map((record) => ({ entity: 'viewing', record }) as const);
+    const outcome = step.isRepeat ? 'already_logged' : saved;
+    return { reply: accept(outcome, [...shown, stubRecord], step.notSaved), write };
   });
 }

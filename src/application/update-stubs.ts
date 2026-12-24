@@ -1,3 +1,4 @@
+import { isLatest } from '#domain/stub.ts';
 import type { UpdateStubs } from '#domain/update-stubs.ts';
 import {
   answerRequest,
@@ -31,13 +32,7 @@ export function updateStubs(
   const request = { operation: 'update_stubs', input, sender };
   return answerRequest(ports, request, (make) =>
     planStubs(ports.library, input.stubs, make, (item, draft) => {
-      const { title, stub } = draft.entry;
-      if (item.version !== undefined && item.version !== stub?.version) {
-        const current = stub
-          ? ({ entity: 'stub', record: stub } as const)
-          : ({ entity: 'title', record: title } as const);
-        return { reply: refuse('conflict', [current]) };
-      }
+      if (item.seen && !isLatest(item.seen, draft.entry.stub)) return { isStale: true };
       if (!draft.hasStatus && item.status === undefined) return { reply: refuse('status_needed') };
       draft.stub = change(draft, item);
       draft.hasStatus = true;

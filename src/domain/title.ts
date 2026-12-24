@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nameSetSchema, recordSchema, textSchema, timestampSchema } from './record.ts';
+import { nameSetSchema, proseSchema, recordSchema, textSchema, timestampSchema } from './record.ts';
 
 export const titleKindSchema = z.enum(['film', 'series']);
 export type TitleKind = z.infer<typeof titleKindSchema>;
@@ -30,7 +30,7 @@ export const titleSchema = recordSchema.extend({
   endYear: z.int().nullable(),
   runtimeMinutes: z.int().min(1).nullable(),
   originalLanguage: textSchema(100).nullable(),
-  overview: textSchema(10_000).nullable(),
+  overview: proseSchema(10_000).nullable(),
   imageRef: textSchema(2000).nullable(),
   genres: nameSetSchema,
   externalIds: externalIdsSchema,

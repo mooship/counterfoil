@@ -8,15 +8,15 @@ import { updateStubsSchema } from '#domain/update-stubs.ts';
 import { addTitle } from '../add-title.ts';
 import type { RequestResult, Sender } from '../answer-request.ts';
 import { deleteViewing } from '../delete-viewing.ts';
-import { logViewings } from '../log-viewings.ts';
+import { type LogPorts, logViewings } from '../log-viewings.ts';
 import { type UndoPorts, undoChange } from '../undo-change.ts';
 import { updateStubs } from '../update-stubs.ts';
 import { createInMemoryStorage } from './storage.ts';
 
-const assistant: Sender = { actor: 'assistant', clientName: 'Example' };
+const assistant: Sender = { actor: 'assistant', clientId: 'example', clientName: 'Example' };
 
 /** The use cases as the API and MCP will call them: with input that a schema has read. */
-export function createUseCases(ports: UndoPorts) {
+export function createUseCases(ports: UndoPorts & LogPorts) {
   return {
     log: (viewings: readonly object[], sender = assistant) =>
       logViewings(ports, logViewingsSchema.parse({ viewings }), sender),
@@ -40,11 +40,12 @@ export function createTestLibrary() {
     return `01a2a558-f400-7000-8000-${String(made).padStart(12, '0')}`;
   };
   const storage = createInMemoryStorage(newId);
-  const ports: UndoPorts = {
+  const ports: UndoPorts & LogPorts = {
     ...storage,
     newId,
     now: () => new Date(time),
     hash: async (text) => `hash of ${text}`,
+    timeZone: 'UTC',
   };
   const useCases = createUseCases(ports);
   return {

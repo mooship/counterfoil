@@ -12,7 +12,14 @@ const KEY_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 export type WritePorts = { library: Library; newId: NewId; now: () => Date; hash: Hash };
 
 /** Who asks. With a key, asking again gives the first answer and writes nothing. */
-export type Sender = { actor: Actor; clientName: string | null; key?: string | undefined };
+export type Sender = {
+  actor: Actor;
+  /** Stays the same for one client, whatever it calls itself. Null for the owner's own app. */
+  clientId: string | null;
+  /** What the audit trail shows. Two clients may have the same. */
+  clientName: string | null;
+  key?: string | undefined;
+};
 
 export type RequestResult =
   /** One reply for each item, in the same order. */
@@ -20,7 +27,7 @@ export type RequestResult =
   /** The key came with another request before. Nothing was written. */
   | { ok: false; code: 'key_reused' };
 
-type Accepted = Extract<ItemReply, { ok: true }>;
+export type Accepted = Extract<ItemReply, { ok: true }>;
 type Refused = Extract<ItemReply, { ok: false }>;
 
 /** The reply to one item, which holds only if the write it relies on is made. */
@@ -34,8 +41,12 @@ export function refuse(
   return { ok: false, code, current, blockedBy };
 }
 
-export function accept(outcome: Accepted['outcome'], records: LibraryRecord[]): Accepted {
-  return { ok: true, outcome, records, writeId: null, isUndone: false };
+export function accept(
+  outcome: Accepted['outcome'],
+  records: LibraryRecord[],
+  notSaved: Accepted['notSaved'] = [],
+): Accepted {
+  return { ok: true, outcome, records, notSaved, writeId: null, wasUndone: false };
 }
 
 /** What a use case makes its records and changes from. The time is the same for all of them. */
@@ -56,9 +67,10 @@ function settled(
 ): ItemReply[] {
   return kept.map(({ reply, write }) => {
     const result = write === null ? undefined : results[write];
-    if (!result || !reply.ok) return reply;
+    if (!result) return reply;
     if (!result.saved) return refuse('conflict', result.current);
-    return { ...reply, writeId: result.writeId, isUndone: undone.includes(result.writeId) };
+    if (!reply.ok) return reply;
+    return { ...reply, writeId: result.writeId, wasUndone: undone.includes(result.writeId) };
   });
 }
 
@@ -81,11 +93,11 @@ export async function answerRequest(
   plan: (make: Making) => Promise<PlannedItem[]>,
 ): Promise<RequestResult> {
   const { operation, input, sender } = request;
-  const { actor, clientName, key } = sender;
+  const { actor, clientId, clientName, key } = sender;
   const at = now();
   const identity = key !== undefined && {
     // Two clients may both count their requests from one.
-    key: canonicalJson([actor, clientName, key]),
+    key: canonicalJson([actor, clientId, key]),
     requestHash: await hash(canonicalJson([operation, input])),
     createdAt: at,
   };

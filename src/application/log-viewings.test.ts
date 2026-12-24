@@ -43,11 +43,16 @@ test('the example of the specification is logged in one request', async () => {
 test('every change says who made it, through what, and what was there before and after', async () => {
   const { id: titleId } = await library.addTitle();
   const first = acceptedIn(await library.log([{ titleId, ...onADay }]));
-  const owner = { actor: 'owner', clientName: null } as const;
+  const owner = { actor: 'owner', clientId: null, clientName: null } as const;
   const second = acceptedIn(await library.log([{ titleId, isRewatch: true }], owner));
 
   const [viewing, stub, ...earlier] = await library.changes();
-  const details = { ...owner, operation: 'log_viewings', writeId: second.writeId };
+  const details = {
+    actor: 'owner',
+    clientName: null,
+    operation: 'log_viewings',
+    writeId: second.writeId,
+  };
   expect(stub).toMatchObject({ ...details, before: first.stub, after: second.stub });
   expect(viewing).toMatchObject({ ...details, before: null, after: second.viewing });
   expect(earlier).toHaveLength(3);
@@ -93,7 +98,7 @@ test('an item that is wrong is refused, and the others are written', async () =>
     { titleId: library.newId() },
     { titleId: series.id },
     { titleId: film.id, seasonNumber: 1 },
-    { titleId: film.id, watchedOn: '2026-12-26', datePrecision: 'day' },
+    { titleId: film.id, watchedOn: '2026-12-25', datePrecision: 'day' },
     { titleId: film.id, watchedOn: '2027-01-01', datePrecision: 'year' },
     { titleId: film.id, ...onADay },
   ]);
@@ -135,7 +140,11 @@ test('a repeat gives the viewing that is there, says so and writes nothing', asy
     await library.log([{ titleId, ...onADay, rating: 2, resultingStatus: 'dropped' }]),
   );
 
-  expect(again).toMatchObject({ outcome: 'already_logged', writeId: null });
+  expect(again).toMatchObject({
+    outcome: 'already_logged',
+    writeId: null,
+    notSaved: ['rating', 'resultingStatus'],
+  });
   expect([again.viewing, again.stub]).toEqual([first.viewing, first.stub]);
   expect(await library.changes()).toEqual(before);
 });
@@ -177,3 +186,114 @@ test('a write that loses a race is refused with the records as they are now', as
   expect(refused.current).toContainEqual({ entity: 'stub', record: entry?.stub });
   expect(entry).toMatchObject({ stub: { reaction: 'Written first' }, viewings: [] });
 });
+
+test('a viewing that is finished later that day is finished, not repeated', async () => {
+  const { id: titleId } = await library.addTitle();
+  const begun = acceptedIn(await library.log([{ titleId, ...onADay, completed: false }]));
+  expect(begun.stub?.status).toBe('watching');
+  library.wait(1);
+
+  const finished = acceptedIn(
+    await library.log([{ titleId, ...onADay, rating: 8, reaction: 'Slow' }]),
+  );
+
+  expect(finished).toMatchObject({ outcome: 'saved', notSaved: [] });
+  expect(finished.viewing).toEqual({
+    ...begun.viewing,
+    completed: true,
+    rating: 8,
+    reaction: 'Slow',
+    updatedAt: library.ports.now(),
+  });
+  // It is still the first viewing of the film.
+  expect(finished.stub).toMatchObject({ status: 'watched', rating: 8, version: 2 });
+  expect((await library.entry(titleId))?.viewings).toEqual([finished.viewing]);
+
+  const [change] = await library.changes();
+  await library.undo(change?.id ?? '');
+  expect((await library.entry(titleId))?.viewings).toEqual([begun.viewing]);
+});
+
+test('finishing a viewing fills what is empty, and says what it did not replace', async () => {
+  const { id: titleId } = await library.addTitle();
+  await library.log([{ titleId, ...onADay, completed: false, reaction: 'So far, so good' }]);
+
+  const finished = acceptedIn(
+    await library.log([{ titleId, ...onADay, rating: 3, reaction: 'It fell apart' }]),
+  );
+
+  expect(finished).toMatchObject({ outcome: 'saved', notSaved: ['reaction'] });
+  expect(finished.viewing).toMatchObject({ rating: 3, reaction: 'So far, so good' });
+});
+
+test('a viewing is finished within one batch too', async () => {
+  const { id: titleId } = await library.addTitle();
+
+  const logged = await library.log([
+    { titleId, ...onADay, completed: false },
+    { titleId, ...onADay, rating: 8 },
+    { titleId, ...onADay, rating: 5, completed: false },
+  ]);
+
+  expect(codesIn(logged)).toEqual(['saved', 'saved', 'already_logged']);
+  const viewing = { completed: true, rating: 8 };
+  for (const place of [0, 1, 2]) expect(acceptedIn(logged, place).viewing).toMatchObject(viewing);
+  expect(acceptedIn(logged, 2).notSaved).toEqual(['completed', 'rating']);
+  expect((await library.entry(titleId))?.viewings).toMatchObject([viewing]);
+});
+
+test('every item shows the stub as it is after the request', async () => {
+  const { id: titleId } = await library.addTitle({ kind: 'series' });
+  await library.log([{ titleId, seasonNumber: 1, ...onADay }]);
+
+  const logged = await library.log([
+    { titleId, seasonNumber: 2, ...onADay, resultingStatus: 'watched' },
+    { titleId, seasonNumber: 1, ...onADay },
+  ]);
+
+  expect(codesIn(logged)).toEqual(['saved', 'already_logged']);
+  const stub = (await library.entry(titleId))?.stub;
+  expect(stub).toMatchObject({ status: 'watched', version: 2 });
+  expect([acceptedIn(logged).stub, acceptedIn(logged, 1).stub]).toEqual([stub, stub]);
+});
+
+test('a status that was given beats one worked out, whatever the order', async () => {
+  const { id: titleId } = await library.addTitle({ kind: 'series' });
+
+  const logged = await library.log([
+    { titleId, seasonNumber: 3, resultingStatus: 'watched' },
+    { titleId, seasonNumber: 2 },
+    { titleId, seasonNumber: 1 },
+  ]);
+
+  expect(acceptedIn(logged).stub?.status).toBe('watched');
+});
+
+test('the second viewing in a batch does not speak for a new film', async () => {
+  const { id: titleId } = await library.addTitle();
+
+  const logged = await library.log([{ titleId }, { titleId, ...onADay, rating: 8 }]);
+
+  expect(codesIn(logged)).toEqual(['saved', 'saved']);
+  expect(acceptedIn(logged).stub?.rating).toBeNull();
+});
+
+test.for([
+  // The clock says 10:00 UTC on 24 December.
+  ['Pacific/Kiritimati', '2026-12-25', '2026-12-26'],
+  ['UTC', '2026-12-24', '2026-12-25'],
+  ['Pacific/Pago_Pago', '2026-12-23', '2026-12-24'],
+] as const)(
+  'in %s, %s can have been watched and %s cannot',
+  async ([timeZone, today, tomorrow]) => {
+    library.ports.timeZone = timeZone;
+    const { id: titleId } = await library.addTitle();
+    library.wait(timeZone === 'Pacific/Pago_Pago' ? 0 : 30);
+
+    const logged = await library.log(
+      [today, tomorrow].map((watchedOn) => ({ titleId, watchedOn, datePrecision: 'day' })),
+    );
+
+    expect(codesIn(logged)).toEqual(['saved', 'date_in_future']);
+  },
+);

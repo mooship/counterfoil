@@ -1,4 +1,5 @@
 import type { DeleteViewing } from '#domain/delete-viewing.ts';
+import { isLatest } from '#domain/stub.ts';
 import {
   accept,
   answerRequest,
@@ -19,13 +20,13 @@ export function deleteViewing(
 ): Promise<RequestResult> {
   const request = { operation: 'delete_viewing', input, sender };
   return answerRequest(ports, request, async ({ at, change }) => {
-    const { viewingId, version } = input;
+    const { viewingId, seen } = input;
     const entry = await ports.library.findEntryOfViewing(viewingId);
     const viewing = entry?.viewings.find(({ id }) => id === viewingId);
     if (!entry?.stub || !viewing) return [{ reply: refuse('viewing_not_found') }];
 
     const { stub } = entry;
-    if (version !== undefined && version !== stub.version) {
+    if (seen && !isLatest(seen, stub)) {
       return [{ reply: refuse('conflict', [{ entity: 'stub', record: stub }]) }];
     }
     const after = { ...stub, version: stub.version + 1, updatedAt: at };

@@ -24,10 +24,15 @@ const acceptedSchema = z.object({
   outcome: z.enum(['saved', 'already_logged', 'unchanged']),
   /** What the item was about, as it was once the request was done. */
   records: z.array(libraryRecordSchema),
-  /** Shared by the items that were written together, and so are undone together. */
+  /** What the item said that was not written, because the viewing says something else already. */
+  notSaved: z.array(z.enum(['completed', 'rating', 'reaction', 'resultingStatus'])),
+  /** The write that made the records what they are here, which can be undone as a whole. */
   writeId: idSchema.nullable(),
-  /** Whether that write was undone later. Only a repeated request can be told so. */
-  isUndone: z.boolean(),
+  /**
+   * Whether that write was undone at some point. It may have been brought back since,
+   * so the library has to be read to know. Only a repeated request can be told so.
+   */
+  wasUndone: z.boolean(),
 });
 
 const refusedSchema = z.object({
@@ -35,7 +40,7 @@ const refusedSchema = z.object({
   code: refusalCodeSchema,
   /** The records in question, as they are now. */
   current: z.array(libraryRecordSchema),
-  /** A newer change that has to be undone first. */
+  /** The change to undo first, or to undo instead of one that was undone and brought back. */
   blockedBy: z.object({ changeId: idSchema, operation: z.string() }).nullable(),
 });
 

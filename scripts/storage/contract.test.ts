@@ -162,6 +162,23 @@ describe.each(implementations)('%s', (_name, create) => {
       ]);
     });
 
+    test('are found by a name with no letters or digits only if it is exactly that', async () => {
+      const plus = make.title({ name: '+' });
+      const other = make.title({ name: 'Plus', alternativeNames: ['!', '+'] });
+      const more = make.title({ name: '+ +', originalName: '…' });
+      await save(...[plus, other, more].map((title) => make.creation({ title })));
+
+      const matches = await storage.library.matchNames(['+', 'plus', '…', '-', '++']);
+
+      expect(matches.map(({ entries }) => entries.map(({ title }) => title.id).sort())).toEqual([
+        [plus.id, other.id],
+        [other.id],
+        [more.id],
+        [],
+        [],
+      ]);
+    });
+
     test('are matched by name up to a limit, and the result says if there were more', async () => {
       const named = (name: string, count: number) =>
         Array.from({ length: count }, () => make.creation({ title: make.title({ name }) }));

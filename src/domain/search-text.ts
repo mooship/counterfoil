@@ -28,7 +28,10 @@ export function wordsIn(text: string): string[] {
   return (text.normalize('NFC').match(word) ?? []).filter((found) => foldWord(found) !== '');
 }
 
-/** What names share if they differ only in case, accents, spacing and punctuation. Empty without words. */
+/**
+ * What names share if they differ only in case, accents, spacing and punctuation. A
+ * name with no words, such as "+", is only the same as itself.
+ */
 export function nameKey(name: string): string {
-  return wordsIn(name).map(foldWord).join(' ');
+  return wordsIn(name).map(foldWord).join(' ') || name;
 }

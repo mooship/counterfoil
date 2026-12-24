@@ -69,6 +69,11 @@ test.for([
   ['Europe/London', '2026-03-29T23:00:00Z', '2026-03-30', '2026-03-29'],
   // It ends at 01:00 UTC on this day, which is 25 hours long.
   ['Europe/London', '2026-10-25T23:30:00Z', '2026-10-25', '2026-10-24'],
+  // The first and the last place on earth where a day begins, 25 hours apart.
+  ['Pacific/Kiritimati', '2026-12-24T09:59:59Z', '2026-12-24', '2026-12-23'],
+  ['Pacific/Kiritimati', '2026-12-24T10:00:00Z', '2026-12-25', '2026-12-24'],
+  ['Pacific/Pago_Pago', '2026-12-24T10:59:59Z', '2026-12-23', '2026-12-22'],
+  ['Pacific/Pago_Pago', '2026-12-24T11:00:00Z', '2026-12-24', '2026-12-23'],
   ['UTC', '2028-03-01T00:00:00Z', '2028-03-01', '2028-02-29'],
 ] as const)('in %s at %s, today is %s and yesterday %s', ([zone, now, today, yesterday]) => {
   expect(todayIn(zone, new Date(now))).toBe(today);

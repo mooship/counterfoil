@@ -18,6 +18,7 @@ test('reads a valid configuration', () => {
       contactUrl: 'https://stubs.example/contact',
       webAnalytics: false,
       setupToken: 'an-invented-token-of-32-characters',
+      timeZone: 'UTC',
     },
   });
 });
@@ -48,6 +49,7 @@ test.for([
   ['CONTACT_URL', 'javascript:alert(1)'],
   ['WEB_ANALYTICS', 'yes'],
   ['SETUP_TOKEN', 'too-short'],
+  ['TIME_ZONE', 'Middle/Earth'],
 ] as const)('refuses %s=%j without repeating the value', ([name, value]) => {
   const result = readConfiguration({ ...valid, [name]: value });
 
@@ -56,4 +58,10 @@ test.for([
 
 test('names every invalid value at once', () => {
   expect(readConfiguration({})).toEqual({ ok: false, invalidNames: Object.keys(valid) });
+});
+
+test("takes the owner's time zone, if there is one", () => {
+  expect(readConfiguration({ ...valid, TIME_ZONE: 'Africa/Johannesburg' })).toMatchObject({
+    configuration: { timeZone: 'Africa/Johannesburg' },
+  });
 });

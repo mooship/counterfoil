@@ -126,7 +126,6 @@ export function undoChange(
     // A change from before write IDs stands alone.
     const changes: RecordedChange[] =
       found.writeId === null ? [found] : await changeLog.findWrite(found.writeId);
-    if (changes.some(({ undoneAt }) => undoneAt)) return [{ reply: refuse('already_undone') }];
 
     const titleIds = [...new Set(changes.flatMap(titleIdOf))];
     const entries = (await ports.library.findEntries(titleIds)).flatMap((entry) => entry ?? []);
@@ -138,6 +137,14 @@ export function undoChange(
         ...rules.flatMap((record) => (record ? [{ entity: 'taste_rule', record } as const] : [])),
       ].map((each) => [each.record.id, each]),
     );
+
+    if (found.undoneAt) {
+      const id = recordIdOf(found);
+      const now = current.get(id) ?? null;
+      const isBack = isSame(found.after, now?.record ?? null);
+      const blockedBy = isBack ? await changeBehind({ id, now }, changeLog) : null;
+      return [{ reply: refuse('already_undone', now ? [now] : [], blockedBy) }];
+    }
 
     const obstacles = obstaclesTo(changes, entries, current);
     const [first] = obstacles;
