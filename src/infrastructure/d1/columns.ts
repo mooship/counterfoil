@@ -1,0 +1,37 @@
+import { getTableColumns, sql } from 'drizzle-orm';
+import { stubs, titles } from './schema.ts';
+
+function parseJson(text: string): unknown {
+  return JSON.parse(text);
+}
+
+/*
+ * What each record is read from. The names in the subqueries are written out,
+ * because Drizzle drops a column's table when a query has only one.
+ */
+
+export const titleColumns = {
+  ...getTableColumns(titles),
+  genres: sql`(
+    select json_group_array(genres.name) from title_genres
+    join genres on genres.id = title_genres.genre_id
+    where title_genres.title_id = titles.id
+  )`.mapWith(parseJson),
+  externalIds: sql`(
+    select json_group_array(json_object('provider', provider, 'externalId', external_id))
+    from title_external_ids where title_id = titles.id
+  )`.mapWith(parseJson),
+};
+
+export const stubColumns = {
+  ...getTableColumns(stubs),
+  tags: sql`(
+    select json_group_array(tags.name) from stub_tags
+    join tags on tags.id = stub_tags.tag_id
+    where stub_tags.stub_id = stubs.id
+  )`.mapWith(parseJson),
+};
+
+/** A list of any length is one bound value, because D1 allows only 100 to a statement. */
+export const valuesOf = (list: readonly unknown[]) =>
+  sql`(select value from json_each(${JSON.stringify(list)}))`;

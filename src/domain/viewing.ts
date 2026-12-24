@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ratingSchema } from './rating.ts';
+import { idSchema, reactionSchema, recordSchema } from './record.ts';
 import type { TitleKind } from './title.ts';
 import { knownPartOf, viewingDateSchema } from './viewing-date.ts';
 
@@ -11,11 +12,14 @@ export const viewingSchema = z
     seasonNumber: z.int().min(0).nullable(),
     completed: z.boolean(),
     rating: ratingSchema,
-    reaction: z.string().trim().min(1).max(4000).nullable(),
+    reaction: reactionSchema.nullable(),
   })
   .and(viewingDateSchema);
-type Viewing = z.infer<typeof viewingSchema>;
-type Occasion = Pick<Viewing, 'seasonNumber' | 'watchedOn' | 'datePrecision'>;
+type LoggedViewing = z.infer<typeof viewingSchema>;
+type Occasion = Pick<LoggedViewing, 'seasonNumber' | 'watchedOn' | 'datePrecision'>;
+
+export const viewingRecordSchema = recordSchema.extend({ stubId: idSchema }).and(viewingSchema);
+export type Viewing = z.infer<typeof viewingRecordSchema>;
 
 export function seasonFitsKind(kind: TitleKind, seasonNumber: number | null): boolean {
   return (kind === 'series') === (seasonNumber !== null);

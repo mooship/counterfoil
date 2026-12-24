@@ -2,10 +2,10 @@ import { cpSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { openLocalDatabases } from '../local-d1.ts';
 import { checkMigrations, readMigrationSet, upgradeProblems } from './check.ts';
 import { findDestructiveSql } from './destructive-sql.ts';
 import { lossProblems } from './library.ts';
-import { openLocalDatabases } from './local-d1.ts';
 import { statementsIn } from './sql.ts';
 
 const current = readMigrationSet('.');

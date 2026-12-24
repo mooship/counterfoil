@@ -270,7 +270,8 @@ Rules:
 - Foreign keys are on. Constraints enforce rating range, status values and season uniqueness.
 - Foreign keys never cascade. D1 cannot switch foreign keys off, so with a cascade, rebuilding a table would silently delete its child rows. Deleting a record deletes what depends on it first, in the same batch.
 - A write and its `changes` row go in the same D1 batch.
-- `stubs.version` provides optimistic concurrency. A stale write returns a conflict with the current record.
+- `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there.
+- `stubs.version` provides optimistic concurrency. A stale write returns a conflict with the current record. A viewing is always written together with its stub, so the stub's version guards its viewings too.
 - FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores diacritics, so "Shogun" finds "Shōgun".
 - The free plan allows 50 D1 queries per Worker invocation. Batch tools must use set-based queries, never one query per item. Tests assert the query count for a full batch of 25.
 - FTS query input is escaped and never passed through as raw syntax.
