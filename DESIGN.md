@@ -8,11 +8,11 @@ A book of ticket stubs. The stub is the only loud thing on a screen: coloured st
 
 Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effects, paper texture and decorative icons.
 
-| Light                                                                                              | Dark                                                                                |
-| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| ![Six ticket stubs on a phone in the light theme](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same stubs in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
+| Light                                                                                                                         | Dark                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| ![The library on a phone in the light theme: ticket stubs above the tab bar](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same library in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
 
-`docs/screenshots/` has the sheet and the desktop too. The titles are invented.
+`docs/screenshots/` also has the empty library, Settings, the sheet and the desktop. The titles are invented.
 
 ## Tokens
 
@@ -56,9 +56,22 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 - Text comes in as props, already translated.
 - `stubColourFor` in the domain picks a title's stock. It never changes between visits.
 
+## The frame
+
+Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`.
+
+- The tabs are a bar at the bottom of a phone and a rail at the side from 900px. Content stops growing at `size.content`.
+- A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
+- A new page takes focus on its heading, which is also how its name is read out.
+- A sheet opened with `useSheet` is closed by the browser's Back.
+
+## States
+
+`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date. An empty screen says what will be there.
+
 ## Motion
 
-The tear is the one flourish. It plays once, when `torn` becomes true, and never on arrival. With reduced motion it is instant. Give nothing else a flourish.
+The tear is the one flourish. It plays once, when `torn` becomes true, and never on arrival. With reduced motion it is instant. Give nothing else a flourish. A change of page is only a short cross-fade, and none with reduced motion.
 
 ## Adding a component
 
