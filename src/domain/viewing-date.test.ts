@@ -47,8 +47,8 @@ const knownDate = fc.record({
   datePrecision: fc.constantFrom('day', 'month', 'year'),
 });
 
-test('reducing precision is valid, stable and never moves a date later', () => {
-  fc.assert(
+test('reducing precision is valid, stable and never moves a date later', async () => {
+  await fc.assert(
     fc.property(knownDate, (date) => {
       const reduced = { ...date, watchedOn: String(knownPartOf(date)) };
 

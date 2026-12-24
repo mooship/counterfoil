@@ -1,17 +1,177 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  isNotNull,
+  lte,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { pageSize, toPage } from '#application/ports/page.ts';
-import type { Taste } from '#application/ports/taste.ts';
+import type { Listed, Taste } from '#application/ports/taste.ts';
+import { actorSchema } from '#domain/change.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
+import { MAX_DISLIKED_RATING, MIN_LIKED_RATING } from '#domain/taste-profile.ts';
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
 import { titleSchema } from '#domain/title.ts';
+import { viewingRecordSchema } from '#domain/viewing.ts';
 import { titleColumns, valuesOf } from './columns.ts';
 import { withSafeErrors } from './safe-errors.ts';
-import { suggestions, tasteRules, titles } from './schema.ts';
+import { stubs, suggestions, tasteRules, titles, viewings } from './schema.ts';
+
+/**
+ * No more of a title than says which one it is, as its texts can be long. A batch returns
+ * rows by column name, so the ID needs one that no table joined to it has.
+ */
+const titleRef = {
+  titleId: sql<string>`${titles.id}`.as('ref_id'),
+  kind: titles.kind,
+  name: titles.name,
+  year: titles.year,
+};
+const titleRefSchema = titleSchema
+  .pick({ kind: true, name: true, year: true })
+  .extend({ titleId: titleSchema.shape.id });
+
+/*
+ * The names in these subqueries are written out, because Drizzle drops a column's table
+ * when a query has only one.
+ */
+
+/** Of the latest viewing of the stub that has a reaction, by season, date and then age. */
+const latestReaction = (column: 'reaction' | 'season_number') => sql`(
+  select ${sql.raw(column)} from viewings
+  where viewings.stub_id = stubs.id and viewings.reaction is not null
+  order by viewings.season_number desc, viewings.watched_on desc, viewings.id desc limit 1
+)`;
+
+/** Of the newest change to a taste rule. Change IDs sort by time. */
+const lastChangeOfRule = (column: 'actor' | 'client_name') => sql`(
+  select ${sql.raw(column)} from changes
+  where changes.entity_id = taste_rules.id order by changes.id desc limit 1
+)`;
+
+/** Only the last answer of a title says whether it is turned down. */
+const isLastAnswer = sql`not exists (
+  select 1 from suggestions as newer
+  where newer.title_id = suggestions.title_id and newer.outcome <> 'open'
+  and (newer.updated_at, newer.id) > (suggestions.updated_at, suggestions.id)
+)`;
+
+function listed<Row, Item>(
+  [counted]: readonly { total: number }[],
+  rows: readonly Row[],
+  read: (row: Row) => Item,
+): Listed<Item> {
+  return { total: counted?.total ?? 0, items: rows.map(read) };
+}
 
 export function createD1Taste(d1: D1Database): Taste {
   const db = drizzle(d1);
+  const total = { total: count() };
+  /*
+   * Each count reads the same index as its list and no rows. A cross join keeps SQLite
+   * to the order of the table that is sorted by, so that it stops at the limit.
+   */
+  const profiled = {
+    title: titleRef,
+    status: stubs.status,
+    rating: stubs.rating,
+    reaction: stubs.reaction,
+  };
+  const stubsWhere = (where: SQL, order: SQL[], limit: number) =>
+    db
+      .select(profiled)
+      .from(stubs)
+      .crossJoin(titles)
+      .where(and(eq(titles.id, stubs.titleId), where))
+      .orderBy(...order, desc(stubs.id))
+      .limit(limit);
+  const countStubs = (where: SQL) => db.select(total).from(stubs).where(where);
+  const readStub = <Row extends { title: unknown }>(row: Row) => ({
+    ...row,
+    title: titleRefSchema.parse(row.title),
+  });
+
   return withSafeErrors({
+    async readProfile(limits) {
+      const liked = gte(stubs.rating, MIN_LIKED_RATING);
+      const disliked = lte(stubs.rating, MAX_DISLIKED_RATING);
+      const dropped = eq(stubs.status, 'dropped');
+      const dated = isNotNull(viewings.watchedOn);
+      const active = eq(tasteRules.active, true);
+      const dismissed = sql`${eq(suggestions.outcome, 'dismissed')} and ${isLastAnswer}`;
+      const found = await db.batch([
+        countStubs(liked),
+        stubsWhere(liked, [desc(stubs.rating)], limits.liked),
+        countStubs(disliked),
+        stubsWhere(disliked, [asc(stubs.rating)], limits.disliked),
+        countStubs(dropped),
+        db
+          .select({
+            ...profiled,
+            viewingReaction: latestReaction('reaction').mapWith(String).as('viewing_reaction'),
+            reactionSeason: latestReaction('season_number').mapWith(Number).as('reaction_season'),
+          })
+          .from(stubs)
+          .crossJoin(titles)
+          .where(and(eq(titles.id, stubs.titleId), dropped))
+          .orderBy(desc(stubs.updatedAt), desc(stubs.id))
+          .limit(limits.dropped),
+        db.select(total).from(viewings).where(dated),
+        db
+          .select({ title: titleRef, viewing: viewings })
+          .from(viewings)
+          .crossJoin(stubs)
+          .crossJoin(titles)
+          .where(and(eq(stubs.id, viewings.stubId), eq(titles.id, stubs.titleId), dated))
+          .orderBy(desc(viewings.watchedOn), desc(viewings.id))
+          .limit(limits.recentViewings),
+        db.select(total).from(tasteRules).where(active),
+        db
+          .select({
+            ...getTableColumns(tasteRules),
+            lastActor: lastChangeOfRule('actor').mapWith(String).as('last_actor'),
+            lastClientName: lastChangeOfRule('client_name').mapWith(String).as('last_client_name'),
+          })
+          .from(tasteRules)
+          .where(active)
+          .orderBy(desc(tasteRules.createdAt), desc(tasteRules.id))
+          .limit(limits.rules),
+        db.select(total).from(suggestions).where(dismissed),
+        db
+          .select({ title: titleRef, suggestion: suggestions })
+          .from(suggestions)
+          .crossJoin(titles)
+          .where(and(eq(titles.id, suggestions.titleId), dismissed))
+          .orderBy(desc(suggestions.updatedAt), desc(suggestions.id))
+          .limit(limits.dismissals),
+      ]);
+      return {
+        liked: listed(found[0], found[1], readStub),
+        disliked: listed(found[2], found[3], readStub),
+        dropped: listed(found[4], found[5], readStub),
+        recentViewings: listed(found[6], found[7], ({ title, viewing }) => ({
+          title: titleRefSchema.parse(title),
+          viewing: viewingRecordSchema.parse(viewing),
+        })),
+        rules: listed(found[8], found[9], ({ lastActor, lastClientName, ...row }) => ({
+          rule: tasteRuleSchema.parse(row),
+          lastWrittenBy: { actor: actorSchema.parse(lastActor), clientName: lastClientName },
+        })),
+        dismissals: listed(found[10], found[11], ({ title, suggestion }) => ({
+          title: titleRefSchema.parse(title),
+          suggestion: suggestionSchema.parse(suggestion),
+        })),
+      };
+    },
+
     async findSuggestions(ids) {
       const rows = await db
         .select()

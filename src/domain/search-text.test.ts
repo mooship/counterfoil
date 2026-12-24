@@ -9,8 +9,8 @@ test('words are runs of letters and digits', () => {
   expect(wordsIn('?! … "" *')).toEqual([]);
 });
 
-test('no word holds anything that means something to a search', () => {
-  fc.assert(
+test('no word holds anything that means something to a search', async () => {
+  await fc.assert(
     fc.property(fc.string({ unit: 'binary' }), (text) => {
       for (const word of wordsIn(text)) expect(word).toMatch(/^[\p{L}\p{M}\p{N}\p{Co}]+$/u);
     }),

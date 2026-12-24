@@ -2,6 +2,7 @@ import { type Change, recordIdOf } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
 import type { UndoChange } from '#domain/undo-change.ts';
 import { seasonFitsKind } from '#domain/viewing.ts';
+import { activeRules } from './active-rules.ts';
 import {
   accept,
   answerRequest,
@@ -17,7 +18,10 @@ import { MAX_PAGE_SIZE } from './ports/page.ts';
 import type { Taste } from './ports/taste.ts';
 import { recordIn } from './writes.ts';
 
-export type UndoPorts = WritePorts & { changeLog: ChangeLog; taste: Pick<Taste, 'findTasteRule'> };
+export type UndoPorts = WritePorts & {
+  changeLog: ChangeLog;
+  taste: Pick<Taste, 'findTasteRule' | 'listTasteRules'>;
+};
 
 /** A record that stands in the way, or the ID of one that is needed and has gone. */
 type Obstacle = { id: string; now: LibraryRecord | null };
@@ -70,6 +74,10 @@ function dependents(change: Change, entry: LibraryEntry): LibraryRecord[] {
     if (!after) return all.filter((other) => other.entity === 'stub');
     return before ? [] : all.filter((other) => other.entity === 'viewing');
   }
+  if (entity === 'suggestion' && before?.outcome === 'open' && before.titleId === title.id) {
+    // A title has one open suggestion, so an older one is not reopened beside it.
+    return all.filter((other) => other.entity === 'suggestion' && other.record.outcome === 'open');
+  }
   if (entity === 'viewing' && before && before.stubId === stub?.id) {
     return seasonFitsKind(title.kind, before.seasonNumber)
       ? []
@@ -109,6 +117,13 @@ async function changeBehind(
     ({ after, undoneAt }) => undoneAt === null && isSame(after, now?.record ?? null),
   );
   return found ? { changeId: found.id, operation: found.operation } : null;
+}
+
+/** How many taste rules these changes would make active. */
+function activatedBy(changes: readonly Change[]): number {
+  return changes.filter(
+    (change) => change.entity === 'taste_rule' && change.after?.active && !change.before?.active,
+  ).length;
 }
 
 /** The change that puts back what the given one changed, from the record as it is now. */
@@ -171,6 +186,10 @@ export function undoChange(
       const { before, after } = reversalOf(change, current.get(recordIdOf(change)) ?? null);
       return { ...make.change(change.entity, null, null), before, after } as Change;
     });
+    const activated = activatedBy(reversed);
+    if (activated > 0 && !(await activeRules(ports.taste)).hasRoomFor(activated)) {
+      return [{ reply: refuse('too_many_rules') }];
+    }
     const records = reversed.flatMap((change) => recordIn(change, 'after') ?? []);
     const undoes = changes.map(({ id }) => id);
     return [{ reply: accept('saved', someOf(records)), write: { changes: reversed, undoes } }];
