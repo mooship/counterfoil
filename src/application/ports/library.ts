@@ -18,6 +18,7 @@ export type LibraryEntry = {
 export type StubFilter = {
   /**
    * Words to find in names, reactions and tags, the last of which may be unfinished.
+   * Of a title with very many viewings, only `MAX_SEARCHED_VIEWINGS` are searched.
    * Blank text filters nothing, and text with no letters or digits finds nothing.
    */
   text?: string | undefined;
@@ -84,6 +85,13 @@ type NameMatches = {
 };
 
 export const MAX_NAME_MATCHES = 50;
+
+/**
+ * How many viewings of one title have their reactions searched: of those that have one, the
+ * ones logged last. All of them together would not fit in one row of the search index. The view `title_search_text`
+ * has the same number.
+ */
+export const MAX_SEARCHED_VIEWINGS = 100;
 
 export type Library = {
   /** One result for each ID, in the same order. */

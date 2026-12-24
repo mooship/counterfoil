@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createInMemoryStorage } from '#application/in-memory/storage.ts';
 import type { KeyedRequest, SaveResult } from '#application/ports/library.ts';
-import { MAX_NAME_MATCHES } from '#application/ports/library.ts';
+import { MAX_NAME_MATCHES, MAX_SEARCHED_VIEWINGS } from '#application/ports/library.ts';
 import { MAX_PAGE_SIZE, type Page, type PageRequest } from '#application/ports/page.ts';
 import { idSchema } from '#domain/record.ts';
 import { createExamples, saveAll } from './examples.ts';
@@ -1076,6 +1076,27 @@ describe.each(implementations)('%s', (_name, create) => {
       ]) {
         expect([text, await isFound(text)]).toEqual([text, false]);
       }
+    });
+
+    test('stubs are searched by the reactions of the viewings logged last, and older ones return', async () => {
+      const title = make.title();
+      const stub = make.stub(title);
+      const viewings = Array.from({ length: MAX_SEARCHED_VIEWINGS + 1 }, (_, place) =>
+        // The dates run the other way, as what counts is when each was logged.
+        make.viewing(stub, `${2020 - (place % 100)}-01-01`, { reaction: `word${place}` }),
+      );
+      const silent = make.viewing(stub, null);
+      await save(make.creation({ title, stub, viewings: [...viewings, silent] }));
+      const isFound = async (text: string) =>
+        (await storage.library.listStubs({ text }, { limit: 1 })).items.length === 1;
+
+      expect([await isFound('word0'), await isFound('word1')]).toEqual([false, true]);
+      expect(await isFound(`word${MAX_SEARCHED_VIEWINGS}`)).toBe(true);
+
+      const last = viewings.at(-1) ?? null;
+      const { change } = make.edit(stub, {});
+      await save({ changes: [change, make.change('viewing', last, null)] });
+      expect(await isFound('word0')).toBe(true);
     });
 
     test('marks are part of a word, and only the ones on Latin letters are ignored', async () => {

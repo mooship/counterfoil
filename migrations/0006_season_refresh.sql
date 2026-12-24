@@ -27,3 +27,34 @@ CREATE TABLE `season_refreshes` (
 );
 
 CREATE INDEX `stubs_rating_id` ON `stubs` (`rating`,`id`);
+-- All the reactions of a title went into one value of the search index, and a title with
+-- enough of them could take no more writes, because D1 has a limit of 2,000,000 bytes for a
+-- value. Now only the 100 viewings with a reaction that were logged last count, which is at
+-- most 1,200,000 bytes. No row is lost or rewritten: a view holds none, the triggers find it
+-- by its name, and what a title has in the index stays until its next write.
+DROP VIEW title_search_text;
+CREATE VIEW title_search_text AS
+SELECT
+	title_search_rows.row_number,
+	titles.name || char(10) || coalesce(titles.original_name, '') AS names,
+	(SELECT group_concat(value, char(10)) FROM json_each(titles.alternative_names)) AS alternative_names,
+	(
+		SELECT group_concat(reaction, char(10)) FROM (
+			SELECT stubs.reaction FROM stubs WHERE stubs.title_id = titles.id
+			UNION ALL
+			SELECT reaction FROM (
+				SELECT viewings.reaction FROM viewings
+				JOIN stubs ON stubs.id = viewings.stub_id
+				WHERE stubs.title_id = titles.id AND viewings.reaction IS NOT NULL
+				ORDER BY viewings.id DESC LIMIT 100
+			)
+		)
+	) AS reactions,
+	(
+		SELECT group_concat(tags.name, char(10)) FROM stubs
+		JOIN stub_tags ON stub_tags.stub_id = stubs.id
+		JOIN tags ON tags.id = stub_tags.tag_id
+		WHERE stubs.title_id = titles.id
+	) AS tags
+FROM titles
+JOIN title_search_rows ON title_search_rows.title_id = titles.id;

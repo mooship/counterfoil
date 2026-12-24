@@ -21,7 +21,7 @@ export type RefreshStep = {
   now: Date;
 };
 
-export type NewSeason = { title: Title; season: Season };
+type NewSeason = { title: Title; season: Season };
 
 /**
  * The seasons of series. They are what a catalogue says and not what the owner did, so they
