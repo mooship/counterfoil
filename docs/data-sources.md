@@ -67,7 +67,7 @@ standard SPARQL and was also tried on the new backend, but check the endpoint be
 
 - Only items that are directly an instance of a listed class are found. Rarer classes, and
   television programmes that are not series, can be entered by hand.
-- Seasons and episodes are left out.
+- Seasons come from TVmaze. Episodes are left out.
 - A language has its two-letter code, its Wikimedia code or both. Of several original
   languages, the one that the original title is tagged with is kept, by either code. Failing
   that, it is the first two-letter code in order, and then the first Wikimedia code.
@@ -77,8 +77,107 @@ standard SPARQL and was also tried on the new backend, but check the endpoint be
 
 ### Checking that it still works
 
-`CONTACT_URL=<address> pnpm catalogue:live` asks the real service a few questions and reports
-what is missing from the answers. It is not part of `pnpm check`.
+`CONTACT_URL=<address> pnpm catalogue:live` asks both real services a few questions, without
+the cache, and reports what is missing from the answers. It is not part of `pnpm check`.
+
+## TVmaze
+
+Used for series only: seasons (number, name, episode count, premiere date), summary, runtime,
+language, genres, years, image address, and the IDs of TVmaze and IMDb.
+
+Terms, limits and endpoints are those of the [API documentation](https://www.tvmaze.com/api),
+read on 24 December 2026.
+
+### Licence and attribution
+
+The API's data is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+TVmaze asks to be credited as the source, and says that linking back to it is enough for
+attribution. Wherever a title with TVmaze's facts is shown, the screens are to:
+
+- name TVmaze and link to the series there;
+- name the licence, CC BY-SA 4.0, and link to it;
+- say that the text may have been changed: the licence asks for changes to be indicated, and
+  summaries lose their markup and may be shortened, and genre names are put in lower case.
+
+Sharing the data on, as an export does, keeps it under CC BY-SA 4.0, so it must go with its
+`source` and `source_licence`. No TVmaze data is in this repository.
+
+### User-Agent
+
+Not required, but asked for. Counterfoil sends `Counterfoil/0.0 (<CONTACT_URL>)`.
+
+### Rate limits
+
+At least 20 calls every 10 seconds for each IP address. Above that a call may be refused with
+429, and TVmaze asks for a short pause and another attempt, which Counterfoil makes: after one
+second and then two, or as `Retry-After` says, within the time allowed for the call. TVmaze
+keeps its own answers for an hour, so a change can take that long to show.
+
+### Endpoints
+
+| Request       | Endpoint                                 |
+| ------------- | ---------------------------------------- |
+| Find series   | `api.tvmaze.com/search/shows?q=`         |
+| Read a series | `api.tvmaze.com/shows/:id?embed=seasons` |
+
+The search forgives small typing mistakes, so it can give more than the words asked for.
+
+### Images
+
+Only an HTTPS address on `static.tvmaze.com` is kept, of the medium size. TVmaze allows
+linking to its images and keeping them without limit, since an address never changes what it
+shows. The app is to fetch them through its own proxy (SPEC.md 6.5).
+
+### Known limits
+
+- Specials are not seasons, and are left out.
+- A language that is not in the list in `tvmaze-language.ts` is left unknown.
+- Other names for a series are not read.
+
+## Two catalogues, one title
+
+A search asks both at once. If one fails, the other's results are still given, and the answer
+names the one that failed.
+
+Records are one title only if they are of one kind and share an external ID, never because
+their names agree, and never if both have IMDb IDs and none in common. A record that holds
+the other's own ID is joined first, then one that shares an IMDb ID. Where one catalogue's
+IMDb ID is stale, the two records are shown separately, and linking the second to a title
+that has the first's IMDb ID is refused (`imdb_differs`).
+
+| Field                            | In a search                              |
+| -------------------------------- | ---------------------------------------- |
+| Kind, name, original name        | Wikidata                                 |
+| Years, original language, genres | Wikidata, or TVmaze if Wikidata has none |
+| Summary, runtime, image, seasons | TVmaze, the only one that has them       |
+| External IDs                     | All; each catalogue decides its own ID   |
+
+Linking a title to a record is another matter: it fills only what is empty, so what the owner
+typed, or an earlier catalogue gave, stays. Linking adds no genres beyond 20, IDs beyond 50 or
+other names beyond 100, and removes none.
+
+A title with facts from both has `source` `wikidata+tvmaze` and `source_licence`
+`CC0-1.0 AND CC-BY-SA-4.0`. `creditsOf` in `src/application/credits.ts` turns a title's
+`source` and IDs into the name, licence and link of each credit, and search results carry them.
+
+## Caching
+
+Searches are kept for a day and titles for 30 days, through the `CatalogueCache` port. Keys are
+SHA-256 digests of the provider and the question, so no search text is part of an address.
+Failures and missing titles are not kept, and what is read back is checked again. A job that
+refreshes titles must ask the provider without the cache.
+
+The cache is the [Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/),
+available on Workers Free, with its calls counted among the 50 subrequests of a request
+([limits](https://developers.cloudflare.com/workers/platform/limits/)). As documented on
+24 December 2026:
+
+| Where                           | What happens                                               |
+| ------------------------------- | ---------------------------------------------------------- |
+| A custom domain                 | It works, in each data centre apart, and may evict at will |
+| `workers.dev`                   | Not stated. If nothing is kept, every call asks again      |
+| Dashboard editor and Playground | It does nothing                                            |
+| Local Wrangler                  | Simulated, which the tests rely on                         |
 
 ## Manual entry
 

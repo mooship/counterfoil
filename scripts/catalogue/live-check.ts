@@ -16,7 +16,9 @@ export async function liveProblems(
   signal: AbortSignal,
 ): Promise<string[]> {
   const problems: string[] = [];
-  for (const { text, kind } of questions) {
+  // TVmaze holds series only, and is where summaries and seasons come from.
+  const isTvmaze = provider.id === 'tvmaze';
+  for (const { text, kind } of questions.filter((each) => !isTvmaze || each.kind === 'series')) {
     const note = (problem: string) => problems.push(`${provider.id}, a ${kind}: ${problem}`);
     try {
       const found = await provider.search({ text, kind }, signal);
@@ -29,6 +31,10 @@ export async function liveProblems(
       if (!first.externalIds.some((id) => id.provider === 'imdb')) note('no IMDb ID');
       const title = await provider.getTitle(first.externalId, signal);
       if (title?.name !== first.name) note('the title found could not be looked up');
+      else if (isTvmaze) {
+        if (!title.overview) note('no summary');
+        if (!title.seasons.length) note('no seasons');
+      }
     } catch (error) {
       note(error instanceof Error ? error.message : 'failed');
     }
