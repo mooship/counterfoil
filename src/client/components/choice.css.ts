@@ -36,8 +36,8 @@ export const option = style({
 export const circle = style({
   display: 'grid',
   placeItems: 'center',
-  width: '1lh',
-  height: '1lh',
+  width: size.mark,
+  height: size.mark,
   borderWidth: size.border,
   borderStyle: 'solid',
   borderColor: color.line,

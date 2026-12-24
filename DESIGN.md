@@ -23,7 +23,7 @@ Components use `tokens` from `src/client/design/tokens.css.ts`, never a raw colo
 | `color`  | `accent` for actions, focus and selection. `line` for control borders. `category1` to `category6` only for stock |
 | `text`   | `md` is the base, and the smallest size allowed in a form field                                                  |
 | `space`  | Gaps and padding                                                                                                 |
-| `size`   | `target` is the smallest a control may be                                                                        |
+| `size`   | `target` is the smallest a control may be. `mark` is what shows that an option is chosen                         |
 | `radius` | `control` is the only rounding. Stubs are square                                                                 |
 | `shadow` | `raised` is for sheets only                                                                                      |
 | `motion` | `fast` for controls, `slow` for the tear, `patience` before saying that something is loading                     |
