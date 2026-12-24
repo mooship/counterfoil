@@ -1,5 +1,6 @@
-import type { Library, LibraryRecord, Write } from '#application/ports/library.ts';
+import type { Library, Write } from '#application/ports/library.ts';
 import type { Change } from '#domain/change.ts';
+import type { LibraryRecord } from '#domain/library-record.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
 import type { TasteRule } from '#domain/taste-rule.ts';

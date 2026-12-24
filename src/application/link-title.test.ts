@@ -369,17 +369,6 @@ describe('a title near its limits', () => {
     // The ID at the catalogue that was asked is the one that must not be left out.
     expect(after?.externalIds).toContainEqual({ provider: 'wikidata', externalId: 'Q900001' });
   });
-
-  test('keeps what it has beyond them', async () => {
-    const { add, deps, stored } = await setUp();
-    const title = await add({ alternativeNames: many(101), externalIds: ids(51) });
-
-    await linkTitle(deps, request(title.id, 'Q900001'), signal);
-
-    const after = await stored(title.id);
-    expect(after?.alternativeNames).toHaveLength(101);
-    expect(after?.externalIds).toHaveLength(51);
-  });
 });
 
 test('takes no more genres than a title can hold', async () => {

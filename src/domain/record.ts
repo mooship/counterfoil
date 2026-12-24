@@ -15,22 +15,42 @@ export const recordSchema = z.object({
 });
 
 /**
- * Half an emoji, left by cutting text short, and a zero byte would not be read back
- * as they were written. An accent is joined to its letter, so that text which looks
- * the same is the same.
+ * Half an emoji, left by cutting text short, would not be read back as it was written.
+ * Control characters mean nothing here, and take up to six bytes each once stored. An
+ * accent is joined to its letter, so that text which looks the same is the same.
  */
+function cleaned(text: string): string {
+  return text
+    .toWellFormed()
+    .replaceAll('\t', ' ')
+    .replace(/[^\P{Cc}\n]/gu, '')
+    .normalize('NFC');
+}
+
+/** Text of one line. */
 export function textSchema(maxLength: number) {
   return z
     .string()
-    .overwrite((text) => text.toWellFormed().replaceAll('\0', '').normalize('NFC'))
+    .overwrite((text) => cleaned(text).replaceAll('\n', ' '))
     .trim()
     .min(1)
     .max(maxLength);
 }
 
-export const reactionSchema = textSchema(4000);
+/** Text that may have line breaks. */
+export function proseSchema(maxLength: number) {
+  return z.string().overwrite(cleaned).trim().min(1).max(maxLength);
+}
 
-/** Names whose order means nothing: each appears once, in a fixed order. */
+export const reactionSchema = proseSchema(4000);
+
+export const MAX_NAMES_IN_SET = 20;
+
+/**
+ * Names whose order means nothing: each appears once, in a fixed order. One record
+ * holds a limited number, so that a full batch still fits in what a database takes at once.
+ */
 export const nameSetSchema = z
   .array(textSchema(100))
+  .max(MAX_NAMES_IN_SET)
   .transform((names) => [...new Set(names)].sort());

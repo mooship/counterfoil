@@ -242,7 +242,8 @@ async function outcomeOf(
   const results = saved.results.map((result) =>
     result.saved ? { saved: true, write: numbered(result.writeId) } : result,
   );
-  return { ...saved, results };
+  if (saved.outcome === 'done') return { ...saved, results };
+  return { ...saved, results, undone: saved.undone.map(numbered).sort() };
 }
 
 async function everythingIn(
@@ -290,6 +291,7 @@ test('both versions do the same with any run of saves, replays and undos', async
                 requestHash: 'isSameHash' in wanted && !wanted.isSameHash ? 'other' : 'hash',
                 createdAt: new Date(1000 + place),
                 expiresAt: new Date(1005 + place),
+                reply: `reply ${place}`,
               };
         const results = [];
         for (const { storage, numbered } of versions) {

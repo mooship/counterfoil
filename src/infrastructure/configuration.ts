@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { timeZoneSchema } from '#domain/viewing-date.ts';
 
 function isOrigin(value: string): boolean {
   const url = URL.parse(value);
@@ -15,6 +16,7 @@ const environmentSchema = z.object({
   // Just what `openssl rand -base64 32` prints. Challenges are signed with a key made from it,
   // so a token that someone thought up could be guessed without ever asking the server.
   SETUP_TOKEN: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
+  TIME_ZONE: timeZoneSchema.default('UTC'),
 });
 
 export type Configuration = {
@@ -23,6 +25,7 @@ export type Configuration = {
   contactUrl: string;
   webAnalytics: boolean;
   setupToken: string;
+  timeZone: string;
 };
 
 export type ConfigurationResult =
@@ -46,6 +49,7 @@ export function readConfiguration(environment: unknown): ConfigurationResult {
       contactUrl: data.CONTACT_URL,
       webAnalytics: data.WEB_ANALYTICS === 'on',
       setupToken: data.SETUP_TOKEN,
+      timeZone: data.TIME_ZONE,
     },
   };
 }

@@ -1,5 +1,6 @@
 import { type Change, recordIdOf } from '#domain/change.ts';
-import type { KeyedRequest, LibraryRecord, SaveResult, Write } from '../ports/library.ts';
+import type { LibraryRecord } from '#domain/library-record.ts';
+import type { KeyedRequest, Library, SaveResult, Write } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import {
   type CheckedWrite,
@@ -93,12 +94,16 @@ function resultsOf(state: InMemoryState, answers: readonly Answer[]) {
 /** What happened when this request was first sent, unless it is new or its key has expired. */
 export function findRepeat(
   state: InMemoryState,
-  { key, requestHash, createdAt }: KeyedRequest,
-): Exclude<SaveResult, { outcome: 'done' }> | null {
+  { key, requestHash, createdAt }: Parameters<Library['findRepeat']>[0],
+): Awaited<ReturnType<Library['findRepeat']>> {
   const first = state.requests.get(key);
   if (!first || first.request.expiresAt <= createdAt) return null;
   if (first.request.requestHash !== requestHash) return { outcome: 'key_reused' };
-  return { outcome: 'repeated', results: resultsOf(state, first.answers) };
+  const undone = first.answers
+    .map(({ writeId }) => writeId)
+    .filter((id) => state.changes.some(({ writeId, undoneAt }) => writeId === id && undoneAt));
+  const { reply } = first.request;
+  return { outcome: 'repeated', results: resultsOf(state, first.answers), reply, undone };
 }
 
 /** The state after saving. Throws before changing any. */

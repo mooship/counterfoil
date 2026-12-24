@@ -128,9 +128,9 @@ function outOfDate({ audit, undone }: Items): Step[] {
 
 /**
  * Uses up the key of a request, whatever becomes of its writes, unless an earlier
- * request holds it. `answers` holds the new write IDs, so it also tells whose key it is.
+ * request holds it. `response` holds the new write IDs, so it also tells whose key it is.
  */
-export function claimKey(d1: D1Database, request: KeyedRequest, answers: string) {
+export function claimKey(d1: D1Database, request: KeyedRequest, response: string) {
   return d1
     .prepare(
       `INSERT INTO idempotency_keys (key, request_hash, response, expires_at, created_at)
@@ -141,7 +141,7 @@ export function claimKey(d1: D1Database, request: KeyedRequest, answers: string)
     .bind(
       request.key,
       request.requestHash,
-      answers,
+      response,
       request.expiresAt.getTime(),
       request.createdAt.getTime(),
     );
@@ -152,7 +152,7 @@ export function forgetExpired(d1: D1Database, { createdAt }: KeyedRequest) {
 }
 
 /** Records the writes that are to be made, and returns the ID of each. */
-export function decide(d1: D1Database, items: Items, claim?: { key: string; answers: string }) {
+export function decide(d1: D1Database, items: Items, claim?: { key: string; response: string }) {
   const refused = needed([
     stale(items, 'title'),
     stale(items, 'stub'),
@@ -183,7 +183,7 @@ export function decide(d1: D1Database, items: Items, claim?: { key: string; answ
     .bind(
       JSON.stringify(items.audit),
       ...refused.map(({ list }) => JSON.stringify(list)),
-      ...(claim ? [claim.key, claim.answers] : []),
+      ...(claim ? [claim.key, claim.response] : []),
     );
 }
 

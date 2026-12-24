@@ -51,6 +51,7 @@ const request = (values: Partial<KeyedRequest> = {}): KeyedRequest => ({
   requestHash: 'hash',
   createdAt: new Date(1000),
   expiresAt: new Date(2000),
+  reply: 'What came of it',
   ...values,
 });
 
@@ -159,6 +160,47 @@ describe.each(implementations)('%s', (_name, create) => {
         [],
         [],
       ]);
+    });
+
+    test('are found by a name with no letters or digits only if it is exactly that', async () => {
+      const plus = make.title({ name: '+' });
+      const other = make.title({ name: 'Plus', alternativeNames: ['!', '+'] });
+      const more = make.title({ name: '+ +', originalName: '…' });
+      await save(...[plus, other, more].map((title) => make.creation({ title })));
+
+      const matches = await storage.library.matchNames(['+', 'plus', '…', '-', '++']);
+
+      expect(matches.map(({ entries }) => entries.map(({ title }) => title.id).sort())).toEqual([
+        [plus.id, other.id],
+        [other.id],
+        [more.id],
+        [],
+        [],
+      ]);
+    });
+
+    test('are found by a name of only signs, whichever of them JSON escapes', async () => {
+      const signs = ['"', '\\', '\\"', '"\\', '/', '…', '%', '_', '","', "'", '”'];
+      const titles = signs.flatMap((sign) => [
+        make.title({ name: sign }),
+        make.title({ name: 'Other', alternativeNames: ['First', sign, `${sign}a`] }),
+        // It holds the sign, and is not called that.
+        make.title({
+          name: 'Other',
+          alternativeNames: [`a${sign}b`, `a"${sign}`, `${sign}${sign}`],
+        }),
+      ]);
+      await save(...titles.map((title) => make.creation({ title })));
+
+      const matches = await storage.library.matchNames(signs);
+
+      const idsCalled = (sign: string) =>
+        titles
+          .filter(({ name, alternativeNames }) => [name, ...alternativeNames].includes(sign))
+          .map(({ id }) => id);
+      expect(matches.map(({ entries }) => entries.map(({ title }) => title.id).sort())).toEqual(
+        signs.map(idsCalled),
+      );
     });
 
     test('are matched by name up to a limit, and the result says if there were more', async () => {
@@ -619,6 +661,40 @@ describe.each(implementations)('%s', (_name, create) => {
       });
     });
 
+    test('refuses a write that cannot be made along with an earlier one', async () => {
+      const [gone, suggested, corrected] = [make.title(), make.title(), make.title()];
+      const stub = make.stub(corrected);
+      await save(
+        make.creation({ title: gone }),
+        make.creation({ title: suggested }),
+        make.creation({ title: corrected, stub }),
+      );
+      const series = { ...corrected, kind: 'series' } as const;
+      const viewing = make.change('viewing', null, make.viewing(stub, null));
+
+      const saved = await storage.library.save([
+        { changes: [make.change('title', gone, null)] },
+        make.creation({ suggestions: [make.suggestion(gone)] }),
+        make.creation({ suggestions: [make.suggestion(suggested)] }),
+        { changes: [make.change('title', suggested, null)] },
+        { changes: [make.change('title', corrected, series)] },
+        { changes: [make.edit(stub, {}).change, viewing] },
+        make.creation({ tasteRules: [make.tasteRule()] }),
+      ]);
+
+      expect(saved).toMatchObject({
+        results: [
+          { saved: true },
+          { saved: false, current: [] },
+          { saved: true },
+          { saved: false, current: [{ record: suggested }, { entity: 'suggestion' }] },
+          { saved: true },
+          { saved: false, current: [{ record: series }, { record: stub }] },
+          { saved: true },
+        ],
+      });
+    });
+
     test('keeps one of an external ID listed twice, and refuses it to a second title', async () => {
       const externalId = { provider: 'example', externalId: '1' };
       const first = make.title({ externalIds: [externalId, { ...externalId }] });
@@ -696,11 +772,28 @@ describe.each(implementations)('%s', (_name, create) => {
       });
       const before = await allChanges();
 
-      const repeated = { ...first, outcome: 'repeated' };
+      const repeated = { ...first, outcome: 'repeated', reply: 'What came of it', undone: [] };
       expect(await storage.library.save(writes(), request())).toEqual(repeated);
       expect(await storage.library.save([], request())).toEqual(repeated);
       expect(await storage.library.findRepeat(request())).toEqual(repeated);
       expect(await allChanges()).toEqual(before);
+    });
+
+    test('are told which of their writes were undone since', async () => {
+      const { library, changeLog } = storage;
+      const rules = [make.tasteRule(), make.tasteRule()];
+      const writes = rules.map((rule) => make.creation({ tasteRules: [rule] }));
+      await library.save(writes, request());
+      const [rule] = rules;
+      const [creation] = writes;
+      const [created] = creation?.changes ?? [];
+      if (!rule || !created) throw new Error('There is no rule');
+      await save({ changes: [make.change('taste_rule', rule, null)], undoes: [created.id] });
+
+      const undone = [(await changeLog.findChange(created.id))?.writeId];
+      const repeated = { outcome: 'repeated', undone, results: [{ saved: true }, { saved: true }] };
+      expect(await library.findRepeat(request())).toMatchObject(repeated);
+      expect(await library.save(writes, request())).toMatchObject(repeated);
     });
 
     test('are told when the key was used for something else', async () => {
@@ -725,6 +818,8 @@ describe.each(implementations)('%s', (_name, create) => {
       expect(await library.findRepeat(request({ createdAt: new Date(1999) }))).toEqual({
         outcome: 'repeated',
         results: [],
+        reply: 'What came of it',
+        undone: [],
       });
       expect(await library.findRepeat(later)).toBeNull();
       expect(await library.findRepeat(request({ key: 'other' }))).toBeNull();

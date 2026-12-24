@@ -61,14 +61,19 @@ test('reducing precision is valid, stable and never moves a date later', () => {
 });
 
 test.for([
-  ['Africa/Johannesburg', '2026-12-23T21:59:59Z', '2026-12-23', '2026-12-22'],
-  ['Africa/Johannesburg', '2026-12-23T22:00:00Z', '2026-12-24', '2026-12-23'],
+  ['Europe/Helsinki', '2026-12-23T21:59:59Z', '2026-12-23', '2026-12-22'],
+  ['Europe/Helsinki', '2026-12-23T22:00:00Z', '2026-12-24', '2026-12-23'],
   ['America/Los_Angeles', '2027-01-01T07:59:59Z', '2026-12-31', '2026-12-30'],
   // British Summer Time begins at 01:00 UTC on this day.
   ['Europe/London', '2026-03-28T23:59:59Z', '2026-03-28', '2026-03-27'],
   ['Europe/London', '2026-03-29T23:00:00Z', '2026-03-30', '2026-03-29'],
   // It ends at 01:00 UTC on this day, which is 25 hours long.
   ['Europe/London', '2026-10-25T23:30:00Z', '2026-10-25', '2026-10-24'],
+  // The first and the last place on earth where a day begins, 25 hours apart.
+  ['Pacific/Kiritimati', '2026-12-24T09:59:59Z', '2026-12-24', '2026-12-23'],
+  ['Pacific/Kiritimati', '2026-12-24T10:00:00Z', '2026-12-25', '2026-12-24'],
+  ['Pacific/Pago_Pago', '2026-12-24T10:59:59Z', '2026-12-23', '2026-12-22'],
+  ['Pacific/Pago_Pago', '2026-12-24T11:00:00Z', '2026-12-24', '2026-12-23'],
   ['UTC', '2028-03-01T00:00:00Z', '2028-03-01', '2028-02-29'],
 ] as const)('in %s at %s, today is %s and yesterday %s', ([zone, now, today, yesterday]) => {
   expect(todayIn(zone, new Date(now))).toBe(today);
@@ -76,7 +81,7 @@ test.for([
 });
 
 test('accepts only real time zones', () => {
-  expect(timeZoneSchema.safeParse('Africa/Johannesburg').success).toBe(true);
+  expect(timeZoneSchema.safeParse('Europe/Helsinki').success).toBe(true);
   expect(timeZoneSchema.safeParse('Middle/Earth').success).toBe(false);
   expect(timeZoneSchema.safeParse('').success).toBe(false);
   // An offset would be wrong for half the year wherever the clocks change.

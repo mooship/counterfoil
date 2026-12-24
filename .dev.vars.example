@@ -3,5 +3,7 @@ INSTANCE_NAME="Stubs"
 PUBLIC_ORIGIN="http://localhost:5173"
 CONTACT_URL="https://example.com/contact"
 WEB_ANALYTICS="off"
+# Yours, such as "Europe/London". It decides what day it is, and is UTC if left out.
+TIME_ZONE="UTC"
 # Too short on purpose, so that nothing starts until you replace it with: openssl rand -base64 32
 SETUP_TOKEN="replace-me"

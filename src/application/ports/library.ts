@@ -1,4 +1,5 @@
 import type { Change } from '#domain/change.ts';
+import type { LibraryRecord } from '#domain/library-record.ts';
 import type { Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
@@ -43,11 +44,6 @@ export type Write = {
   undoes?: readonly string[] | undefined;
 };
 
-type RecordOf<OneChange> = OneChange extends Change
-  ? { entity: OneChange['entity']; record: NonNullable<OneChange['after']> }
-  : never;
-export type LibraryRecord = RecordOf<Change>;
-
 export type WriteResult =
   /** The write ID finds what was written, through `ChangeLog.findWrite`. */
   | { saved: true; writeId: string }
@@ -64,12 +60,20 @@ export type KeyedRequest = {
   requestHash: string;
   createdAt: Date;
   expiresAt: Date;
+  /** Kept with the key and given back when the request is repeated. */
+  reply: string;
 };
 
 export type SaveResult =
   | { outcome: 'done'; results: WriteResult[] }
   /** The same request came before. Nothing was written now, and this is what happened then. */
-  | { outcome: 'repeated'; results: WriteResult[] }
+  | {
+      outcome: 'repeated';
+      results: WriteResult[];
+      reply: string;
+      /** The IDs of those writes that have been undone since. */
+      undone: string[];
+    }
   /** Another request came before with this key. Nothing was written. */
   | { outcome: 'key_reused' };
 
@@ -102,12 +106,15 @@ export type Library = {
    *
    * A write is refused if anything it relies on has changed: a record is no longer as
    * its `before` says, its title has gone or changed kind, a title to be deleted has
-   * gained a stub or suggestion, or another record has what only one may have.
+   * gained a stub or suggestion, or another record has what only one may have. It is
+   * also refused if an earlier write in the same save would take away what it relies on.
    *
    * The key of a request is used up whatever becomes of its writes. A save with no
    * writes is allowed, and uses up the key too.
    */
   save(writes: readonly Write[], request?: KeyedRequest): Promise<SaveResult>;
   /** What `save` would answer if this request came before, and null if it is new. */
-  findRepeat(request: KeyedRequest): Promise<Exclude<SaveResult, { outcome: 'done' }> | null>;
+  findRepeat(
+    request: Pick<KeyedRequest, 'key' | 'requestHash' | 'createdAt'>,
+  ): Promise<Exclude<SaveResult, { outcome: 'done' }> | null>;
 };

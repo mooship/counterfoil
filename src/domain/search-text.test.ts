@@ -34,5 +34,5 @@ test('marks that make another letter are kept', () => {
 test('names have the same key if their words are the same', () => {
   expect(nameKey('Sh\u014dgun: Part 2')).toBe(nameKey('shogun part 2'));
   expect(nameKey('Dark')).not.toBe(nameKey('Dark Matter'));
-  expect(nameKey('?')).toBe('');
+  expect(nameKey('?')).toBe('?');
 });

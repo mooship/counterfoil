@@ -51,6 +51,28 @@ type Candidate = {
   alternativeNames: string;
 };
 
+/** Reads every title, which is only worth it for a name that the search index cannot hold. */
+function findExact(db: DrizzleD1Database, names: readonly string[]): Promise<Candidate[]> {
+  // As a name is written in JSON. Looking for that is far cheaper than reading every list.
+  const wanted = [...new Set(names)].map((name) => [name, JSON.stringify(name)]);
+  return db.all<Candidate>(sql`
+    select wanted.value as key, titles.id, titles.name,
+      titles.original_name as originalName, titles.alternative_names as alternativeNames
+    from (
+      select value ->> 0 as value, value ->> 1 as written from json_each(${JSON.stringify(wanted)})
+    ) as wanted
+    cross join titles on titles.id in (
+      select id from titles as named
+      where wanted.value in (named.name, named.original_name)
+        or (
+          instr(named.alternative_names, wanted.written) > 0
+          and wanted.value in (select value from json_each(named.alternative_names))
+        )
+      order by id limit ${MAX_NAME_MATCHES + 1}
+    )
+  `);
+}
+
 type EntryReader = Pick<
   Library,
   'findEntries' | 'findEntryOfViewing' | 'findEntriesByExternalId' | 'matchNames'
@@ -87,10 +109,11 @@ export function createEntryReader(db: DrizzleD1Database): EntryReader {
     },
 
     async matchNames(names) {
+      const hasWords = (name: string) => wordsIn(name).length > 0;
       const phrases = new Map(
-        names.map((name) => [nameKey(name), wordsIn(name).join(' ')] as const),
+        names.filter(hasWords).map((name) => [nameKey(name), wordsIn(name).join(' ')] as const),
       );
-      phrases.delete('');
+      const wordless = names.filter((name) => !hasWords(name));
       // The index finds names that hold these words, the shortest names first. Whether the
       // words are the whole name is checked after.
       const candidates = await db.all<Candidate>(sql`
@@ -104,11 +127,12 @@ export function createEntryReader(db: DrizzleD1Database): EntryReader {
         )
         cross join titles on titles.id = title_search_rows.title_id
       `);
+      if (wordless.length > 0) candidates.push(...(await findExact(db, wordless)));
       const foundFor = (name: string) => {
         const found = candidates.filter(({ key }) => key === nameKey(name));
         const ids = found
           .filter(({ key, name: main, originalName, alternativeNames }) =>
-            [main, originalName ?? '', ...z.array(z.string()).parse(JSON.parse(alternativeNames))]
+            [main, originalName ?? main, ...z.array(z.string()).parse(JSON.parse(alternativeNames))]
               .map(nameKey)
               .includes(key),
           )

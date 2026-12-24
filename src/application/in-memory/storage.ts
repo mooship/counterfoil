@@ -1,5 +1,5 @@
 import { recordIdOf } from '#domain/change.ts';
-import { nameKey } from '#domain/search-text.ts';
+import { nameKey, wordsIn } from '#domain/search-text.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
 import {
   type Library,
@@ -19,7 +19,7 @@ function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
 }
 
 function nameKeysOf({ title }: LibraryEntry): string[] {
-  return [title.name, title.originalName ?? '', ...title.alternativeNames].map(nameKey);
+  return [title.name, title.originalName ?? title.name, ...title.alternativeNames].map(nameKey);
 }
 
 /** What tests of the use cases store things in. It keeps the same contract as D1. */
@@ -49,7 +49,9 @@ export function createInMemoryStorage(newId: NewId): {
         const key = nameKey(name);
         const entries = entriesIn(state).map((entry) => ({ entry, keys: nameKeysOf(entry) }));
         const containing = entries.filter(({ keys }) =>
-          keys.some((own) => key !== '' && ` ${own} `.includes(` ${key} `)),
+          wordsIn(name).length > 0
+            ? keys.some((own) => ` ${own} `.includes(` ${key} `))
+            : keys.includes(key),
         );
         return {
           entries: containing

@@ -15,4 +15,14 @@ export const stubSchema = recordSchema.extend({
   /** One more with every write to the stub or its viewings. */
   version: z.int().min(1),
 });
+/** The stub that a caller has seen. A number alone could belong to an earlier stub of the title. */
+export const seenStubSchema = z.strictObject({
+  id: stubSchema.shape.id,
+  version: stubSchema.shape.version,
+});
+
+export function isLatest(seen: z.infer<typeof seenStubSchema>, stub: Stub | null): boolean {
+  return seen.id === stub?.id && seen.version === stub.version;
+}
+
 export type Stub = z.infer<typeof stubSchema>;

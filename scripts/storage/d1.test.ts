@@ -70,6 +70,7 @@ const requestWith = (key: string) => ({
   requestHash: 'hash',
   createdAt: new Date(1000),
   expiresAt: new Date(2000),
+  reply: '',
 });
 
 test('a request that reads and writes 25 items stays far below the query limit', async () => {
