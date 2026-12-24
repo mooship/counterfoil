@@ -82,6 +82,13 @@ test('leaves the design gallery out', () => {
   expect(everything).not.toContain('Georgia');
 });
 
+test('drawing the library does not bring the schema library with it', () => {
+  const chunk = [...files].find(([name]) => /^assets\/stubs-.*\.js$/.test(name))?.[1] ?? '';
+
+  expect(chunk).toContain('torn');
+  expect(chunk).not.toContain('ZodLiteral');
+});
+
 test('preloads the Latin font and no other', () => {
   const html = files.get('index.html') ?? '';
   const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map(([link]) => link);
