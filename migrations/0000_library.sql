@@ -1,3 +1,5 @@
+-- WITHOUT ROWID is added by hand, because Drizzle cannot express it. With a row number,
+-- a change could be replaced through that number, past the triggers that protect it.
 CREATE TABLE `changes` (
 	`id` text PRIMARY KEY NOT NULL,
 	`actor` text NOT NULL,
@@ -12,7 +14,7 @@ CREATE TABLE `changes` (
 	CONSTRAINT "changes_actor" CHECK("changes"."actor" in ('owner', 'assistant')),
 	CONSTRAINT "changes_before" CHECK(json_valid("changes"."before")),
 	CONSTRAINT "changes_after" CHECK(json_valid("changes"."after"))
-);
+) WITHOUT ROWID;
 
 CREATE INDEX `changes_entity_id_id` ON `changes` (`entity_id`,`id`);
 CREATE TABLE `genres` (

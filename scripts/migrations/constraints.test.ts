@@ -186,6 +186,43 @@ test('a viewing has a season number for a series, and none for a film', async ()
   await setSeason(2, ofSeries);
 });
 
+test('a title or stub cannot change kind under its viewings', async () => {
+  const film = await insertTitle();
+  const series = await insertTitle({ kind: 'series' });
+  const stub = await insertStub({ title_id: film });
+  const run = (sql: string, ...values: string[]) =>
+    d1
+      .prepare(sql)
+      .bind(...values)
+      .run();
+  const setKind = (kind: string) => run('UPDATE titles SET kind = ? WHERE id = ?', kind, film);
+  const moveTo = (title: string) => run('UPDATE stubs SET title_id = ? WHERE id = ?', title, stub);
+
+  await setKind('series');
+  await setKind('film');
+  await moveTo(series);
+  await moveTo(film);
+  await insertViewing({ stub_id: stub });
+
+  const message = 'a series viewing needs a season number';
+  await expect(setKind('series')).rejects.toThrow(message);
+  await expect(moveTo(series)).rejects.toThrow(message);
+  await expect(
+    run(
+      "INSERT OR REPLACE INTO titles (id, kind, name, source, created_at, updated_at) VALUES (?, 'series', 'a', 'b', 1, 1)",
+      film,
+    ),
+  ).rejects.toThrow(message);
+  await expect(
+    run(
+      "INSERT OR REPLACE INTO stubs (id, title_id, status, created_at, updated_at) VALUES (?, ?, 'want', 1, 1)",
+      stub,
+      series,
+    ),
+  ).rejects.toThrow('cannot move by being replaced');
+  await moveTo(await insertTitle());
+});
+
 test('nothing that other rows depend on can be deleted', async () => {
   const title_id = await insertTitle();
   const stub_id = await insertStub({ title_id });
@@ -258,4 +295,18 @@ test('no foreign key cascades, so that rebuilding a table cannot delete its chil
     .all();
 
   expect(results).toEqual([{ on_delete: 'NO ACTION', on_update: 'NO ACTION' }]);
+});
+
+test('a change cannot be removed through its row number', async () => {
+  const id = await insertChange();
+  const other = await insertChange();
+  const attempts = [
+    `INSERT OR REPLACE INTO changes (rowid, id, actor, operation, entity, entity_id, created_at)
+     SELECT rowid, 'another', 'owner', 'a', 'b', 'c', 1 FROM changes WHERE id = '${id}'`,
+    `UPDATE OR REPLACE changes SET rowid = (SELECT rowid FROM changes WHERE id = '${id}') WHERE id = '${other}'`,
+  ];
+
+  for (const sql of attempts) await expect(d1.prepare(sql).run()).rejects.toThrow('rowid');
+  const kept = d1.prepare('SELECT count(*) AS n FROM changes WHERE id IN (?, ?)').bind(id, other);
+  expect(await kept.first('n')).toBe(2);
 });

@@ -3,12 +3,13 @@ type Token = { text: string; start: number; end: number };
 
 export type Statement = { text: string; tokens: Token[] };
 
+// SQLite skips a byte-order mark like a space, so it must not hide the word after it.
 const tokenPattern =
-  /--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\w$\u0080-\uffff]+|<>|[<>=!]=|\S/g;
+  /\uFEFF|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|[\w$\u0080-\uffff]+|<>|[<>=!]=|\S/g;
 
 function tokensIn(sql: string): Token[] {
   return [...sql.matchAll(tokenPattern)]
-    .filter(([text]) => !text.startsWith('--') && !text.startsWith('/*'))
+    .filter(([text]) => !/^(\uFEFF|--|\/\*)/.test(text))
     .map((match) => ({
       text: match[0],
       start: match.index,
@@ -22,12 +23,13 @@ export const keyword = (token: Token | undefined) => token?.text.toUpperCase();
 /** What a name refers to, however it is quoted. SQLite ignores the case of names. */
 export function bareName(token: Token | undefined): string {
   const name = token?.text ?? '';
-  return (/^["`[]/.test(name) ? name.slice(1, -1) : name).toLowerCase();
+  return (/^["'`[]/.test(name) ? name.slice(1, -1) : name).toLowerCase();
 }
 
 function createsTrigger(tokens: readonly Token[]): boolean {
   const [first, second, third] = tokens.map(keyword);
-  return first === 'CREATE' && (second === 'TRIGGER' || third === 'TRIGGER');
+  const isTemporary = second === 'TEMP' || second === 'TEMPORARY';
+  return first === 'CREATE' && (isTemporary ? third : second) === 'TRIGGER';
 }
 
 /** Splits SQL at its semicolons, except for those inside a trigger. */
@@ -56,4 +58,16 @@ export function statementsIn(sql: string): Statement[] {
   }
   finish();
   return statements;
+}
+
+/** What a trigger will run, or nothing if the statement does not make one. */
+export function triggerBody({ text, tokens }: Statement): Statement[] {
+  const [first] = tokens;
+  const end = tokens.at(-1);
+  // After a dot it is the name of a column.
+  const begin = tokens.find(
+    (token, index) => keyword(token) === 'BEGIN' && tokens[index - 1]?.text !== '.',
+  );
+  if (!(createsTrigger(tokens) && first && begin && end)) return [];
+  return statementsIn(text.slice(begin.end - first.start, end.start - first.start));
 }

@@ -22,7 +22,9 @@ function rebuild(table: string, { withTriggers = true } = {}): string {
       sql.startsWith(`CREATE TABLE \`${table}\``) ||
       (/^CREATE (UNIQUE )?INDEX/.test(sql) && sql.includes(` ON \`${table}\` `)),
   );
-  const triggers = statements.filter((sql) => new RegExp(`^CREATE .* ON ${table}\\b`).test(sql));
+  const triggers = statements.filter(
+    (sql) => sql.startsWith('CREATE TRIGGER') && /\sON (\w+)/.exec(sql)?.[1] === table,
+  );
   const [createTable, ...indexes] = made;
   return [
     'PRAGMA defer_foreign_keys = ON',
@@ -56,7 +58,7 @@ async function upgradeWith(sql: string) {
   }
 }
 
-test.for(['titles', 'stubs', 'viewings', 'tags', 'stub_tags'])(
+test.for(['titles', 'stubs', 'viewings', 'tags', 'stub_tags', 'changes'])(
   'rebuilding %s keeps every row, foreign key and search trigger',
   async (table) => {
     expect(findDestructiveSql(rebuild(table)).map(({ kind }) => kind)).toEqual([
@@ -67,9 +69,55 @@ test.for(['titles', 'stubs', 'viewings', 'tags', 'stub_tags'])(
   },
 );
 
-test('a rebuild that forgets the search triggers is caught', async () => {
-  expect(await upgradeWith(rebuild('titles', { withTriggers: false }))).toMatchObject({
-    problems: [expect.stringContaining('The search index no longer follows titles')],
+test.for(['titles', 'viewings', 'changes'])(
+  'a rebuild of %s that forgets its triggers is caught',
+  async (table) => {
+    const { problems } = await upgradeWith(rebuild(table, { withTriggers: false }));
+
+    expect(problems).toContainEqual(
+      expect.stringMatching(new RegExp(`The trigger ${table}_\\w+ is gone`)),
+    );
+  },
+);
+
+test('a trigger or view may be lost or changed only by naming it', async () => {
+  const { problems } = await upgradeWith(
+    'DROP TRIGGER changes_no_delete; DROP TABLE changes; CREATE TABLE changes (id text);',
+  );
+  expect(problems.filter((problem) => problem.includes('trigger'))).toEqual([
+    expect.stringContaining('changes_no_replace is gone'),
+    expect.stringContaining('changes_no_update is gone'),
+  ]);
+
+  // Dropping the table takes the trigger with it, so this changes it without a word.
+  const quietly = rebuild('changes').replace("'changes are append-only", "'changes are permanent");
+  expect((await upgradeWith(quietly)).problems).toEqual([
+    expect.stringMatching(/The trigger changes_no_\w+ has changed/),
+  ]);
+
+  const openly = `DROP VIEW title_search_text; CREATE VIEW title_search_text AS SELECT 1 AS row_number,
+    '' AS names, '' AS alternative_names, '' AS reactions, '' AS tags;`;
+  expect((await upgradeWith(openly)).problems.join()).not.toContain('The view');
+});
+
+test('deleting from one table does not excuse losing rows from another', async () => {
+  const emptied = rebuild('suggestions').replace('FROM held', 'FROM held WHERE 0');
+
+  expect(await upgradeWith(`DELETE FROM idempotency_keys;\n${emptied}`)).toMatchObject({
+    problems: [expect.stringContaining('suggestions had 1 rows and now has 0')],
+  });
+});
+
+test('a rebuild that blanks a column is caught', async () => {
+  const blanked = rebuild('titles').replace(
+    'SELECT * FROM held',
+    `SELECT id, kind, name, original_name, alternative_names, year, end_year, runtime_minutes,
+       original_language, NULL, image_ref, source, source_licence, refreshed_at, created_at, updated_at
+     FROM held`,
+  );
+
+  expect(await upgradeWith(blanked)).toMatchObject({
+    problems: [expect.stringContaining('Some rows of titles have changed')],
   });
 });
 
@@ -113,17 +161,18 @@ test.for([
     'update',
     'Some rows of tags have changed.',
   ],
-] as const)('%s is a loss, unless the SQL says so', ([, after, kind, problem]) => {
+] as const)('%s is a loss, unless the SQL says so of that table', ([, after, kind, problem]) => {
   const before = rows({ id: 1, name: 'a' }, { id: 2, name: 'b' });
 
-  expect(lossProblems(before, after, new Set())).toEqual([problem]);
-  expect(lossProblems(before, after, new Set([kind]))).toEqual([]);
+  expect(lossProblems(before, after, [])).toEqual([problem]);
+  expect(lossProblems(before, after, [{ kind, name: 'stubs', statement: '' }])).toEqual([problem]);
+  expect(lossProblems(before, after, [{ kind, name: 'tags', statement: '' }])).toEqual([]);
 });
 
 test('added rows and columns are no loss', () => {
   const after = rows({ id: 2, name: 'b', colour: 1 }, { id: 1, name: 'a', colour: null });
 
-  expect(lossProblems(rows({ id: 1, name: 'a' }), after, new Set())).toEqual([]);
+  expect(lossProblems(rows({ id: 1, name: 'a' }), after, [])).toEqual([]);
 });
 
 let repository: string;
@@ -172,6 +221,14 @@ test('fails when the migrations and the Drizzle schema disagree', async () => {
   expect(problems).toContain('scripts/migrations/seed.sql has no rows for extra.');
 });
 
+test('fails when the seed leaves a column empty in every row', async () => {
+  addMigration('ALTER TABLE stubs ADD COLUMN mood text;');
+
+  expect((await checkMigrations(repository, none)).problems).toContain(
+    'scripts/migrations/seed.sql gives stubs.mood no value in any row.',
+  );
+});
+
 test('fails when a constraint in the Drizzle schema is not in the migrations', async () => {
   const weaker = [...current.migrations].map(([file, sql]) => [
     file,
@@ -207,6 +264,7 @@ test('reports destructive SQL in new migrations, without failing for it', async 
       {
         file: '9999_next.sql',
         kind: 'delete',
+        name: 'viewings',
         statement: "DELETE FROM viewings WHERE id = 'viewing-film'",
       },
     ],

@@ -1,7 +1,16 @@
-import { bareName, keyword, type Statement, statementsIn } from './sql.ts';
+import { bareName, keyword, type Statement, statementsIn, triggerBody } from './sql.ts';
 
 export type DestructiveSql = {
-  kind: 'drop table' | 'rebuild table' | 'drop column' | 'delete' | 'update';
+  kind:
+    | 'drop table'
+    | 'rebuild table'
+    | 'drop column'
+    | 'drop trigger'
+    | 'drop view'
+    | 'delete'
+    | 'update';
+  /** The table that loses something, or the trigger or view that is dropped, in lower case. */
+  name: string;
   statement: string;
 };
 
@@ -41,44 +50,62 @@ function verbOf(words: readonly (string | undefined)[]): number {
   });
 }
 
-function kindOf(
+function destructionIn(
   statement: Statement,
   tablesNamed: ReadonlySet<string | null>,
-): DestructiveSql['kind'] | null {
+): DestructiveSql | null {
   const words = statement.tokens.map(keyword);
   const verb = verbOf(words);
+  const found = (kind: DestructiveSql['kind'], position: number): DestructiveSql => ({
+    kind,
+    name: tableAt(statement, position).name,
+    statement: statement.text,
+  });
+  const afterConflictRule = words[verb + 1] === 'OR' ? verb + 3 : verb + 1;
 
   switch (words[verb]) {
     case 'DROP':
+      if (words[1] === 'TRIGGER') return found('drop trigger', 2);
+      if (words[1] === 'VIEW') return found('drop view', 2);
       if (words[1] !== 'TABLE') return null;
-      return tablesNamed.has(tableAt(statement, 2).name) ? 'rebuild table' : 'drop table';
+      return found(tablesNamed.has(tableAt(statement, 2).name) ? 'rebuild table' : 'drop table', 2);
     case 'ALTER':
-      return words[tableAt(statement, 2).next] === 'DROP' ? 'drop column' : null;
+      return words[tableAt(statement, 2).next] === 'DROP' ? found('drop column', 2) : null;
     case 'DELETE':
     // Replacing a row deletes the one it conflicts with.
     case 'REPLACE':
-      return 'delete';
+      return found('delete', verb + 2);
     case 'UPDATE':
-      return 'update';
+      return found('update', afterConflictRule);
     case 'INSERT':
-      if (words[verb + 1] === 'OR' && words[verb + 2] === 'REPLACE') return 'delete';
+      if (words[verb + 2] === 'REPLACE') return found('delete', afterConflictRule + 1);
       return words.some((word, index) => word === 'DO' && words[index + 1] === 'UPDATE')
-        ? 'update'
+        ? found('update', afterConflictRule + 1)
         : null;
     default:
       return null;
   }
 }
 
+function writesRows({ tokens }: Statement): boolean {
+  const words = tokens.map(keyword);
+  return /^(INSERT|REPLACE|UPDATE|DELETE)$/.test(words[verbOf(words)] ?? '');
+}
+
 /**
- * Finds SQL that can lose or rewrite what is stored. It prefers a false alarm to
- * a miss, except that it leaves out what a trigger would do when it runs later.
+ * Finds SQL that can lose or rewrite what is stored, or that drops a trigger or
+ * view. It prefers a false alarm to a miss: what a new trigger does counts
+ * whenever anything is written after it, whether or not that would fire it.
  */
 export function findDestructiveSql(sql: string): DestructiveSql[] {
   const statements = statementsIn(sql);
   const tablesNamed = new Set(statements.map(tableNamedBy));
-  return statements.flatMap((statement) => {
-    const kind = kindOf(statement, tablesNamed);
-    return kind ? [{ kind, statement: statement.text }] : [];
-  });
+  const lastWrite = statements.findLastIndex(writesRows);
+  return statements
+    .flatMap((statement, index) => [
+      statement,
+      ...(index < lastWrite ? triggerBody(statement) : []),
+    ])
+    .map((statement) => destructionIn(statement, tablesNamed))
+    .filter((found) => found !== null);
 }

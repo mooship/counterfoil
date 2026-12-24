@@ -34,7 +34,11 @@ SELECT
 FROM titles
 JOIN title_search_rows ON title_search_rows.title_id = titles.id;
 
+-- INSERT OR REPLACE removes the old row without running any delete trigger, so the
+-- insert triggers must also clear what the old row left in the index.
 CREATE TRIGGER titles_search_insert AFTER INSERT ON titles BEGIN
+	DELETE FROM title_search WHERE rowid = (SELECT row_number FROM title_search_rows WHERE title_id = NEW.id);
+	DELETE FROM title_search_rows WHERE title_id = NEW.id;
 	INSERT INTO title_search_rows (title_id) VALUES (NEW.id);
 	INSERT INTO title_search (rowid, names, alternative_names, reactions, tags)
 	SELECT row_number, names, alternative_names, reactions, tags FROM title_search_text
@@ -53,7 +57,7 @@ CREATE TRIGGER titles_search_delete AFTER DELETE ON titles BEGIN
 	DELETE FROM title_search_rows WHERE title_id = OLD.id;
 END;
 
-CREATE TRIGGER stubs_search_insert AFTER INSERT ON stubs WHEN NEW.reaction IS NOT NULL BEGIN
+CREATE TRIGGER stubs_search_insert AFTER INSERT ON stubs BEGIN
 	UPDATE title_search SET reactions = (
 		SELECT reactions FROM title_search_text WHERE row_number = title_search.rowid
 	)
@@ -74,7 +78,7 @@ CREATE TRIGGER stubs_search_delete AFTER DELETE ON stubs WHEN OLD.reaction IS NO
 	WHERE rowid = (SELECT row_number FROM title_search_rows WHERE title_id = OLD.title_id);
 END;
 
-CREATE TRIGGER viewings_search_insert AFTER INSERT ON viewings WHEN NEW.reaction IS NOT NULL BEGIN
+CREATE TRIGGER viewings_search_insert AFTER INSERT ON viewings BEGIN
 	UPDATE title_search SET reactions = (
 		SELECT reactions FROM title_search_text WHERE row_number = title_search.rowid
 	)
@@ -134,7 +138,7 @@ CREATE TRIGGER stub_tags_search_delete AFTER DELETE ON stub_tags BEGIN
 	);
 END;
 
--- Tags need no insert or delete trigger: a tag is searchable only through its links.
+-- Tags need no delete trigger, because a tag in use cannot be deleted.
 CREATE TRIGGER tags_search_update AFTER UPDATE OF name ON tags BEGIN
 	UPDATE title_search SET tags = (
 		SELECT tags FROM title_search_text WHERE row_number = title_search.rowid
@@ -145,6 +149,31 @@ CREATE TRIGGER tags_search_update AFTER UPDATE OF name ON tags BEGIN
 		JOIN title_search_rows ON title_search_rows.title_id = stubs.title_id
 		WHERE stub_tags.tag_id = NEW.id
 	);
+END;
+
+CREATE TRIGGER tags_search_insert AFTER INSERT ON tags BEGIN
+	UPDATE title_search SET tags = (
+		SELECT tags FROM title_search_text WHERE row_number = title_search.rowid
+	)
+	WHERE rowid IN (
+		SELECT title_search_rows.row_number FROM stub_tags
+		JOIN stubs ON stubs.id = stub_tags.stub_id
+		JOIN title_search_rows ON title_search_rows.title_id = stubs.title_id
+		WHERE stub_tags.tag_id = NEW.id
+	);
+END;
+
+-- A replaced row that moved would leave its words with the title it came from.
+CREATE TRIGGER stubs_no_move_by_replace BEFORE INSERT ON stubs
+WHEN EXISTS (SELECT 1 FROM stubs WHERE id = NEW.id AND title_id <> NEW.title_id)
+BEGIN
+	SELECT RAISE(ABORT, 'a stub cannot move by being replaced: update its title_id');
+END;
+
+CREATE TRIGGER viewings_no_move_by_replace BEFORE INSERT ON viewings
+WHEN EXISTS (SELECT 1 FROM viewings WHERE id = NEW.id AND stub_id <> NEW.stub_id)
+BEGIN
+	SELECT RAISE(ABORT, 'a viewing cannot move by being replaced: update its stub_id');
 END;
 
 CREATE TRIGGER viewings_season_insert BEFORE INSERT ON viewings
@@ -158,6 +187,33 @@ END;
 CREATE TRIGGER viewings_season_update BEFORE UPDATE OF stub_id, season_number ON viewings
 WHEN (NEW.season_number IS NULL) <> (
 	SELECT titles.kind = 'film' FROM stubs JOIN titles ON titles.id = stubs.title_id WHERE stubs.id = NEW.stub_id
+)
+BEGIN
+	SELECT RAISE(ABORT, 'a series viewing needs a season number, and a film viewing has none');
+END;
+
+CREATE TRIGGER titles_season_insert AFTER INSERT ON titles
+WHEN EXISTS (
+	SELECT 1 FROM viewings JOIN stubs ON stubs.id = viewings.stub_id
+	WHERE stubs.title_id = NEW.id AND (viewings.season_number IS NULL) <> (NEW.kind = 'film')
+)
+BEGIN
+	SELECT RAISE(ABORT, 'a series viewing needs a season number, and a film viewing has none');
+END;
+
+CREATE TRIGGER titles_season_update AFTER UPDATE OF kind ON titles
+WHEN EXISTS (
+	SELECT 1 FROM viewings JOIN stubs ON stubs.id = viewings.stub_id
+	WHERE stubs.title_id = NEW.id AND (viewings.season_number IS NULL) <> (NEW.kind = 'film')
+)
+BEGIN
+	SELECT RAISE(ABORT, 'a series viewing needs a season number, and a film viewing has none');
+END;
+
+CREATE TRIGGER stubs_season_update AFTER UPDATE OF title_id ON stubs
+WHEN EXISTS (
+	SELECT 1 FROM viewings JOIN titles ON titles.id = NEW.title_id
+	WHERE viewings.stub_id = NEW.id AND (viewings.season_number IS NULL) <> (titles.kind = 'film')
 )
 BEGIN
 	SELECT RAISE(ABORT, 'a series viewing needs a season number, and a film viewing has none');

@@ -155,6 +155,31 @@ test('takes reactions and tags along when a stub or viewing moves', async () => 
   expect(await search('gripping')).toEqual(['c']);
 });
 
+test('forgets the old words when a row is replaced', async () => {
+  const replace = (sql: string) => sql.replace('INSERT', 'INSERT OR REPLACE');
+  await run(title('a', 'Lighthouse'), stub('s', 'a', 'Gripping'), viewing('v', 's', 'Noisy'));
+  await run(tag('t', 'cosy'), link('s', 't'));
+
+  await run(replace(stub('s', 'a')));
+  expect(await search('gripping')).toEqual([]);
+
+  await run(replace(viewing('v', 's', 'Noisy')).replace("'Noisy'", 'NULL'));
+  expect(await search('noisy')).toEqual([]);
+
+  await run(replace(tag('t', 'snug')));
+  expect(await search('cosy')).toEqual([]);
+  expect(await search('snug')).toEqual(['a']);
+
+  await run(replace(title('a', 'Harbour')));
+  expect(await search('lighthouse')).toEqual([]);
+  expect(await search('harbour AND snug')).toEqual(['a']);
+  const indexed = d1.prepare('SELECT count(*) AS n FROM title_search');
+  expect(await indexed.first('n')).toBe(1);
+
+  await run(title('b', 'Other'), stub('r', 'b'));
+  await expect(run(replace(viewing('v', 'r', 'Moved')))).rejects.toThrow('cannot move');
+});
+
 test('a write that fails leaves the index as it was', async () => {
   await run(title('a', 'Lighthouse'));
 

@@ -8,6 +8,11 @@ test.for([
   ['drop table', 'drop table if exists main.`tags`'],
   ['drop table', '/* tidy up */ DROP/**/TABLE "tags";'],
   ['drop table', 'CREATE TABLE a (b);\n-- then\nDROP TABLE tags;'],
+  ['drop table', '\uFEFFDROP TABLE tags;'],
+  ['drop table', 'CREATE TABLE trigger (id text); DROP TABLE viewings;'],
+  ['drop table', 'CREATE UNIQUE INDEX trigger ON a (b); DROP TABLE viewings;'],
+  ['drop trigger', 'DROP TRIGGER IF EXISTS a;'],
+  ['drop view', 'DROP VIEW a;'],
   ['drop column', 'ALTER TABLE stubs DROP COLUMN colour;'],
   ['drop column', 'ALTER TABLE "main"."stubs" DROP colour;'],
   ['delete', 'DELETE FROM viewings WHERE rating IS NULL;'],
@@ -48,8 +53,8 @@ test('reports each destructive statement, and only those', () => {
     UPDATE d SET e = 1`;
 
   expect(findDestructiveSql(sql)).toEqual([
-    { kind: 'delete', statement: "DELETE FROM b\n      WHERE id = 'x;y'" },
-    { kind: 'update', statement: 'UPDATE d SET e = 1' },
+    { kind: 'delete', name: 'b', statement: "DELETE FROM b\n      WHERE id = 'x;y'" },
+    { kind: 'update', name: 'd', statement: 'UPDATE d SET e = 1' },
   ]);
 });
 
@@ -75,11 +80,39 @@ test.for([
   'ALTER TABLE a ADD COLUMN "drop" text;',
   'ALTER TABLE "drop" ADD COLUMN b text;',
   'ALTER TABLE a RENAME COLUMN b TO c;',
-  'DROP INDEX a; DROP TRIGGER b; DROP VIEW c;',
+  'DROP INDEX a;',
   "INSERT INTO a SELECT replace(b, 'x', 'y') FROM c;",
   'INSERT INTO a VALUES (1) ON CONFLICT DO NOTHING;',
   'WITH a AS (SELECT 1) INSERT INTO b SELECT * FROM a;',
   'PRAGMA defer_foreign_keys = ON;',
 ])('leaves harmless SQL alone: %s', (sql) => {
   expect(findDestructiveSql(sql)).toEqual([]);
+});
+
+const trigger = `CREATE TRIGGER t AFTER INSERT ON a WHEN NEW.begin > 1 BEGIN
+  DELETE FROM viewings;
+  UPDATE stubs SET rating = 1;
+END;`;
+
+test('finds what a new trigger does to rows when a later write could fire it', () => {
+  expect(findDestructiveSql(`${trigger} INSERT INTO a VALUES (2);`)).toEqual([
+    { kind: 'delete', name: 'viewings', statement: 'DELETE FROM viewings' },
+    { kind: 'update', name: 'stubs', statement: 'UPDATE stubs SET rating = 1' },
+  ]);
+  expect(findDestructiveSql(`INSERT INTO a VALUES (2); ${trigger}`)).toEqual([]);
+});
+
+test.for([
+  'DROP TABLE IF EXISTS main."Tags"',
+  "DROP TABLE 'tags'",
+  'ALTER TABLE tags DROP COLUMN name',
+  'DELETE FROM main.tags',
+  'REPLACE INTO tags VALUES (1)',
+  'INSERT OR REPLACE INTO [tags] VALUES (1)',
+  'INSERT INTO tags VALUES (1) ON CONFLICT DO UPDATE SET name = 1',
+  'UPDATE tags SET name = 1',
+  'UPDATE OR REPLACE tags SET name = 1',
+  'WITH a AS (SELECT 1) DELETE FROM tags',
+])('names the table in: %s', (sql) => {
+  expect(findDestructiveSql(sql).map(({ name }) => name)).toEqual(['tags']);
 });

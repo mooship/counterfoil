@@ -259,7 +259,10 @@ export const tasteRules = sqliteTable(
   ],
 );
 
-/** Append-only, enforced by triggers. Its UUIDv7 keys already sort by time. */
+/**
+ * Append-only, enforced by triggers and by WITHOUT ROWID, which only the
+ * migrations can say. Its UUIDv7 keys already sort by time.
+ */
 export const changes = sqliteTable(
   'changes',
   {

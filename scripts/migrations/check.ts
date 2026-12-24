@@ -8,7 +8,10 @@ import {
   foreignKeyProblems,
   lossProblems,
   readLibrary,
+  readTriggersAndViews,
   searchProblems,
+  seedProblems,
+  triggerAndViewProblems,
 } from './library.ts';
 import { type LocalDatabase, openLocalDatabases } from './local-d1.ts';
 import { driftProblems, snapshotProblems, sqlForSchema } from './schema-drift.ts';
@@ -37,11 +40,8 @@ function readLastSnapshot(repository: string): { tables?: unknown } {
 async function fromEmptyProblems(database: LocalDatabase, here: MigrationSet): Promise<string[]> {
   await database.migrate(here.migrations);
   await applySql(database.d1, here.seed);
-  const unseeded = [...(await readLibrary(database.d1))]
-    .filter(([, rows]) => rows.length === 0)
-    .map(([table]) => `scripts/migrations/seed.sql has no rows for ${table}.`);
   return [
-    ...unseeded,
+    ...seedProblems(await readLibrary(database.d1)),
     ...(await foreignKeyProblems(database.d1)),
     ...(await searchProblems(database.d1)),
   ];
@@ -57,9 +57,11 @@ export async function upgradeProblems(
   await migrate(main.migrations);
   await applySql(d1, main.seed);
   const before = await readLibrary(d1);
+  const triggersAndViews = await readTriggersAndViews(d1);
   await migrate(here);
   const problems = [
-    ...lossProblems(before, await readLibrary(d1), new Set(destructive.map(({ kind }) => kind))),
+    ...lossProblems(before, await readLibrary(d1), destructive),
+    ...triggerAndViewProblems(triggersAndViews, await readTriggersAndViews(d1), destructive),
     ...(await foreignKeyProblems(d1)),
     ...(await searchProblems(d1)),
   ];
