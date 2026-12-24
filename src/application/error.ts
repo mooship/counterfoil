@@ -9,6 +9,9 @@ export const errorMessages = {
   passkey_refused: 'That passkey was not accepted. Please try again.',
   setup_refused: 'Setup is closed, or the token is not right.',
   last_passkey: 'This is the only passkey. Add another before deleting it.',
+  app_refused:
+    'This app asked in a way that is not allowed. Start again from the app, and if that does not help, ask its maker.',
+  consent_expired: 'This page was open for too long, or something about the app has changed.',
   too_many_attempts: 'There have been too many attempts. Wait a minute, then try again.',
   not_found: 'There is nothing at this address.',
   key_reused: 'This key came with another request before, so nothing was written.',

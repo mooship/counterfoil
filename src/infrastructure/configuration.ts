@@ -8,6 +8,12 @@ function isOrigin(value: string): boolean {
   return url.protocol === 'https:' || url.hostname === 'localhost';
 }
 
+/** One exact address, with no pattern in it. */
+function isRedirectUri(value: string): boolean {
+  const url = URL.parse(value);
+  return url?.href === value && url.protocol === 'https:' && !/[*#@]/.test(value);
+}
+
 const environmentSchema = z.object({
   INSTANCE_NAME: z.string().trim().min(1).max(60),
   PUBLIC_ORIGIN: z.string().refine(isOrigin),
@@ -17,6 +23,12 @@ const environmentSchema = z.object({
   // so a token that someone thought up could be guessed without ever asking the server.
   SETUP_TOKEN: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
   TIME_ZONE: timeZoneSchema.default('UTC'),
+  // Optional, with a space between addresses. Claude and local programs need no entry.
+  EXTRA_REDIRECT_URIS: z
+    .string()
+    .prefault('')
+    .transform((text) => text.split(/\s+/).filter((uri) => uri !== ''))
+    .pipe(z.array(z.string().refine(isRedirectUri)).max(20)),
 });
 
 export type Configuration = {
@@ -26,6 +38,8 @@ export type Configuration = {
   webAnalytics: boolean;
   setupToken: string;
   timeZone: string;
+  /** Where apps may return to, besides Claude's address and the owner's own computer. */
+  redirectUris: string[];
 };
 
 export type ConfigurationResult =
@@ -50,6 +64,7 @@ export function readConfiguration(environment: unknown): ConfigurationResult {
       webAnalytics: data.WEB_ANALYTICS === 'on',
       setupToken: data.SETUP_TOKEN,
       timeZone: data.TIME_ZONE,
+      redirectUris: data.EXTRA_REDIRECT_URIS,
     },
   };
 }

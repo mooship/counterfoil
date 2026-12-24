@@ -1,11 +1,15 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
-import type { SignInPorts } from '#application/sign-in/ports.ts';
+import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { limitAttempts, requireOwnOrigin, requireSession } from './auth/guards.ts';
 import { ownerRoutes } from './auth/owner-routes.ts';
 import { publicAuthRoutes } from './auth/public-routes.ts';
 import { createSessionCookie } from './auth/session-cookie.ts';
+import { connectedAppRoutes } from './connect/app-routes.ts';
+import { consentRoutes } from './connect/consent-routes.ts';
+import { sendOAuthFailure } from './connect/oauth-failure.ts';
+import { type LoadPage, sendProblem } from './connect/page.ts';
 import { type ApiEnvironment, failure, type LoggedCode } from './failure.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { securityHeaders } from './security-headers.ts';
@@ -23,11 +27,18 @@ export type LogEntry = {
 
 /** What a correctly configured instance brings. */
 type Instance = {
+  instanceName: string;
   publicOrigin: string;
-  signIn: SignInPorts;
+  ports: ConnectPorts;
   library: LibraryPorts;
-  /** Whether one more sign-in attempt is allowed for this key. */
+  /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
+  oauth: { answer(request: Request): Promise<Response> };
+  /** The HTML of the app, which the consent page is made from. */
+  loadPage: LoadPage;
+  /** Whether one more attempt is allowed for this key. */
   allowAttempt: (key: string) => Promise<boolean>;
+  /** The same for the MCP server, which an app calls far more often than anyone signs in. */
+  allowMcpRequest: (key: string) => Promise<boolean>;
 };
 
 type ApiOptions = {
@@ -66,26 +77,48 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     }
   });
 
-  api.use((context, next) =>
-    instance ? next() : Promise.resolve(failure(context, 'misconfigured')),
-  );
+  api.on('ALL', ['/token', '/register'], (context, next) => {
+    context.set('sendFailure', sendOAuthFailure);
+    return next();
+  });
+  if (instance) {
+    api.use('/authorize', (context, next) => {
+      context.set('sendFailure', sendProblem(instance.loadPage));
+      return next();
+    });
+  }
+
+  api.use((context, next) => (instance ? next() : failure(context, 'misconfigured')));
   api.use(
     bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (context) => failure(context, 'too_large') }),
   );
 
   if (instance) {
-    const { publicOrigin, signIn, library, allowAttempt } = instance;
+    const { instanceName, publicOrigin, ports, library, oauth, loadPage } = instance;
+    const { allowAttempt, allowMcpRequest } = instance;
     const cookie = createSessionCookie(publicOrigin);
-    const needsSession = requireSession(signIn, cookie);
+    const needsSession = requireSession(ports, cookie);
     api.use('/api/*', requireOwnOrigin(publicOrigin));
-    api.use('/api/auth/*', limitAttempts(allowAttempt));
+    api.use('/api/auth/*', limitAttempts(allowAttempt, 'sign-in'));
     // Every other route is private unless named here, so that forgetting to protect one is not possible.
     api.use('/api/*', (context, next) =>
       context.req.path.startsWith('/api/auth/') ? next() : needsSession(context, next),
     );
-    api.route('/api/auth', publicAuthRoutes(signIn, cookie));
-    api.route('/api', ownerRoutes(signIn, cookie));
+    api.route('/api/auth', publicAuthRoutes(ports, cookie));
+    api.route('/api/connected-apps', connectedAppRoutes(ports));
+    api.route('/api', ownerRoutes(ports, cookie));
     api.route('/api', libraryRoutes(library));
+
+    api.use('/authorize', requireOwnOrigin(publicOrigin), limitAttempts(allowAttempt, 'authorize'));
+    api.route('/authorize', consentRoutes({ instanceName, ports, cookie, loadPage, allowAttempt }));
+
+    // An app calls these from servers of its own, so they have no session, cookie or origin.
+    const answerApp = (context: Context) => oauth.answer(context.req.raw);
+    api.all('/token', limitAttempts(allowAttempt, 'token'), answerApp);
+    api.all('/register', limitAttempts(allowAttempt, 'register'), answerApp);
+    api.all('/mcp', limitAttempts(allowMcpRequest, 'mcp'), answerApp);
+    api.all('/.well-known/oauth-authorization-server', answerApp);
+    api.all('/.well-known/oauth-protected-resource/mcp', answerApp);
   }
 
   api.get('/healthz', (context) => context.json({ status: 'ok' }));

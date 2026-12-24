@@ -9,6 +9,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import type { Scope } from '#domain/access.ts';
 import { type Actor, actorSchema, type ChangeEntity } from '#domain/change.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import { type Status, statusSchema } from '#domain/status.ts';
@@ -268,6 +269,8 @@ export const changes = sqliteTable(
   {
     id: id(),
     actor: text('actor').$type<Actor>().notNull(),
+    /** Which client it was, whatever it called itself. Not filled in yet. */
+    clientId: text('client_id'),
     clientName: text('client_name'),
     operation: text('operation').notNull(),
     entity: text('entity').$type<ChangeEntity>().notNull(),
@@ -384,4 +387,39 @@ export const setupReopenings = sqliteTable(
     check('setup_reopenings_id', oneOf(table.id, ['reopened'])),
     check('setup_reopenings_created_at', wholeNumber(table.createdAt, sql`>= 0`)),
   ],
+);
+
+/**
+ * Apps that the owner has let in. Their tokens are in KV, which can be a minute behind,
+ * so a token is good only while its app has a row here. Removing the row ends the
+ * connection at once, by hand too (docs/recovering-access.md).
+ */
+export const connectedApps = sqliteTable(
+  'connected_apps',
+  {
+    id: id(),
+    clientId: text('client_id').notNull(),
+    clientName: text('client_name').notNull(),
+    redirectHost: text('redirect_host').notNull(),
+    scopes: text('scopes', { mode: 'json' }).$type<Scope[]>().notNull(),
+    /** Null until the app has collected its first tokens, which it can do once. */
+    connectedAt: integer('connected_at', { mode: 'timestamp_ms' }),
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    ...timestamps(),
+  },
+  (table) => [
+    check(
+      'connected_apps_scopes',
+      sql`json_valid(${table.scopes}) and json_type(${table.scopes}) = 'array'`,
+    ),
+    check('connected_apps_expires_at', wholeNumber(table.expiresAt, sql`>= 0`)),
+  ],
+);
+
+/** One row at most: how many apps have registered themselves since `created_at`. */
+export const recentRegistrations = sqliteTable(
+  'recent_registrations',
+  { id: id(), count: integer('count').notNull(), ...timestamps() },
+  (table) => [check('recent_registrations_id', oneOf(table.id, ['recent']))],
 );

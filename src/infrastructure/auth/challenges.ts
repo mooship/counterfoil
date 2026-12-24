@@ -31,8 +31,8 @@ async function deriveKey(setupToken: string): Promise<CryptoKey> {
   );
 }
 
-function signedPart(body: Uint8Array, { purpose, sessionId }: ChallengeReason): Uint8Array {
-  const reason = new TextEncoder().encode(JSON.stringify([purpose, sessionId]));
+function signedPart(body: Uint8Array, { purpose, sessionId, about }: ChallengeReason): Uint8Array {
+  const reason = new TextEncoder().encode(JSON.stringify([purpose, sessionId, about]));
   return new Uint8Array([...body, ...reason]);
 }
 

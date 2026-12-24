@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from 'vitest';
+import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { acceptedIn, createTestLibrary } from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
-import type { SignInPorts } from '#application/sign-in/ports.ts';
 import { createApi, type LogEntry } from '../api.ts';
 
 const publicOrigin = 'https://stubs.example';
@@ -52,11 +52,15 @@ function createExample() {
         },
       },
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
-      signIn: {
+      ports: {
         secrets: { hash: async (token: string) => token },
         store: { findSession: async () => ({ id: 'session-1', updatedAt: new Date(0) }) },
         now: () => new Date(0),
-      } as unknown as SignInPorts,
+      } as unknown as ConnectPorts,
+      instanceName: 'Stubs',
+      oauth: { answer: async () => new Response(null) },
+      loadPage: async () => '',
+      allowMcpRequest: async () => true,
       allowAttempt: async () => true,
     },
     log: (entry) => logs.push(entry),
@@ -142,8 +146,20 @@ const lists = [
   'GET /api/changes',
 ];
 const reads = [...lists, 'GET /api/taste-profile', 'GET /api/titles/:id'];
-/** Tested with signing in, in scripts/sign-in. */
-const signInRoutes = /^\/api\/(auth|passkeys|sessions|sign-out)(\/|$)/;
+/** Tested with signing in, in scripts/sign-in, and with connecting apps, in scripts/connect. */
+const testedElsewhere = /^\/api\/(auth|passkeys|sessions|sign-out|connected-apps)(\/|$)/;
+/** What anyone may ask for. A route that is not here must be under /api, and so private. */
+const publicRoutes = [
+  'GET /healthz',
+  'ALL /authorize',
+  'GET /authorize',
+  'POST /authorize',
+  'ALL /token',
+  'ALL /register',
+  'ALL /mcp',
+  'ALL /.well-known/oauth-authorization-server',
+  'ALL /.well-known/oauth-protected-resource/mcp',
+];
 
 const routesOf = ({ api }: ReturnType<typeof createExample>) => [
   ...new Set(
@@ -155,7 +171,7 @@ const routesOf = ({ api }: ReturnType<typeof createExample>) => [
 
 describe('every route', () => {
   test('under /api needs a session unless it is for signing in, and every write this origin', async () => {
-    const routes = routesOf(example).filter((route) => route !== 'GET /healthz');
+    const routes = routesOf(example).filter((route) => !publicRoutes.includes(route));
     expect(routes.length).toBeGreaterThan(Object.keys(bodies).length);
     for (const route of routes) {
       const [method = '', path = ''] = route.split(' ');
@@ -183,7 +199,7 @@ describe('every route', () => {
 
   test('about the library is tested here', () => {
     const own = routesOf(example).filter(
-      (route) => route !== 'GET /healthz' && !signInRoutes.test(route.split(' ')[1] ?? ''),
+      (route) => !publicRoutes.includes(route) && !testedElsewhere.test(route.split(' ')[1] ?? ''),
     );
     expect(own.sort()).toEqual([...Object.keys(bodies), ...reads].sort());
   });

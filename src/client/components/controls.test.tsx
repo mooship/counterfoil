@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import '../design/global.css.ts';
 import { Button } from './button.tsx';
+import { Choice } from './choice.tsx';
 import { RatingInput } from './rating-input.tsx';
 import { Sheet } from './sheet.tsx';
 import { TextField } from './text-field.tsx';
@@ -10,6 +12,22 @@ import { TextField } from './text-field.tsx';
 function Rating() {
   const [value, setValue] = useState<number | null>(null);
   return <RatingInput label="Rating" name="rating" value={value} onValueChange={setValue} />;
+}
+
+function Access() {
+  const [value, setValue] = useState<'read' | 'write'>('read');
+  return (
+    <Choice
+      label="Access"
+      name="access"
+      value={value}
+      onValueChange={setValue}
+      options={[
+        { value: 'read', label: 'Read only', description: 'Changes nothing.' },
+        { value: 'write', label: 'Read and change' },
+      ]}
+    />
+  );
 }
 
 function Example() {
@@ -72,6 +90,47 @@ test('a rating is one choice, moved with the arrow keys', async () => {
 
   await expect.element(group.getByRole('radio', { name: '8', exact: true })).toBeChecked();
   await expect.element(group.getByRole('radio', { name: '7', exact: true })).not.toBeChecked();
+});
+
+test('a choice is made by pressing its words, or with the arrow keys', async () => {
+  const screen = await render(<Access />);
+  const group = screen.getByRole('radiogroup', { name: 'Access' });
+  const read = group.getByRole('radio', { name: 'Read only' });
+  const write = group.getByRole('radio', { name: 'Read and change' });
+  await expect.element(read).toBeChecked();
+  await expect.element(read).toHaveAccessibleDescription('Changes nothing.');
+
+  await screen.getByText('Read and change').click();
+  await expect.element(write).toBeChecked();
+
+  await userEvent.keyboard('{ArrowUp}');
+  await expect.element(read).toBeChecked();
+  await expect.element(read).toHaveFocus();
+});
+
+test('a choice that is missing says so, and has none to begin with', async () => {
+  const screen = await render(
+    <Choice
+      label="Access"
+      name="access"
+      value={null}
+      onValueChange={() => {}}
+      options={[{ value: 'read', label: 'Read only' }]}
+      error="Choose one."
+    />,
+  );
+  const group = screen.getByRole('radiogroup', { name: 'Access' });
+
+  await expect.element(group).toHaveAccessibleDescription('Choose one.');
+  await expect.element(group).toHaveAttribute('aria-invalid', 'true');
+  await expect.element(group.getByRole('radio')).not.toBeChecked();
+});
+
+test('each option of a choice is big enough to press', async () => {
+  const screen = await render(<Access />);
+
+  for (const option of screen.getByRole('radio').elements())
+    expect(option.closest('label')?.offsetHeight).toBeGreaterThanOrEqual(44);
 });
 
 test('a sheet takes focus, closes with Escape and gives focus back', async () => {

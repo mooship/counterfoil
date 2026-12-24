@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from 'hono';
+import type { Session } from '#application/ports/sign-in-store.ts';
 import type { SignInPorts } from '#application/sign-in/ports.ts';
 import { recogniseSession } from '#application/sign-in/session.ts';
 import { type ApiEnvironment, failure } from '../failure.ts';
@@ -25,14 +26,28 @@ export function requireOwnOrigin(publicOrigin: string): MiddlewareHandler<ApiEnv
  */
 export function limitAttempts(
   allowAttempt: (key: string) => Promise<boolean>,
+  kind: string,
 ): MiddlewareHandler<ApiEnvironment> {
   return async (context, next) => {
     if (!isWrite(context)) return next();
     const address = context.req.header('CF-Connecting-IP') ?? 'unknown';
-    if (!(await allowAttempt(`sign-in ${networkOf(address)}`)))
+    if (!(await allowAttempt(`${kind} ${networkOf(address)}`)))
       return failure(context, 'too_many_attempts');
     return next();
   };
+}
+
+/** The session of whoever sends this, with its cookie renewed if it is time to. */
+export async function readSession(
+  context: Context,
+  ports: SignInPorts,
+  cookie: SessionCookie,
+): Promise<Session | undefined> {
+  const token = cookie.read(context);
+  const used = token ? await recogniseSession(ports, token) : undefined;
+  if (!token || !used) return undefined;
+  if (used.isRenewed) cookie.write(context, token, used.session.expiresAt, ports.now());
+  return used.session;
 }
 
 export function requireSession(
@@ -40,11 +55,9 @@ export function requireSession(
   cookie: SessionCookie,
 ): MiddlewareHandler<ApiEnvironment> {
   return async (context, next) => {
-    const token = cookie.read(context);
-    const used = token ? await recogniseSession(ports, token) : undefined;
-    if (!token || !used) return failure(context, 'not_signed_in');
-    if (used.isRenewed) cookie.write(context, token, used.session.expiresAt, ports.now());
-    context.set('session', used.session);
+    const session = await readSession(context, ports, cookie);
+    if (!session) return failure(context, 'not_signed_in');
+    context.set('session', session);
     return next();
   };
 }

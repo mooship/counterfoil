@@ -19,6 +19,7 @@ test('reads a valid configuration', () => {
       webAnalytics: false,
       setupToken: 'an+invented+setup+token+for+the+tests+00001=',
       timeZone: 'UTC',
+      redirectUris: [],
     },
   });
 });
@@ -52,6 +53,11 @@ test.for([
   // Long enough, but words that someone chose.
   ['SETUP_TOKEN', 'correct horse battery staple and a few more words'],
   ['TIME_ZONE', 'Middle/Earth'],
+  ['EXTRA_REDIRECT_URIS', 'http://app.example/callback'],
+  ['EXTRA_REDIRECT_URIS', 'https://*.app.example/callback'],
+  ['EXTRA_REDIRECT_URIS', 'https://app.example/callback#part'],
+  ['EXTRA_REDIRECT_URIS', 'https://APP.example/callback'],
+  ['EXTRA_REDIRECT_URIS', 'https://app.example/a,https://app.example/b c'],
 ] as const)('refuses %s=%j without repeating the value', ([name, value]) => {
   const result = readConfiguration({ ...valid, [name]: value });
 
@@ -65,5 +71,15 @@ test('names every invalid value at once', () => {
 test("takes the owner's time zone, if there is one", () => {
   expect(readConfiguration({ ...valid, TIME_ZONE: 'Europe/Helsinki' })).toMatchObject({
     configuration: { timeZone: 'Europe/Helsinki' },
+  });
+});
+
+test('takes addresses that apps may return to, exactly as they are', () => {
+  const EXTRA_REDIRECT_URIS = 'https://app.example/callback  https://other.example/a?b=c';
+
+  expect(readConfiguration({ ...valid, EXTRA_REDIRECT_URIS })).toMatchObject({
+    configuration: {
+      redirectUris: ['https://app.example/callback', 'https://other.example/a?b=c'],
+    },
   });
 });

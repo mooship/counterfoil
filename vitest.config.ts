@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import { coverageExclusions, coverageFloors } from './coverage-policy.ts';
@@ -22,6 +23,13 @@ export default mergeConfig(
             include: ['{src,scripts,.claude/hooks}/**/*.test.ts'],
             exclude: ['src/client/**'],
             environment: 'node',
+            // This package imports a module that only Workers have.
+            server: { deps: { inline: ['@cloudflare/workers-oauth-provider'] } },
+            alias: {
+              'cloudflare:workers': fileURLToPath(
+                new URL('scripts/connect/cloudflare-workers.ts', import.meta.url),
+              ),
+            },
           },
         },
         {

@@ -6,6 +6,7 @@ import {
   startRegistration,
   WebAuthnError,
 } from '@simplewebauthn/browser';
+import type { Access } from '#domain/access.ts';
 import { unanswered } from '../server/unanswered.ts';
 
 /** What the owner is told when something fails. The code is the server's, if it was the server that refused. */
@@ -67,6 +68,27 @@ export async function signIn(): Promise<void> {
   );
   const proof = await startAuthentication({ optionsJSON });
   await send('POST', '/api/auth/sign-in', { proof });
+}
+
+/** Asked before the browser leaves to turn an app down, because offline it would end on a page of its own. */
+export async function checkConnection(): Promise<void> {
+  try {
+    await send('GET', '/healthz');
+  } catch {
+    throw new RequestFailed({
+      message:
+        'Nothing was connected. The server could not be reached, so the app does not know yet. You can close this page.',
+    });
+  }
+}
+
+/** A passkey's answer for this one app and this much access. Nothing is granted by it alone. */
+export async function proveForApp(query: string, access: Access): Promise<object> {
+  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
+    '/api/connected-apps/connection-options',
+    { query, access },
+  );
+  return startAuthentication({ optionsJSON });
 }
 
 export async function signOut(): Promise<void> {

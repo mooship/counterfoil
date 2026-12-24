@@ -25,9 +25,9 @@ INSERT INTO suggestions (id, title_id, reason, outcome, outcome_reason, created_
 INSERT INTO taste_rules (id, kind, text, active, created_at, updated_at) VALUES
 	('rule-1', 'avoid', 'no talking animals', 1, 1, 1),
 	('rule-2', 'prefer', 'anything with a lighthouse', 0, 1, 1);
-INSERT INTO changes (id, actor, client_name, operation, entity, entity_id, before, after, undone_at, created_at, write_id) VALUES
-	('change-1', 'assistant', 'Example', 'create', 'stub', 'stub-film', NULL, '{"rating":9}', NULL, 1, 'write-1'),
-	('change-2', 'owner', NULL, 'update', 'stub', 'stub-film', '{"rating":9}', '{"rating":8}', 3, 2, NULL);
+INSERT INTO changes (id, actor, client_name, operation, entity, entity_id, before, after, undone_at, created_at, write_id, client_id) VALUES
+	('change-1', 'assistant', 'Example', 'create', 'stub', 'stub-film', NULL, '{"rating":9}', NULL, 1, 'write-1', 'client-1'),
+	('change-2', 'owner', NULL, 'update', 'stub', 'stub-film', '{"rating":9}', '{"rating":8}', 3, 2, NULL, NULL);
 INSERT INTO idempotency_keys (key, request_hash, response, expires_at, created_at) VALUES ('key-1', 'hash', '{}', 10, 1);
 INSERT INTO passkeys (id, name, credential_id, public_key, counter, transports, last_used_at, created_at, updated_at) VALUES
 	('passkey-1', 'Example phone', 'credential-1', 'key-1', 4, '["internal"]', 6, 1, 6),
@@ -36,3 +36,7 @@ INSERT INTO sessions (id, token_hash, passkey_id, expires_at, created_at, update
 INSERT INTO used_challenges (challenge, expires_at, created_at) VALUES ('challenge-1', 9, 8);
 INSERT INTO used_setup_tokens (token_hash, created_at) VALUES ('setup-hash-1', 1);
 INSERT INTO setup_reopenings (id, created_at) VALUES ('reopened', 5);
+INSERT INTO connected_apps (id, client_id, client_name, redirect_host, scopes, connected_at, last_used_at, expires_at, created_at, updated_at) VALUES
+	('app-1', 'client-1', 'Example assistant', 'app.example', '["library:read","library:write"]', 2, 5, 30, 1, 5),
+	('app-2', 'client-2', 'Example tool', 'localhost:3118', '["library:read"]', NULL, NULL, 12, 2, 2);
+INSERT INTO recent_registrations (id, count, created_at, updated_at) VALUES ('recent', 2, 3, 4);
