@@ -23,6 +23,7 @@
       "Bash(gh variable set:*)",
       "Bash(gh api *AGENT_PAUSED*)",
       "Bash(git push *--force*)",
+      "Bash(git push *-f)",
       "Bash(git push *-f *)",
       "Bash(git push * +*)",
       "Bash(wrangler deploy:*)",
