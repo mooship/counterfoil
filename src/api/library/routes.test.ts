@@ -29,7 +29,7 @@ const record: CatalogueTitle = {
 
 type Reply = {
   // biome-ignore lint/suspicious/noExplicitAny: a test says itself what it expects to find.
-  error?: { code: string } & Record<string, any>;
+  error?: { code: string; message: string; isRepeat?: boolean; current?: any; items?: any };
   isRepeat?: boolean;
   // biome-ignore lint/suspicious/noExplicitAny: a test says itself what it expects to find.
   items?: any[];
@@ -293,6 +293,43 @@ describe('lists', () => {
     expect(JSON.stringify(example.logs)).not.toMatch(/pap|cosy/i);
   });
 
+  test.each([
+    ['text', { text: 'harb' }],
+    ['kind', { kind: 'series' }],
+    ['genre', { genre: 'crime' }],
+    ['language', { language: 'fr' }],
+    ['tag', { tag: 'cosy' }],
+    ['status', { statuses: ['paused'] }],
+    ['highest rating', { maxRating: 5 }],
+    ['first day', { watchedFrom: '2026-12-05' }],
+    ['days between', { watchedFrom: '2026-12-05', watchedTo: '2026-12-15' }],
+  ])('stubs are filtered by %s', async (_case, filter) => {
+    const { id } = await example.addTitle({
+      name: 'Paper Harbour',
+      kind: 'series',
+      genres: ['crime'],
+      originalLanguage: 'fr',
+    });
+    await example.log([
+      { titleId: id, seasonNumber: 1, watchedOn: '2026-12-10', datePrecision: 'day' },
+    ]);
+    await example.update([{ titleId: id, status: 'paused', rating: 3, tags: ['cosy'] }]);
+
+    const { reply } = await example.send('POST /api/stubs/search', { body: filter });
+
+    expect(reply.items?.map(({ title }) => title.name)).toEqual(['Paper Harbour']);
+  });
+
+  test('stubs are filtered by the lowest rating and the last day', async () => {
+    const { id } = await example.addTitle({ name: 'Paper Harbour' });
+    await example.log([{ titleId: id, watchedOn: '2026-12-10', datePrecision: 'day', rating: 3 }]);
+
+    for (const filter of [{ minRating: 8 }, { watchedTo: '2026-12-05' }]) {
+      const { reply } = await example.send('POST /api/stubs/search', { body: filter });
+      expect(reply.items?.map(({ title }) => title.id)).toEqual([titleId]);
+    }
+  });
+
   test('taste rules that are not active are listed apart', async () => {
     const { rule } = acceptedIn(await example.rule({ kind: 'avoid', text: 'gore', active: false }));
 
@@ -435,7 +472,7 @@ describe('writing', () => {
 
     expect(status).toBe(207);
     expect(reply.error).toMatchObject({ code: 'not_all_saved', isRepeat: false });
-    const items: { code?: string; outcome?: string; message?: string }[] = reply.error?.['items'];
+    const items: { code?: string; outcome?: string; message?: string }[] = reply.error?.items;
     expect(items.map((item) => item.code ?? item.outcome)).toEqual([
       'saved',
       'title_not_found',
@@ -447,6 +484,15 @@ describe('writing', () => {
       ...Array(3).fill('string'),
     ]);
     expect(example.logs.at(-1)).toMatchObject({ errorCode: 'not_all_saved' });
+  });
+
+  test('a batch that is refused whole is no success either', async () => {
+    const { status, reply } = await example.send('POST /api/viewings', {
+      body: { viewings: [{ titleId: nobody }, { titleId, seasonNumber: 1 }] },
+    });
+
+    expect([status, reply.error?.code]).toEqual([207, 'not_all_saved']);
+    expect(reply.items).toBeUndefined();
   });
 
   test('a batch holds at most 25 items', async () => {
@@ -479,7 +525,7 @@ describe('writing', () => {
       const sent = await example.send(route, { body: body() });
 
       expect([sent.status, sent.reply.error?.code]).toEqual([status, code]);
-      expect(sent.reply.error?.['message']).toEqual(expect.any(String));
+      expect(sent.reply.error?.message).toEqual(expect.any(String));
     },
   );
 
@@ -512,8 +558,29 @@ describe('writing', () => {
     const { id: other } = await example.addTitle({ name: 'Another' });
     const held = await link({ titleId: other });
     expect([held.status, held.reply.error?.code]).toEqual([409, 'held_by_another']);
-    expect(held.reply.error?.['current'][0].record.id).toBe(titleId);
+    expect(held.reply.error?.current[0].record.id).toBe(titleId);
     expect(example.logs.at(-1)).toMatchObject({ errorCode: 'held_by_another' });
     expect((await link({ provider: 'tmdb' })).status).toBe(400);
+  });
+
+  test('a link that loses a race answers with the title as it is now', async () => {
+    const { library } = example.ports;
+    const { save } = library;
+    library.save = async (...writes) => {
+      library.save = save;
+      await example.send('POST /api/titles/link', {
+        body: { titleId, provider: 'wikidata', externalId: 'Q900001' },
+      });
+      return save(...writes);
+    };
+
+    const { status, reply } = await example.send('POST /api/titles/link', {
+      body: { titleId, provider: 'wikidata', externalId: 'Q900001' },
+    });
+
+    expect([status, reply.error?.code]).toEqual([409, 'conflict']);
+    expect(reply.error?.current).toEqual([
+      { entity: 'title', record: expect.objectContaining({ id: titleId, source: 'wikidata' }) },
+    ]);
   });
 });
