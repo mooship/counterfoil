@@ -10,7 +10,7 @@ export default mergeConfig(
       retry: 0,
       coverage: {
         provider: 'istanbul',
-        include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+        include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', '.claude/hooks/*.ts'],
         exclude: coverageExclusions,
         thresholds: coverageFloors,
       },
@@ -19,7 +19,7 @@ export default mergeConfig(
           extends: true,
           test: {
             name: 'node',
-            include: ['{src,scripts}/**/*.test.ts'],
+            include: ['{src,scripts,.claude/hooks}/**/*.test.ts'],
             exclude: ['src/client/**'],
             environment: 'node',
           },

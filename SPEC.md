@@ -964,10 +964,10 @@ Claude works on its own by default. What limits it is how hard a mistake is to u
 | Level | Covers | Conditions |
 |---|---|---|
 | **Go** | Features, fixes, refactoring, tests, docs, UI, issues, patch and minor updates of existing dependencies; merging and releasing these | CI green, `code-reviewer` answered, `ui-reviewer` for UI, `verify` passed |
-| **Go carefully** | Auth, OAuth, MCP writes, additive migrations, deployment code, a new dependency; merging and releasing these | All of the above, plus `security-reviewer`, a fresh backup before any migration, and a note in the weekly summary |
-| **Ask first** | Spending money or changing plans; secrets, accounts and permissions; destructive migrations or any deletion of the owner's data; settled decisions; licence and privacy wording; merging outside contributors' work; the guardrails below | The owner approves in the issue |
+| **Go carefully** | Auth, OAuth, MCP writes, migrations, deployment code, a new dependency; merging and releasing these | All of the above, plus `security-reviewer`, a fresh backup before any migration, read back and checked before a destructive one, and a note in the weekly summary |
+| **Ask first** | Spending money or changing plans; secrets, accounts and permissions; any deletion of the owner's data other than by a reviewed migration; settled decisions; licence and privacy wording; merging outside contributors' work; the guardrails below | The owner approves in the issue |
 
-**Guardrails Claude may propose but not merge:** `AGENTS.md`, `CLAUDE.md`, `.claude/`, CI workflows, rulesets, `CODEOWNERS`, coverage floors, performance budgets, lint rules being loosened, and sections 14 and 18 of this document. An agent that can lower the bar will eventually find a good reason to. During W01 and W02 the owner reviews these once, as they are created.
+**Guardrails Claude may propose but not merge on its own review:** `AGENTS.md`, `CLAUDE.md`, `.claude/`, CI workflows, rulesets, `CODEOWNERS`, coverage floors, performance budgets, lint rules being loosened, and sections 14 and 18 of this document. An agent that can lower the bar will eventually find a good reason to. During W01 and W02 the owner reviews these once, as they are created.
 
 **Making choices.** When the spec is silent, take the simplest reversible option, record it on the pull request and continue. Write an ADR if it would be costly to undo. Batch questions into one `needs-owner` issue with a recommendation and a default, and work on something else meanwhile.
 
@@ -975,10 +975,11 @@ Claude works on its own by default. What limits it is how hard a mistake is to u
 
 - **This repository only.** Claude never reads from, writes to or changes settings on any other repository, organisation or account setting through this login. Every `gh` call names this repository.
 - **Local deny rules.** `.claude/settings.json` blocks commands Claude never needs: printing the token, changing authentication, deleting or transferring repositories, changing visibility, editing secrets or rulesets, force pushing, bypassing checks with an admin merge, and editing the settings file itself. A pre-command hook rejects `gh` calls aimed at another repository. The initial setup in 18.1 is done before these rules take effect. They catch mistakes; they are not a security boundary.
-- **Guardrail changes stay open.** Claude opens the pull request, labels it `needs-owner` and leaves it. CI adds that label to anything touching a guardrail path. Only the owner merges it.
+- **Guardrail changes get a second review.** Claude opens the pull request, labels it `needs-owner` and leaves it for the owner. CI adds that label to anything touching a guardrail path. The owner may hand these reviews to another Claude session. Claude then merges only the exact commit that session has cleared, with CI green, and never on its own review alone.
 - **Signed work.** Commits by Claude carry a `Co-Authored-By` trailer, and its issues and comments end with "Written by Claude". Anything unsigned from the owner's account is the owner speaking. Claude never writes an unsigned comment and never records an approval on the owner's behalf.
 - **No production credentials in the session.** Only the deployment workflow holds the Cloudflare token, scoped to this Worker and its storage. Claude does not use a local Wrangler login against production.
-- **Approvals.** A destructive migration waits for the owner's approval in GitHub. Claude never approves a deployment.
+- **Migrations.** The release workflow applies every migration, and none waits for approval. A migration that drops or rewrites data runs only after that release has made a backup and checked that it can be read. If either step fails, the release stops and the old version keeps serving.
+- **Approvals.** Claude never approves a deployment.
 - **Rollback.** A failed production check rolls the code back automatically and opens an issue.
 
 If outside contributors or several agents join later, move Claude to its own GitHub App. Then GitHub can enforce these rules itself.

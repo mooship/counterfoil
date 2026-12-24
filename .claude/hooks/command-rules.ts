@@ -1,0 +1,204 @@
+import { commandsIn } from './shell-commands.ts';
+
+const OWNER = 'mooship';
+const NAME = 'counterfoil';
+const REPOSITORY = `${OWNER}/${NAME}`;
+const nameTheRepository = `Name the repository: add -R ${REPOSITORY}.`;
+const settingsAreTheOwners =
+  'Only the owner changes repository settings, rulesets, secrets, variables and environments. That includes AGENT_PAUSED.';
+
+const approvals = 'Only the owner approves a pull request or a deployment.';
+
+const ownersSettings =
+  /\/(rulesets|branches\/[^/]+\/protection|secrets|variables|environments|transfer|permissions|collaborators|keys|hooks|default-setup|automated-security-fixes|vulnerability-alerts|private-vulnerability-reporting)(\/|\?|$)/;
+
+type Options = { values: Map<string, string[]>; positional: string[] };
+
+/** Separates options from positional words. Only the options in `takesValue` consume the next word. */
+function parseOptions(words: string[], takesValue: Record<string, string>): Options {
+  const values = new Map<string, string[]>();
+  const positional: string[] = [];
+  const add = (name: string, value: string) =>
+    values.set(name, [...(values.get(name) ?? []), value]);
+
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index] ?? '';
+    const [, long, longValue] = /^(--[\w-]+)(?:=([\s\S]*))?$/.exec(word) ?? [];
+    if (long) {
+      const needsNext = longValue === undefined && Object.values(takesValue).includes(long);
+      if (needsNext) index += 1;
+      add(long, longValue ?? (needsNext ? (words[index] ?? '') : ''));
+    } else if (/^-\w/.test(word)) {
+      // One word may join several flags, and end with one that takes a value: -iXPOST.
+      let joined = word.slice(1);
+      while (joined) {
+        const name = takesValue[`-${joined[0]}`];
+        joined = joined.slice(1);
+        if (!name) continue;
+        const attached = joined.replace(/^=/, '');
+        if (!attached) index += 1;
+        add(name, attached || (words[index] ?? ''));
+        break;
+      }
+    } else {
+      positional.push(word);
+    }
+  }
+  return { values, positional };
+}
+
+/** Options of other gh commands whose value could be mistaken for a target. */
+const ghOptions = {
+  '-R': '--repo',
+  '-b': '--body',
+  '-t': '--title',
+  '-n': '--notes',
+  '-F': '--body-file',
+  '-l': '--label',
+  '-q': '--jq',
+  '-S': '--search',
+  comment: '--comment',
+  description: '--description',
+  json: '--json',
+  subject: '--subject',
+};
+
+const apiOptions = {
+  '-X': '--method',
+  '-H': '--header',
+  '-f': '--raw-field',
+  '-F': '--field',
+  '-q': '--jq',
+  '-t': '--template',
+  '-p': '--preview',
+  input: '--input',
+  cache: '--cache',
+  hostname: '--hostname',
+};
+
+function graphqlProblem(fields: string[]): string | null {
+  const variables = new Map(
+    fields.map((field) => {
+      const equals = field.indexOf('=');
+      return [field.slice(0, equals), field.slice(equals + 1)];
+    }),
+  );
+  const query = variables.get('query') ?? '';
+  if (/\bmutation\b/.test(query)) return 'Use gh issue, gh pr or the REST API to change something.';
+
+  const reachesElsewhere =
+    /\bviewer\b|\b(user|organization|repositoryOwner|nodes?|search|resource|enterprise)\s*\(/;
+  const targets = [...query.matchAll(/\brepository\s*\(([^)]*)\)/g)].map(([, inside = '']) => {
+    const argument = (name: string) => {
+      const [, literal, variable = ''] =
+        new RegExp(`\\b${name}\\s*:\\s*(?:"([^"\\\\]*)\\\\?"|\\$(\\w+))`).exec(
+          inside.replaceAll('\\"', '"'),
+        ) ?? [];
+      return literal ?? variables.get(variable);
+    };
+    return `${argument('owner')}/${argument('name')}`;
+  });
+  const onlyThisRepository =
+    targets.length > 0 && targets.every((target) => target.toLowerCase() === REPOSITORY);
+  return onlyThisRepository && !reachesElsewhere.test(query)
+    ? null
+    : `A GraphQL query may only read repository(owner: "${OWNER}", name: "${NAME}").`;
+}
+
+function apiProblem(words: string[]): string | null {
+  const { values, positional } = parseOptions(words, apiOptions);
+  const endpoint = positional[0] ?? '';
+  const fields = [...(values.get('--raw-field') ?? []), ...(values.get('--field') ?? [])];
+  if (endpoint === 'graphql') return graphqlProblem(fields);
+  if (endpoint === 'rate_limit') return null;
+
+  let path = endpoint.replace(/^https:\/\/api\.github\.com/, '').replace(/^\//, '');
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    return nameTheRepository;
+  }
+  const [, repository, rest = ''] = /^repos\/([^/]+\/[^/?]+)(.*)$/.exec(path) ?? [];
+  if (!repository) return nameTheRepository;
+  if (repository.toLowerCase() !== REPOSITORY || path.includes('..')) return otherRepository(path);
+
+  const method = values.get('--method')?.at(-1) ?? '';
+  const writes = method
+    ? method.toUpperCase() !== 'GET'
+    : fields.length > 0 || values.has('--input');
+  if (!writes) return null;
+  if (/^\/pulls\/\d+\/merge/.test(rest)) return 'Merge with gh pr merge and --match-head-commit.';
+  if (/^\/pulls\/\d+\/reviews/.test(rest) && !fields.includes('event=COMMENT')) return approvals;
+  if (/\/pending_deployments/.test(rest)) return approvals;
+  return /^\/?(\?|$)/.test(rest) || ownersSettings.test(rest) ? settingsAreTheOwners : null;
+}
+
+function otherRepository(name: string): string {
+  return `This session may only use gh with ${REPOSITORY}, not ${name}.`;
+}
+
+function authProblem([action, ...rest]: string[]): string | null {
+  const printsToken = rest.some((word) => /^(-\w*t|--show-token)/.test(word));
+  return action === 'status' && !printsToken
+    ? null
+    : 'Only "gh auth status" is allowed, and never with the token.';
+}
+
+function ghProblem(words: string[]): string | null {
+  const [first = 'help', ...others] = words;
+  if (first === 'auth') return authProblem(others);
+  if (first === 'api') return apiProblem(others);
+  if (['--version', 'help', 'version'].includes(first)) return null;
+
+  const { values, positional } = parseOptions(words, ghOptions);
+  if (values.has('--help')) return null;
+  const [subject = '', action = '', ...targets] = positional;
+  const named = [
+    ...(values.get('--repo') ?? []),
+    ...targets.flatMap((word) => /^https:\/\/github\.com\/([^/]+\/[^/?#]+)/.exec(word)?.[1] ?? []),
+  ];
+  if (subject === 'repo' && targets[0] && named.length === 0) named.push(targets[0]);
+
+  const other = named.find((name) => name.toLowerCase() !== REPOSITORY);
+  if (other !== undefined) return otherRepository(other);
+  if (named.length === 0) return nameTheRepository;
+
+  const readsSettings = ['view', 'list', 'get', 'clone', 'check'].includes(action);
+  if (['repo', 'secret', 'variable', 'ruleset'].includes(subject) && !readsSettings) {
+    return settingsAreTheOwners;
+  }
+  if (subject !== 'pr') return null;
+  if (action === 'review' && words.some((word) => /^(-\w*a|--approve)/.test(word)))
+    return approvals;
+  return values.has('--admin') ? 'Never bypass a check with --admin.' : null;
+}
+
+const wranglerOptions = { '-c': '--config', '-e': '--env', cwd: '--cwd', name: '--name' };
+const changesProduction =
+  /^(deploy|publish|delete|rollback|secret (put|delete|bulk)|versions (deploy|upload|secret)|triggers deploy|pages (deploy|publish)|d1 (delete|time-travel restore)|kv namespace delete|r2 bucket delete)\b/;
+
+function wranglerProblem(words: string[]): string | null {
+  const { values, positional } = parseOptions(words, wranglerOptions);
+  const command = positional.join(' ');
+  const isOn = (flag: string) => values.has(flag) && values.get(flag)?.at(-1) !== 'false';
+  const touchesProduction =
+    (changesProduction.test(command) && !isOn('--dry-run')) ||
+    (isOn('--remote') && /^(d1|kv|r2)\b/.test(command));
+  return touchesProduction
+    ? 'Only the release workflow changes what is deployed: the Worker, its secrets and its data (SPEC.md 18.4).'
+    : null;
+}
+
+/** Returns why shell text must not run, or null. This catches mistakes, not a determined attacker. */
+export function commandProblem(shellText: string): string | null {
+  for (const [program, ...words] of commandsIn(shellText)) {
+    const wrangler = words.findIndex((word) => /^wrangler(@|$)/.test(word));
+    const runsPackages = ['bunx', 'npm', 'npx', 'pnpm', 'pnpx', 'yarn'].includes(program ?? '');
+    const problem =
+      (program === 'gh' && ghProblem(words)) ||
+      (program === 'wrangler' && wranglerProblem(words)) ||
+      (runsPackages && wrangler !== -1 && wranglerProblem(words.slice(wrangler + 1)));
+    if (problem) return problem;
+  }
+  return null;
+}

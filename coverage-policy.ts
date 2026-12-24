@@ -11,6 +11,7 @@ export const coverageExclusions = [
   'src/client/main.tsx',
   'scripts/commit-msg-hook.ts',
   'scripts/pull-request-title.ts',
+  '.claude/hooks/check-command.ts',
   '**/*.test.{ts,tsx}',
   '**/test-setup.ts',
 ];

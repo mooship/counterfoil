@@ -1,0 +1,64 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/settings.local.json)",
+      "Edit(/.claude/hooks/**)",
+      "Bash(gh auth login:*)",
+      "Bash(gh auth logout:*)",
+      "Bash(gh auth refresh:*)",
+      "Bash(gh auth setup-git:*)",
+      "Bash(gh auth switch:*)",
+      "Bash(gh auth token:*)",
+      "Bash(gh auth status *-t*)",
+      "Bash(gh auth status *--show-token*)",
+      "Bash(gh pr merge *--admin*)",
+      "Bash(gh repo archive:*)",
+      "Bash(gh repo delete:*)",
+      "Bash(gh repo edit:*)",
+      "Bash(gh repo rename:*)",
+      "Bash(gh secret delete:*)",
+      "Bash(gh secret set:*)",
+      "Bash(gh variable delete:*)",
+      "Bash(gh variable set:*)",
+      "Bash(gh api *AGENT_PAUSED*)",
+      "Bash(git push *--force*)",
+      "Bash(git push *-f)",
+      "Bash(git push *-f *)",
+      "Bash(git push * +*)",
+      "Bash(wrangler deploy:*)",
+      "Bash(wrangler rollback:*)",
+      "Bash(wrangler triggers deploy:*)",
+      "Bash(wrangler versions deploy:*)",
+      "Bash(wrangler versions upload:*)",
+      "Bash(npx wrangler deploy:*)",
+      "Bash(npx wrangler rollback:*)",
+      "Bash(npx wrangler triggers deploy:*)",
+      "Bash(npx wrangler versions deploy:*)",
+      "Bash(npx wrangler versions upload:*)",
+      "Bash(pnpm wrangler deploy:*)",
+      "Bash(pnpm wrangler rollback:*)",
+      "Bash(pnpm wrangler triggers deploy:*)",
+      "Bash(pnpm wrangler versions deploy:*)",
+      "Bash(pnpm wrangler versions upload:*)",
+      "Bash(pnpm exec wrangler deploy:*)",
+      "Bash(pnpm exec wrangler rollback:*)",
+      "Bash(pnpm exec wrangler triggers deploy:*)",
+      "Bash(pnpm exec wrangler versions deploy:*)",
+      "Bash(pnpm exec wrangler versions upload:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-command.ts\""
+          }
+        ]
+      }
+    ]
+  }
+}
