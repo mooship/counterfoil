@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { commitMessageProblem } from './commit-message.ts';
+import { commitMessageProblem, titleProblem } from './commit-message.ts';
 
 test.for([
   'feat: log a viewing',
@@ -19,6 +19,14 @@ test.for(['log a viewing', 'feature: log a viewing', 'feat:', 'feat:no space', '
   'rejects %j',
   (message) => {
     expect(commitMessageProblem(message)).toContain('Start the message with a type');
+  },
+);
+
+test.for(['Merge anything at all', 'Revert "feat: log a viewing"', 'fixup! feat: log a viewing'])(
+  'accepts %j as a local commit but not as a pull request title',
+  (message) => {
+    expect(commitMessageProblem(message)).toBeNull();
+    expect(titleProblem(message)).toContain('Start the message with a type');
   },
 );
 

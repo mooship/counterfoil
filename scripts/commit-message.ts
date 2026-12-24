@@ -15,10 +15,14 @@ const types = [
 const conventional = new RegExp(`^(${types.join('|')})(\\([a-z0-9-]+\\))?!?: \\S.*$`);
 const writtenByGit = /^(Merge|Revert|fixup!|squash!) /;
 
-/** Returns what is wrong with a commit message, or null when it is acceptable. */
+/** Returns what is wrong with a commit message, or null. Messages that Git writes itself are accepted. */
 export function commitMessageProblem(message: string): string | null {
   const subject = message.split('\n', 1)[0] ?? '';
-  if (writtenByGit.test(subject)) return null;
+  return writtenByGit.test(subject) ? null : titleProblem(subject);
+}
+
+/** Returns what is wrong with a pull request title, or null. It becomes a commit on main, so there are no exceptions. */
+export function titleProblem(subject: string): string | null {
   if (!conventional.test(subject)) {
     return `Start the message with a type, such as "feat: log a viewing". Types: ${types.join(', ')}.`;
   }
