@@ -1,0 +1,26 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+.wrangler/
+playwright-report/
+test-results/
+
+# Secrets and local configuration. Only the placeholder example is committed.
+.env*
+.dev.vars*
+!.dev.vars.example
+
+# Local data that must never be published
+*.sqlite
+*.sqlite3
+*.db
+/exports/
+/backups/
+
+# Local agent and editor files
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+.DS_Store
+*.log
