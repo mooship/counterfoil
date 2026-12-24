@@ -27,7 +27,19 @@
       "preset": "recommended",
       "correctness": {
         "noUnusedImports": "error",
-        "noUnusedVariables": "error"
+        "noUnusedVariables": "error",
+        "noUndeclaredDependencies": {
+          "level": "error",
+          "options": {
+            "devDependencies": [
+              "**/*.test.ts",
+              "**/*.test.tsx",
+              "**/test-setup.ts",
+              "**/*.config.ts",
+              "**/scripts/**"
+            ]
+          }
+        }
       },
       "style": {
         "noDefaultExport": "error",
@@ -56,6 +68,8 @@
                       "**",
                       "!./**",
                       "!../**",
+                      "!vitest",
+                      "!fast-check",
                       "!zod",
                       "#domain",
                       "#domain/**",
@@ -110,6 +124,8 @@
                       "**",
                       "!./**",
                       "!../**",
+                      "!vitest",
+                      "!fast-check",
                       "**/domain",
                       "**/domain/**",
                       "#domain",

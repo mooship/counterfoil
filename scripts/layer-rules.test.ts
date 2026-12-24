@@ -5,6 +5,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
 const allowed = [
+  ['src/domain/stub.test.ts', 'vitest'],
+  ['src/domain/stub.test.ts', 'fast-check'],
+  ['src/application/log-viewings.test.ts', 'vitest'],
   ['src/domain/stub.ts', 'zod'],
   ['src/domain/stub.ts', './rating.ts'],
   ['src/application/log-viewings.ts', '#domain/stub.ts'],
@@ -97,6 +100,29 @@ function lintImports(cases: readonly (readonly [file: string, specifier: string]
     .filter(({ category }) => category === 'lint/style/noRestrictedImports')
     .map(({ location }) => caseByFile.get(location.path) ?? location.path);
 }
+
+/** Lints one invented file with the real configuration and manifest, and returns the report. */
+function lintSource(file: string, source: string): string {
+  const root = mkdtempSync(join(tmpdir(), 'counterfoil-lint-'));
+  copyFileSync('biome.json', join(root, 'biome.json'));
+  copyFileSync('package.json', join(root, 'package.json'));
+  mkdirSync(join(root, dirname(file)), { recursive: true });
+  writeFileSync(join(root, file), source);
+  const { stdout } = spawnSync(
+    resolve('node_modules/.bin/biome'),
+    ['lint', '--vcs-enabled=false', '--reporter=json', file],
+    { cwd: root, encoding: 'utf8' },
+  );
+  rmSync(root, { recursive: true });
+  return stdout;
+}
+
+test('test libraries stay out of production code', () => {
+  const source = "import { vi } from 'vitest';\nvi.fn();\n";
+
+  expect(lintSource('src/domain/stub.ts', source)).toContain('noUndeclaredDependencies');
+  expect(lintSource('src/domain/stub.test.ts', source)).not.toContain('noUndeclaredDependencies');
+});
 
 test('only the imports that cross a layer boundary are rejected', () => {
   const rejectedCases = lintImports([...allowed, ...rejected]);
