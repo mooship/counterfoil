@@ -9,3 +9,7 @@ strictDepBuilds: true
 allowBuilds:
   esbuild: false
   lefthook: false
+
+# vanilla-extract asks for css-what 6, which has published advisories. Remove this once it asks for 8.1 or later.
+overrides:
+  css-what: 8.1.0
