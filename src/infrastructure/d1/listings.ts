@@ -1,14 +1,15 @@
-import { and, desc, eq, gte, inArray, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import type { Library, ListedStub, StubFilter } from '#application/ports/library.ts';
+import { type Library, type ListedStub, MAX_LABELS } from '#application/ports/library.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import { wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
+import type { StubFilter } from '#domain/stub-filter.ts';
 import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
 import { stubColumns, titleColumns, valuesOf } from './columns.ts';
-import { stubs, titles, viewings } from './schema.ts';
+import { genres, stubs, stubTags, tags, titleGenres, titles, viewings } from './schema.ts';
 
 /** Each word is quoted, so nothing that was typed can be read as FTS5 syntax. */
 function searchExpression(text: string): string | null {
@@ -110,7 +111,9 @@ function stubsWithoutDate(db: DrizzleD1Database, filter: StubFilter, after: SQL 
     .orderBy(desc(stubs.id));
 }
 
-export function createListings(db: DrizzleD1Database): Pick<Library, 'listStubs' | 'listViewings'> {
+export function createListings(
+  db: DrizzleD1Database,
+): Pick<Library, 'listStubs' | 'listViewings' | 'countLabels'> {
   return {
     async listStubs(filter, page) {
       const { after } = page;
@@ -145,6 +148,37 @@ export function createListings(db: DrizzleD1Database): Pick<Library, 'listStubs'
         sortedBy: lastWatchedOn,
         id: stub.id,
       }));
+    },
+
+    async countLabels() {
+      // All of them have to be read to be counted, so an index would spare nothing.
+      const byUse = (name: AnySQLiteColumn) => [desc(count()), name];
+      const [genreRows, tagRows, languageRows] = await db.batch([
+        db
+          .select({ name: genres.name, titles: count() })
+          .from(stubs)
+          .innerJoin(titleGenres, eq(titleGenres.titleId, stubs.titleId))
+          .innerJoin(genres, eq(genres.id, titleGenres.genreId))
+          .groupBy(genres.id)
+          .orderBy(...byUse(genres.name))
+          .limit(MAX_LABELS),
+        db
+          .select({ name: tags.name, titles: count() })
+          .from(stubTags)
+          .innerJoin(tags, eq(tags.id, stubTags.tagId))
+          .groupBy(tags.id)
+          .orderBy(...byUse(tags.name))
+          .limit(MAX_LABELS),
+        db
+          .select({ name: sql<string>`${titles.originalLanguage}`.as('name'), titles: count() })
+          .from(stubs)
+          .innerJoin(titles, eq(titles.id, stubs.titleId))
+          .where(isNotNull(titles.originalLanguage))
+          .groupBy(titles.originalLanguage)
+          .orderBy(...byUse(titles.originalLanguage))
+          .limit(MAX_LABELS),
+      ]);
+      return { genres: genreRows, tags: tagRows, languages: languageRows };
     },
 
     async listViewings(page) {

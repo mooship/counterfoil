@@ -1,8 +1,9 @@
 import type { Context } from 'hono';
 import { type ErrorCode, errorMessages } from '#application/error.ts';
 import type { Session } from '#application/ports/sign-in-store.ts';
+import type { RefusalCode } from '#domain/item-reply.ts';
 
-const statuses = {
+export const statuses = {
   invalid_input: 400,
   app_refused: 400,
   not_signed_in: 401,
@@ -12,19 +13,22 @@ const statuses = {
   consent_expired: 403,
   not_found: 404,
   last_passkey: 409,
+  key_reused: 409,
+  not_all_saved: 207,
   too_large: 413,
   too_many_attempts: 429,
   internal: 500,
   misconfigured: 503,
 } as const satisfies Record<ErrorCode, number>;
 
-export const failureStatus = <Code extends ErrorCode>(code: Code) => statuses[code];
+/** Why a request was refused. None of these says anything of what was asked. */
+export type LoggedCode = ErrorCode | RefusalCode;
 
 type SendFailure = (context: Context, code: ErrorCode) => Response | Promise<Response>;
 
 export type ApiEnvironment = {
   Variables: {
-    errorCode?: ErrorCode;
+    errorCode?: LoggedCode;
     /** Set on every private route, before it runs. */
     session: Session;
     /** Set where whoever asks expects failures in another form than the API's. */

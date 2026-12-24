@@ -2,8 +2,12 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
-import type { ErrorCode } from '#application/error.ts';
-import { limitAttempts, requireOwnOrigin, requireSession } from './auth/guards.ts';
+import {
+  limitAttempts,
+  refuseOtherSites,
+  requireOwnOrigin,
+  requireSession,
+} from './auth/guards.ts';
 import { ownerRoutes } from './auth/owner-routes.ts';
 import { publicAuthRoutes } from './auth/public-routes.ts';
 import { createSessionCookie } from './auth/session-cookie.ts';
@@ -11,7 +15,8 @@ import { connectedAppRoutes } from './connect/app-routes.ts';
 import { consentRoutes } from './connect/consent-routes.ts';
 import { sendOAuthFailure } from './connect/oauth-failure.ts';
 import { type LoadPage, sendProblem } from './connect/page.ts';
-import { type ApiEnvironment, failure } from './failure.ts';
+import { type ApiEnvironment, failure, type LoggedCode } from './failure.ts';
+import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { securityHeaders } from './security-headers.ts';
 
 const MAX_BODY_BYTES = 100 * 1024;
@@ -22,7 +27,7 @@ export type LogEntry = {
   route: string;
   status: number;
   durationMs: number;
-  errorCode?: ErrorCode;
+  errorCode?: LoggedCode;
 };
 
 /** What a correctly configured instance brings. */
@@ -30,6 +35,7 @@ type Instance = {
   instanceName: string;
   publicOrigin: string;
   ports: ConnectPorts;
+  library: LibraryPorts;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
   oauth: { answer(request: Request): Promise<Response> };
   /** The HTML of the app, which the consent page is made from. */
@@ -93,11 +99,11 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
   );
 
   if (instance) {
-    const { instanceName, publicOrigin, ports, oauth, loadPage } = instance;
+    const { instanceName, publicOrigin, ports, library, oauth, loadPage } = instance;
     const { allowAttempt, allowMcpRequest } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
-    api.use('/api/*', requireOwnOrigin(publicOrigin));
+    api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
     api.use('/api/auth/*', limitAttempts(allowAttempt, 'sign-in'));
     // Every other route is private unless named here, so that forgetting to protect one is not possible.
     api.use('/api/*', (context, next) =>
@@ -106,6 +112,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.route('/api/auth', publicAuthRoutes(ports, cookie));
     api.route('/api/connected-apps', connectedAppRoutes(ports));
     api.route('/api', ownerRoutes(ports, cookie));
+    api.route('/api', libraryRoutes(library));
 
     api.use('/authorize', requireOwnOrigin(publicOrigin), limitAttempts(allowAttempt, 'authorize'));
     api.route('/authorize', consentRoutes({ instanceName, ports, cookie, loadPage, allowAttempt }));

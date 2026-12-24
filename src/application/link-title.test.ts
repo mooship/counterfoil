@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'vitest';
+import type { LinkTitle } from '#domain/catalogue.ts';
+import type { Change } from '#domain/change.ts';
 import type { Title } from '#domain/title.ts';
+import type { Sender } from './answer-request.ts';
 import { createInMemoryCatalogue } from './in-memory/catalogue.ts';
 import { createInMemoryStorage } from './in-memory/storage.ts';
-import { type LinkRequest, linkTitle } from './link-title.ts';
+import { acceptedIn, codesIn, refusedIn } from './in-memory/use-cases.ts';
+import { linkTitle } from './link-title.ts';
 import type { CatalogueTitle } from './ports/catalogue-provider.ts';
+import type { Library } from './ports/library.ts';
 
 const then = new Date('2030-01-01T00:00:00Z');
 const now = new Date('2030-02-01T00:00:00Z');
@@ -30,6 +35,8 @@ const record: CatalogueTitle = {
   source: 'wikidata',
   sourceLicence: 'CC0-1.0',
 };
+
+const owner: Sender = { actor: 'owner', clientId: null, clientName: null };
 
 async function setUp({ isDown = false, records = [record] } = {}) {
   let count = 0;
@@ -79,14 +86,19 @@ async function setUp({ isDown = false, records = [record] } = {}) {
 
   const deps = {
     library,
-    catalogue: createInMemoryCatalogue(records, { isDown }),
+    catalogues: {
+      wikidata: createInMemoryCatalogue(records, { isDown }),
+      tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
+    },
     newId,
     now: () => now,
+    hash: async (text: string) => text,
   };
-  const link = (values: Pick<LinkRequest, 'titleId'> & Partial<LinkRequest>) =>
+  const link = (values: Pick<LinkTitle, 'titleId'> & Partial<LinkTitle>, sender = owner) =>
     linkTitle(
       deps,
-      { externalId: record.externalId, actor: 'owner', clientName: null, ...values },
+      { provider: 'wikidata', externalId: record.externalId, ...values },
+      sender,
       signal,
     );
   const stored = async (id: string) => (await library.findEntries([id]))[0]?.title;
@@ -115,7 +127,7 @@ describe('linking a manual title', () => {
       refreshedAt: now,
       updatedAt: now,
     };
-    expect(result).toEqual({ ok: true, title: linked });
+    expect(acceptedIn(result)).toMatchObject({ outcome: 'saved', title: linked });
     expect(await stored(title.id)).toEqual(linked);
     const changes = await changeLog.listChanges({ recordId: title.id }, { limit: 10 });
     expect(changes.items[0]).toMatchObject({
@@ -146,8 +158,7 @@ describe('linking a manual title', () => {
 
     const result = await link({ titleId: title.id });
 
-    expect(result).toMatchObject({
-      ok: true,
+    expect(acceptedIn(result)).toMatchObject({
       title: {
         ...typed,
         alternativeNames: ['The lamp one', 'The Paper Lighthouse', 'Kami no Tōdai', 'Paper Light'],
@@ -163,11 +174,26 @@ describe('linking a manual title', () => {
   test('again to the same record changes nothing', async () => {
     const { add, link, changeLog } = await setUp();
     const title = await add();
-    const first = await link({ titleId: title.id });
+    const first = acceptedIn(await link({ titleId: title.id }));
 
-    expect(await link({ titleId: title.id })).toEqual(first);
+    const again = acceptedIn(await link({ titleId: title.id }));
+
+    expect(again).toMatchObject({ outcome: 'unchanged', title: first.title, writeId: null });
     expect((await changeLog.listChanges({}, { limit: 10 })).items).toHaveLength(2);
   });
+});
+
+test('a request sent again with its key gives the write that the first one made', async () => {
+  const { add, link, changeLog } = await setUp();
+  const { id: titleId } = await add();
+  const sender = { ...owner, key: 'one' };
+  const { writeId } = acceptedIn(await link({ titleId }, sender));
+
+  const repeat = await link({ titleId }, sender);
+
+  expect(repeat).toMatchObject({ isRepeat: true });
+  expect(acceptedIn(repeat).writeId).toBe(writeId);
+  expect(await changeLog.findWrite(writeId ?? '')).toHaveLength(1);
 });
 
 describe('linking is refused', () => {
@@ -175,18 +201,17 @@ describe('linking is refused', () => {
     const { add, link } = await setUp();
     const title = await add();
 
-    expect(await link({ titleId: 'nothing' })).toEqual({ ok: false, problem: 'no_title' });
-    expect(await link({ titleId: title.id, externalId: 'Q999999' })).toEqual({
-      ok: false,
-      problem: 'no_record',
-    });
+    expect(codesIn(await link({ titleId: 'nothing' }))).toEqual(['title_not_found']);
+    expect(codesIn(await link({ titleId: title.id, externalId: 'Q999999' }))).toEqual([
+      'record_not_found',
+    ]);
   });
 
   test('for a title already linked to another record', async () => {
     const { add, link, stored } = await setUp();
     const title = await add({ externalIds: [{ provider: 'wikidata', externalId: 'Q1' }] });
 
-    expect(await link({ titleId: title.id })).toEqual({ ok: false, problem: 'already_linked' });
+    expect(codesIn(await link({ titleId: title.id }))).toEqual(['already_linked']);
     expect(await stored(title.id)).toEqual(title);
   });
 
@@ -194,7 +219,7 @@ describe('linking is refused', () => {
     const { add, link } = await setUp();
     const title = await add({ kind: 'series' });
 
-    expect(await link({ titleId: title.id })).toEqual({ ok: false, problem: 'kind_differs' });
+    expect(codesIn(await link({ titleId: title.id }))).toEqual(['kind_differs']);
   });
 
   test('for a record that another title has, which is named', async () => {
@@ -202,32 +227,42 @@ describe('linking is refused', () => {
     const other = await add({ externalIds: [{ provider: 'imdb', externalId: 'tt9900001' }] });
     const title = await add();
 
-    expect(await link({ titleId: title.id })).toEqual({
-      ok: false,
-      problem: 'held_by_another',
-      titleId: other.id,
+    expect(refusedIn(await link({ titleId: title.id }))).toMatchObject({
+      code: 'held_by_another',
+      current: [{ entity: 'title', record: other }],
     });
   });
 
   test('if the title changed in the meantime', async () => {
     const { add, deps, stored } = await setUp();
     const title = await add();
-    const library = {
+    const changed = { ...title, name: 'The Paper Lantern', updatedAt: now };
+    const change = { actor: 'owner', clientName: null, operation: 'example', createdAt: now };
+    const library: Library = {
       ...deps.library,
-      save: async () => ({
-        outcome: 'done' as const,
-        results: [{ saved: false as const, current: [] }],
-      }),
+      async save(...request) {
+        const rival = {
+          ...change,
+          id: deps.newId(),
+          entity: 'title',
+          before: title,
+          after: changed,
+        };
+        await deps.library.save([{ changes: [rival as Change] }]);
+        return deps.library.save(...request);
+      },
     };
 
     const result = await linkTitle(
       { ...deps, library },
-      { titleId: title.id, externalId: record.externalId, actor: 'owner', clientName: null },
+      request(title.id, record.externalId, 'wikidata'),
+      owner,
       signal,
     );
 
-    expect(result).toEqual({ ok: false, problem: 'conflict' });
-    expect(await stored(title.id)).toEqual(title);
+    const current = [{ entity: 'title', record: changed }];
+    expect(refusedIn(result)).toMatchObject({ code: 'conflict', current });
+    expect(await stored(title.id)).toEqual(changed);
   });
 });
 
@@ -238,25 +273,15 @@ test.each([
   const { add, link, stored } = await setUp({ records: [{ ...record, ...values }] });
   const title = await add();
 
-  expect(await link({ titleId: title.id })).toEqual({
-    ok: false,
-    problem: 'provider_failed',
-    provider: 'wikidata',
-    reason: 'bad_response',
-  });
+  expect(codesIn(await link({ titleId: title.id }))).toEqual(['catalogue_failed']);
   expect(await stored(title.id)).toEqual(title);
 });
 
-test('a provider that fails is named, and the library carries on', async () => {
+test('a provider that fails writes nothing, and the library carries on', async () => {
   const { add, link, stored, library } = await setUp({ isDown: true });
   const title = await add();
 
-  expect(await link({ titleId: title.id })).toEqual({
-    ok: false,
-    problem: 'provider_failed',
-    provider: 'wikidata',
-    reason: 'unavailable',
-  });
+  expect(codesIn(await link({ titleId: title.id }))).toEqual(['catalogue_failed']);
   expect(await stored(title.id)).toEqual(title);
   const listed = await library.matchNames(['paper lighthouse']);
   expect(listed[0]?.entries).toHaveLength(1);
@@ -266,23 +291,24 @@ test('a bug in a provider is not passed off as the provider failing', async () =
   const { add, deps } = await setUp();
   const title = await add();
   const bug = new Error('A bug');
-  const catalogue = { ...deps.catalogue, getTitle: () => Promise.reject(bug) };
+  const wikidata = { ...deps.catalogues.wikidata, getTitle: () => Promise.reject(bug) };
+  const catalogues = { ...deps.catalogues, wikidata };
 
   const result = linkTitle(
-    { ...deps, catalogue },
-    { titleId: title.id, externalId: record.externalId, actor: 'owner', clientName: null },
+    { ...deps, catalogues },
+    request(title.id, record.externalId, 'wikidata'),
+    owner,
     signal,
   );
 
   await expect(result).rejects.toBe(bug);
 });
 
-const request = (titleId: string, externalId: string): LinkRequest => ({
-  titleId,
-  externalId,
-  actor: 'owner',
-  clientName: null,
-});
+const request = (
+  titleId: string,
+  externalId: string,
+  provider: LinkTitle['provider'] = 'tvmaze',
+): LinkTitle => ({ titleId, provider, externalId });
 
 describe('a title with facts from two catalogues', () => {
   const show: CatalogueTitle = {
@@ -307,11 +333,17 @@ describe('a title with facts from two catalogues', () => {
   test('is filled from TVmaze though Wikidata already gave it that ID', async () => {
     const { add, deps, stored } = await setUp({ records: [] });
     const title = await add(fromWikidata);
-    const catalogue = createInMemoryCatalogue([show], { id: 'tvmaze' });
+    const tvmaze = createInMemoryCatalogue([show], { id: 'tvmaze' });
+    const catalogues = { ...deps.catalogues, tvmaze };
 
-    const result = await linkTitle({ ...deps, catalogue }, request(title.id, '900001'), signal);
+    const result = await linkTitle(
+      { ...deps, catalogues },
+      request(title.id, '900001'),
+      owner,
+      signal,
+    );
 
-    expect(result).toMatchObject({ ok: true });
+    expect(codesIn(result)).toEqual(['saved']);
     expect(await stored(title.id)).toMatchObject({
       overview: 'A street by the sea.',
       source: 'wikidata+tvmaze',
@@ -326,11 +358,17 @@ describe('a title with facts from two catalogues', () => {
       source: 'wikidata+tvmaze',
       sourceLicence: 'CC0-1.0 AND CC-BY-SA-4.0',
     });
-    const catalogue = createInMemoryCatalogue([], { id: 'tvmaze', isDown: true });
+    const tvmaze = createInMemoryCatalogue([], { id: 'tvmaze', isDown: true });
+    const catalogues = { ...deps.catalogues, tvmaze };
 
-    const result = await linkTitle({ ...deps, catalogue }, request(title.id, '900001'), signal);
+    const result = await linkTitle(
+      { ...deps, catalogues },
+      request(title.id, '900001'),
+      owner,
+      signal,
+    );
 
-    expect(result).toEqual({ ok: true, title });
+    expect(acceptedIn(result)).toMatchObject({ outcome: 'unchanged', title });
   });
 
   test('keeps the credit it had when another catalogue fills the rest', async () => {
@@ -344,7 +382,7 @@ describe('a title with facts from two catalogues', () => {
       sourceLicence: 'CC-BY-SA-4.0',
     });
 
-    await linkTitle(deps, request(title.id, 'Q900001'), signal);
+    await linkTitle(deps, request(title.id, 'Q900001', 'wikidata'), owner, signal);
 
     expect(await stored(title.id)).toMatchObject({ source: 'wikidata+tvmaze' });
   });
@@ -359,7 +397,7 @@ describe('a title near its limits', () => {
     const { add, deps, stored } = await setUp();
     const title = await add({ alternativeNames: many(99), externalIds: ids(49) });
 
-    await linkTitle(deps, request(title.id, 'Q900001'), signal);
+    await linkTitle(deps, request(title.id, 'Q900001', 'wikidata'), owner, signal);
 
     const after = await stored(title.id);
     expect(after?.alternativeNames).toHaveLength(100);
@@ -390,6 +428,6 @@ test.each([
     externalIds: [{ provider: 'imdb', externalId: 'tt9900002' }, ...held],
   });
 
-  expect(await link({ titleId: title.id })).toEqual({ ok: false, problem: 'imdb_differs' });
+  expect(codesIn(await link({ titleId: title.id }))).toEqual(['imdb_differs']);
   expect(await stored(title.id)).toEqual(title);
 });

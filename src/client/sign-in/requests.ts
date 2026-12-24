@@ -6,8 +6,8 @@ import {
   startRegistration,
   WebAuthnError,
 } from '@simplewebauthn/browser';
-
 import type { Access } from '#domain/access.ts';
+import { unanswered } from '../server/unanswered.ts';
 
 /** What the owner is told when something fails. The code is the server's, if it was the server that refused. */
 export type Failure = { message: string; code?: string };
@@ -30,7 +30,7 @@ async function send(method: string, path: string, body?: object): Promise<Respon
     }),
   }).catch(() => {
     throw new RequestFailed({
-      message: 'The server could not be reached. Check your connection, then try again.',
+      message: unanswered.unreachable,
     });
   });
   if (response.ok) return response;
@@ -38,7 +38,7 @@ async function send(method: string, path: string, body?: object): Promise<Respon
   const answer = (await response.json().catch(() => null)) as { error?: Failure } | null;
   throw new RequestFailed(
     answer?.error ?? {
-      message: 'The server is not answering as it should. Try again in a few minutes.',
+      message: unanswered.bad_answer,
     },
   );
 }

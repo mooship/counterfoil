@@ -41,6 +41,13 @@ const KEPT_JOINERS = [
 const KEPT_OR_STRAY_JOINER = new RegExp(`(${KEPT_JOINERS.join('|')})|${JOINER}`, 'gu');
 
 /**
+ * Marks beyond the most that Unicode's own format for streams allows on one letter, which
+ * is more than any language writes. To put a long run in order takes time that grows with
+ * its square.
+ */
+const PILED_MARKS = /(\p{M}{30})\p{M}+/gu;
+
+/**
  * Leaves out what cannot be seen, except where an emoji or a script needs it, and joins
  * accents to their letters. Marks that something unseen kept apart change places once it
  * has gone, which can leave a joiner with nothing to join. So this repeats until nothing
@@ -48,9 +55,11 @@ const KEPT_OR_STRAY_JOINER = new RegExp(`(${KEPT_JOINERS.join('|')})|${JOINER}`,
  */
 export function withoutInvisible(text: string): string {
   const cleaned = text
+    .replace(PILED_MARKS, '$1')
     .normalize('NFC')
     .replace(KEPT_OR_UNSEEN, '$1')
     .replace(KEPT_OR_STRAY_JOINER, '$1')
+    .replace(PILED_MARKS, '$1')
     .normalize('NFC');
   return cleaned === text ? text : withoutInvisible(cleaned);
 }

@@ -7,7 +7,7 @@ import { logViewingsSchema } from '#domain/log-viewings.ts';
 import { recordSuggestionsSchema } from '#domain/record-suggestions.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
 import { setTasteRuleSchema } from '#domain/set-taste-rule.ts';
-import { undoChangeSchema } from '#domain/undo-change.ts';
+import { undoSchema } from '#domain/undo-change.ts';
 import { updateStubsSchema } from '#domain/update-stubs.ts';
 import { addTitle } from '../add-title.ts';
 import type { RequestResult, Sender } from '../answer-request.ts';
@@ -47,7 +47,9 @@ export function createUseCases(ports: Ports) {
     profile: () => readTasteProfile(ports),
     check: (titles: readonly object[]) => checkTitles(ports, checkTitlesSchema.parse({ titles })),
     undo: (changeId: string, sender = assistant) =>
-      undoChange(ports, undoChangeSchema.parse({ changeId }), sender),
+      undoChange(ports, undoSchema.parse({ changeId }), sender),
+    undoWrite: (writeId: string | null, sender = assistant) =>
+      undoChange(ports, undoSchema.parse({ writeId }), sender),
   };
 }
 

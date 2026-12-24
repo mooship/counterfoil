@@ -2,7 +2,7 @@ import { inspect } from 'node:util';
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { Write } from '#application/ports/library.ts';
-import type { Cursor } from '#application/ports/page.ts';
+import type { Cursor } from '#domain/page.ts';
 import { readLibrary } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
 import { createD1Storage, openD1Storage, type Storage } from './storage-under-test.ts';
@@ -390,6 +390,22 @@ test('a page of any list reads a small part of a library of 2,000 titles', async
     expect(query.sql).toMatch(/limit \?/i);
     expect([name, (await rowsRead(query)) < 1000]).toEqual([name, true]);
   }
+
+  // A page of changes, each about another stub.
+  const { items: recent } = await changeLog.listChanges({}, { limit: 50 });
+  watched.ran.length = 0;
+  await changeLog.findTitlesOf(recent.map(({ before, after }) => (after ?? before)?.id ?? ''));
+  const [titlesOf, ...others] = watched.ran;
+  if (!titlesOf) throw new Error('No query ran');
+  expect(others).toEqual([]);
+  expect(await rowsRead(titlesOf)).toBeLessThan(1000);
+
+  // Counting labels has to read them all, so it is for when the filters are opened.
+  watched.ran.length = 0;
+  await library.countLabels();
+  let rowsCounted = 0;
+  for (const query of watched.ran) rowsCounted += await rowsRead(query);
+  expect(rowsCounted).toBeLessThan(15_000);
 
   watched.ran.length = 0;
   const matches = await library.matchNames(Array.from({ length: 25 }, () => 'title'));

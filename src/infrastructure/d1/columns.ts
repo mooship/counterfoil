@@ -1,4 +1,5 @@
 import { getTableColumns, sql } from 'drizzle-orm';
+import { titleSchema } from '#domain/title.ts';
 import { stubs, titles } from './schema.ts';
 
 function parseJson(text: string): unknown {
@@ -31,6 +32,11 @@ export const stubColumns = {
     where stub_tags.stub_id = stubs.id
   )`.mapWith(parseJson),
 };
+
+/** Enough of a title to know which one is meant. */
+export const titleRefSchema = titleSchema
+  .pick({ kind: true, name: true, year: true })
+  .extend({ titleId: titleSchema.shape.id });
 
 /** A list of any length is one bound value, because D1 allows only 100 to a statement. */
 export const valuesOf = (list: readonly unknown[]) =>

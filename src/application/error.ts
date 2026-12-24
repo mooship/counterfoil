@@ -14,6 +14,8 @@ export const errorMessages = {
   consent_expired: 'This page was open for too long, or something about the app has changed.',
   too_many_attempts: 'There have been too many attempts. Wait a minute, then try again.',
   not_found: 'There is nothing at this address.',
+  key_reused: 'This key came with another request before, so nothing was written.',
+  not_all_saved: 'Not everything was saved.',
   too_large: 'The request is too large.',
   misconfigured:
     'This instance is not configured correctly. Its owner can check the configuration.',

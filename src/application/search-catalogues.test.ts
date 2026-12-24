@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import type { ProviderId } from '#domain/catalogue.ts';
 import { createInMemoryCatalogue } from './in-memory/catalogue.ts';
-import type { CatalogueTitle, ProviderId } from './ports/catalogue-provider.ts';
+import type { CatalogueTitle } from './ports/catalogue-provider.ts';
 import { searchCatalogues } from './search-catalogues.ts';
 
 const { signal } = new AbortController();

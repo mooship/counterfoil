@@ -1,10 +1,15 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { createApi, type LogEntry } from '#api/api.ts';
+import type { LibraryPorts } from '#api/library/routes.ts';
+import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
+import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
+import { createD1Library } from '#infrastructure/d1/library.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
+import { createD1Taste } from '#infrastructure/d1/taste.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
@@ -45,13 +50,22 @@ export async function openDatabase() {
 /** The API as `worker.ts` puts it together, with a clock that a test can move. */
 export function createInstance(
   d1: D1Database,
-  options: { token?: string; origin?: string; loadPage?: () => Promise<string> } = {},
+  options: {
+    token?: string;
+    origin?: string;
+    catalogues?: LibraryPorts['catalogues'];
+    loadPage?: () => Promise<string>;
+  } = {},
 ) {
   const origin = options.origin ?? publicOrigin;
   const logs: LogEntry[] = [];
   const attempts: string[] = [];
   let time = Date.UTC(2026, 11, 24);
   let allowAttempt = async () => true;
+  const newId = createUuidV7({
+    now: () => time,
+    randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+  });
   const now = () => new Date(time);
   const { kv, writes, keys } = createMemoryKv(() => time);
   const apps = createD1ConnectedAppStore(d1);
@@ -68,6 +82,19 @@ export function createInstance(
     instance: {
       instanceName: 'Stubs',
       publicOrigin: origin,
+      library: {
+        library: createD1Library(d1, newId),
+        changeLog: createD1ChangeLog(d1),
+        taste: createD1Taste(d1),
+        catalogues: options.catalogues ?? {
+          wikidata: createInMemoryCatalogue([]),
+          tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
+        },
+        newId,
+        now,
+        hash: sha256,
+        timeZone: 'UTC',
+      },
       oauth,
       loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),
       ports: {
@@ -77,10 +104,7 @@ export function createInstance(
         ceremony: createPasskeyCeremony({ instanceName: 'Stubs', publicOrigin: origin }),
         challenges: createChallenges(options.token ?? setupToken),
         secrets: createSecrets(options.token ?? setupToken),
-        newId: createUuidV7({
-          now: () => time,
-          randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
-        }),
+        newId,
         now,
       },
       allowAttempt: (key) => {
