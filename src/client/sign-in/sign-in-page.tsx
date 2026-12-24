@@ -9,6 +9,13 @@ type SignInPageProps = {
   wasSignedIn: Promise<boolean>;
 };
 
+function statusOf(isSignedIn: boolean, isPending: boolean): string {
+  if (isSignedIn) return isPending ? 'Signing out.' : 'You are signed in.';
+  return isPending
+    ? 'Follow the prompt from your device.'
+    : 'Sign in with your passkey to open your library.';
+}
+
 export function SignInPage({ wasSignedIn }: SignInPageProps) {
   const [isSignedIn, setIsSignedIn] = useState(use(wasSignedIn));
   const { failure, isPending, attempt } = useAttempt();
@@ -22,15 +29,15 @@ export function SignInPage({ wasSignedIn }: SignInPageProps) {
   return (
     <main className={styles.page}>
       <h1 className={styles.heading}>Counterfoil</h1>
-      <p role="status">
-        {isSignedIn ? 'You are signed in.' : 'Sign in with your passkey to open your library.'}
-      </p>
-      {/* One button for both, so that keyboard focus stays on it when the page changes. */}
-      <Button pending={isPending} onClick={change}>
-        {isSignedIn ? 'Sign out' : 'Sign in'}
-      </Button>
+      <p role="status">{statusOf(isSignedIn, isPending)}</p>
+      <div className={styles.actions}>
+        {/* One button for both, so that keyboard focus stays on it when the page changes. */}
+        <Button pending={isPending} onClick={change}>
+          {isSignedIn ? 'Sign out' : 'Sign in'}
+        </Button>
+      </div>
       <p role="alert" className={styles.failure}>
-        {failure}
+        {failure?.message}
       </p>
     </main>
   );

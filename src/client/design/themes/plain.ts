@@ -60,5 +60,5 @@ export const plain: Theme = {
   },
   radius: { control: '0' },
   shadow: { raised: 'none' },
-  motion: { fast: '0ms', slow: '200ms', ease: 'linear' },
+  motion: { fast: '0ms', slow: '200ms', patience: '500ms', ease: 'linear' },
 };

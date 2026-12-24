@@ -48,7 +48,7 @@ export const tokens = createThemeContract({
   size: { target: null, border: null, focus: null, sheet: null, column: null, sheetHeight: null },
   radius: { control: null },
   shadow: { raised: null },
-  motion: { fast: null, slow: null, ease: null },
+  motion: { fast: null, slow: null, patience: null, ease: null },
 });
 
 export type Theme = {

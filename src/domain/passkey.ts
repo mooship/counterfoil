@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { LONGEST_PASSKEY_NAME } from './passkey-name.ts';
 import { textSchema } from './record.ts';
 
-export const passkeyNameSchema = textSchema(60);
+export const passkeyNameSchema = textSchema(LONGEST_PASSKEY_NAME);
 
 /** The most a passkey is known to need is about 6,000: a post-quantum key with its certificates. */
 const encodedSchema = z.base64url().min(1).max(20_000);
