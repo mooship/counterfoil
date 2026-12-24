@@ -5,6 +5,7 @@ import type { LibraryRecord } from '#domain/library-record.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
 import { recordSuggestionsSchema } from '#domain/record-suggestions.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
+import { setTasteRuleSchema } from '#domain/set-taste-rule.ts';
 import { undoChangeSchema } from '#domain/undo-change.ts';
 import { updateStubsSchema } from '#domain/update-stubs.ts';
 import { addTitle } from '../add-title.ts';
@@ -13,6 +14,7 @@ import { deleteViewing } from '../delete-viewing.ts';
 import { type LogPorts, logViewings } from '../log-viewings.ts';
 import { recordSuggestions } from '../record-suggestions.ts';
 import { resolveSuggestions } from '../resolve-suggestions.ts';
+import { setTasteRule } from '../set-taste-rule.ts';
 import { type UndoPorts, undoChange } from '../undo-change.ts';
 import { updateStubs } from '../update-stubs.ts';
 import { createInMemoryStorage } from './storage.ts';
@@ -34,6 +36,8 @@ export function createUseCases(ports: UndoPorts & LogPorts) {
       recordSuggestions(ports, recordSuggestionsSchema.parse({ suggestions }), sender),
     resolve: (suggestions: readonly object[], sender = assistant) =>
       resolveSuggestions(ports, resolveSuggestionsSchema.parse({ suggestions }), sender),
+    rule: (input: object, sender = assistant) =>
+      setTasteRule(ports, setTasteRuleSchema.parse(input), sender),
     undo: (changeId: string, sender = assistant) =>
       undoChange(ports, undoChangeSchema.parse({ changeId }), sender),
   };
@@ -97,6 +101,7 @@ export function acceptedIn(result: RequestResult, place = 0) {
   return {
     ...item,
     suggestion: find('suggestion'),
+    rule: find('taste_rule'),
     title: find('title'),
     stub: find('stub'),
     viewing: find('viewing'),

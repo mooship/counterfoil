@@ -55,6 +55,10 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     message: 'The owner answered this suggestion otherwise, so the answer was left as it is.',
     nextStep: 'If the owner has changed their mind, send it as a new request with replace.',
   },
+  rule_not_found: {
+    message: 'No taste rule has this ID.',
+    nextStep: 'Read the taste profile for the rules there are, or add this as a new one.',
+  },
   conflict: {
     message: 'The library has changed, so nothing was written.',
     nextStep:

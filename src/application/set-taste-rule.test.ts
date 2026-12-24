@@ -1,0 +1,87 @@
+import { beforeEach, expect, test } from 'vitest';
+import { setTasteRuleSchema } from '#domain/set-taste-rule.ts';
+import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+
+let library: ReturnType<typeof createTestLibrary>;
+
+beforeEach(() => {
+  library = createTestLibrary();
+});
+
+const text = 'no superhero franchises';
+const add = async () => {
+  const { rule } = acceptedIn(await library.rule({ kind: 'avoid', text }));
+  library.wait(1);
+  if (!rule) throw new Error('There is no rule');
+  return rule;
+};
+const stored = (id: string) => library.ports.taste.findTasteRule(id);
+const lastChange = async () => (await library.changes())[0]?.id ?? '';
+
+test('a rule is added, active, and can be undone', async () => {
+  const rule = await add();
+
+  expect(rule).toMatchObject({ kind: 'avoid', text, active: true });
+  expect(await stored(rule.id)).toEqual(rule);
+  await library.undo(await lastChange());
+  expect(await stored(rule.id)).toBeNull();
+});
+
+test('adding a rule that is active already changes nothing', async () => {
+  const rule = await add();
+
+  const again = acceptedIn(await library.rule({ kind: 'avoid', text }));
+
+  expect(again).toMatchObject({ outcome: 'unchanged', rule, writeId: null });
+  expect(codesIn(await library.rule({ kind: 'prefer', text }))).toEqual(['saved']);
+});
+
+test('a rule is edited, deactivated and brought back, keeping what is left out', async () => {
+  const rule = await add();
+
+  const edited = acceptedIn(await library.rule({ id: rule.id, text: 'no sequels' }));
+  expect(edited.rule).toMatchObject({ kind: 'avoid', text: 'no sequels', active: true });
+
+  library.wait(1);
+  const off = acceptedIn(await library.rule({ id: rule.id, active: false }));
+  expect(off.rule).toMatchObject({ text: 'no sequels', active: false });
+  expect(codesIn(await library.rule({ id: rule.id, active: false }))).toEqual(['unchanged']);
+
+  await library.undo(await lastChange());
+  expect(await stored(rule.id)).toEqual(edited.rule);
+  expect(acceptedIn(await library.rule({ id: rule.id, kind: 'prefer' })).rule?.kind).toBe('prefer');
+});
+
+test('a rule that is not there is refused', async () => {
+  expect(codesIn(await library.rule({ id: library.newId(), active: false }))).toEqual([
+    'rule_not_found',
+  ]);
+});
+
+test('an edit that loses a race is refused with the rule as it is', async () => {
+  const rule = await add();
+  const { save } = library.ports.library;
+  library.ports.library.save = async (...writes) => {
+    library.ports.library.save = save;
+    await library.rule({ id: rule.id, active: false });
+    return save(...writes);
+  };
+
+  expect(refusedIn(await library.rule({ id: rule.id, text: 'no sequels' }))).toMatchObject({
+    code: 'conflict',
+    current: [{ entity: 'taste_rule', record: { active: false } }],
+  });
+});
+
+test('a new rule needs a kind and text, and an edit something to change', () => {
+  const isRead = (input: object) => setTasteRuleSchema.safeParse(input).success;
+  const id = library.newId();
+
+  expect(isRead({ kind: 'avoid', text })).toBe(true);
+  expect(isRead({ id, active: false })).toBe(true);
+  expect(isRead({ kind: 'avoid' })).toBe(false);
+  expect(isRead({ text })).toBe(false);
+  expect(isRead({ id })).toBe(false);
+  expect(isRead({ kind: 'avoid', text: ' ' })).toBe(false);
+  expect(isRead({ kind: 'avoid', text: 'x'.repeat(1001) })).toBe(false);
+});

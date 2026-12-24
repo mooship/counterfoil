@@ -16,6 +16,7 @@ export const refusalCodeSchema = z.enum([
   'seen_before',
   'suggestion_not_found',
   'already_resolved',
+  'rule_not_found',
   'conflict',
   'already_undone',
   'newer_change',
