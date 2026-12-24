@@ -109,7 +109,10 @@ function Ask({ consent, query }: ConsentPageProps<'ask'>) {
         asked it to connect, and you know where the key goes.
       </p>
       {isLocal && (
-        <p>That is a program on this computer, and any program on it could be the one that asks.</p>
+        <p>
+          The key goes to a program on this device, and any program on it could be the one that
+          asks.
+        </p>
       )}
       {wantsToWrite ? (
         <Choice

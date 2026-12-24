@@ -71,10 +71,10 @@ test('says who asks and where the key goes, and that a name proves nothing', asy
   await expect.element(screen.getByText('Example assistant')).toBeVisible();
   await expect.element(screen.getByText('claude.ai')).toBeVisible();
   await expect.element(screen.getByText(/An app chooses its own name/)).toBeVisible();
-  await expect.element(screen.getByText(/this computer/)).not.toBeInTheDocument();
+  await expect.element(screen.getByText(/this device/)).not.toBeInTheDocument();
 });
 
-test('says which site vouches for the app, and when the app is on this computer', async () => {
+test('says which site vouches for the app, and when the app is on this device', async () => {
   const screen = await show({
     ...asking,
     publishedBy: 'app.example',
@@ -83,7 +83,7 @@ test('says which site vouches for the app, and when the app is on this computer'
   });
 
   await expect.element(screen.getByText('app.example')).toBeVisible();
-  await expect.element(screen.getByText(/a program on this computer/)).toBeVisible();
+  await expect.element(screen.getByText(/a program on this device/)).toBeVisible();
 });
 
 test('connecting takes the passkey for the access chosen, and sends both', async () => {
