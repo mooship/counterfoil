@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["@cloudflare/workers-types"],
+    "outDir": "./node_modules/.cache/tsc/worker"
+  },
+  "include": ["src/worker.ts", "src/api", "src/infrastructure", "src/mcp"],
+  "references": [{ "path": "./tsconfig.server.json" }]
+}

@@ -18,7 +18,9 @@
     "#client/*": "./src/client/*"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "pnpm run \"/^dev:.+/\"",
+    "dev:client": "vite --strictPort",
+    "dev:worker": "mkdir -p dist/client && wrangler dev",
     "build": "vite build",
     "check": "pnpm run --no-bail \"/^check:.+/\"",
     "check:build": "vite build --logLevel warn",
@@ -36,6 +38,7 @@
     "@fontsource-variable/archivo": "5.3.1",
     "@vanilla-extract/css": "1.21.3",
     "@vanilla-extract/recipes": "0.5.7",
+    "hono": "5.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
@@ -43,6 +46,7 @@
   "devDependencies": {
     "@babel/core": "7.29.21",
     "@biomejs/biome": "2.6.11",
+    "@cloudflare/workers-types": "5.20261217.1",
     "@rolldown/plugin-babel": "0.3.2",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
@@ -60,6 +64,7 @@
     "typescript": "7.1.2",
     "vite": "8.4.4",
     "vitest": "5.1.2",
-    "vitest-browser-react": "2.3.0"
+    "vitest-browser-react": "2.3.0",
+    "wrangler": "4.176.0"
   }
 }

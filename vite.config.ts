@@ -11,4 +11,12 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset({ panicThreshold: 'all_errors' })] }),
   ],
   build: { outDir: 'dist/client' },
+  server: {
+    // The same paths that wrangler.jsonc sends to the Worker first.
+    proxy: Object.fromEntries(
+      ['/api', '/mcp', '/authorize', '/token', '/register', '/.well-known', '/healthz'].map(
+        (path) => [path, 'http://localhost:8787'],
+      ),
+    ),
+  },
 });
