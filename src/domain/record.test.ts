@@ -82,6 +82,16 @@ test.each([
   expect(textSchema(100).parse(text)).toBe(kept);
 });
 
+test('no more marks stay on a letter than Unicode allows in a stream', () => {
+  const piled = `a${'\u0315'.repeat(500)}${'\u0316'.repeat(500)}b`;
+  const spread = `a${`${'\u0315'.repeat(20)}\u200B`.repeat(20)}b`;
+
+  for (const text of [piled, spread]) {
+    const kept = proseSchema(1000).parse(text);
+    expect(kept).toMatch(/^a\p{M}{30}b$/u);
+  }
+});
+
 test('cleaning text twice changes nothing', async () => {
   const piece = fc.constantFrom(
     ...['a', 'e', ' ', '\n', '\t', '1', '<', '\u0301', '\u0308', '\u034F', '\u200B'],

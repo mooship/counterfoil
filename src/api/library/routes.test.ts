@@ -170,7 +170,7 @@ const routesOf = ({ api }: ReturnType<typeof createExample>) => [
 ];
 
 describe('every route', () => {
-  test('under /api needs a session unless it is for signing in, and every write this origin', async () => {
+  test('under /api needs a session unless it is for signing in, and is closed to other sites', async () => {
     const routes = routesOf(example).filter((route) => !publicRoutes.includes(route));
     expect(routes.length).toBeGreaterThan(Object.keys(bodies).length);
     for (const route of routes) {
@@ -185,6 +185,12 @@ describe('every route', () => {
         if (!path.startsWith('/api/auth/')) {
           expect([route, anonymous.status]).toEqual([route, 401]);
           expect(anonymous.reply.error?.code).toBe('not_signed_in');
+        }
+        for (const site of ['cross-site', 'same-site']) {
+          const { status, reply } = await example.send(`${each} ${address}`, {
+            headers: { 'Sec-Fetch-Site': site },
+          });
+          expect([route, status, reply.error?.code]).toEqual([route, 403, 'wrong_origin']);
         }
         if (each === 'GET') continue;
         for (const Origin of ['https://elsewhere.example', 'null', undefined]) {

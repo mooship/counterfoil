@@ -2,7 +2,12 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
-import { limitAttempts, requireOwnOrigin, requireSession } from './auth/guards.ts';
+import {
+  limitAttempts,
+  refuseOtherSites,
+  requireOwnOrigin,
+  requireSession,
+} from './auth/guards.ts';
 import { ownerRoutes } from './auth/owner-routes.ts';
 import { publicAuthRoutes } from './auth/public-routes.ts';
 import { createSessionCookie } from './auth/session-cookie.ts';
@@ -98,7 +103,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     const { allowAttempt, allowMcpRequest } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
-    api.use('/api/*', requireOwnOrigin(publicOrigin));
+    api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
     api.use('/api/auth/*', limitAttempts(allowAttempt, 'sign-in'));
     // Every other route is private unless named here, so that forgetting to protect one is not possible.
     api.use('/api/*', (context, next) =>
