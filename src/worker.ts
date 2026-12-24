@@ -8,6 +8,7 @@ import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-stor
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
 import { takeOverConsole } from '#infrastructure/log.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { answerMcp } from '#mcp/answer.ts';
 
@@ -45,6 +46,7 @@ function createInstance(configuration: Configuration) {
     apps,
     redirectUris,
     now,
+    hash: sha256,
     answerMcp,
   });
   return {

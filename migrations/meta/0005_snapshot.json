@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ea191fa7-d182-4c31-a0b3-32e833393fa2",
+  "id": "96f78891-4614-4fb0-ba05-02c9e5615d78",
   "prevId": "1eeb8a0e-599d-4fab-8796-cc24cbb53de0",
   "tables": {
     "changes": {
@@ -158,6 +158,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "refresh_token_hash": {
+          "name": "refresh_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "connected_at": {

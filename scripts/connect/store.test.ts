@@ -21,6 +21,7 @@ async function addTo(store: ReturnType<typeof createD1ConnectedAppStore>, id: st
       clientName: 'Example assistant',
       redirectHost: 'claude.ai',
       scopes: ['library:read'],
+      refreshTokenHash: null,
       connectedAt: null,
       lastUsedAt: null,
       expiresAt: at(now + 10),
@@ -48,7 +49,7 @@ test('an app that never collected its tokens has nothing to renew', async () => 
   await addTo(store, 'app', start);
   const renewal = { now: at(start + 1), expiresAt: at(start + 100) };
 
-  expect(await store.renew('app', renewal)).toBe(false);
+  expect(await store.renew('app', at(start + 10), renewal)).toBe(false);
   expect(await store.connect('app', renewal)).toBe(true);
-  expect(await store.renew('app', renewal)).toBe(true);
+  expect(await store.renew('app', at(start + 100), renewal)).toBe(true);
 });

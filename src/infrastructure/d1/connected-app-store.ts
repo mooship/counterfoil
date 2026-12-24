@@ -26,7 +26,7 @@ export function createD1ConnectedAppStore(d1: D1Database): ConnectedAppStore {
           .insert(connectedApps)
           .select(
             sql`SELECT ${app.id}, ${app.clientId}, ${app.clientName}, ${app.redirectHost},
-              ${JSON.stringify(app.scopes)}, NULL, NULL, ${app.expiresAt.getTime()},
+              ${JSON.stringify(app.scopes)}, NULL, NULL, NULL, ${app.expiresAt.getTime()},
               ${app.createdAt.getTime()}, ${app.createdAt.getTime()}
               WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ${by.sessionId} AND expires_at > ${now})`,
           )
@@ -58,11 +58,25 @@ export function createD1ConnectedAppStore(d1: D1Database): ConnectedAppStore {
       return meta.changes === 1;
     },
 
-    async renew(id, { now, expiresAt }) {
+    async renew(id, seen, { now, expiresAt }) {
       const { meta } = await db
         .update(connectedApps)
         .set({ expiresAt, updatedAt: now })
-        .where(and(isConnected(id, now), isNotNull(connectedApps.connectedAt)));
+        .where(
+          and(
+            isConnected(id, now),
+            isNotNull(connectedApps.connectedAt),
+            eq(connectedApps.expiresAt, seen),
+          ),
+        );
+      return meta.changes === 1;
+    },
+
+    async keepRefreshTokenHash(id, expiresAt, hash) {
+      const { meta } = await db
+        .update(connectedApps)
+        .set({ refreshTokenHash: hash })
+        .where(and(eq(connectedApps.id, id), eq(connectedApps.expiresAt, expiresAt)));
       return meta.changes === 1;
     },
 

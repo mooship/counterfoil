@@ -38,6 +38,7 @@ function read(id = clientId) {
     apps: {} as ConnectedAppStore,
     redirectUris: [],
     now: () => new Date(),
+    hash: async (text) => text,
     answerMcp: async () => new Response(null),
   });
   return readRequest(

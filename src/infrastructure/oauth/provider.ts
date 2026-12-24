@@ -15,6 +15,7 @@ import type {
   ConnectedApp,
   ConnectedAppStore,
 } from '#application/ports/connected-apps.ts';
+import type { Hash } from '#application/ports/hash.ts';
 import { scopeSchema } from '#domain/access.ts';
 import { clientNameFrom } from './client-name.ts';
 import { isAllowedRedirect, isLocalRedirect } from './redirect.ts';
@@ -34,8 +35,8 @@ const IDLE_SECONDS = 30 * DAY_SECONDS;
 const REGISTRATION_SECONDS = 90 * DAY_SECONDS;
 
 /**
- * How long KV may still show a connection as it was before its latest refresh. It says
- * "60 seconds or more", so this is more.
+ * How long KV may not know the latest refresh token. It says "60 seconds or more", so
+ * this is more. A thief cannot make it start again: each refresh has another token as its latest.
  */
 const KV_BEHIND_MS = 5 * 60 * 1000;
 
@@ -57,6 +58,7 @@ type OAuthParts = {
   /** Addresses that apps may return to, besides Claude's and the owner's own computer. */
   redirectUris: readonly string[];
   now: () => Date;
+  hash: Hash;
   answerMcp: (request: Request, app: CallingApp) => Promise<Response>;
 };
 
@@ -71,15 +73,18 @@ const refuse = (error: string, status = 400, headers = {}) =>
   Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
 /**
- * Why the library refused a refresh token, which it says only in words. A test fails if
- * it changes them. Any other refusal is not about the token.
+ * Whether the library refused a refresh token because KV does not have it, which it says
+ * only in words. A test fails if it changes them. Any other refusal is not about the token.
  */
-async function reasonFor(response: Response): Promise<'unknown_token' | 'no_record' | undefined> {
-  if (response.status !== 400) return undefined;
+async function isUnknownToKv(response: Response): Promise<boolean> {
+  if (response.status !== 400) return false;
   const { error_description: words } = (await response.clone().json()) as Record<string, string>;
-  if (words === 'Invalid refresh token') return 'unknown_token';
-  return words === 'Grant not found' ? 'no_record' : undefined;
+  return words === 'Invalid refresh token' || words === 'Grant not found';
 }
+
+/** `invalid_grant` would make an app give up its tokens. This makes it try again. */
+const refuseForNow = (seconds: number) =>
+  refuse('temporarily_unavailable', 503, { 'Retry-After': String(seconds) });
 
 export function createOAuth({
   publicOrigin,
@@ -87,6 +92,7 @@ export function createOAuth({
   apps,
   redirectUris,
   now,
+  hash,
   answerMcp,
 }: OAuthParts): Authorisation & { answer(request: Request): Promise<Response> } {
   const env: Env = { OAUTH_KV: kv };
@@ -123,21 +129,6 @@ export function createOAuth({
     clientRegistrationTTL: REGISTRATION_SECONDS,
     // The library would write each error to the log, which holds only what LogEntry lists.
     onError() {},
-
-    // Runs once a code or refresh token has passed every check of the library's. KV
-    // cannot say which of two uses came first, so the database does. The library
-    // removes its own record of the connection when this refuses, so ours goes too.
-    async tokenExchangeCallback({ grantType, userId }) {
-      const time = now();
-      const renewal = { now: time, expiresAt: new Date(time.getTime() + IDLE_SECONDS * 1000) };
-      const isGood =
-        grantType === GrantType.AUTHORIZATION_CODE
-          ? await apps.connect(userId, renewal)
-          : await apps.renew(userId, renewal);
-      if (isGood) return;
-      await apps.remove(userId);
-      throw new OAuthError('invalid_grant', { description: 'This connection has ended.' });
-    },
   };
   const server = new OAuthAuthorizationServer<Env>(options);
 
@@ -198,6 +189,33 @@ export function createOAuth({
   const context = () => ({}) as ExecutionContext;
 
   /**
+   * The server for one request to /token by `app`, as it was read just before. The callback
+   * runs once a code or refresh token has passed every check of the library's, and before
+   * the library writes to KV. KV cannot say which of two uses came first, so the database does.
+   */
+  function createTokenServer(app: ConnectedApp, renewal: { now: Date; expiresAt: Date }) {
+    return new OAuthAuthorizationServer<Env>({
+      ...options,
+      async tokenExchangeCallback({ grantType }) {
+        if (grantType !== GrantType.AUTHORIZATION_CODE) {
+          if (await apps.renew(app.id, app.expiresAt, renewal)) return;
+          // Another refresh was quicker. The app may have sent both, so this one is to try again.
+          throw new OAuthError('temporarily_unavailable', {
+            description: 'Another refresh is under way.',
+            statusCode: 503,
+            headers: { 'Retry-After': '1' },
+          });
+        }
+        if (await apps.connect(app.id, renewal)) return;
+        // The code was used twice at once. The library removes its own record of the
+        // connection when this refuses, so ours goes too.
+        await apps.remove(app.id);
+        throw new OAuthError('invalid_grant', { description: 'This connection has ended.' });
+      },
+    });
+  }
+
+  /**
    * Turns away whoever holds nothing of a live connection, at the cost of one read. The
    * library would first look up the client, which for an unknown one can mean fetching
    * an address of the sender's choice and storing a copy of what is there.
@@ -221,17 +239,33 @@ export function createOAuth({
       await apps.remove(app.id);
       return refuse('invalid_grant');
     }
-    const response = await server.fetch(request, env, context());
-    const reason = grantType === 'refresh_token' ? await reasonFor(response) : undefined;
-    if (reason === undefined) return response;
-    // Just after a refresh, KV may not know the newest token yet, and the app may be the one
-    // that asks. `invalid_grant` would make it give up for good, so it is told to wait. An old
-    // token that a thief tries in these minutes is refused as well, but ends nothing.
-    const refreshedAt = app.expiresAt.getTime() - IDLE_SECONDS * 1000;
-    if (now().getTime() - refreshedAt < KV_BEHIND_MS)
-      return refuse('temporarily_unavailable', 503, { 'Retry-After': '60' });
-    if (reason === 'unknown_token') await apps.remove(app.id);
-    return response;
+    const time = now();
+    // Always later than before, even within a millisecond, because it tells two renewals apart.
+    const expiresAt = new Date(
+      Math.max(time.getTime() + IDLE_SECONDS * 1000, app.expiresAt.getTime() + 1),
+    );
+    const response = await createTokenServer(app, { now: time, expiresAt }).fetch(
+      request,
+      env,
+      context(),
+    );
+    if (response.ok) {
+      const { refresh_token: issued } = (await response.clone().json()) as {
+        refresh_token: string;
+      };
+      // Before the token is given out. If it fails, the app still has the token that it sent,
+      // which goes on working, and nobody has the new one.
+      const isKept = await apps.keepRefreshTokenHash(app.id, expiresAt, await hash(issued));
+      return isKept ? response : refuseForNow(1);
+    }
+    if (grantType !== 'refresh_token' || !(await isUnknownToKv(response))) return response;
+    // Either KV is behind and this is the app with its latest token, or the token has been
+    // replaced and was copied. Only hashes are compared, so the time taken tells nothing.
+    const issuedAt = app.expiresAt.getTime() - IDLE_SECONDS * 1000;
+    const isLatest = (await hash(held)) === app.refreshTokenHash;
+    if (isLatest && time.getTime() - issuedAt < KV_BEHIND_MS) return refuseForNow(60);
+    await apps.remove(app.id);
+    return refuse('invalid_grant');
   }
 
   return {

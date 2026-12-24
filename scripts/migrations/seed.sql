@@ -36,7 +36,7 @@ INSERT INTO sessions (id, token_hash, passkey_id, expires_at, created_at, update
 INSERT INTO used_challenges (challenge, expires_at, created_at) VALUES ('challenge-1', 9, 8);
 INSERT INTO used_setup_tokens (token_hash, created_at) VALUES ('setup-hash-1', 1);
 INSERT INTO setup_reopenings (id, created_at) VALUES ('reopened', 5);
-INSERT INTO connected_apps (id, client_id, client_name, redirect_host, scopes, connected_at, last_used_at, expires_at, created_at, updated_at) VALUES
-	('app-1', 'client-1', 'Example assistant', 'app.example', '["library:read","library:write"]', 2, 5, 30, 1, 5),
-	('app-2', 'client-2', 'Example tool', 'localhost:3118', '["library:read"]', NULL, NULL, 12, 2, 2);
+INSERT INTO connected_apps (id, client_id, client_name, redirect_host, scopes, refresh_token_hash, connected_at, last_used_at, expires_at, created_at, updated_at) VALUES
+	('app-1', 'client-1', 'Example assistant', 'app.example', '["library:read","library:write"]', 'hash-1', 2, 5, 30, 1, 5),
+	('app-2', 'client-2', 'Example tool', 'localhost:3118', '["library:read"]', NULL, NULL, NULL, 12, 2, 2);
 INSERT INTO recent_registrations (id, count, created_at, updated_at) VALUES ('recent', 2, 3, 4);

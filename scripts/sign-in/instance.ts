@@ -6,6 +6,7 @@ import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { answerMcp } from '#mcp/answer.ts';
 import { createMemoryKv } from '../connect/memory-kv.ts';
@@ -42,7 +43,10 @@ export async function openDatabase() {
 }
 
 /** The API as `worker.ts` puts it together, with a clock that a test can move. */
-export function createInstance(d1: D1Database, options: { token?: string; origin?: string } = {}) {
+export function createInstance(
+  d1: D1Database,
+  options: { token?: string; origin?: string; loadPage?: () => Promise<string> } = {},
+) {
   const origin = options.origin ?? publicOrigin;
   const logs: LogEntry[] = [];
   const attempts: string[] = [];
@@ -57,6 +61,7 @@ export function createInstance(d1: D1Database, options: { token?: string; origin
     apps,
     redirectUris: ['https://app.example/callback'],
     now,
+    hash: sha256,
     answerMcp,
   });
   const api = createApi({
@@ -64,7 +69,7 @@ export function createInstance(d1: D1Database, options: { token?: string; origin
       instanceName: 'Stubs',
       publicOrigin: origin,
       oauth,
-      loadPage: async () => '<!doctype html><div id="root"></div>',
+      loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),
       ports: {
         apps,
         authorisation: oauth,

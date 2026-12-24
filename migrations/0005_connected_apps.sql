@@ -4,6 +4,7 @@ CREATE TABLE `connected_apps` (
 	`client_name` text NOT NULL,
 	`redirect_host` text NOT NULL,
 	`scopes` text NOT NULL,
+	`refresh_token_hash` text,
 	`connected_at` integer,
 	`last_used_at` integer,
 	`expires_at` integer NOT NULL,

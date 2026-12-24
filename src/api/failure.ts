@@ -46,5 +46,11 @@ export async function failure(
 ): Promise<Response> {
   context.set('errorCode', code);
   if (code === 'too_many_attempts') context.header('Retry-After', String(RETRY_AFTER_SECONDS));
-  return send(context, code);
+  try {
+    return await send(context, code);
+  } catch {
+    // What the failure was to be shown with has failed as well.
+    context.set('errorCode', 'internal');
+    return sendJson(context, 'internal');
+  }
 }
