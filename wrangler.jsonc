@@ -26,6 +26,15 @@
       "/healthz"
     ]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "counterfoil",
+      // A placeholder. Local development needs no real database, and a release fills in its own.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": {
     "redact_query_string": true,
     // Invocation logs hold addresses and headers, which must never be logged (SPEC.md 14.2).

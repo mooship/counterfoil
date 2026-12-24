@@ -248,11 +248,11 @@ People rarely remember dates, so a viewing stores a date and a precision: `day`,
 
 ### 4.5 Tables
 
-All primary keys are UUIDv7 strings. All tables carry `created_at` and `updated_at` unless noted.
+All primary keys are UUIDv7 strings, except in tables that only link or are looked up by a key of their own. All tables carry `created_at` and `updated_at`, except that rows that never change have no `updated_at`: links, external IDs, changes and idempotency keys.
 
 | Table | Key columns |
 |---|---|
-| `titles` | `id`, `kind` (`film`, `series`), `name`, `original_name`, `year`, `end_year`, `runtime_minutes`, `original_language`, `overview`, `image_ref`, `source`, `source_licence`, `refreshed_at` |
+| `titles` | `id`, `kind` (`film`, `series`), `name`, `original_name`, `alternative_names` (a JSON array), `year`, `end_year`, `runtime_minutes`, `original_language`, `overview`, `image_ref`, `source`, `source_licence`, `refreshed_at` |
 | `title_external_ids` | `title_id`, `provider`, `external_id`; unique on (`provider`, `external_id`) |
 | `genres`, `title_genres` | Normalised genre names |
 | `seasons` | `title_id`, `number`, `name`, `episode_count`, `premiered_on` |
@@ -261,13 +261,14 @@ All primary keys are UUIDv7 strings. All tables carry `created_at` and `updated_
 | `tags`, `stub_tags` | Owner's labels |
 | `suggestions` | `title_id`, `reason`, `outcome` (`open`, `accepted`, `dismissed`, `already_seen`), `outcome_reason` |
 | `taste_rules` | `kind` (`avoid`, `prefer`), `text`, `active` |
-| `changes` | `actor` (`owner`, `assistant`), `client_name`, `operation`, `entity`, `before`, `after`, `undone_at`; append-only |
+| `changes` | `actor` (`owner`, `assistant`), `client_name`, `operation`, `entity`, `entity_id`, `before`, `after`, `undone_at`; append-only |
 | `idempotency_keys` | `key`, `request_hash`, `response`, `expires_at` |
 | `passkeys`, `sessions`, `auth_challenges` | See section 7 |
 
 Rules:
 
 - Foreign keys are on. Constraints enforce rating range, status values and season uniqueness.
+- Foreign keys never cascade. D1 cannot switch foreign keys off, so with a cascade, rebuilding a table would silently delete its child rows. Deleting a record deletes what depends on it first, in the same batch.
 - A write and its `changes` row go in the same D1 batch.
 - `stubs.version` provides optimistic concurrency. A stale write returns a conflict with the current record.
 - FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores diacritics, so "Shogun" finds "Shōgun".
