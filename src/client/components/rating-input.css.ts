@@ -34,4 +34,16 @@ export const option = style({
       fontWeight: font.weightDisplay,
     },
   },
+  '@media': {
+    [media.forcedColors]: {
+      selectors: {
+        '&[data-checked]': {
+          forcedColorAdjust: 'none',
+          backgroundColor: 'Highlight',
+          borderColor: 'Highlight',
+          color: 'HighlightText',
+        },
+      },
+    },
+  },
 });

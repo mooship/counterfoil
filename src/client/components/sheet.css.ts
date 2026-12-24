@@ -20,9 +20,11 @@ export const sheet = style({
   maxHeight: size.sheetHeight,
   overflowY: 'auto',
   overscrollBehavior: 'contain',
+  scrollPaddingTop: `calc(${size.target} + ${space.xxl})`,
   display: 'grid',
-  gap: space.lg,
-  padding: space.lg,
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gap: space.md,
+  paddingInline: space.lg,
   paddingBottom: `max(${space.lg}, env(safe-area-inset-bottom))`,
   backgroundColor: color.surface,
   boxShadow: shadow.raised,
@@ -47,13 +49,22 @@ export const sheet = style({
 });
 
 export const header = style({
+  position: 'sticky',
+  top: 0,
+  zIndex: 1,
+  paddingTop: space.lg,
+  paddingBottom: space.xs,
+  backgroundColor: color.surface,
   display: 'flex',
+  flexWrap: 'wrap',
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: space.md,
 });
 
 export const title = style({
+  minWidth: 0,
+  overflowWrap: 'anywhere',
   fontSize: text.xl,
   fontWeight: font.weightDisplay,
   fontStretch: font.stretchDisplay,

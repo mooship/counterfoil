@@ -3,7 +3,7 @@ import { recipe } from '@vanilla-extract/recipes';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, motion, space, text } = tokens;
+const { color, font, motion, size, space, text } = tokens;
 
 /** Half of each hole is cut from the ticket and half from its end, so they line up until it is torn. */
 function perforatedAlong(edge: 'left' | 'right') {
@@ -19,7 +19,13 @@ export const stub = style({
 });
 
 export const stock = recipe({
-  base: {},
+  base: {
+    // Invisible until forced colours remove the stock, and then the only thing that shows its shape.
+    borderWidth: size.border,
+    borderStyle: 'solid',
+    borderColor: 'transparent',
+    backgroundClip: 'border-box',
+  },
   variants: {
     colour: {
       1: { backgroundColor: color.category1 },
@@ -38,6 +44,7 @@ export const ticket = style({
   flexDirection: 'column',
   gap: space.xs,
   minWidth: 0,
+  overflowWrap: 'anywhere',
   paddingBlock: space.md,
   paddingInline: `${space.md} ${space.lg}`,
 });
@@ -69,7 +76,6 @@ export const title = recipe({
     fontWeight: font.weightDisplay,
     fontStretch: font.stretchDisplay,
     lineHeight: font.leadingDisplay,
-    overflowWrap: 'anywhere',
     textWrap: 'balance',
   },
   variants: {
@@ -95,6 +101,8 @@ export const foot = style({
   fontSize: text.sm,
   fontWeight: font.weightStrong,
 });
+
+export const outOf = style({ fontSize: text.sm });
 
 export const rating = style({
   fontSize: text.xl,

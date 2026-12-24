@@ -42,6 +42,7 @@ export function Stub({
             <p>
               <span className={styles.rating} aria-hidden="true">
                 {rating.value}
+                <span className={styles.outOf}>/10</span>
               </span>
               <span className={visuallyHidden}>{rating.label}</span>
             </p>

@@ -23,6 +23,6 @@ export const row = style({ display: 'flex', flexWrap: 'wrap', gap: space.sm });
 
 export const stubs = style({
   display: 'grid',
-  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, calc(${space.xxxl} * 4)), 1fr))`,
+  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${size.column}), 1fr))`,
   gap: space.md,
 });
