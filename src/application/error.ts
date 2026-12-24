@@ -4,6 +4,12 @@
  */
 export const errorMessages = {
   invalid_input: 'The request is not valid.',
+  wrong_origin: 'The request did not come from this app.',
+  not_signed_in: 'Sign in to continue.',
+  passkey_refused: 'That passkey was not accepted. Please try again.',
+  setup_refused: 'Setup is closed, or the token is not right.',
+  last_passkey: 'This is the only passkey. Add another before deleting it.',
+  too_many_attempts: 'There have been too many attempts. Wait a minute, then try again.',
   not_found: 'There is nothing at this address.',
   too_large: 'The request is too large.',
   misconfigured:

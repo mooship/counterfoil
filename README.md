@@ -23,6 +23,8 @@ cp .dev.vars.example .dev.vars   # then replace SETUP_TOKEN, as the file explain
 pnpm dev            # the app on http://localhost:5173, and the Worker on 8787
 ```
 
+Open `/setup` first, and enter your `SETUP_TOKEN` to add a passkey. [Recovering access](docs/recovering-access.md) says how to get back in without one.
+
 ## Licence
 
 [Apache-2.0](LICENSE). Data from film and television catalogues has its own licences and is not covered by it.

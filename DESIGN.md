@@ -26,7 +26,7 @@ Components use `tokens` from `src/client/design/tokens.css.ts`, never a raw colo
 | `size`   | `target` is the smallest a control may be                                                                        |
 | `radius` | `control` is the only rounding. Stubs are square                                                                 |
 | `shadow` | `raised` is for sheets only                                                                                      |
-| `motion` | `fast` for controls, `slow` for the tear                                                                         |
+| `motion` | `fast` for controls, `slow` for the tear, `patience` before saying that something is loading                     |
 
 Name a token for its role. The test: could a completely different theme fill in this name without it becoming a lie?
 

@@ -6,7 +6,7 @@ const valid = {
   PUBLIC_ORIGIN: 'https://stubs.example',
   CONTACT_URL: 'https://stubs.example/contact',
   WEB_ANALYTICS: 'off',
-  SETUP_TOKEN: 'an-invented-token-of-32-characters',
+  SETUP_TOKEN: 'an+invented+setup+token+for+the+tests+00001=',
 };
 
 test('reads a valid configuration', () => {
@@ -17,7 +17,7 @@ test('reads a valid configuration', () => {
       publicOrigin: 'https://stubs.example',
       contactUrl: 'https://stubs.example/contact',
       webAnalytics: false,
-      setupToken: 'an-invented-token-of-32-characters',
+      setupToken: 'an+invented+setup+token+for+the+tests+00001=',
       timeZone: 'UTC',
     },
   });
@@ -49,6 +49,8 @@ test.for([
   ['CONTACT_URL', 'javascript:alert(1)'],
   ['WEB_ANALYTICS', 'yes'],
   ['SETUP_TOKEN', 'too-short'],
+  // Long enough, but words that someone chose.
+  ['SETUP_TOKEN', 'correct horse battery staple and a few more words'],
   ['TIME_ZONE', 'Middle/Earth'],
 ] as const)('refuses %s=%j without repeating the value', ([name, value]) => {
   const result = readConfiguration({ ...valid, [name]: value });

@@ -1,0 +1,191 @@
+import type { D1Database } from '@cloudflare/workers-types';
+import { createApi, type LogEntry } from '#api/api.ts';
+import { createChallenges } from '#infrastructure/auth/challenges.ts';
+import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
+import { createSecrets } from '#infrastructure/auth/secrets.ts';
+import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import { openLocalDatabases } from '../local-d1.ts';
+import { readMigrations } from '../migrations/history.ts';
+import { type Authenticator, createAuthenticator } from './authenticator.ts';
+
+const publicOrigin = 'https://stubs.example';
+export const setupToken = 'an+invented+setup+token+for+the+tests+00001=';
+export const rotatedToken = 'another+invented+setup+token+for+tests+0002=';
+const site = { origin: publicOrigin, rpId: 'stubs.example' };
+
+const signInTables = [
+  'sessions',
+  'passkeys',
+  'used_challenges',
+  'used_setup_tokens',
+  'setup_reopenings',
+];
+
+export async function openDatabase() {
+  const { databases, close } = await openLocalDatabases(['DB']);
+  const { d1, migrate } = databases.DB;
+  await migrate(readMigrations('migrations'));
+  return {
+    d1,
+    close,
+    empty: async () => {
+      await d1.batch(signInTables.map((table) => d1.prepare(`DELETE FROM ${table}`)));
+    },
+  };
+}
+
+/** The API as `worker.ts` puts it together, with a clock that a test can move. */
+export function createInstance(d1: D1Database, options: { token?: string; origin?: string } = {}) {
+  const origin = options.origin ?? publicOrigin;
+  const logs: LogEntry[] = [];
+  const attempts: string[] = [];
+  let time = Date.UTC(2026, 11, 24);
+  let allowAttempt = async () => true;
+  const api = createApi({
+    instance: {
+      publicOrigin: origin,
+      signIn: {
+        store: createD1SignInStore(d1),
+        ceremony: createPasskeyCeremony({ instanceName: 'Stubs', publicOrigin: origin }),
+        challenges: createChallenges(options.token ?? setupToken),
+        secrets: createSecrets(options.token ?? setupToken),
+        newId: createUuidV7({
+          now: () => time,
+          randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+        }),
+        now: () => new Date(time),
+      },
+      allowAttempt: (key) => {
+        attempts.push(key);
+        return allowAttempt();
+      },
+    },
+    log: (entry) => logs.push(entry),
+    now: () => time,
+    newRequestId: () => 'request-1',
+  });
+
+  async function send(
+    method: string,
+    path: string,
+    {
+      body,
+      cookie,
+      headers,
+    }: { body?: unknown; cookie?: string; headers?: Record<string, string> } = {},
+  ) {
+    return api.request(path, {
+      method,
+      headers: {
+        Origin: origin,
+        'Content-Type': 'application/json',
+        ...(cookie === undefined ? {} : { Cookie: cookie }),
+        ...Object.fromEntries(new Headers(headers)),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+
+  const askFor = async (path: string, request?: { body?: unknown; cookie?: string }) => {
+    const response = await send('POST', path, request);
+    if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+    const { options } = (await response.json()) as { options: { challenge: string } };
+    return options;
+  };
+
+  return {
+    logs,
+    attempts,
+    send,
+    askFor,
+    now: () => time,
+    pass(milliseconds: number) {
+      time += milliseconds;
+    },
+    limitWith(limit: () => Promise<boolean>) {
+      allowAttempt = limit;
+    },
+
+    async setUp(device: Authenticator, name = 'Phone') {
+      const token = options.token ?? setupToken;
+      const asked = await askFor('/api/auth/setup/options', { body: { token, name } });
+      return send('POST', '/api/auth/setup', { body: { token, name, answer: device.make(asked) } });
+    },
+
+    /** Adds `added` in the session of `cookie`, confirmed with `owner`. */
+    async addPasskey(cookie: string, owner: Authenticator, added: Authenticator, name: string) {
+      const proof = owner.prove(await askFor('/api/passkeys/addition-options', { cookie }));
+      const asked = await askFor('/api/passkeys/options', { cookie, body: { proof } });
+      return send('POST', '/api/passkeys', { cookie, body: { name, answer: added.make(asked) } });
+    },
+
+    /** Signs in and returns the cookie that the browser would send from then on. */
+    async signIn(device: Authenticator): Promise<string> {
+      const proof = device.prove(await askFor('/api/auth/sign-in/options'));
+      const response = await send('POST', '/api/auth/sign-in', { body: { proof } });
+      if (!response.ok) throw new Error(`Signing in answered ${response.status}`);
+      return cookieFrom(response);
+    },
+  };
+}
+
+export type Instance = ReturnType<typeof createInstance>;
+
+/**
+ * Puts a passkey and a session for it straight into the database, for tests that are
+ * about what comes after. Returns the cookie of the session.
+ */
+export async function seedPasskey(
+  d1: D1Database,
+  device: Authenticator,
+  { name, now }: { name: string; now: number },
+) {
+  const challenge = 'AAAA';
+  const ceremony = createPasskeyCeremony({ instanceName: 'Stubs', publicOrigin });
+  const passkey = await ceremony.checkNew(device.make({ challenge }), challenge);
+  if (!passkey) throw new Error('The device made no good passkey');
+  const secrets = createSecrets(setupToken);
+  const token = secrets.newToken();
+  await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO passkeys (id, name, credential_id, public_key, counter, transports, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 0, '[]', ?, ?)`,
+      )
+      .bind(`passkey ${name}`, name, passkey.credentialId, passkey.publicKey, now, now),
+    d1
+      .prepare(
+        `INSERT INTO sessions (id, token_hash, passkey_id, expires_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        `session ${name}`,
+        await secrets.hash(token),
+        `passkey ${name}`,
+        now + 24 * 60 * 60 * 1000,
+        now,
+        now,
+      ),
+  ]);
+  return { id: `passkey ${name}`, cookie: `__Host-session=${token}` };
+}
+
+export function cookieFrom(response: Response): string {
+  return response.headers.get('Set-Cookie')?.split(';')[0] ?? '';
+}
+
+export async function errorCode(response: Response): Promise<string | undefined> {
+  const body = (await response.json()) as { error?: { code: string } };
+  return body.error?.code;
+}
+
+export const newDevice = () => createAuthenticator(site);
+
+/** What docs/recovering-access.md does, with a test's clock in place of the database's. */
+export async function reopenSetup(d1: D1Database, now: number) {
+  await d1
+    .prepare("INSERT OR REPLACE INTO setup_reopenings (id, created_at) VALUES ('reopened', ?)")
+    .bind(now)
+    .run();
+}
