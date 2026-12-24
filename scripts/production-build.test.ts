@@ -151,7 +151,9 @@ test('the consent page is the app, with a policy of its own', async () => {
   });
   const html = await response.text();
 
-  expect(html).toContain('<script type="application/json" id="consent">{"kind":"signed_out"}');
+  expect(html).toContain(
+    '<script type="application/json" id="consent">{"kind":"signed_out","instanceName":"Stubs"}',
+  );
   expect(html).toContain('<div id="root">');
   expect(response.headers.get('Content-Security-Policy')).toBe(
     securityHeaders['Content-Security-Policy'],
@@ -337,6 +339,13 @@ describe('in a browser', () => {
     await page.goto(`${vars.PUBLIC_ORIGIN}/authorize?${query}`);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.getByText('Example assistant').waitFor();
+    // The library writes about an address like this one, and must not get to the log.
+    await page.goto(
+      `${vars.PUBLIC_ORIGIN}/authorize?client_id=https://invented@app.example/client.json`,
+    );
+    await page.getByRole('heading', { name: 'The app was not connected' }).waitFor();
+    await expect.poll(() => JSON.stringify(appServer.getLogs())).toContain('unexpectedLog');
+    await page.goto(`${vars.PUBLIC_ORIGIN}/authorize?${query}`);
     await page.getByText('Read only').click();
     const returned = page.waitForRequest((request) => request.url().startsWith(callback));
     await page.getByRole('button', { name: 'Connect with passkey' }).click();

@@ -2,15 +2,14 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { connectApp, declineApp, showConsent } from '#application/connected-apps/consent.ts';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
-import { type ErrorCode, errorMessages } from '#application/error.ts';
+import type { ErrorCode } from '#application/error.ts';
 import { accessSchema } from '#domain/access.ts';
 import { passkeyProofSchema } from '#domain/passkey.ts';
 import { readSession } from '../auth/guards.ts';
 import type { SessionCookie } from '../auth/session-cookie.ts';
-import { type ApiEnvironment, failureStatus } from '../failure.ts';
-import { sendConsentPage } from './page.ts';
-
-const querySchema = z.string().max(8000);
+import { type ApiEnvironment, failure } from '../failure.ts';
+import { type LoadPage, sendConsentPage, sendProblem } from './page.ts';
+import { requestQuerySchema } from './query.ts';
 
 /** A page's form can send text only, so the proof arrives as JSON inside it. */
 const proofSchema = z
@@ -25,7 +24,7 @@ const proofSchema = z
   })
   .pipe(passkeyProofSchema);
 
-const page = { query: querySchema, token: z.string().max(1000) };
+const page = { query: requestQuerySchema, token: z.string().max(1000) };
 const answerSchema = z.discriminatedUnion('decision', [
   z.strictObject({ ...page, decision: z.literal('cancel') }),
   z.strictObject({
@@ -36,32 +35,36 @@ const answerSchema = z.discriminatedUnion('decision', [
   }),
 ]);
 
+type Options = {
+  instanceName: string;
+  ports: ConnectPorts;
+  cookie: SessionCookie;
+  loadPage: LoadPage;
+  allowAttempt: (key: string) => Promise<boolean>;
+};
+
 /** The page where the owner lets an app in or turns it away. */
-export function consentRoutes(
-  ports: ConnectPorts,
-  cookie: SessionCookie,
-  loadPage: () => Promise<string>,
-) {
-  /** `query` is only ever put after this app's own address, so it cannot lead elsewhere. */
-  const explain = (context: Context<ApiEnvironment>, code: ErrorCode, query?: string) => {
-    context.set('errorCode', code);
-    const retry = query === undefined ? null : `/authorize?${query}`;
-    const consent = { kind: 'problem', message: errorMessages[code], retry } as const;
-    return sendConsentPage(context, loadPage, consent, { status: failureStatus(code) });
-  };
+export function consentRoutes({ instanceName, ports, cookie, loadPage, allowAttempt }: Options) {
+  const explain = (context: Context<ApiEnvironment>, code: ErrorCode, query?: string) =>
+    failure(context, code, sendProblem(loadPage, query));
 
   return new Hono<ApiEnvironment>()
     .get('/', async (context) => {
       const session = await readSession(context, ports, cookie);
       // Signing in loads this same address again, so there is no address to return to
       // that someone could tamper with. Nothing about the app is looked up before then.
-      if (!session) return sendConsentPage(context, loadPage, { kind: 'signed_out' });
+      if (!session) return sendConsentPage(context, loadPage, { kind: 'signed_out', instanceName });
+      // Any site can open this address in the owner's browser, again and again, and each time
+      // an app's details may have to be fetched. So it is counted, for the session and not for
+      // the network, which other people can share.
+      if (!(await allowAttempt(`consent ${session.id}`)))
+        return explain(context, 'too_many_attempts');
       const query = new URL(context.req.url).search.slice(1);
-      if (!querySchema.safeParse(query).success) return explain(context, 'app_refused');
+      if (!requestQuerySchema.safeParse(query).success) return explain(context, 'app_refused');
       const shown = await showConsent(ports, session, query);
       if (shown.ok) {
-        const { consent, redirectOrigin } = shown;
-        return sendConsentPage(context, loadPage, consent, { redirectOrigin });
+        const consent = { ...shown.consent, instanceName };
+        return sendConsentPage(context, loadPage, consent, shown);
       }
       return shown.redirectTo === null
         ? explain(context, 'app_refused')

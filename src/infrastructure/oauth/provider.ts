@@ -24,14 +24,20 @@ const DAY_SECONDS = 24 * HOUR_SECONDS;
 
 /**
  * A stolen token is of use for this long at most, unless the owner ends the connection
- * first. Each new one costs two of the 1,000 writes a day that KV allows, so an hour
- * keeps an app that never rests below 50.
+ * first. Each new one costs two of the 1,000 writes a day that KV allows, and a copy of
+ * Claude's details can be a third. So with an hour, an app that never rests makes 72 at most.
  */
 const ACCESS_TOKEN_SECONDS = HOUR_SECONDS;
 /** From the last time the app fetched a new token, as a session lasts from its last use. */
 const IDLE_SECONDS = 30 * DAY_SECONDS;
 /** Renewed at half of this, so never while a connection that rests may still come back. */
 const REGISTRATION_SECONDS = 90 * DAY_SECONDS;
+
+/**
+ * How long KV may still show a connection as it was before its latest refresh. It says
+ * "60 seconds or more", so this is more.
+ */
+const KV_BEHIND_MS = 5 * 60 * 1000;
 
 /**
  * Anyone may register an app, and each one is a write to KV. If those ran out, the
@@ -61,13 +67,18 @@ type OAuthParts = {
  */
 const connectionIn = (token: string) => token.split(':', 1)[0] ?? '';
 
-const refuse = (error: string) =>
-  Response.json({ error }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+const refuse = (error: string, status = 400, headers = {}) =>
+  Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
-async function isInvalidGrant(response: Response): Promise<boolean> {
-  if (response.status !== 400) return false;
-  const { error } = (await response.clone().json()) as { error?: string };
-  return error === 'invalid_grant';
+/**
+ * Why the library refused a refresh token, which it says only in words. A test fails if
+ * it changes them. Any other refusal is not about the token.
+ */
+async function reasonFor(response: Response): Promise<'unknown_token' | 'no_record' | undefined> {
+  if (response.status !== 400) return undefined;
+  const { error_description: words } = (await response.clone().json()) as Record<string, string>;
+  if (words === 'Invalid refresh token') return 'unknown_token';
+  return words === 'Grant not found' ? 'no_record' : undefined;
 }
 
 export function createOAuth({
@@ -79,6 +90,18 @@ export function createOAuth({
   answerMcp,
 }: OAuthParts): Authorisation & { answer(request: Request): Promise<Response> } {
   const env: Env = { OAUTH_KV: kv };
+  /**
+   * For requests to connect, which any site can have the owner's browser make. The library
+   * deletes its copy of an app's details when they have moved or gone, though there never
+   * was one, and KV allows 1,000 of those a day too. Nothing else here deletes.
+   */
+  const askingEnv: Env = {
+    OAUTH_KV: {
+      get: kv.get.bind(kv),
+      put: kv.put.bind(kv),
+      delete: async () => {},
+    } as unknown as KVNamespace,
+  };
   const resource = `${publicOrigin}/mcp`;
   const isAllowed = (uri: string) => isAllowedRedirect(uri, redirectUris);
 
@@ -89,6 +112,11 @@ export function createOAuth({
     clientRegistrationEndpoint: `${publicOrigin}/register`,
     scopesSupported: scopeSchema.options,
     clientIdMetadataDocumentEnabled: true,
+    // A copy for when an app's site does not answer is a write to KV. Any site can have the
+    // owner's browser ask about any number of apps, so only Claude's details are worth one.
+    clientIdMetadataDocumentFallback: {
+      eligible: (url) => URL.parse(url)?.hostname === 'claude.ai',
+    },
     accessTokenTTL: ACCESS_TOKEN_SECONDS,
     refreshTokenTTL: IDLE_SECONDS,
     refreshTokenIdleTTL: IDLE_SECONDS,
@@ -98,7 +126,7 @@ export function createOAuth({
 
     // Runs once a code or refresh token has passed every check of the library's. KV
     // cannot say which of two uses came first, so the database does. The library
-    // removes its own record of the connection when this refuses.
+    // removes its own record of the connection when this refuses, so ours goes too.
     async tokenExchangeCallback({ grantType, userId }) {
       const time = now();
       const renewal = { now: time, expiresAt: new Date(time.getTime() + IDLE_SECONDS * 1000) };
@@ -106,8 +134,9 @@ export function createOAuth({
         grantType === GrantType.AUTHORIZATION_CODE
           ? await apps.connect(userId, renewal)
           : await apps.renew(userId, renewal);
-      if (!isGood)
-        throw new OAuthError('invalid_grant', { description: 'This connection has ended.' });
+      if (isGood) return;
+      await apps.remove(userId);
+      throw new OAuthError('invalid_grant', { description: 'This connection has ended.' });
     },
   };
   const server = new OAuthAuthorizationServer<Env>(options);
@@ -186,20 +215,28 @@ export function createOAuth({
       return new Response(null);
     }
     if (!app) return refuse('invalid_grant');
-    const isReplayed = grantType === 'authorization_code' && app.connectedAt !== null;
-    const response = isReplayed
-      ? refuse('invalid_grant')
-      : await server.fetch(request, env, context());
     // A used code or an old refresh token in someone's hands means that it was copied, and
     // nothing says which of the two holders is the app. So neither keeps the connection.
-    if (isReplayed || (grantType === 'refresh_token' && (await isInvalidGrant(response))))
+    if (grantType === 'authorization_code' && app.connectedAt !== null) {
       await apps.remove(app.id);
+      return refuse('invalid_grant');
+    }
+    const response = await server.fetch(request, env, context());
+    const reason = grantType === 'refresh_token' ? await reasonFor(response) : undefined;
+    if (reason === undefined) return response;
+    // Just after a refresh, KV may not know the newest token yet, and the app may be the one
+    // that asks. `invalid_grant` would make it give up for good, so it is told to wait. An old
+    // token that a thief tries in these minutes is refused as well, but ends nothing.
+    const refreshedAt = app.expiresAt.getTime() - IDLE_SECONDS * 1000;
+    if (now().getTime() - refreshedAt < KV_BEHIND_MS)
+      return refuse('temporarily_unavailable', 503, { 'Retry-After': '60' });
+    if (reason === 'unknown_token') await apps.remove(app.id);
     return response;
   }
 
   return {
     async readRequest(query) {
-      const api = server.getOAuthApi(env);
+      const api = server.getOAuthApi(askingEnv);
       try {
         const asked = await api.parseAuthRequest(new Request(`${publicOrigin}/authorize?${query}`));
         if (!isAllowed(asked.redirectUri)) return { ok: false, redirectTo: null };
@@ -261,7 +298,13 @@ export function createOAuth({
       });
       if (pathname === '/mcp' || pathname.startsWith('/.well-known/oauth-protected-resource'))
         return mcp.fetch(asked, env, context());
-      if (pathname === '/register') return registrar.fetch(asked, env, context());
+      if (pathname === '/register') {
+        const response = await registrar.fetch(asked, env, context());
+        // Only the limit on registrations answers with this status.
+        if (response.status === 429)
+          response.headers.set('Retry-After', String(REGISTRATIONS_COUNTED_FOR_MS / 1000));
+        return response;
+      }
       const isForm = /^application\/x-www-form-urlencoded\s*(;|$)/i.test(
         request.headers.get('Content-Type') ?? '',
       );

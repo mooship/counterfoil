@@ -78,10 +78,6 @@ export function createD1ConnectedAppStore(d1: D1Database): ConnectedAppStore {
       return meta.changes === 1;
     },
 
-    async removeAll() {
-      await db.delete(connectedApps);
-    },
-
     async countRegistration({ now, since, most }) {
       const [, counted] = await db.batch([
         db.delete(recentRegistrations).where(lte(recentRegistrations.createdAt, since)),

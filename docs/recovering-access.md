@@ -23,7 +23,7 @@ Choose what happened:
    ```
 
 3. Open `/setup` on your instance, and enter the new token and a name for the passkey. Setup closes as soon as the passkey is added.
-4. Remove each lost device as [below](#one-device-is-lost). Until you do, a lost device that can still be unlocked can still sign in.
+4. Remove each lost device and its apps as [below](#one-device-is-lost), all the steps. Until you do, a lost device that can still be unlocked can still sign in, and the apps on it can still reach your library.
 
 ## One device is lost
 
@@ -43,6 +43,24 @@ Choose what happened:
 
    ```sql
    DELETE FROM passkeys WHERE id = 'PASTE-THE-ID';
+   ```
+
+4. Disconnect the apps that ran on a computer or phone of yours. They keep their own way in, which the steps above do not touch, and it lasts for as long as they use it. This cannot tell your devices apart, so connect again those that you still have.
+
+   ```sql
+   DELETE FROM connected_apps WHERE redirect_host LIKE 'localhost%' OR redirect_host LIKE '127.0.0.1%';
+   ```
+
+5. List the other apps. Look for any that you do not know, that you connected from the lost device, or whose own account was open on it, as Claude's may be.
+
+   ```sql
+   SELECT id, client_name, redirect_host, datetime(created_at / 1000, 'unixepoch') AS connected, datetime(last_used_at / 1000, 'unixepoch') AS last_used FROM connected_apps ORDER BY id;
+   ```
+
+6. Disconnect each of those, with its `id` in place of `PASTE-THE-ID`.
+
+   ```sql
+   DELETE FROM connected_apps WHERE id = 'PASTE-THE-ID';
    ```
 
 ## Someone else got in

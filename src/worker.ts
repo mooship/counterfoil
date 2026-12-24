@@ -6,6 +6,7 @@ import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { type Configuration, readConfiguration } from '#infrastructure/configuration.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
+import { takeOverConsole } from '#infrastructure/log.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { answerMcp } from '#mcp/answer.ts';
@@ -22,10 +23,8 @@ declare global {
   }
 }
 
-function writeLog(entry: object) {
-  // biome-ignore lint/suspicious/noConsole: this is how a Worker writes to Workers Logs, and nothing else does it.
-  console.info(entry);
-}
+// biome-ignore lint/suspicious/noConsole: this is how a Worker writes to Workers Logs, and nothing else does it.
+const writeLog = takeOverConsole(console);
 
 // Read as the Worker starts, so once for all the requests it goes on to serve.
 const result = readConfiguration(env);
@@ -37,7 +36,7 @@ const newId = createUuidV7({
 });
 
 function createInstance(configuration: Configuration) {
-  const { publicOrigin, redirectUris } = configuration;
+  const { instanceName, publicOrigin, redirectUris } = configuration;
   const now = () => new Date();
   const apps = createD1ConnectedAppStore(env.DB);
   const oauth = createOAuth({
@@ -49,6 +48,7 @@ function createInstance(configuration: Configuration) {
     answerMcp,
   });
   return {
+    instanceName,
     publicOrigin,
     oauth,
     loadPage: async () => (await env.ASSETS.fetch(`${publicOrigin}/`)).text(),

@@ -21,6 +21,7 @@ import {
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
+const MINUTE = 60 * 1000;
 
 let database: Awaited<ReturnType<typeof openDatabase>>;
 let instance: Instance;
@@ -173,6 +174,7 @@ test('of two uses of a code at the same time, one at most gets tokens', async ()
   const statuses = await Promise.all([1, 2, 3].map(async () => (await app.exchange(code)).status));
 
   expect(statuses.filter((status) => status === 200).length).toBeLessThanOrEqual(1);
+  expect(await rowCount()).toBe(0);
 });
 
 test('a code is of no use after ten minutes', async () => {
@@ -198,11 +200,68 @@ test('a refresh token that has been replaced is refused, and ends the connection
   const first = await app.connect(cookie, owner);
   const second = await tokensIn(await app.refresh(first.refresh_token));
   const third = await tokensIn(await app.refresh(second.refresh_token));
+  pass(5 * MINUTE);
 
   expect(await errorIn(await app.refresh(first.refresh_token))).toEqual([400, 'invalid_grant']);
 
   expect(await statusWith(third.access_token)).toBe(401);
   expect(await errorIn(await app.refresh(third.refresh_token))).toEqual([400, 'invalid_grant']);
+});
+
+test('while KV may be behind, a refresh token it does not know is refused without ending anything', async () => {
+  const app = await registeredApp(instance);
+  const first = await app.connect(cookie, owner);
+  const key = instance.kvKeys().find((name) => name.startsWith('grant:')) ?? '';
+  const stale = (await instance.kv.get(key)) ?? '';
+  const second = await tokensIn(await app.refresh(first.refresh_token));
+  const third = await tokensIn(await app.refresh(second.refresh_token));
+  const latest = (await instance.kv.get(key)) ?? '';
+
+  for (const behind of [() => instance.kv.put(key, stale), () => instance.kv.delete(key)]) {
+    await behind();
+    const refused = await app.refresh(third.refresh_token);
+    expect(await errorIn(refused)).toEqual([503, 'temporarily_unavailable']);
+    expect(refused.headers.get('Retry-After')).toBe('60');
+  }
+
+  await instance.kv.put(key, latest);
+  expect((await app.refresh(third.refresh_token)).status).toBe(200);
+});
+
+test('a connection that KV has lost is refused, and is not taken for a copied token', async () => {
+  const app = await registeredApp(instance);
+  const { refresh_token } = await app.connect(cookie, owner);
+  const key = instance.kvKeys().find((name) => name.startsWith('grant:')) ?? '';
+  await instance.kv.delete(key);
+  pass(5 * MINUTE);
+
+  expect(await errorIn(await app.refresh(refresh_token))).toEqual([400, 'invalid_grant']);
+  expect(await rowCount()).toBe(1);
+});
+
+test('the refresh token before the latest works until the latest is used', async () => {
+  const app = await registeredApp(instance);
+  const { refresh_token } = await app.connect(cookie, owner);
+  let latest = '';
+  for (let time = 0; time < 5; time += 1) {
+    pass(5 * HOUR);
+    latest = (await tokensIn(await app.refresh(refresh_token))).refresh_token;
+  }
+
+  expect((await app.refresh(latest)).status).toBe(200);
+  pass(5 * MINUTE);
+  expect(await errorIn(await app.refresh(refresh_token))).toEqual([400, 'invalid_grant']);
+});
+
+test('refusals are not written to the console', async () => {
+  const written = vi.spyOn(console, 'warn');
+  const app = await registeredApp(instance);
+  const { access_token } = await app.connect(cookie, owner);
+
+  await app.refresh(access_token);
+  await app.exchange(access_token, { code_verifier: undefined });
+
+  expect(written).not.toHaveBeenCalled();
 });
 
 test('a connection lasts for 30 days after its last renewal, and then stays ended', async () => {
@@ -261,7 +320,7 @@ test('an app can end its own connection', async () => {
   expect(await statusWith(access_token)).toBe(401);
 });
 
-test('the owner sees which apps are connected, and can end one or all', async () => {
+test('the owner sees which apps are connected, and can end one', async () => {
   const read = await registeredApp(instance, { client_name: 'Reader' });
   const write = await registeredApp(instance, { client_name: 'Writer' });
   const reading = await read.connect(cookie, owner, 'read');
@@ -297,10 +356,6 @@ test('the owner sees which apps are connected, and can end one or all', async ()
   expect(await statusWith(writing.access_token)).toBe(200);
   const again = await instance.send('DELETE', `/api/connected-apps/${both[1]?.id}`, { cookie });
   expect(again.status).toBe(404);
-
-  expect((await instance.send('DELETE', '/api/connected-apps', { cookie })).status).toBe(204);
-  expect(await statusWith(writing.access_token)).toBe(401);
-  expect(await list()).toEqual([]);
 });
 
 test('use is noted once an hour, and not on every request', async () => {

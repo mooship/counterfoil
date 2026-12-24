@@ -64,14 +64,32 @@ test('the documented statement reopens setup, and can be run twice', async () =>
 test('the documented statements sign one lost device out and keep the others', async () => {
   const lost = newDevice();
   const kept = newDevice();
+  vi.useFakeTimers({ toFake: ['Date'], now: instance.now() });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const { cookie: lostCookie } = await seed(lost, 'Lost phone');
   const { cookie: keptCookie } = await seed(kept, 'Kept laptop');
-  const [list = '', ...deletions] = documentedSql('One device is lost');
-  expect(deletions).toHaveLength(2);
+  const connect = async (name: string, redirect?: string) =>
+    (await registeredApp(instance, { client_name: name }, redirect)).connect(lostCookie, lost);
+  const local = await connect('Local tool', 'http://localhost:3118/callback');
+  const numbered = await connect('Another local tool', 'http://127.0.0.1/callback');
+  const remote = await connect('Remote assistant');
+  const wanted = await connect('Kept assistant');
+  const [
+    list = '',
+    endSessions = '',
+    deletePasskey = '',
+    endLocal = '',
+    listApps = '',
+    endApp = '',
+    ...others
+  ] = documentedSql('One device is lost');
+  expect(others).toEqual([]);
 
   const { results } = await database.d1.prepare(list).all<{ id: string; name: string }>();
   expect(results.map(({ name }) => name)).toEqual(['Kept laptop', 'Lost phone']);
-  for (const sql of deletions) {
+  for (const sql of [endSessions, deletePasskey]) {
     expect(sql).toContain("'PASTE-THE-ID'");
     await database.d1
       .prepare(
@@ -79,6 +97,21 @@ test('the documented statements sign one lost device out and keep the others', a
       )
       .run();
   }
+
+  await database.d1.prepare(endLocal).run();
+  const { results: apps } = await database.d1
+    .prepare(listApps)
+    .all<{ id: string; client_name: string }>();
+  expect(apps.map(({ client_name }) => client_name)).toEqual([
+    'Remote assistant',
+    'Kept assistant',
+  ]);
+  expect(endApp).toContain("'PASTE-THE-ID'");
+  await database.d1.prepare(endApp.replace('PASTE-THE-ID', apps[0]?.id ?? '')).run();
+  const appStatuses = [local, numbered, remote, wanted].map(
+    async ({ access_token }) => (await callMcp(instance, access_token)).status,
+  );
+  expect(await Promise.all(appStatuses)).toEqual([401, 401, 401, 200]);
 
   expect(await statusWith(lostCookie)).toBe(401);
   expect(await statusWith(keptCookie)).toBe(200);

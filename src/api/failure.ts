@@ -20,16 +20,31 @@ const statuses = {
 
 export const failureStatus = <Code extends ErrorCode>(code: Code) => statuses[code];
 
+type SendFailure = (context: Context, code: ErrorCode) => Response | Promise<Response>;
+
 export type ApiEnvironment = {
   Variables: {
     errorCode?: ErrorCode;
     /** Set on every private route, before it runs. */
     session: Session;
+    /** Set where whoever asks expects failures in another form than the API's. */
+    sendFailure?: SendFailure;
   };
 };
 
-/** The only way the API reports a failure, so that every one looks the same and is logged. */
-export function failure(context: Context<ApiEnvironment>, code: ErrorCode): Response {
+/** As long as the rate limits in wrangler.jsonc count for. */
+const RETRY_AFTER_SECONDS = 60;
+
+const sendJson: SendFailure = (context, code) =>
+  context.json({ error: { code, message: errorMessages[code] } }, statuses[code]);
+
+/** The only way to report a failure, so that every one of a kind looks the same and is logged. */
+export async function failure(
+  context: Context<ApiEnvironment>,
+  code: ErrorCode,
+  send = context.get('sendFailure') ?? sendJson,
+): Promise<Response> {
   context.set('errorCode', code);
-  return context.json({ error: { code, message: errorMessages[code] } }, statuses[code]);
+  if (code === 'too_many_attempts') context.header('Retry-After', String(RETRY_AFTER_SECONDS));
+  return send(context, code);
 }

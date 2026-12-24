@@ -1,7 +1,11 @@
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { type ErrorCode, errorMessages } from '#application/error.ts';
 import type { Consent } from '#domain/consent.ts';
+import { failureStatus } from '../failure.ts';
 import { securityHeaders } from '../security-headers.ts';
+
+export type LoadPage = () => Promise<string>;
 
 const ROOT = '<div id="root"></div>';
 
@@ -24,7 +28,7 @@ function withConsent(html: string, consent: Consent): string {
  */
 export async function sendConsentPage(
   context: Context,
-  loadPage: () => Promise<string>,
+  loadPage: LoadPage,
   consent: Consent,
   { status = 200, redirectOrigin }: { status?: ContentfulStatusCode; redirectOrigin?: string } = {},
 ): Promise<Response> {
@@ -37,3 +41,21 @@ export async function sendConsentPage(
     'Cache-Control': 'no-store, no-transform',
   });
 }
+
+/**
+ * Says on a page what went wrong. `query` offers the same request again. It is only ever
+ * put after this app's own address, so it cannot lead elsewhere.
+ */
+export const sendProblem =
+  (loadPage: LoadPage, query?: string) =>
+  (context: Context, code: ErrorCode): Promise<Response> =>
+    sendConsentPage(
+      context,
+      loadPage,
+      {
+        kind: 'problem',
+        message: errorMessages[code],
+        retry: query === undefined ? null : `/authorize?${query}`,
+      },
+      { status: failureStatus(code) },
+    );

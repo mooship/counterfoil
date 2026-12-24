@@ -36,6 +36,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Every app at any address, with details that are good for that address. */
+function publishEverywhere() {
+  const fetched = vi.fn(async (url: string | URL | Request) =>
+    Response.json({
+      client_id: String(url),
+      client_name: 'Published assistant',
+      redirect_uris: [claudeCallback],
+      token_endpoint_auth_method: 'none',
+    }),
+  );
+  vi.stubGlobal('fetch', fetched);
+  return fetched;
+}
+
 type Asking = Extract<Consent, { kind: 'ask' }>;
 type App = Awaited<ReturnType<typeof registeredApp>>;
 
@@ -59,6 +73,7 @@ test('the page says who asks, for what, and where the key goes', async () => {
   expect(response.status).toBe(200);
   expect(await consentIn(response)).toEqual({
     kind: 'ask',
+    instanceName: 'Stubs',
     clientName: 'Example assistant',
     publishedBy: null,
     redirectHost: 'claude.ai',
@@ -98,7 +113,7 @@ test('someone who is not signed in is asked to sign in, and nothing is looked up
 
   expect(response.status).toBe(200);
   expect(response.headers.get('Location')).toBeNull();
-  expect(await consentIn(response)).toEqual({ kind: 'signed_out' });
+  expect(await consentIn(response)).toEqual({ kind: 'signed_out', instanceName: 'Stubs' });
   expect(fetched).not.toHaveBeenCalled();
 });
 
@@ -137,6 +152,60 @@ test('an app that publishes its details is shown with the site that does', async
     clientName: 'Claude',
     publishedBy: 'app.example',
   });
+});
+
+test('a page that keeps opening requests for new apps causes no write', async () => {
+  publishEverywhere();
+
+  for (let app = 0; app < 5; app += 1)
+    await createApp(instance, `https://evil.example/${app}`).open(cookie);
+
+  expect(instance.kvWrites).toEqual([]);
+});
+
+test.for([302, 410])('an address that answers with %i causes no write either', async (status) => {
+  vi.stubGlobal('fetch', async () => new Response(null, { status }));
+
+  await createApp(instance, 'https://evil.example/client.json').open(cookie);
+
+  expect(instance.kvWrites).toEqual([]);
+});
+
+test("only Claude's details are kept for when its site does not answer", async () => {
+  publishEverywhere();
+
+  await createApp(instance, 'https://claude.ai/client.json').open(cookie);
+
+  expect(instance.kvWrites).toHaveLength(1);
+});
+
+test('one session can open only so many requests, and nothing is fetched beyond them', async () => {
+  const fetched = publishEverywhere();
+  instance.limitWith(async () => false);
+
+  const response = await createApp(instance, 'https://evil.example/client.json').open(cookie);
+
+  expect(response.status).toBe(429);
+  expect(response.headers.get('Retry-After')).toBe('60');
+  expect(await consentIn(response)).toMatchObject({ kind: 'problem' });
+  expect(instance.attempts).toEqual(['consent session Phone']);
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+test('whatever goes wrong with an answer is said on a page', async () => {
+  const send = (origin: string, body = '') =>
+    instance.request('/authorize', { method: 'POST', headers: { Origin: origin }, body });
+  const large = await send(publicOrigin, 'a='.padEnd(101 * 1024, 'x'));
+  const foreign = await send('https://evil.example');
+  instance.limitWith(async () => false);
+  const often = await send(publicOrigin);
+  instance.limitWith(() => Promise.reject(new Error('private details')));
+  const broken = await send(publicOrigin);
+
+  const answers = [large, foreign, often, broken];
+  expect(answers.map(({ status }) => status)).toEqual([413, 403, 429, 500]);
+  for (const answer of answers)
+    expect(await consentIn(answer)).toMatchObject({ kind: 'problem', retry: null });
 });
 
 test.for([

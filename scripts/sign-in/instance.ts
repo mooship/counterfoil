@@ -61,6 +61,7 @@ export function createInstance(d1: D1Database, options: { token?: string; origin
   });
   const api = createApi({
     instance: {
+      instanceName: 'Stubs',
       publicOrigin: origin,
       oauth,
       loadPage: async () => '<!doctype html><div id="root"></div>',

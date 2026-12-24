@@ -17,6 +17,8 @@ type Refusal = Extract<
   ErrorCode,
   'app_refused' | 'consent_expired' | 'passkey_refused' | 'not_signed_in'
 >;
+/** The page adds the name of the instance. */
+type Shown = Omit<Extract<Consent, { kind: 'ask' }>, 'instanceName'>;
 type Answered = { ok: true; redirectTo: string } | { ok: false; code: Refusal };
 
 /** What the owner saw. If any of it has changed since, the answer was to something else. */
@@ -37,7 +39,7 @@ export async function showConsent(
   session: Session,
   query: string,
 ): Promise<
-  { ok: true; consent: Consent; redirectOrigin: string } | { ok: false; redirectTo: string | null }
+  { ok: true; consent: Shown; redirectOrigin: string } | { ok: false; redirectTo: string | null }
 > {
   const read = await authorisation.readRequest(query);
   if (!read.ok) return read;

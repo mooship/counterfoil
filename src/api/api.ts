@@ -9,6 +9,8 @@ import { publicAuthRoutes } from './auth/public-routes.ts';
 import { createSessionCookie } from './auth/session-cookie.ts';
 import { connectedAppRoutes } from './connect/app-routes.ts';
 import { consentRoutes } from './connect/consent-routes.ts';
+import { sendOAuthFailure } from './connect/oauth-failure.ts';
+import { type LoadPage, sendProblem } from './connect/page.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
 import { securityHeaders } from './security-headers.ts';
 
@@ -25,12 +27,13 @@ export type LogEntry = {
 
 /** What a correctly configured instance brings. */
 type Instance = {
+  instanceName: string;
   publicOrigin: string;
   ports: ConnectPorts;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
   oauth: { answer(request: Request): Promise<Response> };
   /** The HTML of the app, which the consent page is made from. */
-  loadPage: () => Promise<string>;
+  loadPage: LoadPage;
   /** Whether one more attempt is allowed for this key. */
   allowAttempt: (key: string) => Promise<boolean>;
   /** The same for the MCP server, which an app calls far more often than anyone signs in. */
@@ -73,15 +76,25 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     }
   });
 
-  api.use((context, next) =>
-    instance ? next() : Promise.resolve(failure(context, 'misconfigured')),
-  );
+  api.on('ALL', ['/token', '/register'], (context, next) => {
+    context.set('sendFailure', sendOAuthFailure);
+    return next();
+  });
+  if (instance) {
+    api.use('/authorize', (context, next) => {
+      context.set('sendFailure', sendProblem(instance.loadPage));
+      return next();
+    });
+  }
+
+  api.use((context, next) => (instance ? next() : failure(context, 'misconfigured')));
   api.use(
     bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (context) => failure(context, 'too_large') }),
   );
 
   if (instance) {
-    const { publicOrigin, ports, oauth, loadPage, allowAttempt, allowMcpRequest } = instance;
+    const { instanceName, publicOrigin, ports, oauth, loadPage } = instance;
+    const { allowAttempt, allowMcpRequest } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
     api.use('/api/*', requireOwnOrigin(publicOrigin));
@@ -95,7 +108,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.route('/api', ownerRoutes(ports, cookie));
 
     api.use('/authorize', requireOwnOrigin(publicOrigin), limitAttempts(allowAttempt, 'authorize'));
-    api.route('/authorize', consentRoutes(ports, cookie, loadPage));
+    api.route('/authorize', consentRoutes({ instanceName, ports, cookie, loadPage, allowAttempt }));
 
     // An app calls these from servers of its own, so they have no session, cookie or origin.
     const answerApp = (context: Context) => oauth.answer(context.req.raw);

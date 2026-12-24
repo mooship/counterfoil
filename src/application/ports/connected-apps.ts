@@ -42,7 +42,6 @@ export type ConnectedAppStore = {
   recordUse(id: string, now: Date): Promise<void>;
   /** False if there was none. */
   remove(id: string): Promise<boolean>;
-  removeAll(): Promise<void>;
   /** Counts a new registration, or returns false if there have been `most` since `since`. */
   countRegistration(limit: { now: Date; since: Date; most: number }): Promise<boolean>;
 };

@@ -3,7 +3,6 @@ import { createApi } from '#api/api.ts';
 import { securityHeaders } from '#api/security-headers.ts';
 import {
   createInstance,
-  errorCode,
   type Instance,
   newDevice,
   openDatabase,
@@ -92,7 +91,6 @@ test.for(['/token', '/register', '/mcp', '/authorize'])(
 
     expect(told.status).toBe(413);
     expect(untold.status).toBe(413);
-    expect(await errorCode(untold)).toBe('too_large');
   },
 );
 
@@ -107,6 +105,7 @@ test.for(['/token', '/register', '/mcp', '/authorize'])(
     });
 
     expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('60');
     expect(instance.attempts).toEqual([`${path.slice(1)} 192.0.2.1`]);
   },
 );
@@ -136,6 +135,32 @@ test('whoever holds nothing causes no write and no request to another site', asy
   expect(watched.ran.filter(({ sql }) => !/^select/i.test(sql))).toEqual([]);
 });
 
+test.for(['/token', '/register'])('%s refuses in the words of OAuth', async (path) => {
+  const post = (body: string) => instance.request(path, { method: 'POST', body });
+  const large = await post('a='.padEnd(101 * 1024, 'x'));
+  instance.limitWith(async () => false);
+  const often = await post('');
+  instance.limitWith(() => Promise.reject(new Error('private details')));
+  const broken = await post('');
+  const unready = await createApi({
+    instance: undefined,
+    log: () => {},
+    now: () => 0,
+    newRequestId: () => 'request-1',
+  }).request(path);
+
+  const errors = [large, often, broken, unready].map(async (response) => [
+    response.status,
+    await response.json(),
+  ]);
+  expect(await Promise.all(errors)).toEqual([
+    [413, { error: 'invalid_request', error_description: expect.any(String) }],
+    [429, { error: 'temporarily_unavailable', error_description: expect.any(String) }],
+    [500, { error: 'server_error', error_description: expect.any(String) }],
+    [503, { error: 'server_error', error_description: expect.any(String) }],
+  ]);
+});
+
 test('ten apps can register in an hour, and the rest are refused without a write', async () => {
   const statuses = async (count: number) => {
     const all = [];
@@ -145,6 +170,7 @@ test('ten apps can register in an hour, and the rest are refused without a write
 
   expect(await statuses(12)).toEqual([...Array(10).fill(201), 429, 429]);
   expect(instance.kvWrites).toHaveLength(10);
+  expect((await register(instance)).headers.get('Retry-After')).toBe('3600');
 
   pass(HOUR);
   expect(await statuses(11)).toEqual([...Array(10).fill(201), 429]);

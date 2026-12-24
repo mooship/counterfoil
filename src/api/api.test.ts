@@ -12,6 +12,7 @@ function exampleApi() {
   let time = 1000;
   const api = createApi({
     instance: {
+      instanceName: 'Stubs',
       publicOrigin: 'https://stubs.example',
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
       ports: {
