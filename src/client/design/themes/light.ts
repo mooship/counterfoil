@@ -49,7 +49,7 @@ export const light: Theme = {
     xxl: '48px',
     xxxl: '64px',
   },
-  size: { target: '44px', border: '1px', focus: '3px', sheet: '36rem' },
+  size: { target: '44px', border: '1px', focus: '3px', sheet: '36rem', sheetHeight: '92dvh' },
   radius: { control: '8px' },
   shadow: { raised: '0 -4px 32px rgb(14 21 19 / 0.24)' },
   motion: { fast: '120ms', slow: '360ms', ease: 'cubic-bezier(0.3, 0, 0.2, 1)' },

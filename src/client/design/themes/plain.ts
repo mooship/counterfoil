@@ -50,7 +50,7 @@ export const plain: Theme = {
     xxl: '40px',
     xxxl: '56px',
   },
-  size: { target: '48px', border: '2px', focus: '4px', sheet: '36rem' },
+  size: { target: '48px', border: '2px', focus: '4px', sheet: '36rem', sheetHeight: '92dvh' },
   radius: { control: '0' },
   shadow: { raised: 'none' },
   motion: { fast: '0ms', slow: '200ms', ease: 'linear' },

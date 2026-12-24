@@ -2,11 +2,12 @@ import { globSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
 const rawValues = [
+  /['\s(,](black|white|gray|grey|silver|red|green|blue|yellow|orange|purple|pink|brown)['\s),]/,
   /#[0-9a-f]{3,8}\b/i,
   /\b(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch|color)\(/,
-  /(?<![\w.])\d*\.?\d+(px|rem|em|pt|vw|vh|ms|s)\b/,
+  /(?<![\w.])\d*\.?\d+(px|rem|em|ex|ch|lh|pt|pc|cm|mm|in|[dsl]?v(w|h|i|b|min|max)|ms|s)\b/,
   // vanilla-extract turns a bare number into pixels for these properties.
-  /\b(margin|padding|inset|gap|width|height|size|radius|top|right|bottom|left|outline|border|font|letter)\w*:\s*-?[1-9]/i,
+  /(margin|padding|inset|gap|width|height|size|radius|top|right|bottom|left|basis|outline|border|font|letter)\w*:\s*-?[1-9]/i,
 ];
 
 function rawValuesIn(source: string): string[] {
@@ -20,6 +21,13 @@ test.for([
   "margin: '-0.5rem auto'",
   "transitionDuration: '200ms'",
   'paddingInline: 8',
+  "maxHeight: '92dvh'",
+  "maxWidth: '50ch'",
+  'minHeight: 44',
+  'rowGap: 8',
+  'flexBasis: 200',
+  "color: 'white'",
+  "maskImage: 'linear-gradient(black, transparent)'",
 ])('notices the raw value in %s', (line) => {
   expect(rawValuesIn(line)).toEqual([line]);
 });

@@ -47,6 +47,7 @@ function chooseTheme(theme: string) {
 export function Gallery() {
   const [torn, setTorn] = useState(false);
   const [rating, setRating] = useState<number | null>(8);
+  const [unrated, setUnrated] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
@@ -115,6 +116,12 @@ export function Gallery() {
         />
         <TextField label="Year" name="year" value="19980" error="Enter a year with four digits." />
         <RatingInput label="Rating" name="rating" value={rating} onValueChange={setRating} />
+        <RatingInput
+          label="Not rated yet"
+          name="unrated"
+          value={unrated}
+          onValueChange={setUnrated}
+        />
       </section>
 
       <section className={styles.section}>

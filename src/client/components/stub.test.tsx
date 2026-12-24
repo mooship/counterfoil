@@ -43,28 +43,41 @@ test('says nothing about a rating that does not exist', async () => {
   expect(screen.container.textContent).not.toContain('Rated');
 });
 
-test('steps long titles down through three sizes', async () => {
-  const names = [
-    'Silt',
-    'Nobody Took the Harbour',
-    'The Extremely Long Account of a Lighthouse Keeper',
-  ];
-  const sizes = [];
-  for (const name of names) {
-    const screen = await render(<Stub {...lampRoom} name={name} />);
-    const heading = screen.getByRole('heading', { name }).element();
-    sizes.push(Number.parseFloat(getComputedStyle(heading).fontSize));
-  }
+test.for([false, true])(
+  'steps long titles down through three sizes, prominent %s',
+  async (prominent) => {
+    const names = [
+      'Silt',
+      'Nobody Took the Harbour',
+      'The Extremely Long Account of a Lighthouse Keeper',
+    ];
+    const sizes = [];
+    for (const name of names) {
+      const screen = await render(<Stub {...lampRoom} name={name} prominent={prominent} />);
+      const heading = screen.getByRole('heading', { name }).element();
+      sizes.push(Number.parseFloat(getComputedStyle(heading).fontSize));
+    }
 
-  expect(new Set(sizes).size).toBe(3);
-  expect(sizes).toEqual(sizes.toSorted((a, b) => b - a));
-});
+    expect(new Set(sizes).size).toBe(3);
+    expect(sizes).toEqual(sizes.toSorted((a, b) => b - a));
+  },
+);
 
 test('has square corners', async () => {
   const screen = await render(<Stub {...lampRoom} />);
 
   for (const part of screen.container.querySelectorAll('article, article > div')) {
     expect(getComputedStyle(part).borderRadius).toBe('0px');
+  }
+});
+
+test('is perforated on both sides of the tear', async () => {
+  const screen = await render(<Stub {...lampRoom} />);
+  const halves = [...screen.container.querySelectorAll('article > div')];
+
+  expect(halves).toHaveLength(2);
+  for (const half of halves) {
+    expect(getComputedStyle(half).maskImage).toContain('radial-gradient');
   }
 });
 

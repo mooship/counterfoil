@@ -17,7 +17,7 @@ export const sheet = style({
   position: 'fixed',
   insetInline: 0,
   bottom: 0,
-  maxHeight: '92dvh',
+  maxHeight: size.sheetHeight,
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   display: 'grid',

@@ -4,10 +4,18 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { Gallery } from './gallery.tsx';
 import './global.css.ts';
+import { dark } from './themes/dark.ts';
+import { light } from './themes/light.ts';
+import { plain } from './themes/plain.ts';
 
 afterEach(() => document.documentElement.removeAttribute('data-theme'));
 
-test.for(['System', 'Light', 'Dark', 'Plain'])(
+function asRgb(hex: string): string {
+  const [red, green, blue] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+  return `rgb(${red}, ${green}, ${blue})`;
+}
+
+test.for(['System', 'Light', 'Dark', 'Plain'] as const)(
   'every component is accessible and fits a small phone in the %s theme',
   async (theme) => {
     await page.viewport(320, 640);
@@ -15,6 +23,8 @@ test.for(['System', 'Light', 'Dark', 'Plain'])(
     await screen.getByRole('button', { name: theme }).click();
     await document.fonts.ready;
 
+    const themes = { System: light, Light: light, Dark: dark, Plain: plain };
+    expect(getComputedStyle(document.body).backgroundColor).toBe(asRgb(themes[theme].color.bg));
     const { violations } = await axe.run(screen.container);
 
     expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);

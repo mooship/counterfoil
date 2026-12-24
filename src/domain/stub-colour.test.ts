@@ -10,7 +10,7 @@ test('every title has a permitted colour', () => {
   fc.assert(fc.property(fc.uuid(), (id) => stubColourSchema.safeParse(stubColourFor(id)).success));
 });
 
-test('titles added one after another do not share a colour', () => {
+test('spreads colours evenly across titles added one after another', () => {
   const colours = Array.from({ length: 600 }, (_, index) =>
     stubColourFor(`0197b0a2-7c1e-7000-8000-${String(index).padStart(12, '0')}`),
   );

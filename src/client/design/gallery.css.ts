@@ -4,7 +4,7 @@ import { tokens } from './tokens.css.ts';
 
 const { font, size, space, text } = tokens;
 
-globalStyle('[data-theme="plain"]', { vars: assignVars(tokens, plain), colorScheme: 'light' });
+globalStyle(':root[data-theme="plain"]', { vars: assignVars(tokens, plain), colorScheme: 'light' });
 
 export const page = style({
   display: 'grid',

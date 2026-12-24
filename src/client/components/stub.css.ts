@@ -7,7 +7,7 @@ const { color, font, motion, space, text } = tokens;
 
 /** Half of each hole is cut from the ticket and half from its end, so they line up until it is torn. */
 function perforatedAlong(edge: 'left' | 'right') {
-  const holes = `radial-gradient(circle at ${edge}, transparent ${space.xxs}, black calc(${space.xxs} * 1.12))`;
+  const holes = `radial-gradient(circle at ${edge}, transparent ${space.xxs}, currentColor calc(${space.xxs} * 1.12))`;
   return { maskImage: holes, maskSize: `100% ${space.md}`, maskRepeat: 'repeat-y' };
 }
 
