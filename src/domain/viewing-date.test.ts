@@ -1,9 +1,9 @@
 import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
 import {
+  knownPartOf,
   timeZoneSchema,
   todayIn,
-  toPrecision,
   viewingDateSchema,
   yesterdayIn,
 } from './viewing-date.ts';
@@ -20,6 +20,7 @@ test.for([
 test.for([
   { watchedOn: null, datePrecision: 'day' },
   { watchedOn: '2026-12-23', datePrecision: 'unknown' },
+  { datePrecision: 'unknown' },
   { watchedOn: '2026-02-30', datePrecision: 'day' },
   { watchedOn: '2026-12', datePrecision: 'month' },
   { watchedOn: '2026-12-23T10:00:00Z', datePrecision: 'day' },
@@ -32,16 +33,11 @@ test.for([
   ['month', '2026-12-01'],
   ['year', '2026-01-01'],
 ] as const)('keeps only what %s precision knows', ([datePrecision, watchedOn]) => {
-  expect(toPrecision({ watchedOn: '2026-12-23', datePrecision })).toEqual({
-    watchedOn,
-    datePrecision,
-  });
+  expect(knownPartOf({ watchedOn: '2026-12-23', datePrecision })).toBe(watchedOn);
 });
 
 test('an unknown date stays unknown', () => {
-  const unknown = { watchedOn: null, datePrecision: 'unknown' } as const;
-
-  expect(toPrecision(unknown)).toEqual(unknown);
+  expect(knownPartOf({ watchedOn: null, datePrecision: 'unknown' })).toBeNull();
 });
 
 const knownDate = fc.record({
@@ -54,12 +50,12 @@ const knownDate = fc.record({
 test('reducing precision is valid, stable and never moves a date later', () => {
   fc.assert(
     fc.property(knownDate, (date) => {
-      const reduced = toPrecision(date);
+      const reduced = { ...date, watchedOn: String(knownPartOf(date)) };
 
       expect(viewingDateSchema.parse(reduced)).toEqual(reduced);
-      expect(toPrecision(reduced)).toEqual(reduced);
-      expect(String(reduced.watchedOn) <= date.watchedOn).toBe(true);
-      expect(String(reduced.watchedOn).slice(0, 4)).toBe(date.watchedOn.slice(0, 4));
+      expect(knownPartOf(reduced)).toBe(reduced.watchedOn);
+      expect(reduced.watchedOn <= date.watchedOn).toBe(true);
+      expect(reduced.watchedOn.slice(0, 4)).toBe(date.watchedOn.slice(0, 4));
     }),
   );
 });
@@ -83,4 +79,6 @@ test('accepts only real time zones', () => {
   expect(timeZoneSchema.safeParse('Africa/Johannesburg').success).toBe(true);
   expect(timeZoneSchema.safeParse('Middle/Earth').success).toBe(false);
   expect(timeZoneSchema.safeParse('').success).toBe(false);
+  // An offset would be wrong for half the year wherever the clocks change.
+  expect(timeZoneSchema.safeParse('+02:00').success).toBe(false);
 });

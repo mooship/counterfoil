@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findRepeat, seasonFitsKind, seasonNumberSchema } from './viewing.ts';
+import { findRepeat, seasonFitsKind, viewingSchema } from './viewing.ts';
 
 const loggedAt = new Date('2026-12-24T10:00:00Z');
 const minutesLater = (minutes: number) => new Date(loggedAt.getTime() + minutes * 60_000);
@@ -32,17 +32,26 @@ test('the first of a month is not the same as some time that month', () => {
   expect(findRepeat(inDecember, [onTheFirst], loggedAt)).toBeNull();
 });
 
-test('a vague date is a repeat unless it is said to be a rewatch', () => {
-  const inDecember = { ...onADay, watchedOn: '2026-12-01', datePrecision: 'month' } as const;
+test.for([
+  ['2026-12-01', 'month'],
+  ['2026-01-01', 'year'],
+] as const)(
+  '%s with %s precision is a repeat unless it is a rewatch',
+  ([watchedOn, datePrecision]) => {
+    const vague = { ...onADay, watchedOn, datePrecision };
 
-  expect(findRepeat(inDecember, [inDecember], loggedAt)).toBe(inDecember);
-  expect(findRepeat({ ...inDecember, isRewatch: true }, [inDecember], loggedAt)).toBeNull();
-});
+    expect(findRepeat(vague, [vague], loggedAt)).toBe(vague);
+    expect(findRepeat({ ...vague, isRewatch: true }, [vague], loggedAt)).toBeNull();
+  },
+);
 
 test('vague dates match by what they mean, not how they were written', () => {
   const stored = { ...onADay, watchedOn: '2026-12-01', datePrecision: 'month' } as const;
 
-  expect(findRepeat({ ...stored, watchedOn: '2026-12-23' }, [stored], loggedAt)).toBe(stored);
+  const writtenDifferently = { ...stored, watchedOn: '2026-12-23' };
+
+  expect(findRepeat(writtenDifferently, [stored], loggedAt)).toBe(stored);
+  expect(findRepeat(stored, [writtenDifferently], loggedAt)).toBe(writtenDifferently);
 });
 
 test('an unknown date is a repeat for ten minutes', () => {
@@ -61,8 +70,40 @@ test('films have no season and series need one', () => {
   expect(seasonFitsKind('series', null)).toBe(false);
 });
 
-test('season 0 holds specials, and seasons are whole numbers', () => {
-  expect(seasonNumberSchema.safeParse(0).success).toBe(true);
-  expect(seasonNumberSchema.safeParse(-1).success).toBe(false);
-  expect(seasonNumberSchema.safeParse(1.5).success).toBe(false);
+const viewing = {
+  seasonNumber: 1,
+  watchedOn: '2026-12-23',
+  datePrecision: 'day',
+  completed: true,
+  rating: 8,
+  reaction: 'Loved the set design.',
+};
+
+test('a viewing may leave out what the owner did not say', () => {
+  const bare = {
+    seasonNumber: null,
+    watchedOn: null,
+    datePrecision: 'unknown',
+    completed: true,
+    rating: null,
+    reaction: null,
+  };
+
+  expect(viewingSchema.parse(viewing)).toEqual(viewing);
+  expect(viewingSchema.parse(bare)).toEqual(bare);
+});
+
+test('season 0 holds specials', () => {
+  expect(viewingSchema.safeParse({ ...viewing, seasonNumber: 0 }).success).toBe(true);
+});
+
+test.for([
+  { seasonNumber: -1 },
+  { seasonNumber: 1.5 },
+  { rating: 11 },
+  { watchedOn: null },
+  { reaction: '   ' },
+  { reaction: 'a'.repeat(4001) },
+])('rejects a viewing with %j', (change) => {
+  expect(viewingSchema.safeParse({ ...viewing, ...change }).success).toBe(false);
 });

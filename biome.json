@@ -35,7 +35,7 @@
               "**/*.test.ts",
               "**/*.test.tsx",
               "**/test-setup.ts",
-              "**/*.config.ts",
+              "**/vite*.config.ts",
               "**/scripts/**"
             ]
           }
