@@ -31,11 +31,36 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: node scripts/pull-request-title.ts
 
+  # Runs the pull request's own code, so it gets no permission to write.
+  labels:
+    name: Labels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      labels: ${{ steps.find.outputs.labels }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and the branch it would be merged into
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Find guarded sections and destructive SQL
+        id: find
+        run: node scripts/pull-request-labels.ts
+
   guardrails:
     name: Guardrails
+    needs: labels
     # Runs started by forks and Dependabot get a read-only token, so they cannot add a label.
     # The owner reviews forks anyway, and dependabot.yml sets the label itself.
+    # A failure to find labels must not stop the check of file names below.
     if: >-
+      !cancelled() &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
@@ -48,10 +73,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
+          FOUND: ${{ needs.labels.outputs.labels }}
         run: |
+          label() { gh api --silent "repos/$GH_REPO/issues/$NUMBER/labels" -f "labels[]=$1"; }
+          # Only these two, whatever the other job says.
+          for name in needs-owner destructive-sql; do
+            if [[ " $FOUND " == *" $name "* ]]; then label "$name"; fi
+          done
           # The API lists at most 3000 files, so a larger change is labelled without looking.
           count=$(gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .changed_files)
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files" --jq '.[] | .filename, .previous_filename // empty')
           if [ "$count" -ge 3000 ] || grep -E '^(coverage-policy\.ts|biome\.json|\.github/)|(^|/)(AGENTS\.md|CLAUDE\.md|\.claude/)' <<< "$files"; then
-            gh api --silent "repos/$GH_REPO/issues/$NUMBER/labels" -f 'labels[]=needs-owner'
+            label needs-owner
           fi
