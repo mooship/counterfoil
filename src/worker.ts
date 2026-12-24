@@ -23,7 +23,7 @@ declare global {
   }
 }
 
-// biome-ignore lint/suspicious/noConsole: this is how a Worker writes to Workers Logs, and nothing else does it.
+// How a Worker writes to Workers Logs. Nothing else may.
 const writeLog = takeOverConsole(console);
 
 // Read as the Worker starts, so once for all the requests it goes on to serve.
