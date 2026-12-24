@@ -26,14 +26,15 @@ function cleaned(text: string): string {
     .toWellFormed()
     .replaceAll('\t', ' ')
     .replace(/[^\P{Cc}\n]/gu, '');
-  return withoutInvisible(printed).normalize('NFC');
+  // Joined before as well, so that what is judged is what will be read back.
+  return withoutInvisible(printed.normalize('NFC')).normalize('NFC');
 }
 
 /** Text of one line. */
 export function textSchema(maxLength: number) {
   return z
     .string()
-    .overwrite((text) => cleaned(text).replaceAll('\n', ' '))
+    .overwrite((text) => cleaned(text).replace(/[\n\u2028\u2029]/g, ' '))
     .trim()
     .min(1)
     .max(maxLength);

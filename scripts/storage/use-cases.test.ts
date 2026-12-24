@@ -143,6 +143,35 @@ async function seedFilms(actor: Actor) {
   return titles;
 }
 
+test.each(['in memory', 'in D1'])(
+  'of two answers in one request the later item is the later answer, %s and after an undo',
+  async (where) => {
+    const actor = where === 'in D1' ? inD1(local.d1) : inMemory();
+    const make = createExamples();
+    const title = make.title();
+    const [lower, higher] = [make.suggestion(title), make.suggestion(title)];
+    await saveAll(actor.ports.library, [make.creation({ title, suggestions: [lower, higher] })]);
+    const isDismissed = async () => {
+      const [checked] = await actor.check([{ titleId: title.id }]);
+      return checked?.outcome === 'found' && checked.title.isDismissed;
+    };
+    const listed = async () => (await actor.profile()).dismissals.total;
+
+    // The clock stands still, and the later item has the lower ID.
+    await actor.resolve([
+      { suggestionId: higher.id, outcome: 'accepted' },
+      { suggestionId: lower.id, outcome: 'dismissed' },
+    ]);
+    expect([await isDismissed(), await listed()]).toEqual([true, 1]);
+
+    await actor.resolve([{ suggestionId: higher.id, outcome: 'already_seen', replace: true }]);
+    expect([await isDismissed(), await listed()]).toEqual([false, 0]);
+    const [change] = (await actor.ports.changeLog.listChanges({}, { limit: 1 })).items;
+    await actor.undo(change?.id ?? '');
+    expect([await isDismissed(), await listed()]).toEqual([true, 1]);
+  },
+);
+
 test('suggestions, rules, the profile and a check of 25 titles stay well within the queries', async () => {
   const watched = watch(local.d1);
   const actor = inD1(watched.d1);
@@ -253,7 +282,7 @@ test.each(['東', '"'])(
     }
     await saveAll(actor.ports.library, [
       make.creation({
-        tasteRules: Array.from({ length: 51 }, () => make.tasteRule({ text: long(300) })),
+        tasteRules: Array.from({ length: 101 }, () => make.tasteRule({ text: long(300) })),
       }),
     ]);
     const titleIds = seeded.slice(0, 25).map(({ title }) => title.id);

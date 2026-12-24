@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
 import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+import { refusals } from './refusals.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
 let titleId: string;
@@ -213,3 +214,29 @@ test('two acceptances that share a new stub are both refused if one loses a race
   expect(codesIn(result)).toEqual(['conflict', 'conflict']);
   expect((await library.entry(titleId))?.stub).toBeNull();
 });
+
+test.each(['answering', 'undoing'])(
+  '%s the other open suggestion lets an acceptance be undone, as the refusal says',
+  async (way) => {
+    const [first, second] = await twin();
+    const creation = await lastChange();
+    library.wait(1);
+    await library.resolve([{ suggestionId: first, outcome: 'accepted' }]);
+    const acceptance = await lastChange();
+
+    expect(refusedIn(await library.undo(acceptance))).toMatchObject({
+      code: 'newer_change',
+      current: [{ entity: 'suggestion', record: { id: second, outcome: 'open' } }],
+      blockedBy: { changeId: creation },
+    });
+    expect(refusals.newer_change.nextStep).toContain('answer the open suggestion');
+    library.wait(1);
+    if (way === 'answering') {
+      await library.resolve([{ suggestionId: second, outcome: 'dismissed' }]);
+    } else {
+      await library.undo(creation);
+    }
+
+    expect(codesIn(await library.undo(acceptance))).toEqual(['saved']);
+  },
+);

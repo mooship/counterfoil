@@ -124,3 +124,21 @@ test('an edit of a rule that has changed since it was seen is refused', async ()
   const now = { kind, text: 'no sequels', active };
   expect(codesIn(await library.rule({ id, seen: now, text: 'no remakes' }))).toEqual(['saved']);
 });
+
+test('rules added at the same moment may pass the limit, and the profile still gives all', async () => {
+  const oldest = await add();
+  for (let place = 0; place < MAX_ACTIVE_RULES - 2; place += 1) {
+    library.wait(1);
+    await library.rule({ kind: 'prefer', text: `${place}` });
+  }
+
+  const together = Array.from({ length: 8 }, (_, place) =>
+    library.rule({ kind: 'avoid', text: `at once ${place}` }),
+  );
+  expect((await Promise.all(together)).flatMap(codesIn)).toEqual(Array(8).fill('saved'));
+
+  const { rules } = await library.profile();
+  expect([rules.total, rules.items.length]).toEqual([57, 57]);
+  expect(rules.items.map(({ id }) => id)).toContain(oldest.id);
+  expect(codesIn(await library.rule({ kind: 'avoid', text: 'later' }))).toEqual(['too_many_rules']);
+});

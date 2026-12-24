@@ -76,6 +76,7 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
   },
   newer_change: {
     message: 'Something newer depends on this change, so it was not undone.',
-    nextStep: 'Undo the newer change first, if that is what the owner wants.',
+    nextStep:
+      'Undo the newer change first, or answer the open suggestion that is in the way, if that is what the owner wants.',
   },
 };

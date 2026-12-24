@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
 import { nameSetSchema, proseSchema, textSchema } from './record.ts';
 
@@ -40,4 +41,39 @@ test.each([
   ['Malayalam at the end of a word', 'ന്\u200D'],
 ])('%s is kept', (_case, text) => {
   expect(textSchema(100).parse(text)).toBe(text);
+});
+
+test('a line or paragraph separator is a space in text of one line', () => {
+  expect(textSchema(20).parse('One\u2028Two\u2029Three')).toBe('One Two Three');
+});
+
+test.each([
+  ['Latin letters', 'a\u200Cb\u200Dc', 'abc'],
+  ['an accented letter', 'cafe\u0301\u200C', 'caf\u00E9'],
+  ['Greek and Cyrillic', 'α\u200Cβ ж\u200Dд', 'αβ жд'],
+  ['Han', '東\u200D京', '東京'],
+])('a joiner is left out between %s, which do not need one', (_case, text, kept) => {
+  expect(textSchema(100).parse(text)).toBe(kept);
+});
+
+test('cleaning text twice changes nothing', () => {
+  const piece = fc.constantFrom(
+    ...['a', 'e', ' ', '\n', '\t', '1', '<', '\u0301', '\u0308', '\u034F', '\u200B'],
+    ...['\u200C', '\u200D', '\u202E', '\u2028', '\u2029', '\uFE0F', '\u{E0067}', '\u{1F3F4}'],
+    ...['\u{1F468}', '\u{1F3FD}', 'م', '\u064E', 'क', '\u094D', 'ν', '\u1100', '\u1161'],
+  );
+  const text = fc.oneof(
+    fc.array(piece, { maxLength: 8 }).map((pieces) => pieces.join('')),
+    fc.string({ unit: 'binary', maxLength: 8 }),
+  );
+
+  fc.assert(
+    fc.property(text, (written) => {
+      for (const schema of [textSchema(100), proseSchema(100)]) {
+        const once = schema.safeParse(written);
+        if (once.success) expect(schema.parse(once.data)).toBe(once.data);
+      }
+    }),
+    { numRuns: 5000 },
+  );
 });

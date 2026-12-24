@@ -11,7 +11,8 @@ export const PROFILE_LIMITS = {
   disliked: 25,
   dropped: 25,
   recentViewings: 25,
-  rules: MAX_ACTIVE_RULES,
+  // More than may be active, as rules added at the same moment can pass the limit.
+  rules: 2 * MAX_ACTIVE_RULES,
   dismissals: 25,
 } as const;
 

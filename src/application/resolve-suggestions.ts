@@ -2,6 +2,7 @@ import type { LibraryRecord } from '#domain/library-record.ts';
 import type { ResolveSuggestions } from '#domain/resolve-suggestions.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
+import { latestAnswer } from '#domain/title-history.ts';
 import {
   accept,
   answerRequest,
@@ -30,12 +31,38 @@ function answered(current: Suggestion, { outcome, reason, replace }: Answer): Su
   return { ...current, outcome, outcomeReason: reason ?? null };
 }
 
-async function stubsOf(library: Library, drafts: Iterable<Draft>): Promise<Map<string, Stub>> {
+/** What is there of the titles, which the items add to as they are taken. */
+type Titles = {
+  stubs: Map<string, Stub>;
+  /** Those of the stubs that are to be made. */
+  added: Map<string, Stub>;
+  /** When the latest answer of each title was given. */
+  answeredAt: Map<string, Date>;
+};
+
+async function titlesOf(library: Library, drafts: Iterable<Draft>): Promise<Titles> {
   const titleIds = [...new Set([...drafts].map(({ before }) => before.titleId))];
-  const entries = titleIds.length > 0 ? await library.findEntries(titleIds) : [];
-  return new Map(
-    entries.flatMap((entry) => (entry?.stub ? [[entry.stub.titleId, entry.stub]] : [])),
-  );
+  const found = titleIds.length > 0 ? await library.findEntries(titleIds) : [];
+  const titles: Titles = { stubs: new Map(), added: new Map(), answeredAt: new Map() };
+  for (const entry of found) {
+    if (!entry) continue;
+    const { id } = entry.title;
+    const answer = latestAnswer(entry.suggestions);
+    if (entry.stub) titles.stubs.set(id, entry.stub);
+    if (answer) titles.answeredAt.set(id, answer.updatedAt);
+  }
+  return titles;
+}
+
+/**
+ * Later than every answer the title has, so that of two in one request, or while the
+ * clock stands still, the later one is the later answer.
+ */
+function answerTime({ answeredAt }: Titles, titleId: string, { at }: Making): Date {
+  const last = answeredAt.get(titleId);
+  const time = last && last >= at ? new Date(last.getTime() + 1) : at;
+  answeredAt.set(titleId, time);
+  return time;
 }
 
 /** What accepting a title without a stub makes: a place on the watchlist. */
@@ -49,20 +76,18 @@ function wanted(titleId: string, { at, newId }: Making): Stub {
 type Step = { draft: null } | { draft: Draft; outcome: 'saved' | 'unchanged' | 'already_resolved' };
 
 /** Takes one answer, which may add a stub to those there are and those to be made. */
-function take(
-  draft: Draft,
-  item: Answer,
-  stubs: Map<string, Stub>,
-  added: Map<string, Stub>,
-  make: Making,
-): Step {
+function take(draft: Draft, item: Answer, titles: Titles, make: Making): Step {
+  const { stubs, added } = titles;
   const current = draft.suggestion;
   const next = answered(current, item);
   if (!next) return { draft, outcome: 'already_resolved' };
   if (next === current) return { draft, outcome: 'unchanged' };
 
   // A reason added later leaves the answer as old as it was, so that a newer one stays ahead.
-  const updatedAt = next.outcome === current.outcome ? current.updatedAt : make.at;
+  const updatedAt =
+    next.outcome === current.outcome
+      ? current.updatedAt
+      : answerTime(titles, current.titleId, make);
   draft.suggestion = { ...next, updatedAt };
   const { titleId, outcome } = draft.suggestion;
   if (outcome === 'accepted' && !stubs.has(titleId)) {
@@ -140,14 +165,13 @@ export function resolveSuggestions(
     const drafts = new Map<string, Draft>(
       found.flatMap((each) => (each ? [[each.id, { before: each, suggestion: each }]] : [])),
     );
-    const stubs = await stubsOf(ports.library, drafts.values());
+    const titles = await titlesOf(ports.library, drafts.values());
 
-    const added = new Map<string, Stub>();
     const steps = input.suggestions.map((item): Step => {
       const draft = drafts.get(item.suggestionId);
-      return draft ? take(draft, item, stubs, added, make) : { draft: null };
+      return draft ? take(draft, item, titles, make) : { draft: null };
     });
-    const writes = writesFor(drafts, added, make);
-    return steps.map((step) => planned(step, stubs, writes));
+    const writes = writesFor(drafts, titles.added, make);
+    return steps.map((step) => planned(step, titles.stubs, writes));
   });
 }

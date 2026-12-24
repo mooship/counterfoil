@@ -16,21 +16,30 @@ const UNSEEN = `(?![\\u200C\\u200D${SEEN_SIGNS}])[\\p{Cf}\\p{Default_Ignorable_C
 
 const KEPT_OR_UNSEEN = new RegExp(`(${FLAG}|${PRESENTATION})|${UNSEEN}`, 'gu');
 
-/**
- * A joiner that joins nothing. Persian and Indic scripts spell with those after a mark
- * or between letters, and emoji are joined into one with the other.
- */
-const STRAY_JOINER = new RegExp(
-  [
-    // Not between letters, unless a mark comes before it or it joins two pictures.
-    '(?<![\\p{M}\\p{L}\\p{Extended_Pictographic}\\p{Emoji_Modifier}])[\\u200C\\u200D]',
-    '(?<![\\p{M}\\p{Extended_Pictographic}\\p{Emoji_Modifier}])[\\u200C\\u200D](?![\\p{L}\\p{M}])',
-    '(?<=[\\p{Extended_Pictographic}\\p{Emoji_Modifier}])(?:\\u200C|\\u200D(?!\\p{Extended_Pictographic}))',
-  ].join('|'),
-  'gu',
-);
+/** The scripts that spell with joiners. No others have a use for one. */
+const JOINING_SCRIPTS = [
+  ...['Arabic', 'Syriac', 'Nko', 'Mongolian', 'Adlam', 'Hanifi_Rohingya', 'Mandaic'],
+  ...['Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada'],
+  ...['Malayalam', 'Sinhala', 'Myanmar', 'Khmer', 'Tibetan', 'Balinese', 'Javanese'],
+];
+const JOINING = `[${JOINING_SCRIPTS.map((script) => `\\p{scx=${script}}`).join('')}]`;
+const SPELT = '[\\p{L}\\p{M}]';
+const PICTURE = '[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F]';
+const JOINER = '[\\u200C\\u200D]';
+
+/** Where a joiner does something: in the spelling of those scripts, and between emoji. */
+const KEPT_JOINERS = [
+  // After a letter or mark of such a script, before any other or at the end of a word.
+  `(?<=${JOINING})(?<=${SPELT})${JOINER}(?=${SPELT})`,
+  `(?<=${JOINING})(?<=\\p{M})${JOINER}`,
+  // Before one of theirs, as where a word of another script takes an ending.
+  `(?<=${SPELT})${JOINER}(?=${JOINING})(?=${SPELT})`,
+  `(?<=${PICTURE})\\u200D(?=\\p{Extended_Pictographic})`,
+];
+
+const KEPT_OR_STRAY_JOINER = new RegExp(`(${KEPT_JOINERS.join('|')})|${JOINER}`, 'gu');
 
 /** Leaves out what cannot be seen, except where an emoji or a script needs it. */
 export function withoutInvisible(text: string): string {
-  return text.replace(KEPT_OR_UNSEEN, '$1').replace(STRAY_JOINER, '');
+  return text.replace(KEPT_OR_UNSEEN, '$1').replace(KEPT_OR_STRAY_JOINER, '$1');
 }
