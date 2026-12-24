@@ -13,7 +13,6 @@ test('a viewing needs only its title, and nothing is made up for the rest', () =
     {
       titleId,
       seasonNumber: null,
-      completed: true,
       watchedOn: null,
       datePrecision: 'unknown',
       rating: null,

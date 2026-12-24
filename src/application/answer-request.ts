@@ -60,6 +60,15 @@ export type Making = {
   ) => Change;
 };
 
+/**
+ * What to show of a write that lost a race. Each item of a batch has its own reply, so a
+ * long title or all the viewings of a stub would be there 25 times. The caller named the
+ * title, and the version of the stub covers its viewings.
+ */
+function shownInConflict(current: readonly LibraryRecord[]): LibraryRecord[] {
+  return current.filter(({ entity }) => entity !== 'title' && entity !== 'viewing');
+}
+
 function settled(
   kept: readonly { reply: ItemReply; write: number | null }[],
   results: readonly WriteResult[],
@@ -68,7 +77,7 @@ function settled(
   return kept.map(({ reply, write }) => {
     const result = write === null ? undefined : results[write];
     if (!result) return reply;
-    if (!result.saved) return refuse('conflict', result.current);
+    if (!result.saved) return refuse('conflict', shownInConflict(result.current));
     if (!reply.ok) return reply;
     return { ...reply, writeId: result.writeId, wasUndone: undone.includes(result.writeId) };
   });

@@ -23,13 +23,13 @@ type Step =
   | { reply: ItemReply }
   /** The caller has seen an older stub, and is to be told how it is after this request. */
   | { reply?: undefined; isStale: true }
-  /** The draft has what the item asked for, except for `notSaved`. */
+  /** The draft has what the item asked for, except for what `notSaved` finds at the end. */
   | {
       reply?: undefined;
       isStale?: false;
       viewingId?: string;
       isRepeat?: boolean;
-      notSaved?: Accepted['notSaved'];
+      notSaved?: (viewing: Viewing, stub: Stub) => Accepted['notSaved'];
     };
 
 function draftOf(entry: LibraryEntry, { at, newId }: Making): StubDraft {
@@ -101,17 +101,16 @@ export async function planStubs<Item extends { titleId: string }>(
     if (step.reply) return { reply: step.reply };
     const { stub, write } = finished.get(step.draft) ?? finish(step.draft, make);
     finished.set(step.draft, { stub, ...(write && { write }) });
-    const { entry, hasStatus, viewings } = step.draft;
+    const { hasStatus, viewings } = step.draft;
     const stubRecord = { entity: 'stub', record: stub } as const;
     if (step.isStale) {
-      const current = hasStatus ? stubRecord : ({ entity: 'title', record: entry.title } as const);
-      return { reply: refuse('conflict', [current]), write };
+      return { reply: refuse('conflict', hasStatus ? [stubRecord] : []), write };
     }
     const saved = write ? 'saved' : 'unchanged';
-    const shown = viewings
-      .filter(({ id }) => id === step.viewingId)
-      .map((record) => ({ entity: 'viewing', record }) as const);
+    const shown = viewings.filter(({ id }) => id === step.viewingId);
+    const records = shown.map((record) => ({ entity: 'viewing', record }) as const);
+    const notSaved = shown.flatMap((viewing) => step.notSaved?.(viewing, stub) ?? []);
     const outcome = step.isRepeat ? 'already_logged' : saved;
-    return { reply: accept(outcome, [...shown, stubRecord], step.notSaved), write };
+    return { reply: accept(outcome, [...records, stubRecord], notSaved), write };
   });
 }

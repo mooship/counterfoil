@@ -11,7 +11,8 @@ const viewingToLogSchema = z
   .strictObject({
     titleId: idSchema,
     seasonNumber: seasonNumberSchema.default(null),
-    completed: z.boolean().default(true),
+    /** A new viewing is taken to be finished. One that is there already is finished only by `true`. */
+    completed: z.boolean().optional(),
     watchedOn: z.iso.date().nullable().default(null),
     datePrecision: datePrecisionSchema.default('unknown'),
     rating: ratingSchema.default(null),

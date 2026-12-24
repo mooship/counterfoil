@@ -179,6 +179,30 @@ describe.each(implementations)('%s', (_name, create) => {
       ]);
     });
 
+    test('are found by a name of only signs, whichever of them JSON escapes', async () => {
+      const signs = ['"', '\\', '\\"', '"\\', '/', '…', '%', '_', '","', "'", '”'];
+      const titles = signs.flatMap((sign) => [
+        make.title({ name: sign }),
+        make.title({ name: 'Other', alternativeNames: ['First', sign, `${sign}a`] }),
+        // It holds the sign, and is not called that.
+        make.title({
+          name: 'Other',
+          alternativeNames: [`a${sign}b`, `a"${sign}`, `${sign}${sign}`],
+        }),
+      ]);
+      await save(...titles.map((title) => make.creation({ title })));
+
+      const matches = await storage.library.matchNames(signs);
+
+      const idsCalled = (sign: string) =>
+        titles
+          .filter(({ name, alternativeNames }) => [name, ...alternativeNames].includes(sign))
+          .map(({ id }) => id);
+      expect(matches.map(({ entries }) => entries.map(({ title }) => title.id).sort())).toEqual(
+        signs.map(idsCalled),
+      );
+    });
+
     test('are matched by name up to a limit, and the result says if there were more', async () => {
       const named = (name: string, count: number) =>
         Array.from({ length: count }, () => make.creation({ title: make.title({ name }) }));

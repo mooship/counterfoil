@@ -1,6 +1,7 @@
 import type { LogViewings } from '#domain/log-viewings.ts';
-import { overallRatingAfterViewing } from '#domain/rating.ts';
+import { overallRatingAfterViewing, type Rating } from '#domain/rating.ts';
 import { statusAfterViewing } from '#domain/status.ts';
+import type { Stub } from '#domain/stub.ts';
 import { findRepeat, seasonFitsKind, type Viewing } from '#domain/viewing.ts';
 import { knownPartOf, todayIn, viewingDateSchema } from '#domain/viewing-date.ts';
 import {
@@ -21,21 +22,29 @@ export type LogPorts = WritePorts & {
 };
 
 function viewingFrom(item: ViewingToLog, stubId: string, { at, newId }: Making): Viewing {
-  const { seasonNumber, completed, rating, reaction, datePrecision } = item;
+  const { seasonNumber, completed = true, rating, reaction, datePrecision } = item;
   const date = viewingDateSchema.parse({ watchedOn: knownPartOf(item), datePrecision });
   const made = { id: newId(), createdAt: at, updatedAt: at, stubId };
   return { ...made, seasonNumber, completed, rating, reaction, ...date };
 }
 
-/** Puts a viewing that is new or changed into the draft, and its effect on the stub. */
-function put(draft: StubDraft, viewing: Viewing, { resultingStatus }: ViewingToLog): void {
+/**
+ * Puts a viewing that is new or changed into the draft, and its effect on the stub.
+ * `newRating` is only what the item brought, as the owner may have cleared an older one.
+ */
+function put(
+  draft: StubDraft,
+  viewing: Viewing,
+  newRating: Rating,
+  { resultingStatus }: ViewingToLog,
+): void {
   const { kind } = draft.entry.title;
   const others = draft.viewings.filter(({ id }) => id !== viewing.id);
   draft.viewings = [...others, viewing];
   const rating = overallRatingAfterViewing({
     kind,
     overall: draft.stub.rating,
-    viewing: viewing.rating,
+    viewing: newRating,
     isFirstViewing: others.length === 0,
   });
   const status =
@@ -46,11 +55,11 @@ function put(draft: StubDraft, viewing: Viewing, { resultingStatus }: ViewingToL
   draft.isStatusSaid ||= resultingStatus !== undefined;
 }
 
-/** What an item says that is not so in the library, now that it has been dealt with. */
-function notSavedOf(item: ViewingToLog, viewing: Viewing, { stub }: StubDraft) {
+/** What an item says that is not so, once every item has been dealt with. */
+function notSavedOf(item: ViewingToLog, viewing: Viewing, stub: Stub) {
   const { completed, rating, reaction, resultingStatus } = item;
   const differs = {
-    completed: completed !== viewing.completed,
+    completed: completed !== undefined && completed !== viewing.completed,
     rating: rating !== null && rating !== viewing.rating,
     reaction: reaction !== null && reaction !== viewing.reaction,
     resultingStatus: resultingStatus !== undefined && resultingStatus !== stub.status,
@@ -62,7 +71,7 @@ function notSavedOf(item: ViewingToLog, viewing: Viewing, { stub }: StubDraft) {
 
 /**
  * Records viewings. Logging one again writes nothing, except that a viewing which was
- * not finished can be finished. That fills in the rating and reaction if they are
+ * not finished is finished if the caller says that it was. That fills in the rating and reaction if they are
  * empty, and never replaces them. Each reply says what was not saved.
  */
 export function logViewings(
@@ -83,25 +92,25 @@ export function logViewings(
       const day = knownPartOf(item);
       if (day !== null && day > today) return { reply: refuse('date_in_future') };
 
+      const notSaved = (viewing: Viewing, stub: Stub) => notSavedOf(item, viewing, stub);
       const logged = findRepeat(item, draft.viewings, make.at);
       if (!logged) {
         const viewing = viewingFrom(item, draft.stub.id, make);
-        put(draft, viewing, item);
-        return { viewingId: viewing.id };
+        put(draft, viewing, item.rating, item);
+        return { viewingId: viewing.id, notSaved };
       }
-      const isFinished = item.completed && !logged.completed;
-      const viewing = isFinished
-        ? {
-            ...logged,
-            completed: true,
-            rating: logged.rating ?? item.rating,
-            reaction: logged.reaction ?? item.reaction,
-            updatedAt: make.at,
-          }
-        : logged;
-      if (isFinished) put(draft, viewing, item);
-      const notSaved = notSavedOf(item, viewing, draft);
-      return { viewingId: viewing.id, isRepeat: !isFinished, notSaved };
+      if (logged.completed || !item.completed) {
+        return { viewingId: logged.id, isRepeat: true, notSaved };
+      }
+      const viewing = {
+        ...logged,
+        completed: true,
+        rating: logged.rating ?? item.rating,
+        reaction: logged.reaction ?? item.reaction,
+        updatedAt: make.at,
+      };
+      put(draft, viewing, logged.rating === null ? item.rating : null, item);
+      return { viewingId: viewing.id, notSaved };
     });
   });
 }

@@ -22,6 +22,18 @@ export type UndoPorts = WritePorts & { changeLog: ChangeLog; taste: Pick<Taste, 
 /** A record that stands in the way, or the ID of one that is needed and has gone. */
 type Obstacle = { id: string; now: LibraryRecord | null };
 
+/** Enough to see what is meant. A title may have hundreds of viewings. */
+const MAX_SHOWN = 10;
+
+/** The first few records, with any viewings after the rest. */
+function someOf(records: readonly LibraryRecord[]): LibraryRecord[] {
+  const isViewing = ({ entity }: LibraryRecord) => entity === 'viewing';
+  return [...records.filter((record) => !isViewing(record)), ...records.filter(isViewing)].slice(
+    0,
+    MAX_SHOWN,
+  );
+}
+
 /** The version of a stub only counts its writes, so an undone write leaves it higher. */
 function isSame(one: LibraryRecord['record'] | null, other: LibraryRecord['record'] | null) {
   const content = (record: typeof one) => canonicalJson(record && { ...record, version: null });
@@ -151,7 +163,7 @@ export function undoChange(
     if (first) {
       const records = obstacles.flatMap(({ now }) => now ?? []);
       const blockedBy = await changeBehind(first, changeLog);
-      return [{ reply: refuse('newer_change', records, blockedBy) }];
+      return [{ reply: refuse('newer_change', someOf(records), blockedBy) }];
     }
 
     // Parents were written before their children, or after them if they were deleted.
@@ -161,6 +173,6 @@ export function undoChange(
     });
     const records = reversed.flatMap((change) => recordIn(change, 'after') ?? []);
     const undoes = changes.map(({ id }) => id);
-    return [{ reply: accept('saved', records), write: { changes: reversed, undoes } }];
+    return [{ reply: accept('saved', someOf(records)), write: { changes: reversed, undoes } }];
   });
 }

@@ -183,7 +183,8 @@ test('a write that loses a race is refused with the records as they are now', as
 
   const entry = await library.entry(titleId);
   expect(refused.code).toBe('conflict');
-  expect(refused.current).toContainEqual({ entity: 'stub', record: entry?.stub });
+  // Not the title, which the caller named and which may be long.
+  expect(refused.current).toEqual([{ entity: 'stub', record: entry?.stub }]);
   expect(entry).toMatchObject({ stub: { reaction: 'Written first' }, viewings: [] });
 });
 
@@ -194,7 +195,7 @@ test('a viewing that is finished later that day is finished, not repeated', asyn
   library.wait(1);
 
   const finished = acceptedIn(
-    await library.log([{ titleId, ...onADay, rating: 8, reaction: 'Slow' }]),
+    await library.log([{ titleId, ...onADay, completed: true, rating: 8, reaction: 'Slow' }]),
   );
 
   expect(finished).toMatchObject({ outcome: 'saved', notSaved: [] });
@@ -219,7 +220,9 @@ test('finishing a viewing fills what is empty, and says what it did not replace'
   await library.log([{ titleId, ...onADay, completed: false, reaction: 'So far, so good' }]);
 
   const finished = acceptedIn(
-    await library.log([{ titleId, ...onADay, rating: 3, reaction: 'It fell apart' }]),
+    await library.log([
+      { titleId, ...onADay, completed: true, rating: 3, reaction: 'It fell apart' },
+    ]),
   );
 
   expect(finished).toMatchObject({ outcome: 'saved', notSaved: ['reaction'] });
@@ -231,7 +234,7 @@ test('a viewing is finished within one batch too', async () => {
 
   const logged = await library.log([
     { titleId, ...onADay, completed: false },
-    { titleId, ...onADay, rating: 8 },
+    { titleId, ...onADay, completed: true, rating: 8 },
     { titleId, ...onADay, rating: 5, completed: false },
   ]);
 
@@ -297,3 +300,54 @@ test.for([
     expect(codesIn(logged)).toEqual(['saved', 'date_in_future']);
   },
 );
+
+test('finishing a viewing does not bring back a rating that was cleared', async () => {
+  const { id: titleId } = await library.addTitle();
+  const begun = { titleId, ...onADay, completed: false, rating: 5, resultingStatus: 'dropped' };
+  await library.log([begun]);
+  await library.update([{ titleId, rating: null }]);
+
+  const plain = acceptedIn(await library.log([{ titleId, ...onADay }]));
+  expect(plain).toMatchObject({ outcome: 'already_logged', notSaved: [] });
+  expect(plain.stub).toMatchObject({ rating: null, status: 'dropped' });
+  expect(plain.viewing?.completed).toBe(false);
+
+  const finished = acceptedIn(await library.log([{ titleId, ...onADay, completed: true }]));
+  expect(finished).toMatchObject({ outcome: 'saved', notSaved: [] });
+  expect(finished.stub).toMatchObject({ rating: null, status: 'watched' });
+});
+
+test('a rating that finishing did not use says nothing of the film', async () => {
+  const { id: titleId } = await library.addTitle();
+  await library.log([{ titleId, ...onADay, completed: false, rating: 5 }]);
+  await library.update([{ titleId, rating: null }]);
+
+  const finished = acceptedIn(
+    await library.log([{ titleId, ...onADay, completed: true, rating: 8 }]),
+  );
+
+  expect(finished).toMatchObject({ notSaved: ['rating'], viewing: { rating: 5 } });
+  expect(finished.stub?.rating).toBeNull();
+});
+
+test('what was not saved is worked out once the whole batch is done', async () => {
+  const { id: titleId } = await library.addTitle({ kind: 'series' });
+  await library.log([{ titleId, seasonNumber: 1, ...onADay, resultingStatus: 'watching' }]);
+
+  const logged = await library.log([
+    { titleId, seasonNumber: 1, ...onADay, resultingStatus: 'watched' },
+    { titleId, seasonNumber: 2, ...onADay, resultingStatus: 'watched' },
+    { titleId, seasonNumber: 1, ...onADay, resultingStatus: 'paused' },
+  ]);
+  expect([0, 1, 2].map((place) => acceptedIn(logged, place).notSaved)).toEqual([
+    [],
+    [],
+    ['resultingStatus'],
+  ]);
+
+  const changed = await library.log([
+    { titleId, seasonNumber: 3, ...onADay, resultingStatus: 'dropped' },
+    { titleId, seasonNumber: 4, ...onADay, resultingStatus: 'watched' },
+  ]);
+  expect(acceptedIn(changed).notSaved).toEqual(['resultingStatus']);
+});

@@ -80,7 +80,7 @@ test('a version of a stub that is not there is stale', async () => {
     { titleId, seen: { id: library.newId(), version: 1 }, status: 'want' },
   ]);
 
-  expect(refusedIn(result)).toMatchObject({ code: 'conflict', current: [{ entity: 'title' }] });
+  expect(refusedIn(result)).toMatchObject({ code: 'conflict', current: [] });
 });
 
 test('an update that changes nothing writes nothing', async () => {

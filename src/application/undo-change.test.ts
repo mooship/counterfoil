@@ -195,6 +195,18 @@ test('a stub does not go while it has a viewing that is newer, even by no time a
   expect(refused).toMatchObject({ code: 'newer_change', current: [{ entity: 'viewing' }] });
 });
 
+test('a refused undo shows a few of the viewings in the way, and the stub first', async () => {
+  const { stub } = acceptedIn(await library.log([{ titleId, rating: 8 }]));
+  const id = await lastChange();
+  const days = Array.from({ length: 20 }, (_, day) => `2025-01-${10 + day}`);
+  await library.log(days.map((watchedOn) => ({ titleId, watchedOn, datePrecision: 'day' })));
+
+  const { current } = refusedIn(await library.undo(id));
+
+  expect(current).toHaveLength(10);
+  expect(current[0]).toMatchObject({ entity: 'stub', record: { id: stub?.id, version: 2 } });
+});
+
 test('a stub does not come back beside a newer one', async () => {
   await library.update([{ titleId, status: 'want' }]);
   await library.undo(await lastChange());

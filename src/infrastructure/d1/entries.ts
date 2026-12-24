@@ -53,14 +53,21 @@ type Candidate = {
 
 /** Reads every title, which is only worth it for a name that the search index cannot hold. */
 function findExact(db: DrizzleD1Database, names: readonly string[]): Promise<Candidate[]> {
+  // As a name is written in JSON. Looking for that is far cheaper than reading every list.
+  const wanted = [...new Set(names)].map((name) => [name, JSON.stringify(name)]);
   return db.all<Candidate>(sql`
     select wanted.value as key, titles.id, titles.name,
       titles.original_name as originalName, titles.alternative_names as alternativeNames
-    from (select distinct value from json_each(${JSON.stringify(names)})) as wanted
+    from (
+      select value ->> 0 as value, value ->> 1 as written from json_each(${JSON.stringify(wanted)})
+    ) as wanted
     cross join titles on titles.id in (
       select id from titles as named
       where wanted.value in (named.name, named.original_name)
-        or wanted.value in (select value from json_each(named.alternative_names))
+        or (
+          instr(named.alternative_names, wanted.written) > 0
+          and wanted.value in (select value from json_each(named.alternative_names))
+        )
       order by id limit ${MAX_NAME_MATCHES + 1}
     )
   `);

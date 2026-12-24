@@ -22,9 +22,9 @@ const acceptedSchema = z.object({
   ok: z.literal(true),
   /** Only `saved` wrote anything. */
   outcome: z.enum(['saved', 'already_logged', 'unchanged']),
-  /** What the item was about, as it was once the request was done. */
+  /** What the item was about, as it was once the request was done. An undo shows only some viewings. */
   records: z.array(libraryRecordSchema),
-  /** What the item said that was not written, because the viewing says something else already. */
+  /** What the item said that is not so in the library, now that the whole request is done. */
   notSaved: z.array(z.enum(['completed', 'rating', 'reaction', 'resultingStatus'])),
   /** The write that made the records what they are here, which can be undone as a whole. */
   writeId: idSchema.nullable(),
@@ -38,7 +38,10 @@ const acceptedSchema = z.object({
 const refusedSchema = z.object({
   ok: z.literal(false),
   code: refusalCodeSchema,
-  /** The records in question, as they are now. */
+  /**
+   * The records in question, as they are now, as far as the caller does not know them: not
+   * the title that it named, and not every viewing of a stub.
+   */
   current: z.array(libraryRecordSchema),
   /** The change to undo first, or to undo instead of one that was undone and brought back. */
   blockedBy: z.object({ changeId: idSchema, operation: z.string() }).nullable(),

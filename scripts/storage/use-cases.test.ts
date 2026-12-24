@@ -10,6 +10,7 @@ import { type Change, recordIdOf } from '#domain/change.ts';
 import type { Stub } from '#domain/stub.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import { createExamples, saveAll } from './examples.ts';
 import {
   createD1Storage,
   createTestIds,
@@ -131,10 +132,15 @@ test('no request of 25 items needs more than half of the queries allowed', async
   for (const each of Object.values(counts)) expect(each).toBeLessThanOrEqual(QUERY_LIMIT / 2);
 });
 
+/**
+ * https://developers.cloudflare.com/d1/platform/limits/, read when it was last updated on
+ * 23 December 2026. The local database allows more, so sizes are measured here.
+ */
+const LARGEST_VALUE = 2_000_000;
+
+const bytesIn = (value: unknown) => new TextEncoder().encode(String(value)).length;
+
 test('the longest text in a full batch fits in one value of the database', async () => {
-  // https://developers.cloudflare.com/d1/platform/limits/, read when it was last updated on
-  // 23 December 2026. The local database allows more, so the size is measured here.
-  const largestValue = 2_000_000;
   const watched = watch(local.d1);
   const actor = inD1(watched.d1);
   const sender = (key: string): Sender => ({
@@ -148,7 +154,6 @@ test('the longest text in a full batch fits in one value of the database', async
     const { title } = acceptedIn(await actor.add({ kind: 'film', name: `Title ${place}` }));
     titleIds.push(title?.id ?? '');
   }
-  const encoder = new TextEncoder();
   const largest: number[] = [];
 
   // Three bytes each in UTF-8, and one that is escaped, and escaped again in a stored reply.
@@ -157,7 +162,12 @@ test('the longest text in a full batch fits in one value of the database', async
     const tags = Array.from({ length: 20 }, (_, place) => `${place}`.padEnd(100, letter));
     const texts = { reaction: long(4000), whereWatched: long(200), tags };
     const day = { watchedOn: `20${letter === '"' ? 10 : 11}-01-01`, datePrecision: 'day' };
-    const viewings = titleIds.map((titleId) => ({ titleId, ...day, reaction: long(4000) }));
+    const viewings = titleIds.map((titleId) => ({
+      titleId,
+      ...day,
+      completed: true,
+      reaction: long(4000),
+    }));
     const begun = viewings.map((viewing) => ({ ...viewing, completed: false }));
     watched.ran.length = 0;
     for (const result of [
@@ -172,13 +182,123 @@ test('the longest text in a full batch fits in one value of the database', async
       expect(codesIn(result)).toEqual(titleIds.map(() => 'saved'));
     }
     const values = watched.ran.flatMap(({ values: bound }) => bound);
-    largest.push(Math.max(...values.map((value) => encoder.encode(String(value)).length)));
+    largest.push(Math.max(...values.map(bytesIn)));
   }
 
-  expect(Math.max(...largest)).toBeLessThanOrEqual(largestValue);
+  expect(Math.max(...largest)).toBeLessThanOrEqual(LARGEST_VALUE);
   // Close enough to the limit to show that this is the most there can be.
-  expect(Math.min(...largest)).toBeGreaterThan(largestValue / 2);
+  expect(Math.min(...largest)).toBeGreaterThan(LARGEST_VALUE / 2);
 });
+
+test('the largest reply of every operation stays below 1 MB, and fits in the database', async () => {
+  const largestReply = 1_000_000;
+  const sizes: Record<string, number> = {};
+
+  for (const letter of ['東', '"']) {
+    await local.empty();
+    const make = createExamples();
+    const watched = watch(local.d1);
+    const actor = inD1(watched.d1);
+    const { library, changeLog } = actor.ports;
+    const long = (length: number) => letter.repeat(length);
+    const several = (count: number, length: number) =>
+      Array.from({ length: count }, (_, place) => `${place}`.padEnd(length, letter));
+    /** Names are indexed for search, which is slow for many of them. */
+    const longest = (name: string, names: number) =>
+      make.title({
+        name,
+        originalName: long(500),
+        alternativeNames: several(names, 500),
+        originalLanguage: long(100),
+        overview: long(10_000),
+        imageRef: long(2000),
+        genres: several(20, 100),
+        sourceLicence: long(500),
+      });
+    const measure = (operation: string, result: RequestResult, codes: string[]) => {
+      expect(new Set(codesIn(result))).toEqual(new Set(codes));
+      const size = bytesIn(JSON.stringify(result));
+      sizes[operation] = Math.max(sizes[operation] ?? 0, size);
+      return result;
+    };
+    const lose = async (request: () => Promise<RequestResult>, rival: () => Promise<unknown>) => {
+      const { save } = library;
+      library.save = async (...writes) => {
+        library.save = save;
+        await rival();
+        return save(...writes);
+      };
+      return request();
+    };
+    const lastChange = async () => {
+      actor.wait(1);
+      return (await changeLog.listChanges({}, { limit: 1 })).items[0]?.id ?? '';
+    };
+
+    const same = Array.from({ length: 6 }, () => longest(long(500), 100));
+    const others = Array.from({ length: 25 }, (_, place) => longest(`Title ${place}`, 0));
+    await saveAll(
+      createD1Storage(local.d1).library,
+      [...same, ...others].map((title) => make.creation({ title })),
+    );
+    const titleIds = others.map(({ id }) => id);
+    const [oneId] = titleIds;
+    const texts = { reaction: long(4000), whereWatched: long(200), tags: several(20, 100) };
+    const reaction = long(4000);
+    const each = (fields: object) => titleIds.map((titleId) => ({ titleId, ...fields }));
+    // More than an undo shows. Each one more makes the search index much slower.
+    const days = Array.from({ length: 12 }, (_, place) => ({
+      titleId: oneId,
+      watchedOn: `20${place + 1 < 10 ? '0' : ''}${place + 1}-01-01`,
+      datePrecision: 'day',
+      completed: false,
+      reaction,
+    }));
+
+    const kind = { kind: 'film', name: long(500) };
+    // Kept with a key, the reply is escaped twice.
+    const sender: Sender = { actor: 'owner', clientId: null, clientName: null, key: 'one' };
+    measure('add_title', await actor.add(kind, sender), ['title_exists']);
+    const seen = { id: actor.ports.newId(), version: 1 };
+    measure('update_stubs', await actor.update(each({ seen, rating: 1 })), ['conflict']);
+    measure('update_stubs', await actor.update(each({ status: 'want', ...texts })), ['saved']);
+    measure('update_stubs', await actor.update(each({ seen, rating: 1 })), ['conflict']);
+    const one = await lastChange();
+    measure('log_viewings', await actor.log(each({ reaction })), ['saved']);
+    measure(
+      'log_viewings',
+      await lose(
+        () => actor.log(each({ reaction, isRewatch: true })),
+        () => actor.update(each({ rating: 1 })),
+      ),
+      ['conflict'],
+    );
+    measure('log_viewings', await actor.log(days), ['saved']);
+    const logged = await lastChange();
+    measure('undo_change', await actor.undo(one), ['newer_change']);
+    measure(
+      'log_viewings',
+      await lose(
+        () => actor.log(days.map((day) => ({ ...day, completed: true }))),
+        () => actor.update([{ titleId: oneId, rating: 2 }]),
+      ),
+      ['conflict'],
+    );
+    await actor.undo(await lastChange());
+    actor.wait(1);
+    measure('undo_change', await actor.undo(logged), ['saved']);
+    measure('undo_change', await actor.undo(await lastChange()), ['saved']);
+    const [entry] = await library.findEntries([oneId ?? '']);
+    const viewingId = entry?.viewings[0]?.id;
+    measure('delete_viewing', await actor.remove({ viewingId, seen }), ['conflict']);
+    measure('delete_viewing', await actor.remove({ viewingId }), ['saved']);
+    const values = watched.ran.flatMap(({ values: bound }) => bound.map(bytesIn));
+    expect(Math.max(...values)).toBeLessThanOrEqual(LARGEST_VALUE);
+  }
+
+  expect(Object.keys(sizes)).toHaveLength(5);
+  expect(Object.entries(sizes).filter(([, size]) => size > largestReply)).toEqual([]);
+}, 60_000);
 
 const small = fc.nat({ max: 7 });
 const flag = fc.boolean();
