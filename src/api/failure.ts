@@ -1,10 +1,9 @@
 import type { Context } from 'hono';
 import { type ErrorCode, errorMessages } from '#application/error.ts';
 import type { Session } from '#application/ports/sign-in-store.ts';
-import type { LinkProblem } from '#application/refusals.ts';
 import type { RefusalCode } from '#domain/item-reply.ts';
 
-const statuses = {
+export const statuses = {
   invalid_input: 400,
   app_refused: 400,
   not_signed_in: 401,
@@ -15,6 +14,7 @@ const statuses = {
   not_found: 404,
   last_passkey: 409,
   key_reused: 409,
+  not_all_saved: 207,
   too_large: 413,
   too_many_attempts: 429,
   internal: 500,
@@ -22,9 +22,7 @@ const statuses = {
 } as const satisfies Record<ErrorCode, number>;
 
 /** Why a request was refused. None of these says anything of what was asked. */
-export type LoggedCode = ErrorCode | RefusalCode | LinkProblem;
-
-export const failureStatus = <Code extends ErrorCode>(code: Code) => statuses[code];
+export type LoggedCode = ErrorCode | RefusalCode;
 
 type SendFailure = (context: Context, code: ErrorCode) => Response | Promise<Response>;
 
@@ -52,5 +50,11 @@ export async function failure(
 ): Promise<Response> {
   context.set('errorCode', code);
   if (code === 'too_many_attempts') context.header('Retry-After', String(RETRY_AFTER_SECONDS));
-  return send(context, code);
+  try {
+    return await send(context, code);
+  } catch {
+    // What the failure was to be shown with has failed as well.
+    context.set('errorCode', 'internal');
+    return sendJson(context, 'internal');
+  }
 }

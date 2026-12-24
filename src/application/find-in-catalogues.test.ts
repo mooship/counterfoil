@@ -25,22 +25,22 @@ const film = (externalId: string, name: string): CatalogueTitle => ({
   source: 'wikidata',
   sourceLicence: 'CC0-1.0',
 });
-const catalogue = createInMemoryCatalogue([
-  film('Q900001', 'Paper Lighthouse'),
-  film('Q900002', 'Paper Harbour'),
-]);
+const catalogues = {
+  wikidata: createInMemoryCatalogue([
+    film('Q900001', 'Paper Lighthouse'),
+    film('Q900002', 'Paper Harbour'),
+  ]),
+  tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
+};
 
 test('says which matches the library has, and what became of them', async () => {
   const { ports, addTitle, update } = createTestLibrary();
   const { id: titleId } = await addTitle({ name: 'My lighthouse film' });
-  const request = { titleId, externalId: 'Q900001', actor: 'owner', clientName: null } as const;
-  await linkTitle({ ...ports, catalogue }, request, signal);
+  const owner = { actor: 'owner', clientId: null, clientName: null } as const;
+  const request = { titleId, provider: 'wikidata', externalId: 'Q900001' } as const;
+  await linkTitle({ ...ports, catalogues }, request, owner, signal);
   const find = async () => {
-    const { matches } = await findInCatalogues(
-      { ...ports, catalogues: [catalogue] },
-      { text: 'paper' },
-      signal,
-    );
+    const { matches } = await findInCatalogues({ ...ports, catalogues }, { text: 'paper' }, signal);
     return matches.map(({ name, held }) => [name, held]);
   };
 
@@ -58,9 +58,9 @@ test('asks the library nothing when there are no matches, and names the catalogu
   const library = {
     findEntriesByExternalId: () => Promise.reject(new Error('It was asked')),
   };
-  const catalogues = [createInMemoryCatalogue([], { isDown: true })];
+  const down = { ...catalogues, wikidata: createInMemoryCatalogue([], { isDown: true }) };
 
-  expect(await findInCatalogues({ catalogues, library }, { text: 'paper' }, signal)).toEqual({
+  expect(await findInCatalogues({ catalogues: down, library }, { text: 'paper' }, signal)).toEqual({
     matches: [],
     failures: [{ provider: 'wikidata', reason: 'unavailable' }],
   });

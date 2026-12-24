@@ -23,8 +23,9 @@ const failed = (code: keyof typeof unanswered) =>
   ({ ok: false, error: { code, message: unanswered[code]() } }) as const;
 
 /**
- * Waits for an answer and never throws. A write that was refused is an answer too: its
- * items say what became of them, with the records as they are now.
+ * Waits for an answer and never throws. `ok` means that all of it was done. A refused write
+ * is an error, with the records as they are now. If only some of a batch was refused, the
+ * code is `not_all_saved`, and `items` says what became of each.
  */
 export async function ask<Reply extends { json(): Promise<unknown> }>(
   request: Promise<Reply>,

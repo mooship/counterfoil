@@ -43,39 +43,54 @@ test('an answer has the types of the route, with dates as text', async () => {
   expectTypeOf<(typeof answer.value.items)[number]['stub']['updatedAt']>().toEqualTypeOf<string>();
 });
 
-test('a refused write is an answer, with the records as they are now', async () => {
-  const items = [
-    { ok: false, code: 'conflict', message: 'It changed.', current: [], blockedBy: null },
-  ];
-  serverAnswering(() => Response.json({ isRepeat: false, items }, { status: 409 }));
+const refused = {
+  code: 'conflict',
+  message: 'It changed.',
+  current: [],
+  blockedBy: null,
+} as const;
 
+test('a write of one thing that is refused is an error, with the records as they are now', async () => {
+  serverAnswering(() => Response.json({ error: refused }, { status: 409 }));
+
+  const json = { kind: 'film', name: 'Silt' } as const;
+  const answer = await ask(api.titles.$post({ json, header: key }));
+
+  expect(answer).toEqual({ ok: false, error: refused });
+  if (answer.ok) expectTypeOf(answer.value.writeId).toEqualTypeOf<string | null>();
+  if (answer.ok || !('current' in answer.error)) throw new Error('It has no records');
+  const [now] = answer.error.current;
+  if (now?.entity === 'title') expectTypeOf(now.record.name).toEqualTypeOf<string>();
+});
+
+test('a batch is a success only if all of it was accepted', async () => {
+  const saved = { ok: true, outcome: 'saved' };
   const json = { stubs: [{ titleId, rating: 8 }] };
-  const answer = await ask(api.stubs.$patch({ json, header: key }));
+  const send = () => ask(api.stubs.$patch({ json, header: key }));
 
-  expect(answer).toEqual({ ok: true, value: { isRepeat: false, items } });
-  const [item] = answer.ok ? answer.value.items : [];
-  if (item && !item.ok) expectTypeOf(item.message).toEqualTypeOf<string>();
+  serverAnswering(() => Response.json({ isRepeat: false, items: [saved] }));
+  const all = await send();
+  expect(all).toEqual({ ok: true, value: { isRepeat: false, items: [saved] } });
+  // Nothing refused can be in a success, so a screen need not look for it.
+  if (all.ok) expectTypeOf<(typeof all.value.items)[number]['ok']>().toEqualTypeOf<true>();
+
+  const items = [saved, { ok: false, ...refused }];
+  const error = { code: 'not_all_saved', message: 'Not all.', isRepeat: false, items };
+  serverAnswering(() => Response.json({ error }, { status: 207 }));
+  const some = await send();
+  expect(some).toEqual({ ok: false, error });
+  if (some.ok || some.error.code !== 'not_all_saved') throw new Error('It has no items');
+  const codes = some.error.items.map((item) => (item.ok ? item.outcome : item.code));
+  expect(codes).toEqual(['saved', 'conflict']);
 });
 
 test('a request that the server refused says why', async () => {
   const error = { code: 'not_signed_in', message: 'Sign in to continue.' };
   serverAnswering(() => Response.json({ error }, { status: 401 }));
 
-  const answer = await ask(api['taste-profile'].$get());
+  const answer = await ask(api.stubs.labels.$get());
 
   expect(answer).toEqual({ ok: false, error });
-});
-
-test('a failure of one route keeps its own type', async () => {
-  const error = { code: 'held_by_another', message: 'It is there.', titleId };
-  serverAnswering(() => Response.json({ error }, { status: 409 }));
-
-  const json = { titleId, provider: 'wikidata', externalId: 'Q900001' } as const;
-  const answer = await ask(api.titles.link.$post({ json }));
-
-  if (answer.ok || !('titleId' in answer.error)) throw new Error('The title is not named');
-  expectTypeOf(answer.error.titleId).toEqualTypeOf<string>();
-  expect(answer.error.titleId).toBe(titleId);
 });
 
 test.for([

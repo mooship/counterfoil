@@ -1,19 +1,23 @@
 import type { Context, TypedResponse } from 'hono';
-import type { RequestResult } from '#application/answer-request.ts';
-import type { ErrorCode } from '#application/error.ts';
-import type { LinkResult } from '#application/link-title.ts';
-import { type LinkProblem, linkProblems, refusals } from '#application/refusals.ts';
+import { type RequestResult, refuse } from '#application/answer-request.ts';
+import { type ErrorCode, errorMessages } from '#application/error.ts';
+import { refusals } from '#application/refusals.ts';
 import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
-import { type ApiEnvironment, failure } from '../failure.ts';
+import { type ApiEnvironment, failure, type statuses } from '../failure.ts';
 
-/** The status of each refusal. `refusals` and `linkProblems` have the messages, which MCP shares. */
+/** The status of each refusal. `refusals` has the messages, which MCP shares. */
 const refusalStatuses = {
   title_not_found: 404,
   viewing_not_found: 404,
   change_not_found: 404,
   suggestion_not_found: 404,
   rule_not_found: 404,
+  record_not_found: 404,
   title_exists: 409,
+  held_by_another: 409,
+  already_linked: 409,
+  kind_differs: 409,
+  imdb_differs: 409,
   dismissed_before: 409,
   seen_before: 409,
   already_resolved: 409,
@@ -25,49 +29,57 @@ const refusalStatuses = {
   season_not_allowed: 422,
   date_in_future: 422,
   status_needed: 422,
+  catalogue_failed: 502,
 } as const satisfies Record<RefusalCode, number>;
 
-const linkStatuses = {
-  no_title: 404,
-  no_record: 404,
-  already_linked: 409,
-  kind_differs: 409,
-  imdb_differs: 409,
-  held_by_another: 409,
-  conflict: 409,
-  provider_failed: 502,
-} as const satisfies Record<LinkProblem, number>;
-
-type RefusedBody = { error: { code: ErrorCode; message: string } };
+type Refused = Extract<ItemReply, { ok: false }>;
 
 /** A failure whose type tells the client's types that an answer may be one. */
-export async function refused(context: Context<ApiEnvironment>, code: ErrorCode) {
-  return (await failure(context, code)) as Response & TypedResponse<RefusedBody, 404, 'json'>;
+async function failed<Code extends ErrorCode>(context: Context<ApiEnvironment>, code: Code) {
+  type Body = { error: { code: Code; message: string } };
+  return (await failure(context, code)) as Response &
+    TypedResponse<Body, (typeof statuses)[Code], 'json'>;
 }
 
-const shown = (item: ItemReply) =>
-  item.ok ? item : { ...item, message: refusals[item.code].message };
+const withMessage = <Item extends { code: RefusalCode }>(item: Item) => ({
+  ...item,
+  message: refusals[item.code].message,
+});
+
+function answerRefusal(context: Context<ApiEnvironment>, { ok: _, ...refusal }: Refused) {
+  context.set('errorCode', refusal.code);
+  return context.json({ error: withMessage(refusal) }, refusalStatuses[refusal.code]);
+}
+
+export const answerNoTitle = (context: Context<ApiEnvironment>) =>
+  answerRefusal(context, refuse('title_not_found'));
+
+/** For a route that takes one thing. A refusal is an error, with the records as they are now. */
+export async function answerItem(context: Context<ApiEnvironment>, result: RequestResult) {
+  if (!result.ok) return failed(context, result.code);
+  const [item] = result.items;
+  if (!item) throw new Error('A request for one thing has one reply');
+  if (!item.ok) return answerRefusal(context, item);
+  const { ok: _, ...reply } = item;
+  return context.json({ isRepeat: result.isRepeat, ...reply }, 200);
+}
 
 /**
- * One item answers with its own status. Several answer with 207 if any was refused, and
- * the body says which. It is the same body in every case, so a conflict comes with the
- * records as they are now.
+ * For a route that takes a batch. It is a success only if every item was accepted. One item
+ * alone is refused as it is by `answerItem`, and of several the error says what became of
+ * each, in order.
  */
 export async function answerItems(context: Context<ApiEnvironment>, result: RequestResult) {
-  if (!result.ok) return refused(context, result.code);
+  if (!result.ok) return failed(context, result.code);
   const { isRepeat, items } = result;
-  const reply = { isRepeat, items: items.map(shown) };
-  const refusal = items.find((item) => !item.ok);
-  if (!refusal) return context.json(reply, 200);
-  if (items.length > 1) return context.json(reply, 207);
-  context.set('errorCode', refusal.code);
-  return context.json(reply, refusalStatuses[refusal.code]);
-}
+  const accepted = items.flatMap((item) => (item.ok ? [item] : []));
+  if (accepted.length === items.length) return context.json({ isRepeat, items: accepted }, 200);
+  const [first] = items;
+  if (first && !first.ok && items.length === 1) return answerRefusal(context, first);
 
-export function answerLink(context: Context<ApiEnvironment>, result: LinkResult) {
-  if (result.ok) return context.json({ title: result.title }, 200);
-  const { ok: _, problem, ...details } = result;
-  context.set('errorCode', problem);
-  const error = { code: problem, message: linkProblems[problem], ...details };
-  return context.json({ error }, linkStatuses[problem]);
+  const code = 'not_all_saved';
+  context.set('errorCode', code);
+  const each = items.map((item) => (item.ok ? item : withMessage(item)));
+  const error = { code, message: errorMessages[code], isRepeat, items: each } as const;
+  return context.json({ error }, 207);
 }

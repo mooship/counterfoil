@@ -67,6 +67,13 @@ type NameMatches = {
 
 export const MAX_NAME_MATCHES = 50;
 
+/** What titles with a stub have, and how many of them have it. */
+type LabelCount = { name: string; titles: number };
+type Labels = Record<'genres' | 'tags' | 'languages', LabelCount[]>;
+
+/** More than anyone would look through in a list. */
+export const MAX_LABELS = 200;
+
 export type Library = {
   /** One result for each ID, in the same order. */
   findEntries(titleIds: readonly string[]): Promise<(LibraryEntry | null)[]>;
@@ -80,6 +87,8 @@ export type Library = {
   matchNames(names: readonly string[]): Promise<NameMatches[]>;
   /** By newest viewing, then those with no dated viewing, newest stub first. */
   listStubs(filter: StubFilter, page: PageRequest): Promise<Page<ListedStub>>;
+  /** The most used first, then by name, and at most `MAX_LABELS` of each kind. */
+  countLabels(): Promise<Labels>;
   /** Dated viewings only, newest first. */
   listViewings(page: PageRequest): Promise<Page<ListedViewing>>;
   /**

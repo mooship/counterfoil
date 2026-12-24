@@ -29,7 +29,7 @@ export function recordsOf<Entity extends ChangeEntity>(
     .map(({ record }) => record as RecordOf<Entity>);
 }
 
-const byId = (one: { id: string }, other: { id: string }) => (one.id < other.id ? -1 : 1);
+export const byId = (one: { id: string }, other: { id: string }) => (one.id < other.id ? -1 : 1);
 
 export function entriesIn(state: InMemoryState): LibraryEntry[] {
   return recordsOf(state, 'title').map((title) => {

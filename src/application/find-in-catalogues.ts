@@ -1,6 +1,7 @@
 import type { CatalogueQuery } from '#domain/catalogue.ts';
 import { externalIdKey } from '#domain/title.ts';
-import type { CatalogueProvider } from './ports/catalogue-provider.ts';
+import { PRECEDENCE } from './credits.ts';
+import type { Catalogues } from './ports/catalogue-provider.ts';
 import type { Library } from './ports/library.ts';
 import { searchCatalogues } from './search-catalogues.ts';
 
@@ -13,13 +14,17 @@ export async function findInCatalogues(
     catalogues,
     library,
   }: {
-    catalogues: readonly CatalogueProvider[];
+    catalogues: Catalogues;
     library: Pick<Library, 'findEntriesByExternalId'>;
   },
   query: CatalogueQuery,
   signal: AbortSignal,
 ) {
-  const { matches, failures } = await searchCatalogues(catalogues, query, signal);
+  const { matches, failures } = await searchCatalogues(
+    PRECEDENCE.map((id) => catalogues[id]),
+    query,
+    signal,
+  );
   const ids = matches.flatMap(({ externalIds }) => externalIds);
   const entries = ids.length > 0 ? await library.findEntriesByExternalId(ids) : [];
   const held = new Map(

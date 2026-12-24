@@ -21,7 +21,7 @@ import { MAX_DISLIKED_RATING, MIN_LIKED_RATING } from '#domain/taste-profile.ts'
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
 import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
-import { titleColumns, valuesOf } from './columns.ts';
+import { titleColumns, titleRefSchema, valuesOf } from './columns.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import { stubs, suggestions, tasteRules, titles, viewings } from './schema.ts';
 
@@ -35,9 +35,6 @@ const titleRef = {
   name: titles.name,
   year: titles.year,
 };
-const titleRefSchema = titleSchema
-  .pick({ kind: true, name: true, year: true })
-  .extend({ titleId: titleSchema.shape.id });
 
 /*
  * The names in these subqueries are written out, because Drizzle drops a column's table

@@ -63,10 +63,13 @@ export type Making = {
 /**
  * What to show of a write that lost a race. Each item of a batch has its own reply, so a
  * long title or all the viewings of a stub would be there 25 times. The caller named the
- * title, and the version of the stub covers its viewings.
+ * title, and the version of the stub covers its viewings. A title is shown only to an item
+ * that is alone and about nothing else.
  */
-function shownInConflict(current: readonly LibraryRecord[]): LibraryRecord[] {
-  return current.filter(({ entity }) => entity !== 'title' && entity !== 'viewing');
+function shownInConflict(current: readonly LibraryRecord[], isAlone: boolean): LibraryRecord[] {
+  const others = current.filter(({ entity }) => entity !== 'viewing' && entity !== 'title');
+  if (others.length > 0 || !isAlone) return others;
+  return current.filter(({ entity }) => entity === 'title');
 }
 
 function settled(
@@ -77,7 +80,8 @@ function settled(
   return kept.map(({ reply, write }) => {
     const result = write === null ? undefined : results[write];
     if (!result) return reply;
-    if (!result.saved) return refuse('conflict', shownInConflict(result.current));
+    if (!result.saved)
+      return refuse('conflict', shownInConflict(result.current, kept.length === 1));
     if (!reply.ok) return reply;
     return { ...reply, writeId: result.writeId, wasUndone: undone.includes(result.writeId) };
   });

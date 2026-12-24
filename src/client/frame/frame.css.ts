@@ -7,7 +7,7 @@ const { color, font, motion, radius, size, space, text } = tokens;
 export const frame = style({
   display: 'flex',
   flexDirection: 'column',
-  minHeight: '100dvh',
+  minHeight: size.screen,
   '@media': {
     [media.wide]: {
       display: 'grid',
@@ -32,7 +32,7 @@ export const nav = style({
       top: 0,
       bottom: 'auto',
       alignSelf: 'stretch',
-      height: '100dvh',
+      height: size.screen,
       overflowY: 'auto',
       display: 'flex',
       flexDirection: 'column',

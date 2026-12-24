@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { type ErrorCode, errorMessages } from '#application/error.ts';
 import type { Consent } from '#domain/consent.ts';
-import { failureStatus } from '../failure.ts';
+import { statuses } from '../failure.ts';
 import { securityHeaders } from '../security-headers.ts';
 
 export type LoadPage = () => Promise<string>;
@@ -57,5 +57,5 @@ export const sendProblem =
         message: errorMessages[code],
         retry: query === undefined ? null : `/authorize?${query}`,
       },
-      { status: failureStatus(code) },
+      { status: statuses[code] },
     );

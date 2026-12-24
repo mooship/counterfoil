@@ -28,7 +28,8 @@ const record: CatalogueTitle = {
 };
 
 type Reply = {
-  error?: { code: string; titleId?: string };
+  // biome-ignore lint/suspicious/noExplicitAny: a test says itself what it expects to find.
+  error?: { code: string; message: string; isRepeat?: boolean; current?: any; items?: any };
   isRepeat?: boolean;
   // biome-ignore lint/suspicious/noExplicitAny: a test says itself what it expects to find.
   items?: any[];
@@ -127,7 +128,11 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
   'POST /api/titles': { body: () => ({ kind: 'film', name: 'Lantern Bay' }), keyed: true },
   'POST /api/titles/link': {
     body: () => ({ titleId, provider: 'wikidata', externalId: 'Q900001' }),
-    keyed: false,
+    keyed: true,
+  },
+  'POST /api/titles/from-catalogues': {
+    body: () => ({ kind: 'film', records: [{ provider: 'wikidata', externalId: 'Q900001' }] }),
+    keyed: true,
   },
   'POST /api/viewings': { body: () => ({ viewings: [{ titleId }] }), keyed: true },
   'DELETE /api/viewings': { body: () => ({ viewingId: known.viewingId }), keyed: true },
@@ -139,13 +144,8 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
   'POST /api/changes/undo': { body: () => ({ changeId: known.changeId }), keyed: true },
 };
 
-const lists = [
-  'GET /api/viewings',
-  'GET /api/suggestions/open',
-  'GET /api/taste-rules',
-  'GET /api/changes',
-];
-const reads = [...lists, 'GET /api/taste-profile', 'GET /api/titles/:id'];
+const lists = ['GET /api/suggestions/open', 'GET /api/taste-rules', 'GET /api/changes'];
+const reads = [...lists, 'GET /api/stubs/labels', 'GET /api/titles/:id'];
 /** Tested with signing in, in scripts/sign-in, and with connecting apps, in scripts/connect. */
 const testedElsewhere = /^\/api\/(auth|passkeys|sessions|sign-out|connected-apps)(\/|$)/;
 /** What anyone may ask for. A route that is not here must be under /api, and so private. */
@@ -170,7 +170,7 @@ const routesOf = ({ api }: ReturnType<typeof createExample>) => [
 ];
 
 describe('every route', () => {
-  test('under /api needs a session unless it is for signing in, and every write this origin', async () => {
+  test('under /api needs a session unless it is for signing in, and is closed to other sites', async () => {
     const routes = routesOf(example).filter((route) => !publicRoutes.includes(route));
     expect(routes.length).toBeGreaterThan(Object.keys(bodies).length);
     for (const route of routes) {
@@ -185,6 +185,12 @@ describe('every route', () => {
         if (!path.startsWith('/api/auth/')) {
           expect([route, anonymous.status]).toEqual([route, 401]);
           expect(anonymous.reply.error?.code).toBe('not_signed_in');
+        }
+        for (const site of ['cross-site', 'same-site']) {
+          const { status, reply } = await example.send(`${each} ${address}`, {
+            headers: { 'Sec-Fetch-Site': site },
+          });
+          expect([route, status, reply.error?.code]).toEqual([route, 403, 'wrong_origin']);
         }
         if (each === 'GET') continue;
         for (const Origin of ['https://elsewhere.example', 'null', undefined]) {
@@ -283,7 +289,7 @@ describe('lists', () => {
         ...(second.reply.items ?? []),
       ]);
       expect(all.reply.next).toBeNull();
-      for (const query of ['limit=101', 'after=x', 'limit=1&limit=2', 'search=private']) {
+      for (const query of ['limit=51', 'after=x', 'limit=1&limit=2', 'search=private']) {
         const { status, reply } = await example.send(`${route}?${query}`);
         expect([query, status, reply.error?.code]).toEqual([query, 400, 'invalid_input']);
       }
@@ -305,8 +311,45 @@ describe('lists', () => {
       'Paper Harbour',
     ]);
     expect(namesIn((await search({ minRating: 8 })).reply)).toEqual(['The Paper Lighthouse']);
-    expect((await search({ limit: 101 })).status).toBe(400);
+    expect((await search({ limit: 51 })).status).toBe(400);
     expect(JSON.stringify(example.logs)).not.toMatch(/pap|cosy/i);
+  });
+
+  test.each([
+    ['text', { text: 'harb' }],
+    ['kind', { kind: 'series' }],
+    ['genre', { genre: 'crime' }],
+    ['language', { language: 'fr' }],
+    ['tag', { tag: 'cosy' }],
+    ['status', { statuses: ['paused'] }],
+    ['highest rating', { maxRating: 5 }],
+    ['first day', { watchedFrom: '2026-12-05' }],
+    ['days between', { watchedFrom: '2026-12-05', watchedTo: '2026-12-15' }],
+  ])('stubs are filtered by %s', async (_case, filter) => {
+    const { id } = await example.addTitle({
+      name: 'Paper Harbour',
+      kind: 'series',
+      genres: ['crime'],
+      originalLanguage: 'fr',
+    });
+    await example.log([
+      { titleId: id, seasonNumber: 1, watchedOn: '2026-12-10', datePrecision: 'day' },
+    ]);
+    await example.update([{ titleId: id, status: 'paused', rating: 3, tags: ['cosy'] }]);
+
+    const { reply } = await example.send('POST /api/stubs/search', { body: filter });
+
+    expect(reply.items?.map(({ title }) => title.name)).toEqual(['Paper Harbour']);
+  });
+
+  test('stubs are filtered by the lowest rating and the last day', async () => {
+    const { id } = await example.addTitle({ name: 'Paper Harbour' });
+    await example.log([{ titleId: id, watchedOn: '2026-12-10', datePrecision: 'day', rating: 3 }]);
+
+    for (const filter of [{ minRating: 8 }, { watchedTo: '2026-12-05' }]) {
+      const { reply } = await example.send('POST /api/stubs/search', { body: filter });
+      expect(reply.items?.map(({ title }) => title.id)).toEqual([titleId]);
+    }
   });
 
   test('taste rules that are not active are listed apart', async () => {
@@ -336,21 +379,39 @@ describe('reading', () => {
     });
   });
 
+  test('what is not a field of the address is refused', async () => {
+    for (const path of [`titles/${titleId}`, 'stubs/labels']) {
+      const { status, reply } = await example.send(`GET /api/${path}?include=viewings`);
+      expect([path, status, reply.error?.code]).toEqual([path, 400, 'invalid_input']);
+    }
+    const written = await example.send('PATCH /api/stubs?dryRun=true', {
+      body: { stubs: [{ titleId, rating: 9 }] },
+    });
+    expect(written.status).toBe(400);
+  });
+
   test.for([nobody, 'private-title'])('there is no title %s', async (id) => {
     const { status, reply } = await example.send(`GET /api/titles/${id}`);
 
-    expect([status, reply.error?.code]).toEqual([404, 'not_found']);
+    expect([status, reply.error?.code]).toEqual([404, 'title_not_found']);
     expect(JSON.stringify(example.logs)).not.toContain(id);
   });
 
-  test('the taste profile has the rules and what is liked', async () => {
-    const { status, reply } = await example.send('GET /api/taste-profile');
+  test('the labels in use are counted', async () => {
+    await example.update([{ titleId, tags: ['cosy'] }]);
+
+    const { status, reply } = await example.send('GET /api/stubs/labels');
 
     expect(status).toBe(200);
-    expect(reply).toMatchObject({
-      liked: { total: 1 },
-      rules: { items: [{ text: 'no prequels' }] },
-    });
+    expect(reply).toEqual({ genres: [], tags: [{ name: 'cosy', titles: 1 }], languages: [] });
+  });
+
+  test('a recent change names its title', async () => {
+    const { reply } = await example.send('GET /api/changes');
+
+    const named = reply.items?.map(({ entity, title }) => [entity, title?.name ?? null]);
+    expect(named).toContainEqual(['viewing', 'The Paper Lighthouse']);
+    expect(named?.[0]).toEqual(['taste_rule', null]);
   });
 
   test('a catalogue search names the one that is down, and what the library has', async () => {
@@ -408,15 +469,14 @@ describe('writing', () => {
     });
 
     expect(status).toBe(409);
-    expect(reply.items).toEqual([
-      {
-        ok: false,
+    expect(reply).toEqual({
+      error: {
         code: 'conflict',
         message: 'The library has changed, so nothing was written.',
         current: [{ entity: 'stub', record: JSON.parse(JSON.stringify(stub)) }],
         blockedBy: null,
       },
-    ]);
+    });
     expect(example.logs.at(-1)).toMatchObject({ status: 409, errorCode: 'conflict' });
   });
 
@@ -433,13 +493,28 @@ describe('writing', () => {
     });
 
     expect(status).toBe(207);
-    expect(reply.items?.map((item) => item.code ?? item.outcome)).toEqual([
+    expect(reply.error).toMatchObject({ code: 'not_all_saved', isRepeat: false });
+    const items: { code?: string; outcome?: string; message?: string }[] = reply.error?.items;
+    expect(items.map((item) => item.code ?? item.outcome)).toEqual([
       'saved',
       'title_not_found',
       'season_not_allowed',
       'date_in_future',
     ]);
-    expect(example.logs.at(-1)).not.toHaveProperty('errorCode');
+    expect(items.map(({ message }) => typeof message)).toEqual([
+      'undefined',
+      ...Array(3).fill('string'),
+    ]);
+    expect(example.logs.at(-1)).toMatchObject({ errorCode: 'not_all_saved' });
+  });
+
+  test('a batch that is refused whole is no success either', async () => {
+    const { status, reply } = await example.send('POST /api/viewings', {
+      body: { viewings: [{ titleId: nobody }, { titleId, seasonNumber: 1 }] },
+    });
+
+    expect([status, reply.error?.code]).toEqual([207, 'not_all_saved']);
+    expect(reply.items).toBeUndefined();
   });
 
   test('a batch holds at most 25 items', async () => {
@@ -471,8 +546,8 @@ describe('writing', () => {
     async ([route, body, status, code]) => {
       const sent = await example.send(route, { body: body() });
 
-      expect([sent.status, sent.reply.items?.[0]?.code]).toEqual([status, code]);
-      expect(sent.reply.items?.[0]?.message).toEqual(expect.any(String));
+      expect([sent.status, sent.reply.error?.code]).toEqual([status, code]);
+      expect(sent.reply.error?.message).toEqual(expect.any(String));
     },
   );
 
@@ -495,26 +570,39 @@ describe('writing', () => {
       });
 
     const missing = await link({ externalId: 'Q900009' });
-    expect([missing.status, missing.reply.error?.code]).toEqual([404, 'no_record']);
+    expect([missing.status, missing.reply.error?.code]).toEqual([404, 'record_not_found']);
     const down = await link({ provider: 'tvmaze', externalId: '1' });
-    expect([down.status, down.reply.error]).toEqual([
-      502,
-      {
-        code: 'provider_failed',
-        message: 'The catalogue did not answer. Try again in a few minutes.',
-        provider: 'tvmaze',
-        reason: 'unavailable',
-      },
-    ]);
+    expect([down.status, down.reply.error?.code]).toEqual([502, 'catalogue_failed']);
+    const { id: series } = await example.addTitle({ name: 'A series', kind: 'series' });
+    const wrong = await link({ titleId: series });
+    expect([wrong.status, wrong.reply.error?.code]).toEqual([409, 'kind_differs']);
     await link({});
     const { id: other } = await example.addTitle({ name: 'Another' });
     const held = await link({ titleId: other });
-    expect([held.status, held.reply.error?.code, held.reply.error?.titleId]).toEqual([
-      409,
-      'held_by_another',
-      titleId,
-    ]);
+    expect([held.status, held.reply.error?.code]).toEqual([409, 'held_by_another']);
+    expect(held.reply.error?.current[0].record.id).toBe(titleId);
     expect(example.logs.at(-1)).toMatchObject({ errorCode: 'held_by_another' });
     expect((await link({ provider: 'tmdb' })).status).toBe(400);
+  });
+
+  test('a link that loses a race answers with the title as it is now', async () => {
+    const { library } = example.ports;
+    const { save } = library;
+    library.save = async (...writes) => {
+      library.save = save;
+      await example.send('POST /api/titles/link', {
+        body: { titleId, provider: 'wikidata', externalId: 'Q900001' },
+      });
+      return save(...writes);
+    };
+
+    const { status, reply } = await example.send('POST /api/titles/link', {
+      body: { titleId, provider: 'wikidata', externalId: 'Q900001' },
+    });
+
+    expect([status, reply.error?.code]).toEqual([409, 'conflict']);
+    expect(reply.error?.current).toEqual([
+      { entity: 'title', record: expect.objectContaining({ id: titleId, source: 'wikidata' }) },
+    ]);
   });
 });

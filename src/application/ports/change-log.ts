@@ -1,5 +1,6 @@
 import type { Change } from '#domain/change.ts';
 import type { Page, PageRequest } from './page.ts';
+import type { TitleRef } from './taste.ts';
 
 export type RecordedChange = Change & {
   undoneAt: Date | null;
@@ -12,6 +13,11 @@ export type ChangeLog = {
   findChange(id: string): Promise<RecordedChange | null>;
   /** Every change of one write, in the order they were made. */
   findWrite(writeId: string): Promise<RecordedChange[]>;
+  /**
+   * For each title, stub or suggestion, the title it is about: as it is now, or as it last
+   * was if it is gone. Null for anything else. One result for each ID, in the same order.
+   */
+  findTitlesOf(recordIds: readonly string[]): Promise<(TitleRef | null)[]>;
   /** Newest first. */
   listChanges(
     filter: { recordId?: string | undefined },

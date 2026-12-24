@@ -55,6 +55,7 @@ export const tokens = createThemeContract({
     content: null,
     rail: null,
     tab: null,
+    screen: null,
     sheetHeight: null,
   },
   radius: { control: null },

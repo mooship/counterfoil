@@ -59,6 +59,7 @@ export const plain: Theme = {
     content: '64rem',
     rail: '13rem',
     tab: '4.5rem',
+    screen: '100dvh',
     column: '16rem',
     sheetHeight: '92dvh',
   },

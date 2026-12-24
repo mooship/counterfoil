@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Authenticator } from '../sign-in/authenticator.ts';
 import {
@@ -8,6 +9,7 @@ import {
   publicOrigin,
   seedPasskey,
 } from '../sign-in/instance.ts';
+import { watch } from '../storage/watched-d1.ts';
 import {
   bothScopes,
   callMcp,
@@ -200,7 +202,6 @@ test('a refresh token that has been replaced is refused, and ends the connection
   const first = await app.connect(cookie, owner);
   const second = await tokensIn(await app.refresh(first.refresh_token));
   const third = await tokensIn(await app.refresh(second.refresh_token));
-  pass(5 * MINUTE);
 
   expect(await errorIn(await app.refresh(first.refresh_token))).toEqual([400, 'invalid_grant']);
 
@@ -208,7 +209,7 @@ test('a refresh token that has been replaced is refused, and ends the connection
   expect(await errorIn(await app.refresh(third.refresh_token))).toEqual([400, 'invalid_grant']);
 });
 
-test('while KV may be behind, a refresh token it does not know is refused without ending anything', async () => {
+test('while KV is behind, the latest refresh token is told to wait, and ends nothing', async () => {
   const app = await registeredApp(instance);
   const first = await app.connect(cookie, owner);
   const key = instance.kvKeys().find((name) => name.startsWith('grant:')) ?? '';
@@ -228,7 +229,7 @@ test('while KV may be behind, a refresh token it does not know is refused withou
   expect((await app.refresh(third.refresh_token)).status).toBe(200);
 });
 
-test('a connection that KV has lost is refused, and is not taken for a copied token', async () => {
+test('a connection that KV has lost ends once KV has had time to catch up', async () => {
   const app = await registeredApp(instance);
   const { refresh_token } = await app.connect(cookie, owner);
   const key = instance.kvKeys().find((name) => name.startsWith('grant:')) ?? '';
@@ -236,7 +237,7 @@ test('a connection that KV has lost is refused, and is not taken for a copied to
   pass(5 * MINUTE);
 
   expect(await errorIn(await app.refresh(refresh_token))).toEqual([400, 'invalid_grant']);
-  expect(await rowCount()).toBe(1);
+  expect(await rowCount()).toBe(0);
 });
 
 test('the refresh token before the latest works until the latest is used', async () => {
@@ -249,8 +250,135 @@ test('the refresh token before the latest works until the latest is used', async
   }
 
   expect((await app.refresh(latest)).status).toBe(200);
-  pass(5 * MINUTE);
   expect(await errorIn(await app.refresh(refresh_token))).toEqual([400, 'invalid_grant']);
+});
+
+test.for([
+  ['each new token in turn', true],
+  ['the stolen token every time', false],
+] as const)('a thief who refreshes every four minutes with %s is found', async ([, takesNew]) => {
+  const app = await registeredApp(instance);
+  let { refresh_token: own } = await app.connect(cookie, owner);
+  let stolen = own;
+  let hours = 0;
+  let isFound = false;
+
+  while (!isFound && hours < 24) {
+    for (let minute = 0; minute < 60; minute += 4) {
+      const { refresh_token } = await tokensIn(await app.refresh(stolen));
+      if (takesNew) stolen = refresh_token;
+      pass(4 * MINUTE);
+    }
+    hours += 1;
+    const response = await app.refresh(own);
+    if (response.ok) own = (await tokensIn(response)).refresh_token;
+    else isFound = (await errorIn(response))[1] === 'invalid_grant';
+  }
+
+  expect(hours).toBeLessThanOrEqual(2);
+  expect(await errorIn(await app.refresh(stolen))).toEqual([400, 'invalid_grant']);
+  expect(await rowCount()).toBe(0);
+});
+
+test('the first refresh token is told to wait while KV does not have it yet', async () => {
+  const app = await registeredApp(instance);
+  const { refresh_token } = await app.connect(cookie, owner);
+  const key = instance.kvKeys().find((name) => name.startsWith('grant:')) ?? '';
+  const grant = (await instance.kv.get(key)) ?? '';
+  await instance.kv.delete(key);
+
+  expect(await errorIn(await app.refresh(refresh_token))).toEqual([503, 'temporarily_unavailable']);
+
+  await instance.kv.put(key, grant);
+  expect((await app.refresh(refresh_token)).status).toBe(200);
+});
+
+/** Runs `meanwhile` once, the next time that the library reads or writes a connection in KV. */
+function interruptKv(operation: 'get' | 'put', meanwhile: () => Promise<void>) {
+  const original = instance.kv[operation] as (...values: unknown[]) => Promise<unknown>;
+  Object.assign(instance.kv, {
+    [operation]: async (...values: unknown[]) => {
+      const result = await original(...values);
+      if (!String(values[0]).startsWith('grant:')) return result;
+      Object.assign(instance.kv, { [operation]: original });
+      await meanwhile();
+      return result;
+    },
+  });
+}
+
+test('of two refreshes at the same moment one waits, and its retry works', async () => {
+  const app = await registeredApp(instance);
+  const { refresh_token } = await app.connect(cookie, owner);
+  let other = '';
+  interruptKv('get', async () => {
+    other = (await tokensIn(await app.refresh(refresh_token))).refresh_token;
+  });
+
+  const overtaken = await app.refresh(refresh_token);
+
+  expect(await errorIn(overtaken)).toEqual([503, 'temporarily_unavailable']);
+  expect(overtaken.headers.get('Retry-After')).toBe('1');
+  const { refresh_token: kept } = await tokensIn(await app.refresh(refresh_token));
+  expect((await app.refresh(kept)).status).toBe(200);
+  // The other answer went to someone else, or to nobody.
+  expect(await errorIn(await app.refresh(other))).toEqual([400, 'invalid_grant']);
+});
+
+test('a refresh that is overtaken while it writes gives out no token', async () => {
+  const app = await registeredApp(instance);
+  const { refresh_token } = await app.connect(cookie, owner);
+  let winner = '';
+  let stale = '';
+  const key = instance.kvKeys().find((name) => name.startsWith('grant:')) ?? '';
+  interruptKv('put', async () => {
+    stale = (await instance.kv.get(key)) ?? '';
+    winner = (await tokensIn(await app.refresh(refresh_token))).refresh_token;
+  });
+
+  const overtaken = await app.refresh(refresh_token);
+
+  expect(await errorIn(overtaken)).toEqual([503, 'temporarily_unavailable']);
+  // KV can end with the record of the one that was overtaken.
+  await instance.kv.put(key, stale);
+  expect(await errorIn(await app.refresh(winner))).toEqual([503, 'temporarily_unavailable']);
+  expect((await app.refresh(refresh_token)).status).toBe(200);
+});
+
+test('when the database fails after KV was written, the app keeps its token and tries again', async () => {
+  const watched = watch(database.d1);
+  instance = createInstance(watched.d1);
+  const app = await registeredApp(instance);
+  const { refresh_token } = await app.connect(cookie, owner);
+  interruptKv('put', async () => watched.failWith(new Error('private details')));
+
+  expect(await errorIn(await app.refresh(refresh_token))).toEqual([500, 'server_error']);
+
+  watched.failWith(undefined);
+  expect((await app.refresh(refresh_token)).status).toBe(200);
+});
+
+test('when the database fails after a code was used, nobody gets in with it', async () => {
+  const watched = watch(database.d1);
+  instance = createInstance(watched.d1);
+  const app = await registeredApp(instance);
+  const code = await app.approve(cookie, owner);
+  interruptKv('put', async () => watched.failWith(new Error('private details')));
+
+  expect(await errorIn(await app.exchange(code))).toEqual([500, 'server_error']);
+
+  watched.failWith(undefined);
+  expect(await errorIn(await app.exchange(code))).toEqual([400, 'invalid_grant']);
+  expect(await rowCount()).toBe(0);
+});
+
+test('only a hash of the refresh token is stored', async () => {
+  const { refresh_token } = await (await registeredApp(instance)).connect(cookie, owner);
+
+  const row = JSON.stringify(await database.d1.prepare('SELECT * FROM connected_apps').first());
+
+  expect(row).toContain(createHash('sha256').update(refresh_token).digest('hex'));
+  expect(row).not.toContain(refresh_token.split(':')[2]);
 });
 
 test('refusals are not written to the console', async () => {
@@ -395,16 +523,22 @@ test('a token is taken from the header alone', async () => {
   expect((await instance.request(`/mcp?access_token=${access_token}`)).status).toBe(401);
 });
 
-test('connecting and renewing cost few writes to KV', async () => {
+test('connecting and renewing cost few writes', async () => {
+  const watched = watch(database.d1);
+  instance = createInstance(watched.d1);
+  const databaseWrites = () => watched.ran.splice(0).filter(({ sql }) => !/^select/i.test(sql));
   const app = await registeredApp(instance);
   instance.kvWrites.length = 0;
 
   const code = await app.approve(cookie, owner);
   expect(instance.kvWrites.splice(0)).toHaveLength(1);
+  databaseWrites();
   const { access_token, refresh_token } = await tokensIn(await app.exchange(code));
+  expect(databaseWrites()).toHaveLength(2);
   // The third is the app's registration, which is now kept for longer.
   expect(instance.kvWrites.splice(0)).toHaveLength(3);
   await app.refresh(refresh_token);
+  expect(databaseWrites()).toHaveLength(2);
   expect(instance.kvWrites.splice(0)).toHaveLength(2);
   await callMcp(instance, access_token);
   expect(instance.kvWrites).toEqual([]);

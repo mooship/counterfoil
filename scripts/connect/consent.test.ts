@@ -163,6 +163,25 @@ test('a page that keeps opening requests for new apps causes no write', async ()
   expect(instance.kvWrites).toEqual([]);
 });
 
+test('without its page, the address answers with an ordinary failure', async () => {
+  instance = createInstance(database.d1, {
+    loadPage: () => Promise.reject(new Error('private details')),
+  });
+
+  const response = await instance.request('/authorize?client_id=x');
+
+  expect(response.status).toBe(500);
+  expect(await response.json()).toMatchObject({ error: { code: 'internal' } });
+  expect(response.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+  expect(instance.logs).toEqual([
+    expect.objectContaining({ route: '/authorize', status: 500, errorCode: 'internal' }),
+  ]);
+
+  instance.limitWith(async () => false);
+  await instance.request('/authorize', { method: 'POST', headers: { Origin: publicOrigin } });
+  expect(instance.logs[1]).toMatchObject({ status: 500, errorCode: 'internal' });
+});
+
 test.for([302, 410])('an address that answers with %i causes no write either', async (status) => {
   vi.stubGlobal('fetch', async () => new Response(null, { status }));
 

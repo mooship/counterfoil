@@ -5,7 +5,15 @@ import { tasteRulesInAddressSchema } from './taste-rule.ts';
 
 const id = '01a2a558-f400-7001-8000-000000000000';
 
-test.for(['2026-12-24', null, 1_798_000_000_000])(
+test('a page that ended at a day goes on from there in a body, and never in an address', () => {
+  const cursor = { sortedBy: '2026-12-24', id };
+  const after = cursorText(cursor) ?? '';
+
+  expect(listStubsSchema.parse({ after }).after).toEqual(cursor);
+  expect(pageInAddressSchema.safeParse({ after }).success).toBe(false);
+});
+
+test.for([null, 1_798_000_000_000])(
   'a page that ended at %j goes on from there, in a body and in an address',
   (sortedBy) => {
     const cursor = { sortedBy, id };
@@ -22,7 +30,7 @@ test('the last page has no cursor', () => {
 
 test.for([
   { limit: '0' },
-  { limit: '101' },
+  { limit: '51' },
   { limit: '-1' },
   { limit: '1e2' },
   { limit: ['1', '2'] },
@@ -37,7 +45,7 @@ test.for([
 });
 
 test.for([
-  { limit: 101 },
+  { limit: 51 },
   { limit: '10' },
   { text: 'x'.repeat(201) },
   { statuses: [] },

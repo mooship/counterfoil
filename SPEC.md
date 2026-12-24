@@ -267,7 +267,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `changes` | `actor` (`owner`, `assistant`), `client_id`, `client_name`, `operation`, `entity`, `entity_id`, `before`, `after`, `undone_at`, `write_id`; append-only |
 | `idempotency_keys` | `key`, `request_hash`, `response`, `expires_at` |
 | `passkeys`, `sessions`, `used_challenges`, `used_setup_tokens`, `setup_reopenings` | See section 7 |
-| `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `connected_at`, `last_used_at`, `expires_at` |
+| `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash`, `connected_at`, `last_used_at`, `expires_at` |
 | `recent_registrations` | One row that counts the apps that registered in the last hour |
 
 Rules:
@@ -445,7 +445,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 
 ### 7.2 OAuth for MCP
 
-- Authorisation code flow with PKCE (S256 only), refresh token rotation and audience-bound tokens. An access token lasts an hour, and a connection 30 days from its last refresh. A code that is used twice ends the connection, and so does a replaced refresh token, except just after a refresh, when KV may be behind.
+- Authorisation code flow with PKCE (S256 only), refresh token rotation and audience-bound tokens. An access token lasts an hour, and a connection 30 days from its last refresh. A code that is used twice ends the connection, and so does a refresh token that has been replaced. An app may use the token before its latest until it has used the latest, in case an answer was lost. D1 holds a hash of the latest one, because KV may not know it yet, and the app is then asked to wait.
 - Support Client ID Metadata Documents, with Dynamic Client Registration as a fallback for older clients. Ten apps may register in an hour, because anyone can, and KV's daily writes are limited.
 - Return 401 with a `WWW-Authenticate` header pointing to the protected resource metadata. Its `resource` must exactly equal the MCP URL.
 - Redirect URIs must match exactly. Allow `https://claude.ai/api/mcp/auth_callback` by default, loopback addresses for local tools, and extra entries through configuration.

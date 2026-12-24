@@ -50,7 +50,12 @@ export async function openDatabase() {
 /** The API as `worker.ts` puts it together, with a clock that a test can move. */
 export function createInstance(
   d1: D1Database,
-  options: { token?: string; origin?: string; catalogues?: LibraryPorts['catalogues'] } = {},
+  options: {
+    token?: string;
+    origin?: string;
+    catalogues?: LibraryPorts['catalogues'];
+    loadPage?: () => Promise<string>;
+  } = {},
 ) {
   const origin = options.origin ?? publicOrigin;
   const logs: LogEntry[] = [];
@@ -70,6 +75,7 @@ export function createInstance(
     apps,
     redirectUris: ['https://app.example/callback'],
     now,
+    hash: sha256,
     answerMcp,
   });
   const api = createApi({
@@ -90,7 +96,7 @@ export function createInstance(
         timeZone: 'UTC',
       },
       oauth,
-      loadPage: async () => '<!doctype html><div id="root"></div>',
+      loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),
       ports: {
         apps,
         authorisation: oauth,

@@ -72,6 +72,7 @@ function createInstance(configuration: Configuration) {
     apps,
     redirectUris,
     now,
+    hash: sha256,
     answerMcp,
   });
   return {
