@@ -1,4 +1,5 @@
 import { addTitleSchema } from '#domain/add-title.ts';
+import { checkTitlesSchema } from '#domain/check-titles.ts';
 import { deleteViewingSchema } from '#domain/delete-viewing.ts';
 import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
@@ -10,6 +11,7 @@ import { undoChangeSchema } from '#domain/undo-change.ts';
 import { updateStubsSchema } from '#domain/update-stubs.ts';
 import { addTitle } from '../add-title.ts';
 import type { RequestResult, Sender } from '../answer-request.ts';
+import { checkTitles } from '../check-titles.ts';
 import { deleteViewing } from '../delete-viewing.ts';
 import { type LogPorts, logViewings } from '../log-viewings.ts';
 import type { Taste } from '../ports/taste.ts';
@@ -43,6 +45,7 @@ export function createUseCases(ports: Ports) {
     rule: (input: object, sender = assistant) =>
       setTasteRule(ports, setTasteRuleSchema.parse(input), sender),
     profile: () => readTasteProfile(ports),
+    check: (titles: readonly object[]) => checkTitles(ports, checkTitlesSchema.parse({ titles })),
     undo: (changeId: string, sender = assistant) =>
       undoChange(ports, undoChangeSchema.parse({ changeId }), sender),
   };
