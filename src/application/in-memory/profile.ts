@@ -27,7 +27,7 @@ function first<Item>(
 }
 
 /** Of the highest season, then the last date, then the newest, of those that have a reaction. */
-function latestReaction(viewings: readonly Viewing[]) {
+export function latestReaction(viewings: readonly Viewing[]) {
   const [latest] = first(
     viewings.filter(({ reaction }) => reaction !== null),
     ({ seasonNumber, watchedOn, id }) => [seasonNumber ?? -1, watchedOn ?? '', id],

@@ -5,6 +5,7 @@ import { stubSchema } from '#domain/stub.ts';
 import { listStubsSchema } from '#domain/stub-filter.ts';
 import { PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { titleSchema } from '#domain/title.ts';
+import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { dataText, defineTool } from './tool.ts';
 
@@ -26,7 +27,7 @@ const input = listStubsSchema.extend({
   tag: filters.tag.describe("One of the owner's tags, written as in the results."),
   language: filters.language.describe('The original language as an ISO 639 code, such as "ja".'),
   watchedFrom: filters.watchedFrom.describe(
-    'Finds titles with any viewing on or after this day. A viewing known only by its month or year counts as on the first day of it.',
+    'Finds titles with any viewing on or after this day. One known only by month or year counts as on the first day of it, and one without a date is never found.',
   ),
   watchedTo: filters.watchedTo.describe('The same, on or before this day.'),
   limit: filters.limit.unwrap().max(PAGE_SIZE).default(PAGE_SIZE),
@@ -51,7 +52,17 @@ const foundSchema = titleSchema
   .extend({
     reaction: z.string().max(PROFILE_TEXT_LIMIT).nullable(),
     isReactionCut: z.boolean().describe('Whether the owner wrote more than is given here.'),
-    lastWatchedOn: z.iso.date().nullable(),
+    viewingReaction: z
+      .string()
+      .max(PROFILE_TEXT_LIMIT)
+      .nullable()
+      .describe('What the owner said of the latest season or viewing that they said anything of.'),
+    isViewingReactionCut: z.boolean(),
+    viewingReactionSeason: seasonNumberSchema.describe('Null for a film.'),
+    lastWatchedOn: z.iso
+      .date()
+      .nullable()
+      .describe('The newest viewing, so it can be after the days that were asked for.'),
     lastWatchedPrecision: datePrecisionSchema.describe(
       'How much of lastWatchedOn is known. For "month" or "year", the rest of it means nothing.',
     ),
@@ -68,20 +79,17 @@ function textOf(items: Found, next: string | null): string {
   if (items.length === 0) return 'Nothing in the library fits.';
   const count = items.length === 1 ? '1 title.' : `${items.length} titles.`;
   const more = next ? ` There are more: search again with after set to ${next} exactly.` : '';
-  return dataText(
-    `${count}${more}`,
-    items.map(({ originalName, genres, originalLanguage, ...brief }) => brief),
-  );
+  return dataText(`${count}${more}`, items);
 }
 
 export const searchLibraryTool = defineTool({
   name: 'search_library',
   title: 'Search the library',
   description: [
-    "Searches the owner's stubs by words and filters. A stub is the owner's record of one film or series that they have watched, are watching, paused, dropped or want to watch. Without filters it lists all of them.",
-    'They come by newest viewing, then those with no dated viewing. If `next` is not null there are more, so do not count or say "all" from one page.',
-    'Null means that nothing is recorded: say so, and never guess a rating, a reaction or a date. The rating and reaction here are those of the title as a whole. What the owner said of a single viewing, such as one season, is not shown.',
-    'A title that is not found has no stub, which does not prove that the owner never saw it. If several titles fit, ask the owner which one they mean.',
+    "Searches the owner's stubs. A stub is the owner's record of one film or series that they have watched, are watching, paused, dropped or want to watch. Without filters it lists all of them. One or two distinctive words, with `kind`, work best. Plots are not searched.",
+    'Results are titles, not viewings, by newest viewing, then those with no dated viewing. If `next` is not null there are more, so do not count or say "all" from one page.',
+    'Null means that nothing is recorded: say so, and never guess a rating, a reaction or a date. `rating` and `reaction` are of the title as a whole. Of its viewings, one reaction is given and no rating, so words that were found may be in another. Running time is not given.',
+    'A title that is not found has no stub, which does not prove that the owner never saw it. If several fit, ask the owner which one they mean.',
   ].join('\n'),
   scope: 'library:read',
   input,
