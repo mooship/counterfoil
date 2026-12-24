@@ -47,7 +47,7 @@ Choose what happened:
 
 ## Someone else got in
 
-This signs everyone out, you included, and removes every passkey. Your library is not touched.
+This signs everyone out, you included, removes every passkey and disconnects every app, such as Claude. Your library is not touched, but an app that was allowed to change it may have.
 
 1. [Change the setup token](#changing-the-setup-token) first. With no passkeys left, setup is open to whoever holds a token that has not been used.
 2. End every session.
@@ -62,7 +62,13 @@ This signs everyone out, you included, and removes every passkey. Your library i
    DELETE FROM passkeys;
    ```
 
-4. Open `/setup` straight away, and enter the new token and a name for your passkey.
+4. Disconnect every app. Someone who got in may have connected one of their own, which needs neither a session nor a passkey. Do this last, because nobody can connect another once the sessions and passkeys are gone.
+
+   ```sql
+   DELETE FROM connected_apps;
+   ```
+
+5. Open `/setup` straight away, and enter the new token and a name for your passkey. Then connect your own apps again.
 
 If they could have reached your Cloudflare account, secure that first: change its password, and end its other sessions.
 

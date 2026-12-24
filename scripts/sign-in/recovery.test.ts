@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { callMcp, registeredApp } from '../connect/app.ts';
 import type { Authenticator } from './authenticator.ts';
 import {
   createInstance,
@@ -85,14 +86,24 @@ test('the documented statements sign one lost device out and keep the others', a
 });
 
 test('the documented statements evict everyone, and only the new token enrols again', async () => {
+  // The OAuth library reads the clock itself.
+  vi.useFakeTimers({ toFake: ['Date'], now: instance.now() });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const intruder = newDevice();
   const owner = newDevice();
   await instance.setUp(intruder);
   const cookie = await instance.signIn(intruder);
+  const app = await registeredApp(instance);
+  const { access_token, refresh_token } = await app.connect(cookie, intruder);
+  expect((await callMcp(instance, access_token)).status).toBe(200);
 
   for (const sql of documentedSql('Someone else got in')) await database.d1.prepare(sql).run();
 
   expect(await statusWith(cookie)).toBe(401);
+  expect((await callMcp(instance, access_token)).status).toBe(401);
+  expect((await app.refresh(refresh_token)).status).toBe(400);
   expect(await errorCode(await trySigningIn(intruder))).toBe('passkey_refused');
   await expect(instance.setUp(intruder)).rejects.toThrow('403');
   const rotated = createInstance(database.d1, { token: rotatedToken });
