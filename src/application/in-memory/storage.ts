@@ -6,15 +6,16 @@ import {
   type Library,
   type LibraryEntry,
   type ListedStub,
+  MAX_LABELS,
   MAX_NAME_MATCHES,
 } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import type { Seasons } from '../ports/seasons.ts';
 import type { Taste } from '../ports/taste.ts';
-import { readProfile } from './profile.ts';
+import { readProfile, refOf } from './profile.ts';
 import { findRepeat, save } from './save.ts';
 import { createInMemoryJobs, createInMemorySeasons } from './seasons.ts';
-import { entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
+import { byId, entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
 
 function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
@@ -87,6 +88,21 @@ export function createInMemoryStorage(newId: NewId): {
         ({ stub, lastWatchedOn }) => ({ sortedBy: lastWatchedOn, id: stub.id }),
         page,
       ),
+    countLabels: async () => {
+      const listing = entriesIn(state).filter(({ stub }) => stub !== null);
+      const count = (namesOf: (entry: LibraryEntry) => readonly string[]) => {
+        const names = listing.flatMap(namesOf);
+        return [...new Set(names)]
+          .map((name) => ({ name, titles: names.filter((each) => each === name).length }))
+          .sort((one, other) => other.titles - one.titles || (one.name < other.name ? -1 : 1))
+          .slice(0, MAX_LABELS);
+      };
+      return {
+        genres: count(({ title }) => title.genres),
+        tags: count(({ stub }) => stub?.tags ?? []),
+        languages: count(({ title }) => (title.originalLanguage ? [title.originalLanguage] : [])),
+      };
+    },
     listViewings: async (page) =>
       pageOf(
         entriesIn(state).flatMap(({ title, viewings }) =>
@@ -111,6 +127,20 @@ export function createInMemoryStorage(newId: NewId): {
       state.changes
         .filter((change) => change.writeId === writeId)
         .sort((one, other) => (one.id < other.id ? -1 : 1)),
+    findTitlesOf: async (ids) => {
+      const lastOf = (id: string) => {
+        const last = state.changes
+          .filter((change) => recordIdOf(change) === id)
+          .sort(byId)
+          .at(-1);
+        return last?.after ?? last?.before;
+      };
+      return ids.map((id) => {
+        const record = lastOf(id);
+        const title = record && 'titleId' in record ? lastOf(record.titleId) : record;
+        return title && 'alternativeNames' in title ? refOf(title) : null;
+      });
+    },
     listChanges: async ({ recordId }, page) =>
       pageOf(
         state.changes.filter((change) => recordId === undefined || recordIdOf(change) === recordId),

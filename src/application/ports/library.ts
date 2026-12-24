@@ -1,9 +1,9 @@
 import type { Change } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
-import type { Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
+import type { StubFilter } from '#domain/stub-filter.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
-import type { ExternalId, Title, TitleKind } from '#domain/title.ts';
+import type { ExternalId, Title } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { Page, PageRequest } from './page.ts';
 
@@ -13,25 +13,6 @@ export type LibraryEntry = {
   stub: Stub | null;
   viewings: Viewing[];
   suggestions: Suggestion[];
-};
-
-export type StubFilter = {
-  /**
-   * Words to find in names, reactions and tags, the last of which may be unfinished.
-   * Of a title with very many viewings, only `MAX_SEARCHED_VIEWINGS` are searched.
-   * Blank text filters nothing, and text with no letters or digits finds nothing.
-   */
-  text?: string | undefined;
-  statuses?: readonly Status[] | undefined;
-  kind?: TitleKind | undefined;
-  minRating?: number | undefined;
-  maxRating?: number | undefined;
-  genre?: string | undefined;
-  tag?: string | undefined;
-  language?: string | undefined;
-  /** Finds stubs with a dated viewing between these days, which are included. */
-  watchedFrom?: string | undefined;
-  watchedTo?: string | undefined;
 };
 
 export type ListedStub = { title: Title; stub: Stub; lastWatchedOn: string | null };
@@ -92,6 +73,12 @@ export const MAX_NAME_MATCHES = 50;
  * has the same number.
  */
 export const MAX_SEARCHED_VIEWINGS = 100;
+/** What titles with a stub have, and how many of them have it. */
+type LabelCount = { name: string; titles: number };
+type Labels = Record<'genres' | 'tags' | 'languages', LabelCount[]>;
+
+/** More than anyone would look through in a list. */
+export const MAX_LABELS = 200;
 
 export type Library = {
   /** One result for each ID, in the same order. */
@@ -106,6 +93,8 @@ export type Library = {
   matchNames(names: readonly string[]): Promise<NameMatches[]>;
   /** By newest viewing, then those with no dated viewing, newest stub first. */
   listStubs(filter: StubFilter, page: PageRequest): Promise<Page<ListedStub>>;
+  /** The most used first, then by name, and at most `MAX_LABELS` of each kind. */
+  countLabels(): Promise<Labels>;
   /** Dated viewings only, newest first. */
   listViewings(page: PageRequest): Promise<Page<ListedViewing>>;
   /**

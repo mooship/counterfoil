@@ -1,0 +1,30 @@
+import { z } from 'zod';
+import { pageFields } from './page.ts';
+import { textSchema } from './record.ts';
+import { statusSchema } from './status.ts';
+import { titleKindSchema } from './title.ts';
+
+const ratingBoundSchema = z.int().min(1).max(10);
+const nameSchema = textSchema(100);
+
+const stubFilterSchema = z.strictObject({
+  /**
+   * Words to find in names, reactions and tags, the last of which may be unfinished.
+   * Of a title with very many viewings, not every reaction is searched.
+   * Blank text filters nothing, and text with no letters or digits finds nothing.
+   */
+  text: z.string().max(200).optional(),
+  statuses: z.array(statusSchema).min(1).max(statusSchema.options.length).readonly().optional(),
+  kind: titleKindSchema.optional(),
+  minRating: ratingBoundSchema.optional(),
+  maxRating: ratingBoundSchema.optional(),
+  genre: nameSchema.optional(),
+  tag: nameSchema.optional(),
+  language: nameSchema.optional(),
+  /** Finds stubs with a dated viewing between these days, which are included. */
+  watchedFrom: z.iso.date().optional(),
+  watchedTo: z.iso.date().optional(),
+});
+export type StubFilter = z.infer<typeof stubFilterSchema>;
+
+export const listStubsSchema = stubFilterSchema.extend(pageFields);

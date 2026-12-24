@@ -8,6 +8,7 @@ import {
   type Sender,
   type WritePorts,
 } from './answer-request.ts';
+import type { Library } from './ports/library.ts';
 
 /** Enough to choose from, as each may come with a long overview. */
 const MAX_SAME_TITLES = 5;
@@ -17,6 +18,19 @@ function mayBeTheSame(one: Pick<Title, 'kind' | 'year'>, other: Pick<Title, 'kin
   return (
     one.kind === other.kind && (one.year === null || other.year === null || one.year === other.year)
   );
+}
+
+/** The titles in the library that may be this one, as far as its name and year tell. */
+export async function sameTitles(
+  library: Pick<Library, 'matchNames'>,
+  wanted: Pick<Title, 'kind' | 'name' | 'year'>,
+) {
+  const matches = await library.matchNames([wanted.name]);
+  return matches
+    .flatMap(({ entries }) => entries)
+    .filter(({ title }) => mayBeTheSame(title, wanted))
+    .slice(0, MAX_SAME_TITLES)
+    .map(({ title }) => ({ entity: 'title', record: title }) as const);
 }
 
 /**
@@ -31,12 +45,7 @@ export function addTitle(
   const request = { operation: 'add_title', input, sender };
   return answerRequest(ports, request, async ({ at, newId, change }) => {
     const { isDifferent, ...fields } = input;
-    const matches = isDifferent ? [] : await ports.library.matchNames([fields.name]);
-    const same = matches
-      .flatMap(({ entries }) => entries)
-      .filter(({ title }) => mayBeTheSame(title, fields))
-      .slice(0, MAX_SAME_TITLES)
-      .map(({ title }) => ({ entity: 'title', record: title }) as const);
+    const same = isDifferent ? [] : await sameTitles(ports.library, fields);
     if (same.length > 0) return [{ reply: refuse('title_exists', same) }];
 
     const title: Title = {

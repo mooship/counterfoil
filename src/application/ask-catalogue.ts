@@ -1,8 +1,5 @@
-import {
-  CatalogueError,
-  type CatalogueFailureReason,
-  type ProviderId,
-} from './ports/catalogue-provider.ts';
+import type { ProviderId } from '#domain/catalogue.ts';
+import { CatalogueError, type CatalogueFailureReason } from './ports/catalogue-provider.ts';
 
 export type CatalogueAnswer<Value> =
   | { ok: true; value: Value }

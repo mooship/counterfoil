@@ -10,6 +10,16 @@ const readingMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const isWrite = ({ req }: Context) => !readingMethods.has(req.method);
 
+/**
+ * Browsers say which site a request comes from. Another one cannot read what is here, but
+ * by opening an address again and again in the owner's browser it could use up what the
+ * database may read in a day. A request that says nothing is not from such a browser.
+ */
+export const refuseOtherSites: MiddlewareHandler<ApiEnvironment> = async (context, next) => {
+  const site = context.req.header('Sec-Fetch-Site') ?? 'none';
+  return site === 'same-origin' || site === 'none' ? next() : failure(context, 'wrong_origin');
+};
+
 /** A write must come from this app's own pages. One that does not say where it comes from is refused. */
 export function requireOwnOrigin(publicOrigin: string): MiddlewareHandler<ApiEnvironment> {
   return async (context, next) => {

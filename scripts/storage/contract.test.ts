@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createInMemoryStorage } from '#application/in-memory/storage.ts';
 import type { KeyedRequest, SaveResult } from '#application/ports/library.ts';
-import { MAX_NAME_MATCHES, MAX_SEARCHED_VIEWINGS } from '#application/ports/library.ts';
-import { MAX_PAGE_SIZE, type Page, type PageRequest } from '#application/ports/page.ts';
+import { MAX_LABELS, MAX_NAME_MATCHES, MAX_SEARCHED_VIEWINGS } from '#application/ports/library.ts';
+import type { Page, PageRequest } from '#application/ports/page.ts';
+import { MAX_PAGE_SIZE } from '#domain/page.ts';
 import { idSchema } from '#domain/record.ts';
 import { createExamples, saveAll } from './examples.ts';
 import {
@@ -1172,6 +1173,76 @@ describe.each(implementations)('%s', (_name, create) => {
       expect(await changeLog.findWrite(make.newId())).toEqual([]);
       const { items } = await changeLog.listChanges({}, { limit: 10 });
       expect(items.map((change) => change.writeId)).toEqual([otherId, writeId, writeId]);
+    });
+
+    test('what titles with a stub have is counted, the most used first', async () => {
+      const [one, two, listedOnce, notListed] = [
+        make.title({ genres: ['Drama', 'Crime'], originalLanguage: 'ja' }),
+        make.title({ genres: ['Drama'], originalLanguage: 'ja' }),
+        make.title({ genres: ['Comedy'], originalLanguage: 'fr' }),
+        make.title({ genres: ['Horror'], originalLanguage: 'de' }),
+      ];
+      await save(
+        make.creation({ title: one, stub: make.stub(one, { tags: ['cosy', 'rainy'] }) }),
+        make.creation({ title: two, stub: make.stub(two, { tags: ['rainy'] }) }),
+        make.creation({ title: listedOnce, stub: make.stub(listedOnce) }),
+        make.creation({ title: notListed }),
+      );
+
+      expect(await storage.library.countLabels()).toEqual({
+        genres: [
+          { name: 'Drama', titles: 2 },
+          { name: 'Comedy', titles: 1 },
+          { name: 'Crime', titles: 1 },
+        ],
+        tags: [
+          { name: 'rainy', titles: 2 },
+          { name: 'cosy', titles: 1 },
+        ],
+        languages: [
+          { name: 'ja', titles: 2 },
+          { name: 'fr', titles: 1 },
+        ],
+      });
+    });
+
+    test('no more labels are counted than the limit', async () => {
+      const tagged = Array.from({ length: 11 }, (_, place) => {
+        const title = make.title();
+        const tags = Array.from({ length: 20 }, (_each, at) => `tag ${place} ${at}`);
+        return make.creation({ title, stub: make.stub(title, { tags }) });
+      });
+      await save(...tagged);
+
+      expect((await storage.library.countLabels()).tags).toHaveLength(MAX_LABELS);
+    });
+
+    test('the title of a record is known by what was last said of it, even once it has gone', async () => {
+      const title = make.title({ year: 1987 });
+      const stub = make.stub(title);
+      const suggestion = make.suggestion(title);
+      const rule = make.tasteRule();
+      await save(make.creation({ title, stub, suggestions: [suggestion] }));
+      await save(make.creation({ tasteRules: [rule] }));
+      const { changeLog } = storage;
+      const ids = [rule.id, suggestion.id, make.newId(), stub.id, title.id, stub.id];
+      const ref = { titleId: title.id, kind: 'film', name: title.name, year: 1987 };
+
+      expect(await changeLog.findTitlesOf(ids)).toEqual([null, ref, null, ref, ref, ref]);
+
+      const renamed = { ...title, name: 'Silt', year: null };
+      await save({ changes: [make.change('title', title, renamed)] });
+      const renamedRef = { ...ref, name: 'Silt', year: null };
+      expect(await changeLog.findTitlesOf([stub.id])).toEqual([renamedRef]);
+
+      await save({
+        changes: [
+          make.change('suggestion', suggestion, null),
+          make.change('stub', stub, null),
+          make.change('title', renamed, null),
+        ],
+      });
+      expect(await changeLog.findTitlesOf([stub.id, title.id])).toEqual([renamedRef, renamedRef]);
     });
 
     test('suggestions come last changed first, for one outcome', async () => {

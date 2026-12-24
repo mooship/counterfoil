@@ -79,4 +79,28 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     nextStep:
       'Undo the newer change first, or answer the open suggestion that is in the way, if that is what the owner wants.',
   },
+  record_not_found: {
+    message: 'The catalogue has no film or series of this kind with this ID.',
+    nextStep: 'Search again and use the IDs that come back, or add the title by hand.',
+  },
+  catalogue_failed: {
+    message: 'The catalogue did not answer, so nothing was written. Try again in a few minutes.',
+    nextStep: 'Send it again later as a new request, or add the title by hand and link it later.',
+  },
+  held_by_another: {
+    message: 'Another title in the library is this record already.',
+    nextStep: 'Use the title given here.',
+  },
+  already_linked: {
+    message: 'This title is linked to another record of this catalogue already.',
+    nextStep: 'Leave it as it is, or check that this is the right title.',
+  },
+  kind_differs: {
+    message: 'One of the two is a film and the other a series.',
+    nextStep: 'Look for a record of the same kind.',
+  },
+  imdb_differs: {
+    message: 'The two have different IMDb IDs, so they are not the same title.',
+    nextStep: 'Look for another record.',
+  },
 };

@@ -2,6 +2,9 @@ import { Hono } from 'hono';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
+import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
+import { createTestLibrary } from '#application/in-memory/use-cases.ts';
+import { nameSetSchema } from '#domain/record.ts';
 import { createApi, type LogEntry } from './api.ts';
 import { readJsonBody } from './json-body.ts';
 
@@ -20,6 +23,13 @@ function exampleApi() {
         store: { findSession: async () => ({ id: 'session-1', updatedAt: new Date(0) }) },
         now: () => new Date(0),
       } as unknown as ConnectPorts,
+      library: {
+        ...createTestLibrary().ports,
+        catalogues: {
+          wikidata: createInMemoryCatalogue([]),
+          tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
+        },
+      },
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',
       allowAttempt: async () => true,
@@ -64,11 +74,11 @@ test('a route can set its own policy, and keeps the other headers', async () => 
 
 test('answers a bug with a plain error, and logs only its code', async () => {
   const { api, logs } = exampleApi();
-  api.get('/api/titles/:id', () => {
+  api.get('/api/broken/:id', () => {
     throw new Error('private details');
   });
 
-  const response = await api.request('/api/titles/private-title', { headers: signedIn });
+  const response = await api.request('/api/broken/private-title', { headers: signedIn });
 
   expect(response.status).toBe(500);
   expect(await response.text()).not.toContain('private');
@@ -77,7 +87,7 @@ test('answers a bug with a plain error, and logs only its code', async () => {
   expect(logs).toEqual([
     {
       requestId: 'request-1',
-      route: '/api/titles/:id',
+      route: '/api/broken/:id',
       status: 500,
       durationMs: 5,
       errorCode: 'internal',
@@ -125,6 +135,7 @@ test.for([
     false,
   ],
   ['a known field inside', 'application/json', '{"name":"Silt","cast":[{"as":"Ada"}]}', true],
+  ['a name given twice', 'application/json', '{"name":"Silt","tags":["cosy","cosy"]}', true],
   ['a missing field', 'application/json', '{}', false],
   ['broken JSON', 'application/json', '{"name":', false],
   ['JSON sent as plain text', 'text/plain', '{"name":"Silt"}', false],
@@ -137,6 +148,7 @@ test.for([
       z.object({
         name: z.string(),
         cast: z.array(z.object({ as: z.string() })).optional(),
+        tags: nameSetSchema.optional(),
       }),
     );
     return context.json(body !== undefined);

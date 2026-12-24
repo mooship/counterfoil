@@ -1,6 +1,7 @@
 import { foldWord, wordsIn } from '#domain/search-text.ts';
 import type { Stub } from '#domain/stub.ts';
-import { type LibraryEntry, MAX_SEARCHED_VIEWINGS, type StubFilter } from '../ports/library.ts';
+import type { StubFilter } from '#domain/stub-filter.ts';
+import { type LibraryEntry, MAX_SEARCHED_VIEWINGS } from '../ports/library.ts';
 
 function hasWords({ title, viewings }: LibraryEntry, stub: Stub, text: string): boolean {
   if (text.trim() === '') return true;

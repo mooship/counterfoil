@@ -1,9 +1,6 @@
+import type { CatalogueQuery, ProviderId } from '#domain/catalogue.ts';
 import type { Season } from '#domain/season.ts';
-import type { Title, TitleKind } from '#domain/title.ts';
-
-export type ProviderId = 'tvmaze' | 'wikidata';
-
-type CatalogueQuery = { text: string; kind?: TitleKind | undefined };
+import type { Title } from '#domain/title.ts';
 
 /** Enough to tell one match from another. Its text has been cleaned by the provider. */
 export type CatalogueCandidate = Pick<
@@ -51,3 +48,5 @@ export type CatalogueProvider = {
   /** Null if there is no film or series with this ID. */
   getTitle(externalId: string, signal: AbortSignal): Promise<CatalogueTitle | null>;
 };
+
+export type Catalogues = Readonly<Record<ProviderId, CatalogueProvider>>;

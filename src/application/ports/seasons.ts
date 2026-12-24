@@ -1,6 +1,6 @@
+import type { ProviderId } from '#domain/catalogue.ts';
 import type { Season } from '#domain/season.ts';
 import type { Title } from '#domain/title.ts';
-import type { ProviderId } from './catalogue-provider.ts';
 import type { JobState } from './jobs.ts';
 import type { Page, PageRequest } from './page.ts';
 

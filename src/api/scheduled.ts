@@ -1,7 +1,7 @@
 import type { Jobs } from '#application/ports/jobs.ts';
 import { runNextJob, type ScheduledJob } from '#application/run-next-job.ts';
 import type { LogEntry } from './api.ts';
-import { failureStatus } from './failure.ts';
+import { statuses } from './failure.ts';
 
 type ScheduleOptions = {
   /** Undefined if the configuration is not valid, and then nothing runs. */
@@ -21,7 +21,7 @@ export function createScheduledHandler({ schedule, log, now, newRequestId }: Sch
     log({
       requestId: newRequestId(),
       route: 'scheduled',
-      status: errorCode ? failureStatus(errorCode) : 200,
+      status: errorCode ? statuses[errorCode] : 200,
       durationMs: now() - startedAt,
       ...(errorCode && { errorCode }),
     });
