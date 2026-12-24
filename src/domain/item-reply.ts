@@ -12,6 +12,10 @@ export const refusalCodeSchema = z.enum([
   'date_in_future',
   'status_needed',
   'title_exists',
+  'dismissed_before',
+  'seen_before',
+  'suggestion_not_found',
+  'already_resolved',
   'conflict',
   'already_undone',
   'newer_change',
@@ -25,7 +29,7 @@ const acceptedSchema = z.object({
   /** What the item was about, as it was once the request was done. An undo shows only some viewings. */
   records: z.array(libraryRecordSchema),
   /** What the item said that is not so in the library, now that the whole request is done. */
-  notSaved: z.array(z.enum(['completed', 'rating', 'reaction', 'resultingStatus'])),
+  notSaved: z.array(z.enum(['completed', 'rating', 'reaction', 'resultingStatus', 'reason'])),
   /** The write that made the records what they are here, which can be undone as a whole. */
   writeId: idSchema.nullable(),
   /**

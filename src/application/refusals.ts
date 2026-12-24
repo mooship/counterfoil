@@ -37,6 +37,24 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     message: 'The library has a title of this kind and name already.',
     nextStep: 'Use one of the titles given here. If it is none of them, say that it is different.',
   },
+  dismissed_before: {
+    message: 'The owner turned this title down when it was suggested before.',
+    nextStep:
+      'Leave it out, or tell the owner what they said then. To suggest it all the same, send it as a new request with despiteHistory.',
+  },
+  seen_before: {
+    message: 'The owner has seen this title, or at least started it.',
+    nextStep:
+      'Leave it out, unless it is meant as a rewatch or a return to it. Then send it as a new request with despiteHistory.',
+  },
+  suggestion_not_found: {
+    message: 'No suggestion in the library has this ID. It may have been undone.',
+    nextStep: 'Check the title, and use the ID of one of its suggestions.',
+  },
+  already_resolved: {
+    message: 'The owner answered this suggestion otherwise, so the answer was left as it is.',
+    nextStep: 'If the owner has changed their mind, send it as a new request with replace.',
+  },
   conflict: {
     message: 'The library has changed, so nothing was written.',
     nextStep:

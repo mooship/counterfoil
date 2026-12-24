@@ -3,12 +3,16 @@ import { deleteViewingSchema } from '#domain/delete-viewing.ts';
 import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
+import { recordSuggestionsSchema } from '#domain/record-suggestions.ts';
+import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
 import { undoChangeSchema } from '#domain/undo-change.ts';
 import { updateStubsSchema } from '#domain/update-stubs.ts';
 import { addTitle } from '../add-title.ts';
 import type { RequestResult, Sender } from '../answer-request.ts';
 import { deleteViewing } from '../delete-viewing.ts';
 import { type LogPorts, logViewings } from '../log-viewings.ts';
+import { recordSuggestions } from '../record-suggestions.ts';
+import { resolveSuggestions } from '../resolve-suggestions.ts';
 import { type UndoPorts, undoChange } from '../undo-change.ts';
 import { updateStubs } from '../update-stubs.ts';
 import { createInMemoryStorage } from './storage.ts';
@@ -26,6 +30,10 @@ export function createUseCases(ports: UndoPorts & LogPorts) {
       deleteViewing(ports, deleteViewingSchema.parse(input), sender),
     add: (input: object, sender = assistant) =>
       addTitle(ports, addTitleSchema.parse(input), sender),
+    suggest: (suggestions: readonly object[], sender = assistant) =>
+      recordSuggestions(ports, recordSuggestionsSchema.parse({ suggestions }), sender),
+    resolve: (suggestions: readonly object[], sender = assistant) =>
+      resolveSuggestions(ports, resolveSuggestionsSchema.parse({ suggestions }), sender),
     undo: (changeId: string, sender = assistant) =>
       undoChange(ports, undoChangeSchema.parse({ changeId }), sender),
   };
@@ -86,7 +94,13 @@ export function acceptedIn(result: RequestResult, place = 0) {
     item.records.find((each) => each.entity === entity)?.record as
       | Extract<LibraryRecord, { entity: Entity }>['record']
       | undefined;
-  return { ...item, title: find('title'), stub: find('stub'), viewing: find('viewing') };
+  return {
+    ...item,
+    suggestion: find('suggestion'),
+    title: find('title'),
+    stub: find('stub'),
+    viewing: find('viewing'),
+  };
 }
 
 export function refusedIn(result: RequestResult, place = 0) {
