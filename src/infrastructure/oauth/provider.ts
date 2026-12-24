@@ -9,7 +9,7 @@ import {
   OAuthResourceServer,
 } from '@cloudflare/workers-oauth-provider';
 import { noteUse } from '#application/connected-apps/note-use.ts';
-import type { ErrorCode } from '#application/error.ts';
+import type { LoggedCode } from '#application/error.ts';
 import type { Authorisation } from '#application/ports/authorisation.ts';
 import type {
   CallingApp,
@@ -53,7 +53,7 @@ const REGISTRATIONS_COUNTED_FOR_MS = HOUR_SECONDS * 1000;
 type Env = { OAUTH_KV: KVNamespace };
 
 /** Told why something was refused where the status of the answer does not say so, for the log. */
-type Note = (code: ErrorCode) => void;
+type Note = (code: LoggedCode) => void;
 
 type OAuthParts = {
   publicOrigin: string;

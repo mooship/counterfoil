@@ -104,6 +104,6 @@ export const searchLibraryTool = defineTool({
     const found = await searchLibrary(ports, asked);
     const { items } = found;
     const next = cursorText(found.next);
-    return { structured: { items, next }, text: textOf(items, next) };
+    return { ok: true, structured: { items, next }, text: textOf(items, next) };
   },
 });

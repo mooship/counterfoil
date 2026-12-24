@@ -1,15 +1,28 @@
 import type { CallToolResult, StandardSchemaWithJSON } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { type ErrorCode, errorMessages, nextSteps } from '#application/error.ts';
+import { errorMessages, type LoggedCode, nextSteps } from '#application/error.ts';
 import type { CallingApp } from '#application/ports/connected-apps.ts';
+import { refusals } from '#application/refusals.ts';
 import type { SearchPorts } from '#application/search-library.ts';
 import type { Scope } from '#domain/access.ts';
+import type { RefusalCode } from '#domain/item-reply.ts';
 
 /** What the tools need between them. */
 export type McpPorts = SearchPorts;
 
 /** Who calls, and where to say for the log why they were refused. */
-export type Caller = { app: CallingApp; note: (code: ErrorCode) => void };
+export type Caller = { app: CallingApp; note: (code: LoggedCode) => void };
+
+/** Why a call can be refused as a whole. Each has words for what it means and what to do next. */
+type Refusal = keyof typeof nextSteps | RefusalCode;
+
+/**
+ * What a tool gives. A refusal that can be expected is given, not thrown, as whatever is
+ * thrown is taken for a fault. `text` is for apps that show a model no structured content.
+ * `dataText` makes one.
+ */
+export type ToolAnswer<Structured> =
+  { ok: true; structured: Structured; text: string } | { ok: false; code: Refusal };
 
 type ToolParts<Input extends z.ZodType<object>, Output extends z.ZodType<object, object>> = {
   name: string;
@@ -23,11 +36,12 @@ type ToolParts<Input extends z.ZodType<object>, Output extends z.ZodType<object,
     'readOnlyHint' | 'destructiveHint' | 'idempotentHint' | 'openWorldHint',
     boolean
   >;
-  /** `text` is for apps that show a model no structured content. `dataText` makes one. */
+  /** `app` is who asks, which a write puts in the audit trail. */
   run(
     ports: McpPorts,
     input: z.output<Input>,
-  ): Promise<{ structured: z.input<Output>; text: string }>;
+    app: CallingApp,
+  ): Promise<ToolAnswer<z.input<Output>>>;
 };
 
 /**
@@ -54,18 +68,42 @@ function published(schema: z.ZodType): StandardSchemaWithJSON {
   };
 }
 
-function refused(code: keyof typeof nextSteps, fields: readonly string[] = []): CallToolResult {
+const wordsFor = (code: Refusal) =>
+  code in nextSteps
+    ? {
+        message: errorMessages[code as keyof typeof nextSteps],
+        nextStep: nextSteps[code as keyof typeof nextSteps],
+      }
+    : refusals[code as RefusalCode];
+
+function refused(code: Refusal, fields: readonly string[] = []): CallToolResult {
+  const { message, nextStep } = wordsFor(code);
   const named = fields.length > 0 ? ` Not valid: ${fields.join(', ')}.` : '';
-  const text = `${code}: ${errorMessages[code]} ${nextSteps[code]}${named}`;
+  const text = `${code}: ${message} ${nextStep}${named}`;
   return { isError: true, content: [{ type: 'text', text }] };
 }
 
-/** The names are those of the schema. One that it does not have was made up by the caller. */
-const fieldsIn = (error: z.ZodError) => [
-  ...new Set(
-    error.issues.flatMap(({ path: [field] }) => (field === undefined ? [] : [`${String(field)}`])),
-  ),
-];
+/** The names of all the fields in a published schema, however deep. */
+function namesIn(json: unknown): string[] {
+  if (typeof json !== 'object' || json === null) return [];
+  const own = 'properties' in json ? Object.keys(json.properties ?? {}) : [];
+  return [...own, ...Object.values(json).flatMap(namesIn)];
+}
+
+/** Enough to correct a batch by. A thousand would only fill what a model can hold. */
+const FIELDS_TOLD = 20;
+
+/**
+ * Where the mistakes are, such as `viewings.1.rating`. A path ends before the first name that
+ * the schema does not have, as the caller made that one up.
+ */
+function fieldsIn(error: z.ZodError, known: ReadonlySet<string>): string[] {
+  const paths = error.issues.map(({ path }) => {
+    const end = path.findIndex((part) => typeof part !== 'number' && !known.has(String(part)));
+    return path.slice(0, end < 0 ? path.length : end).join('.');
+  });
+  return [...new Set(paths)].filter((path) => path !== '').slice(0, FIELDS_TOLD);
+}
 
 /**
  * The only way to make a tool, so that each one checks its scope and its input, and no
@@ -76,6 +114,10 @@ export function defineTool<
   Output extends z.ZodType<object, object>,
 >(parts: ToolParts<Input, Output>) {
   const { name, title, description, scope, annotations } = parts;
+  const inputSchema = published(parts.input);
+  const known = new Set(
+    namesIn(inputSchema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })),
+  );
   return {
     name,
     scope,
@@ -83,19 +125,21 @@ export function defineTool<
       title,
       description,
       annotations,
-      inputSchema: published(parts.input),
+      inputSchema,
       outputSchema: published(parts.output),
     },
     async call(ports: McpPorts, { app, note }: Caller, sent: unknown): Promise<CallToolResult> {
-      const refuse = (code: keyof typeof nextSteps, fields?: string[]) => {
+      const refuse = (code: Refusal, fields?: string[]) => {
         note(code);
         return refused(code, fields);
       };
       if (!app.scopes.includes(scope)) return refuse('scope_needed');
       const { data, error } = parts.input.safeParse(sent);
-      if (error) return refuse('invalid_input', fieldsIn(error));
+      if (error) return refuse('invalid_input', fieldsIn(error, known));
       try {
-        const { structured, text } = await parts.run(ports, data);
+        const answer = await parts.run(ports, data, app);
+        if (!answer.ok) return refuse(answer.code);
+        const { structured, text } = answer;
         return { structuredContent: { ...structured }, content: [{ type: 'text', text }] };
       } catch {
         // The SDK would send the message of the error, which can hold a query and its values.

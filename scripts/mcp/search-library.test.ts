@@ -1,6 +1,7 @@
-import type { Client } from '@modelcontextprotocol/client';
+import { type Client, fromJsonSchema } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { Access } from '#domain/access.ts';
+import { tools } from '#mcp/tools.ts';
 import { connectClient, generations, registeredApp } from '../connect/app.ts';
 import type { Authenticator } from '../sign-in/authenticator.ts';
 import {
@@ -170,6 +171,7 @@ describe.each(generations)('an app that speaks %s', (generation) => {
   test.each([
     ['a field that the tool does not have', { title: 'private words' }, null],
     ['a value that is not allowed', { minRating: 11, text: 'private words' }, 'minRating'],
+    ['one of several values', { statuses: ['want', 'private'] }, 'statuses.1'],
     ['a page that is too large', { limit: 21 }, 'limit'],
     ['a cursor that was made up', { after: 'private words' }, 'after'],
   ])('is refused %s, with a code and the next step', async (_case, input, field) => {
@@ -235,6 +237,45 @@ test.each([
 
   expect(namesIn(await search(client, input))).toEqual(names);
 });
+
+/** What each tool is asked for an answer that fills its schema. Without an entry here a tool fails. */
+const examples: Record<string, object> = { search_library: {} };
+
+/** The same schema, but with no field allowed that it does not name. */
+function strict(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(strict);
+  if (typeof schema !== 'object' || schema === null) return schema;
+  const inner = Object.fromEntries(
+    Object.entries(schema).map(([name, value]) => [name, strict(value)]),
+  );
+  return 'properties' in inner ? { ...inner, additionalProperties: false } : inner;
+}
+
+test.each(tools.map(({ name }) => name))(
+  '%s gives what its schema says and no more',
+  async (name) => {
+    const client = await connectClient(instance, await tokenFor('write'), '2026-07-28');
+    const { tools: listed } = await client.listTools();
+    const schema = listed.find((tool) => tool.name === name)?.outputSchema;
+    expect(examples).toHaveProperty(name);
+
+    const { structuredContent, isError } = await client.callTool({
+      name,
+      arguments: { ...examples[name] },
+    });
+
+    expect(isError).toBeFalsy();
+    const check = fromJsonSchema(strict(schema) as Parameters<typeof fromJsonSchema>[0]);
+    expect(await check['~standard'].validate(structuredContent)).toEqual({
+      value: structuredContent,
+    });
+    // Proof that the check can fail.
+    const extra = await check['~standard'].validate(
+      Object.assign({}, structuredContent, { extra: 1 }),
+    );
+    expect(extra.issues).toHaveLength(1);
+  },
+);
 
 test('a call costs few queries, of which none writes', async () => {
   const client = await connectClient(instance, await tokenFor(), '2026-07-28');

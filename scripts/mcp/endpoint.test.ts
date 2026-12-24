@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { McpServer } from '@modelcontextprotocol/server';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { CallingApp } from '#application/ports/connected-apps.ts';
 import { scopeSchema } from '#domain/access.ts';
 import { createMcp } from '#mcp/answer.ts';
@@ -23,6 +24,7 @@ beforeAll(async () => {
 }, 30_000);
 afterAll(() => database.close());
 
+afterEach(() => vi.restoreAllMocks());
 beforeEach(async () => {
   await database.empty();
   instance = createInstance(database.d1);
@@ -129,6 +131,68 @@ test.each(generations)('whoever has no good token cannot connect with %s', async
   expect(instance.logs.at(-1)).toMatchObject({ route: '/mcp', status: 401 });
   await expect(connectClient(instance, access_token, generation)).rejects.toThrow();
   await expect(connectClient(instance, 'made:up:token', generation)).rejects.toThrow();
+});
+
+/** Asks the MCP server itself, with nothing around it. */
+async function answer(body: string, ports: object = {}) {
+  const noted: string[] = [];
+  const response = await createMcp(ports as Parameters<typeof createMcp>[0])(
+    new Request('https://stubs.example/mcp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body,
+    }),
+    { clientId: 'app', clientName: 'App', scopes: ['library:read'] },
+    (code) => noted.push(code),
+  );
+  // As it stands once the answer is ready, which is when the log line is written.
+  return { status: response.status, noted: [...noted], text: await response.text() };
+}
+
+test('what a slow tool ran into is noted before the answer is given', async () => {
+  const listStubs = async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    throw new Error('private details');
+  };
+
+  const { noted, text } = await answer(call('tools/call', { name: 'search_library' }), {
+    library: { listStubs },
+  });
+
+  expect(noted).toEqual(['internal']);
+  expect(text).not.toContain('private');
+});
+
+test('a failure inside the SDK is noted, before a tool is reached and after', async () => {
+  const [tool] = tools;
+  if (!tool) throw new Error('There is no tool');
+  const broken = () => {
+    throw new Error('broken');
+  };
+
+  const register = vi.spyOn(McpServer.prototype, 'registerTool').mockImplementation(broken);
+  expect(await answer(call('ping'))).toMatchObject({ status: 500, noted: ['internal'] });
+  register.mockRestore();
+
+  vi.spyOn(tool.config.inputSchema['~standard'].jsonSchema, 'input').mockImplementation(broken);
+  expect(await answer(call('tools/list'))).toMatchObject({ noted: ['internal'] });
+});
+
+test('an ordinary rejection is not noted as a failure', async () => {
+  const words = '"error":{"code":-32603}';
+  const listStubs = async () => ({ items: [], next: null });
+  for (const body of [
+    '{',
+    `[${call('ping')}]`,
+    call('made/up'),
+    call('tools/call', { name: words }),
+    call('tools/call', { name: 'search_library', arguments: { text: words } }),
+    call('ping'),
+  ])
+    expect((await answer(body, { library: { listStubs } })).noted, body).toEqual([]);
 });
 
 const call = (method: string, params: object = {}) =>

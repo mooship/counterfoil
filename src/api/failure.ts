@@ -1,7 +1,6 @@
 import type { Context } from 'hono';
-import { type ErrorCode, errorMessages } from '#application/error.ts';
+import { type ErrorCode, errorMessages, type LoggedCode } from '#application/error.ts';
 import type { Session } from '#application/ports/sign-in-store.ts';
-import type { RefusalCode } from '#domain/item-reply.ts';
 
 export const statuses = {
   invalid_input: 400,
@@ -21,9 +20,6 @@ export const statuses = {
   internal: 500,
   misconfigured: 503,
 } as const satisfies Record<ErrorCode, number>;
-
-/** Why a request was refused. None of these says anything of what was asked. */
-export type LoggedCode = ErrorCode | RefusalCode;
 
 type SendFailure = (context: Context, code: ErrorCode) => Response | Promise<Response>;
 

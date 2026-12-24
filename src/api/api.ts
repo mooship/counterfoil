@@ -2,7 +2,7 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
-import type { ErrorCode } from '#application/error.ts';
+import type { LoggedCode } from '#application/error.ts';
 import {
   limitAttempts,
   refuseOtherSites,
@@ -16,7 +16,7 @@ import { connectedAppRoutes } from './connect/app-routes.ts';
 import { consentRoutes } from './connect/consent-routes.ts';
 import { sendOAuthFailure } from './connect/oauth-failure.ts';
 import { type LoadPage, sendProblem } from './connect/page.ts';
-import { type ApiEnvironment, failure, type LoggedCode } from './failure.ts';
+import { type ApiEnvironment, failure } from './failure.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { securityHeaders } from './security-headers.ts';
 
@@ -40,7 +40,7 @@ type Instance = {
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
   oauth: {
     /** `note` is told why a tool refused, which an app is told in an answer with status 200. */
-    answer(request: Request, note: (code: ErrorCode) => void): Promise<Response>;
+    answer(request: Request, note: (code: LoggedCode) => void): Promise<Response>;
   };
   /** The HTML of the app, which the consent page is made from. */
   loadPage: LoadPage;

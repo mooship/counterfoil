@@ -1,3 +1,5 @@
+import type { RefusalCode } from '#domain/item-reply.ts';
+
 /**
  * Every way a request can be refused, shared by the API and MCP. The messages
  * are safe to show, and never repeat what was sent.
@@ -25,11 +27,16 @@ export const errorMessages = {
 
 export type ErrorCode = keyof typeof errorMessages;
 
+/** Why a request was refused. None of these says anything of what was asked. */
+export type LoggedCode = ErrorCode | RefusalCode;
+
 /** What an assistant can do about a request that was refused as a whole. `refusals` has those of one item. */
 export const nextSteps = {
   invalid_input:
     'Check each field against what the tool takes, and leave out any that it does not.',
   scope_needed:
     'Do not try again. Tell the owner, who can connect this app again and choose what it may do.',
+  key_reused:
+    'If this is a new request, send it again with a new key. If not, send exactly what was sent before.',
   internal: 'Try once more. If it fails again, tell the owner that Counterfoil has a problem.',
 } as const satisfies Partial<Record<ErrorCode, string>>;
