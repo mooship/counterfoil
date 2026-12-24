@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
+export const datePrecisionSchema = z.enum(['day', 'month', 'year', 'unknown']);
+
 export const viewingDateSchema = z.discriminatedUnion('datePrecision', [
-  z.object({ watchedOn: z.iso.date(), datePrecision: z.enum(['day', 'month', 'year']) }),
+  z.object({ watchedOn: z.iso.date(), datePrecision: datePrecisionSchema.exclude(['unknown']) }),
   z.object({ watchedOn: z.null(), datePrecision: z.literal('unknown') }),
 ]);
 export type ViewingDate = z.infer<typeof viewingDateSchema>;

@@ -1,0 +1,316 @@
+import { type SQL, sql } from 'drizzle-orm';
+import {
+  type AnySQLiteColumn,
+  check,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
+import { type Actor, actorSchema } from '#domain/change.ts';
+import { ratingSchema } from '#domain/rating.ts';
+import { type Status, statusSchema } from '#domain/status.ts';
+import { stubColourSchema } from '#domain/stub-colour.ts';
+import { type SuggestionOutcome, suggestionOutcomeSchema } from '#domain/suggestion.ts';
+import { type TasteRuleKind, tasteRuleKindSchema } from '#domain/taste-rule.ts';
+import { type TitleKind, titleKindSchema } from '#domain/title.ts';
+import { datePrecisionSchema, type ViewingDate } from '#domain/viewing-date.ts';
+
+/*
+ * No foreign key cascades. D1 cannot switch foreign keys off, so rebuilding a
+ * table deletes its rows for a moment, and a cascade would silently take the
+ * child rows with them. Without one, a careless rebuild or delete fails instead.
+ *
+ * Search and the triggers are beyond Drizzle, and live only in the migrations.
+ */
+
+/** Migrations hold fixed SQL, so values are written into it and not bound. */
+function oneOf(column: AnySQLiteColumn, values: readonly (string | number)[]): SQL {
+  const list = values.map((value) => (typeof value === 'string' ? `'${value}'` : value));
+  return sql`${column} in (${sql.raw(list.join(', '))})`;
+}
+
+/** Without the type, SQLite would accept 7.5, and any text at all as a number above zero. */
+function wholeNumber(column: AnySQLiteColumn, range: SQL): SQL {
+  return sql`${column} is null or (typeof(${column}) = 'integer' and ${column} ${range})`;
+}
+
+function validRating(column: AnySQLiteColumn): SQL {
+  const { minValue, maxValue } = ratingSchema.unwrap();
+  return wholeNumber(column, sql.raw(`between ${minValue} and ${maxValue}`));
+}
+
+/** SQLite's date() turns 30 February into 2 March, so only a real date equals itself. */
+function realDate(column: AnySQLiteColumn): SQL {
+  return sql`${column} is date(${column})`;
+}
+
+const id = () => text('id').primaryKey();
+const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull();
+const timestamps = () => ({
+  createdAt: createdAt(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+export const titles = sqliteTable(
+  'titles',
+  {
+    id: id(),
+    kind: text('kind').$type<TitleKind>().notNull(),
+    name: text('name').notNull(),
+    originalName: text('original_name'),
+    alternativeNames: text('alternative_names', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    year: integer('year'),
+    endYear: integer('end_year'),
+    runtimeMinutes: integer('runtime_minutes'),
+    originalLanguage: text('original_language'),
+    overview: text('overview'),
+    imageRef: text('image_ref'),
+    source: text('source').notNull(),
+    sourceLicence: text('source_licence'),
+    refreshedAt: integer('refreshed_at', { mode: 'timestamp_ms' }),
+    ...timestamps(),
+  },
+  (table) => [
+    check('titles_kind', oneOf(table.kind, titleKindSchema.options)),
+    check(
+      'titles_alternative_names',
+      sql`json_valid(${table.alternativeNames}) and json_type(${table.alternativeNames}) = 'array'`,
+    ),
+  ],
+);
+
+export const titleExternalIds = sqliteTable(
+  'title_external_ids',
+  {
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.id),
+    provider: text('provider').notNull(),
+    externalId: text('external_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.provider, table.externalId] }),
+    index('title_external_ids_title_id').on(table.titleId),
+  ],
+);
+
+export const genres = sqliteTable(
+  'genres',
+  { id: id(), name: text('name').notNull(), ...timestamps() },
+  (table) => [uniqueIndex('genres_name').on(table.name)],
+);
+
+export const titleGenres = sqliteTable(
+  'title_genres',
+  {
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.id),
+    genreId: text('genre_id')
+      .notNull()
+      .references(() => genres.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.titleId, table.genreId] }),
+    index('title_genres_genre_id').on(table.genreId),
+  ],
+);
+
+export const seasons = sqliteTable(
+  'seasons',
+  {
+    id: id(),
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.id),
+    number: integer('number').notNull(),
+    name: text('name'),
+    episodeCount: integer('episode_count'),
+    premieredOn: text('premiered_on'),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex('seasons_title_id_number').on(table.titleId, table.number),
+    check('seasons_number', wholeNumber(table.number, sql`>= 0`)),
+    check('seasons_premiered_on', realDate(table.premieredOn)),
+  ],
+);
+
+export const stubs = sqliteTable(
+  'stubs',
+  {
+    id: id(),
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.id),
+    status: text('status').$type<Status>().notNull(),
+    rating: integer('rating'),
+    reaction: text('reaction'),
+    whereWatched: text('where_watched'),
+    colour: integer('colour'),
+    version: integer('version').notNull().default(1),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex('stubs_title_id').on(table.titleId),
+    index('stubs_status_updated_at').on(table.status, table.updatedAt),
+    index('stubs_updated_at').on(table.updatedAt),
+    check('stubs_status', oneOf(table.status, statusSchema.options)),
+    check('stubs_rating', validRating(table.rating)),
+    check('stubs_colour', oneOf(table.colour, [...stubColourSchema.values])),
+    check('stubs_version', wholeNumber(table.version, sql`>= 1`)),
+  ],
+);
+
+export const viewings = sqliteTable(
+  'viewings',
+  {
+    id: id(),
+    stubId: text('stub_id')
+      .notNull()
+      .references(() => stubs.id),
+    /** Null for films, which a trigger enforces because the kind is on the title. */
+    seasonNumber: integer('season_number'),
+    watchedOn: text('watched_on'),
+    datePrecision: text('date_precision').$type<ViewingDate['datePrecision']>().notNull(),
+    completed: integer('completed', { mode: 'boolean' }).notNull(),
+    rating: integer('rating'),
+    reaction: text('reaction'),
+    ...timestamps(),
+  },
+  (table) => [
+    index('viewings_stub_id_watched_on').on(table.stubId, table.watchedOn),
+    index('viewings_watched_on').on(table.watchedOn),
+    check('viewings_season_number', wholeNumber(table.seasonNumber, sql`>= 0`)),
+    check('viewings_watched_on', realDate(table.watchedOn)),
+    check('viewings_date_precision', oneOf(table.datePrecision, datePrecisionSchema.options)),
+    check(
+      'viewings_unknown_date',
+      sql`(${table.watchedOn} is null) = (${table.datePrecision} = 'unknown')`,
+    ),
+    check('viewings_completed', oneOf(table.completed, [0, 1])),
+    check('viewings_rating', validRating(table.rating)),
+  ],
+);
+
+export const tags = sqliteTable(
+  'tags',
+  { id: id(), name: text('name').notNull(), ...timestamps() },
+  (table) => [uniqueIndex('tags_name').on(table.name)],
+);
+
+export const stubTags = sqliteTable(
+  'stub_tags',
+  {
+    stubId: text('stub_id')
+      .notNull()
+      .references(() => stubs.id),
+    tagId: text('tag_id')
+      .notNull()
+      .references(() => tags.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.stubId, table.tagId] }),
+    index('stub_tags_tag_id').on(table.tagId),
+  ],
+);
+
+export const suggestions = sqliteTable(
+  'suggestions',
+  {
+    id: id(),
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.id),
+    reason: text('reason').notNull(),
+    outcome: text('outcome').$type<SuggestionOutcome>().notNull().default('open'),
+    outcomeReason: text('outcome_reason'),
+    ...timestamps(),
+  },
+  (table) => [
+    index('suggestions_title_id').on(table.titleId),
+    index('suggestions_outcome_updated_at').on(table.outcome, table.updatedAt),
+    check('suggestions_outcome', oneOf(table.outcome, suggestionOutcomeSchema.options)),
+  ],
+);
+
+export const tasteRules = sqliteTable(
+  'taste_rules',
+  {
+    id: id(),
+    kind: text('kind').$type<TasteRuleKind>().notNull(),
+    text: text('text').notNull(),
+    active: integer('active', { mode: 'boolean' }).notNull().default(true),
+    ...timestamps(),
+  },
+  (table) => [
+    index('taste_rules_active_created_at').on(table.active, table.createdAt),
+    check('taste_rules_kind', oneOf(table.kind, tasteRuleKindSchema.options)),
+    check('taste_rules_active', oneOf(table.active, [0, 1])),
+  ],
+);
+
+/**
+ * Append-only, enforced by triggers and by WITHOUT ROWID, which only the
+ * migrations can say. Its UUIDv7 keys already sort by time.
+ */
+export const changes = sqliteTable(
+  'changes',
+  {
+    id: id(),
+    actor: text('actor').$type<Actor>().notNull(),
+    clientName: text('client_name'),
+    operation: text('operation').notNull(),
+    entity: text('entity').notNull(),
+    entityId: text('entity_id').notNull(),
+    before: text('before', { mode: 'json' }),
+    after: text('after', { mode: 'json' }),
+    undoneAt: integer('undone_at', { mode: 'timestamp_ms' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('changes_entity_id_id').on(table.entityId, table.id),
+    check('changes_actor', oneOf(table.actor, actorSchema.options)),
+    check('changes_before', sql`json_valid(${table.before})`),
+    check('changes_after', sql`json_valid(${table.after})`),
+  ],
+);
+
+export const idempotencyKeys = sqliteTable(
+  'idempotency_keys',
+  {
+    key: text('key').primaryKey(),
+    requestHash: text('request_hash').notNull(),
+    response: text('response', { mode: 'json' }).notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('idempotency_keys_expires_at').on(table.expiresAt),
+    check('idempotency_keys_response', sql`json_valid(${table.response})`),
+  ],
+);
+
+/**
+ * Gives each title a whole-number key for its row in the search index. SQLite's
+ * own row numbers will not do, because rebuilding `titles` may change them.
+ */
+export const titleSearchRows = sqliteTable(
+  'title_search_rows',
+  {
+    rowNumber: integer('row_number').primaryKey(),
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.id),
+  },
+  (table) => [uniqueIndex('title_search_rows_title_id').on(table.titleId)],
+);
