@@ -380,3 +380,26 @@ test('setup is reopened by one row, with a time that is a number', async () => {
   await expect(reopen('reopened', '2026-12-24')).rejects.toThrow('setup_reopenings_created_at');
   await reopen('reopened', 1);
 });
+
+test('a connected app has a list of scopes and times that are numbers', async () => {
+  const app = {
+    client_id: 'client',
+    client_name: 'Example',
+    redirect_host: 'app.example',
+    scopes: '["library:read"]',
+    expires_at: 2,
+  };
+  await insert('connected_apps', app);
+
+  for (const wrong of [{ scopes: 'library:read' }, { scopes: '{}' }, { expires_at: 'never' }]) {
+    await expect(insert('connected_apps', { ...app, ...wrong })).rejects.toThrow('CHECK');
+  }
+});
+
+test('registrations are counted in one row', async () => {
+  const count = (id: string) =>
+    d1.prepare('INSERT INTO recent_registrations VALUES (?, 1, 1, 1)').bind(id).run();
+  await count('recent');
+
+  await expect(count('another')).rejects.toThrow('CHECK');
+});

@@ -6,21 +6,27 @@ import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
+import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
 import { createD1Taste } from '#infrastructure/d1/taste.ts';
+import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import { answerMcp } from '#mcp/answer.ts';
+import { createMemoryKv } from '../connect/memory-kv.ts';
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
 import { type Authenticator, createAuthenticator } from './authenticator.ts';
 
-const publicOrigin = 'https://stubs.example';
+export const publicOrigin = 'https://stubs.example';
 export const setupToken = 'an+invented+setup+token+for+the+tests+00001=';
 export const rotatedToken = 'another+invented+setup+token+for+tests+0002=';
 const site = { origin: publicOrigin, rpId: 'stubs.example' };
 
-const signInTables = [
+const tables = [
+  'connected_apps',
+  'recent_registrations',
   'sessions',
   'passkeys',
   'used_challenges',
@@ -36,7 +42,7 @@ export async function openDatabase() {
     d1,
     close,
     empty: async () => {
-      await d1.batch(signInTables.map((table) => d1.prepare(`DELETE FROM ${table}`)));
+      await d1.batch(tables.map((table) => d1.prepare(`DELETE FROM ${table}`)));
     },
   };
 }
@@ -44,7 +50,12 @@ export async function openDatabase() {
 /** The API as `worker.ts` puts it together, with a clock that a test can move. */
 export function createInstance(
   d1: D1Database,
-  options: { token?: string; origin?: string; catalogues?: LibraryPorts['catalogues'] } = {},
+  options: {
+    token?: string;
+    origin?: string;
+    catalogues?: LibraryPorts['catalogues'];
+    loadPage?: () => Promise<string>;
+  } = {},
 ) {
   const origin = options.origin ?? publicOrigin;
   const logs: LogEntry[] = [];
@@ -55,8 +66,21 @@ export function createInstance(
     now: () => time,
     randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
   });
+  const now = () => new Date(time);
+  const { kv, writes, keys } = createMemoryKv(() => time);
+  const apps = createD1ConnectedAppStore(d1);
+  const oauth = createOAuth({
+    publicOrigin: origin,
+    kv,
+    apps,
+    redirectUris: ['https://app.example/callback'],
+    now,
+    hash: sha256,
+    answerMcp,
+  });
   const api = createApi({
     instance: {
+      instanceName: 'Stubs',
       publicOrigin: origin,
       library: {
         library: createD1Library(d1, newId),
@@ -67,19 +91,27 @@ export function createInstance(
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
         },
         newId,
-        now: () => new Date(time),
+        now,
         hash: sha256,
         timeZone: 'UTC',
       },
-      signIn: {
+      oauth,
+      loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),
+      ports: {
+        apps,
+        authorisation: oauth,
         store: createD1SignInStore(d1),
         ceremony: createPasskeyCeremony({ instanceName: 'Stubs', publicOrigin: origin }),
         challenges: createChallenges(options.token ?? setupToken),
         secrets: createSecrets(options.token ?? setupToken),
         newId,
-        now: () => new Date(time),
+        now,
       },
       allowAttempt: (key) => {
+        attempts.push(key);
+        return allowAttempt();
+      },
+      allowMcpRequest: (key) => {
         attempts.push(key);
         return allowAttempt();
       },
@@ -120,6 +152,11 @@ export function createInstance(
   return {
     logs,
     attempts,
+    kv,
+    kvWrites: writes,
+    kvKeys: keys,
+    /** As an app or a browser asks, with nothing added. */
+    request: (path: string, init?: RequestInit) => api.request(path, init),
     send,
     askFor,
     now: () => time,

@@ -23,7 +23,7 @@ Choose what happened:
    ```
 
 3. Open `/setup` on your instance, and enter the new token and a name for the passkey. Setup closes as soon as the passkey is added.
-4. Remove each lost device as [below](#one-device-is-lost). Until you do, a lost device that can still be unlocked can still sign in.
+4. Remove each lost device and its apps as [below](#one-device-is-lost), all the steps. Until you do, a lost device that can still be unlocked can still sign in, and the apps on it can still reach your library.
 
 ## One device is lost
 
@@ -45,9 +45,27 @@ Choose what happened:
    DELETE FROM passkeys WHERE id = 'PASTE-THE-ID';
    ```
 
+4. Disconnect the apps that ran on a computer or phone of yours. They keep their own way in, which the steps above do not touch, and it lasts for as long as they use it. This cannot tell your devices apart, so connect again those that you still have.
+
+   ```sql
+   DELETE FROM connected_apps WHERE redirect_host LIKE 'localhost%' OR redirect_host LIKE '127.0.0.1%';
+   ```
+
+5. List the other apps. Look for any that you do not know, that you connected from the lost device, or whose own account was open on it, as Claude's may be.
+
+   ```sql
+   SELECT id, client_name, redirect_host, datetime(created_at / 1000, 'unixepoch') AS connected, datetime(last_used_at / 1000, 'unixepoch') AS last_used FROM connected_apps ORDER BY id;
+   ```
+
+6. Disconnect each of those, with its `id` in place of `PASTE-THE-ID`.
+
+   ```sql
+   DELETE FROM connected_apps WHERE id = 'PASTE-THE-ID';
+   ```
+
 ## Someone else got in
 
-This signs everyone out, you included, and removes every passkey. Your library is not touched.
+This signs everyone out, you included, removes every passkey and disconnects every app, such as Claude. Your library is not touched, but an app that was allowed to change it may have.
 
 1. [Change the setup token](#changing-the-setup-token) first. With no passkeys left, setup is open to whoever holds a token that has not been used.
 2. End every session.
@@ -62,7 +80,13 @@ This signs everyone out, you included, and removes every passkey. Your library i
    DELETE FROM passkeys;
    ```
 
-4. Open `/setup` straight away, and enter the new token and a name for your passkey.
+4. Disconnect every app. Someone who got in may have connected one of their own, which needs neither a session nor a passkey. Do this last, because nobody can connect another once the sessions and passkeys are gone.
+
+   ```sql
+   DELETE FROM connected_apps;
+   ```
+
+5. Open `/setup` straight away, and enter the new token and a name for your passkey. Then connect your own apps again.
 
 If they could have reached your Cloudflare account, secure that first: change its password, and end its other sessions.
 

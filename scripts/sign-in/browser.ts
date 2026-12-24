@@ -23,6 +23,8 @@ export async function openPage(browser: Browser, server: TestHarness, origin: st
       method: request.method(),
       headers: await request.allHeaders(),
       ...(body !== null && { body }),
+      // The browser is to follow it, or not.
+      redirect: 'manual',
     });
     return route.fulfill({
       status: response.status,

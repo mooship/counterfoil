@@ -12,11 +12,19 @@ export default defineConfig({
   ],
   build: { outDir: 'dist/client' },
   server: {
-    // The same paths that wrangler.jsonc sends to the Worker first.
+    // The same paths that wrangler.jsonc sends to the Worker first, and /assets, because the
+    // page at /authorize comes from there and is the built app.
     proxy: Object.fromEntries(
-      ['/api', '/mcp', '/authorize', '/token', '/register', '/.well-known', '/healthz'].map(
-        (path) => [path, 'http://localhost:8787'],
-      ),
+      [
+        '/assets',
+        '/api',
+        '/mcp',
+        '/authorize',
+        '/token',
+        '/register',
+        '/.well-known',
+        '/healthz',
+      ].map((path) => [path, 'http://localhost:8787']),
     ),
   },
 });
