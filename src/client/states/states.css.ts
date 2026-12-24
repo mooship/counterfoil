@@ -28,7 +28,12 @@ export const words = style({ display: 'grid', gap: space.xs });
 export const heading = style({ fontSize: text.lg, fontWeight: font.weightStrong });
 
 /** Kept in the page when there is nothing to say, so that what comes into it is announced. */
-export const offline = style({ selectors: { '&:empty': { position: 'absolute' } } });
+export const offline = style({
+  position: 'sticky',
+  top: `max(${space.xs}, env(safe-area-inset-top))`,
+  zIndex: 1,
+  selectors: { '&:empty': { position: 'absolute' } },
+});
 
 const boxed = {
   padding: space.sm,
@@ -37,7 +42,14 @@ const boxed = {
   fontSize: text.sm,
 } as const;
 
-export const notice = style({ display: 'block', ...boxed });
+export const notice = style({
+  display: 'block',
+  ...boxed,
+  // Told apart from whatever scrolls under it.
+  borderWidth: size.border,
+  borderStyle: 'solid',
+  borderColor: color.line,
+});
 
 export const stale = style({
   display: 'flex',

@@ -15,6 +15,8 @@ export const button = recipe({
     borderWidth: size.border,
     borderStyle: 'solid',
     fontWeight: font.weightStrong,
+    // A link may look like a button too.
+    textDecoration: 'none',
     cursor: 'pointer',
     touchAction: 'manipulation',
     transitionProperty: 'opacity',

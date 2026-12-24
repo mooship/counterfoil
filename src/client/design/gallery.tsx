@@ -4,7 +4,7 @@ import { Button } from '../components/button.tsx';
 import { Choice } from '../components/choice.tsx';
 import { RatingInput } from '../components/rating-input.tsx';
 import { Sheet } from '../components/sheet.tsx';
-import { Stub } from '../components/stub.tsx';
+import { BlankStub, Stub } from '../components/stub.tsx';
 import { TextField } from '../components/text-field.tsx';
 import * as styles from './gallery.css.ts';
 
@@ -108,6 +108,13 @@ export function Gallery() {
           <Button kind="danger">Delete everything</Button>
           <Button pending>Saving</Button>
         </div>
+      </section>
+
+      <section className={styles.narrow}>
+        <h2 className={styles.heading}>Blank stub</h2>
+        <BlankStub>
+          <p>Nothing printed on it yet.</p>
+        </BlankStub>
       </section>
 
       <section className={styles.narrow}>

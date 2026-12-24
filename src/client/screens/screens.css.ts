@@ -22,13 +22,7 @@ export const empty = style({ display: 'grid', gap: space.lg, maxWidth: size.shee
 
 export const lead = style({ color: color.muted });
 
-export const way = style({
-  display: 'grid',
-  justifyItems: 'start',
-  gap: space.sm,
-  padding: space.lg,
-  backgroundColor: color.surface,
-});
+export const way = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
 
 export const wayHeading = style({
   fontSize: text.xl,
@@ -43,7 +37,10 @@ export const address = style({
   borderRadius: radius.control,
   backgroundColor: color.bg,
   overflowWrap: 'anywhere',
+  // Not the browser's typewriter face, which belongs to no part of this.
+  fontFamily: 'inherit',
   fontSize: text.sm,
+  fontVariantNumeric: 'tabular-nums',
   userSelect: 'all',
 });
 
@@ -51,6 +48,6 @@ export const settings = style({ display: 'grid', gap: space.xl, maxWidth: size.s
 
 export const section = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
 
-export const sectionHeading = style({ fontWeight: font.weightStrong });
+export const sectionHeading = style({ fontSize: text.md, fontWeight: font.weightStrong });
 
 export const failure = style({ color: color.danger, fontWeight: font.weightStrong });

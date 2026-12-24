@@ -45,6 +45,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | Component     | Use                                                                                                                   |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `Stub`        | A title. Its status is always in words, because the colour means nothing                                              |
+| `BlankStub`   | A way of putting something in, where there is nothing yet                                                             |
 | `Button`      | `primary` once per screen, `quiet` for the rest, `danger` for deletion. Name the action: "Log viewing", not "Submit"  |
 | `TextField`   | An error says what is wrong and how to fix it                                                                         |
 | `RatingInput` | One to ten, as a radio group                                                                                          |

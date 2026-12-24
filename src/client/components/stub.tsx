@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { StubColour } from '#domain/stub-colour.ts';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as styles from './stub.css.ts';
@@ -52,5 +53,15 @@ export function Stub({
       </div>
       <div className={`${styles.end} ${stock}`} aria-hidden="true" />
     </article>
+  );
+}
+
+/** A ticket with nothing printed on it yet, which holds what would put something on one. */
+export function BlankStub({ children }: { children: ReactNode }) {
+  return (
+    <div className={styles.blank}>
+      <div className={`${styles.ticket} ${styles.plainStock}`}>{children}</div>
+      <div className={`${styles.end} ${styles.plainStock}`} aria-hidden="true" />
+    </div>
   );
 }

@@ -55,6 +55,8 @@ export const light: Theme = {
     border: '1px',
     focus: '3px',
     sheet: '36rem',
+    // The most a heading may take of a narrow screen, so that large text does not cut a word in two.
+    masthead: '17vw',
     content: '64rem',
     rail: '13rem',
     tab: '4.5rem',

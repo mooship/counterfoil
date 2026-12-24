@@ -296,7 +296,12 @@ test('an empty library offers two ways in', async () => {
   const { screen } = await open('/');
 
   await expect.element(screen.getByText('Your library is empty')).toBeVisible();
-  await expect.element(screen.getByText(`${location.origin}/mcp`)).toBeVisible();
+  const address = screen.getByText(`${location.origin}/mcp`);
+  await expect.element(address).toBeVisible();
+  // Set in the app's own face, and the link that looks like a button is not underlined.
+  expect(getComputedStyle(address.element()).fontFamily).toContain('Archivo');
+  const add = screen.getByRole('link', { name: 'Add a title' }).element();
+  expect(getComputedStyle(add).textDecorationLine).toBe('none');
   await screen.getByRole('link', { name: 'Add a title' }).click();
   await expect.element(heading(screen, 'Add')).toHaveFocus();
 });
@@ -356,6 +361,33 @@ test('offline, it says so, and that nothing has been loaded yet', async () => {
   onlineManager.setOnline(true);
   await expect.element(screen.getByText('Your library is empty')).toBeVisible();
   expect(screen.getByText(/You are offline/).elements()).toEqual([]);
+});
+
+test('that there is no network is said where it can be seen, however far down the page is', async () => {
+  serve();
+  const { screen } = await open('/add', withScreen('/add', Long));
+  window.scrollTo(0, 400);
+  await expect.poll(() => window.scrollY).toBe(400);
+
+  onlineManager.setOnline(false);
+
+  const notice = screen.getByText(/You are offline/);
+  await expect.element(notice).toBeInTheDocument();
+  expect(notice.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+});
+
+test('large text on a small phone does not break a word of the sign-in heading', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
+  serve({ session: false });
+  const { screen } = await open('/');
+
+  const word = screen.getByRole('heading', { level: 1, name: 'Counterfoil' });
+  await expect.element(word).toBeVisible();
+  await document.fonts.ready;
+  const range = document.createRange();
+  range.selectNodeContents(word.element());
+  expect(range.getClientRects()).toHaveLength(1);
 });
 
 test('what could not be refreshed is kept, and said to be out of date', async () => {

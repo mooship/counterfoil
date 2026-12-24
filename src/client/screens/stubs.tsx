@@ -2,7 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { button } from '../components/button.css.ts';
-import { Stub } from '../components/stub.tsx';
+import { BlankStub, Stub } from '../components/stub.tsx';
 import { formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import { type ListedStub, stubsQuery } from '../server/queries.ts';
@@ -70,23 +70,27 @@ export function StubsScreen() {
   );
 }
 
-/** Two blank tickets, one for each way of putting something in. */
+/** One blank ticket for each way of putting something in. */
 function EmptyLibrary() {
   return (
     <div className={styles.empty}>
       <p className={styles.lead}>{m.empty_title()}</p>
-      <section className={styles.way}>
-        <h2 className={styles.wayHeading}>{m.empty_add_heading()}</h2>
-        <p>{m.empty_add()}</p>
-        <Link to="/add" resetScroll={false} className={button({ kind: 'primary' })}>
-          {m.empty_add_action()}
-        </Link>
-      </section>
-      <section className={styles.way}>
-        <h2 className={styles.wayHeading}>{m.empty_connect_heading()}</h2>
-        <p>{m.empty_connect()}</p>
-        <code className={styles.address}>{`${location.origin}/mcp`}</code>
-      </section>
+      <BlankStub>
+        <section className={styles.way}>
+          <h2 className={styles.wayHeading}>{m.empty_add_heading()}</h2>
+          <p>{m.empty_add()}</p>
+          <Link to="/add" resetScroll={false} className={button({ kind: 'primary' })}>
+            {m.empty_add_action()}
+          </Link>
+        </section>
+      </BlankStub>
+      <BlankStub>
+        <section className={styles.way}>
+          <h2 className={styles.wayHeading}>{m.empty_connect_heading()}</h2>
+          <p>{m.empty_connect()}</p>
+          <code className={styles.address}>{`${location.origin}/mcp`}</code>
+        </section>
+      </BlankStub>
     </div>
   );
 }

@@ -18,13 +18,13 @@ export const page = style({
 });
 
 export const heading = style({
-  fontSize: text.xxl,
+  fontSize: `min(${text.xxl}, ${size.masthead})`,
   fontWeight: font.weightDisplay,
   fontStretch: font.stretchDisplay,
   lineHeight: font.leadingDisplay,
 });
 
-export const wordmark = style([heading, { fontSize: text.xxxl }]);
+export const wordmark = style([heading, { fontSize: `min(${text.xxxl}, ${size.masthead})` }]);
 
 /** Unseen at first, so that a quick answer does not make it flash. */
 export const waiting = style({

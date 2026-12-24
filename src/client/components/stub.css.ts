@@ -21,6 +21,17 @@ export const stub = style({
   height: '100%',
 });
 
+/** No colour of a title's own, and the text of any other surface. */
+export const blank = style([stub, { color: color.ink, height: 'auto' }]);
+
+/** Its border shows the shape where forced colours remove the stock. */
+export const plainStock = style({
+  backgroundColor: color.surface,
+  borderWidth: size.border,
+  borderStyle: 'solid',
+  borderColor: 'transparent',
+});
+
 export const stock = recipe({
   base: {
     // Invisible until forced colours remove the stock, and then the only thing that shows its shape.
