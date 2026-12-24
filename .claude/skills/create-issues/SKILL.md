@@ -26,4 +26,4 @@ Every `gh` command names the repository with `-R mooship/counterfoil`.
 
 To split an issue, create sub-issues that each leave `main` working, link them from the parent, and move its criteria into them so that none is lost or repeated.
 
-If an issue and the specification disagree, fix the specification in the pull request that closes the issue. Sections 14 and 18 need the owner.
+If an issue and the specification disagree, fix the specification in the pull request that closes the issue. Sections 14 and 18 are guardrails (see `AGENTS.md`).
