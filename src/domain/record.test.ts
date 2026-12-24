@@ -1,11 +1,35 @@
 import * as fc from 'fast-check';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { nameSetSchema, proseSchema, textSchema } from './record.ts';
 
 test('text loses its outer spaces and any half of an emoji', () => {
   expect(textSchema(10).parse(' Slow \ud83d ')).toBe('Slow \ufffd');
   expect(textSchema(10).safeParse('  ').success).toBe(false);
   expect(textSchema(3).safeParse('Slow').success).toBe(false);
+});
+
+test.each([
+  ['text', textSchema(100)],
+  ['prose', proseSchema(100)],
+  ['a set of names', nameSetSchema],
+])('%s far too long is refused before it is cleaned', (_case, schema) => {
+  const normalize = vi.spyOn(String.prototype, 'normalize');
+  const text = '\u0301\u0316'.repeat(50_000);
+
+  const { success } = schema.safeParse(schema === nameSetSchema ? [text] : text);
+  const cleanings = normalize.mock.calls.length;
+  normalize.mockRestore();
+
+  expect([success, cleanings]).toEqual([false, 0]);
+});
+
+test.each([
+  ['Vietnamese', '\u1EBF'],
+  ['Korean', '\uD55C\uAE00'],
+])('%s that fits once its accents are joined is kept', (_case, written) => {
+  const text = written.repeat(50);
+
+  expect(textSchema(text.length).parse(text.normalize('NFD'))).toBe(text);
 });
 
 test('a set of names has each once, in a fixed order', () => {

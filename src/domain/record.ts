@@ -29,10 +29,22 @@ function cleaned(text: string): string {
   return withoutInvisible(printed);
 }
 
+/**
+ * How much longer text may be before it is cleaned. A letter takes up to three code units
+ * with its accents apart, and what cannot be seen comes on top.
+ */
+const RAW_PER_KEPT = 4;
+
+/**
+ * Text that may still fit once it is cleaned. Any longer is refused unread: putting a long
+ * run of accents in order takes time that grows with its square.
+ */
+const rawTextSchema = (maxLength: number) =>
+  z.string().max(maxLength * RAW_PER_KEPT, { abort: true });
+
 /** Text of one line. */
 export function textSchema(maxLength: number) {
-  return z
-    .string()
+  return rawTextSchema(maxLength)
     .overwrite((text) => cleaned(text).replace(/[\n\u2028\u2029]/g, ' '))
     .trim()
     .min(1)
@@ -41,7 +53,7 @@ export function textSchema(maxLength: number) {
 
 /** Text that may have line breaks. */
 export function proseSchema(maxLength: number) {
-  return z.string().overwrite(cleaned).trim().min(1).max(maxLength);
+  return rawTextSchema(maxLength).overwrite(cleaned).trim().min(1).max(maxLength);
 }
 
 export const reactionSchema = proseSchema(4000);
