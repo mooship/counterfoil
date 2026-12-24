@@ -1,0 +1,259 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": ["**", "!SPEC.md", "!pnpm-lock.yaml"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "linter": {
+    "domains": {
+      "react": "recommended",
+      "test": "recommended",
+      "project": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "style": {
+        "noDefaultExport": "error",
+        "noNonNullAssertion": "error",
+        "useImportType": "error"
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noConsole": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/domain/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../**",
+                      "!zod",
+                      "**/application/**",
+                      "#application/**",
+                      "**/infrastructure/**",
+                      "#infrastructure/**",
+                      "**/api/**",
+                      "#api/**",
+                      "**/mcp/**",
+                      "#mcp/**",
+                      "**/client/**",
+                      "#client/**",
+                      "**/worker",
+                      "**/worker.ts",
+                      "!#domain/**"
+                    ],
+                    "message": "The domain layer may import only Zod and itself (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/application/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../**",
+                      "**/infrastructure/**",
+                      "#infrastructure/**",
+                      "**/api/**",
+                      "#api/**",
+                      "**/mcp/**",
+                      "#mcp/**",
+                      "**/client/**",
+                      "#client/**",
+                      "**/worker",
+                      "**/worker.ts",
+                      "!#application/**",
+                      "!#domain/**"
+                    ],
+                    "message": "The application layer may import only the domain (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/infrastructure/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/api/**",
+                      "#api/**",
+                      "**/mcp/**",
+                      "#mcp/**",
+                      "**/client/**",
+                      "#client/**",
+                      "**/worker",
+                      "**/worker.ts",
+                      "!#infrastructure/**",
+                      "!#application/**",
+                      "!#domain/**"
+                    ],
+                    "message": "Infrastructure may import only the application and domain layers (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/api/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/infrastructure/**",
+                      "#infrastructure/**",
+                      "**/mcp/**",
+                      "#mcp/**",
+                      "**/client/**",
+                      "#client/**",
+                      "**/worker",
+                      "**/worker.ts",
+                      "!#api/**",
+                      "!#application/**",
+                      "!#domain/**"
+                    ],
+                    "message": "The API may import only the application and domain layers (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/mcp/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/infrastructure/**",
+                      "#infrastructure/**",
+                      "**/api/**",
+                      "#api/**",
+                      "**/client/**",
+                      "#client/**",
+                      "**/worker",
+                      "**/worker.ts",
+                      "!#mcp/**",
+                      "!#application/**",
+                      "!#domain/**"
+                    ],
+                    "message": "The MCP server may import only the application and domain layers (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/client/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/application/**",
+                      "#application/**",
+                      "**/infrastructure/**",
+                      "#infrastructure/**",
+                      "**/api/**",
+                      "#api/**",
+                      "**/mcp/**",
+                      "#mcp/**",
+                      "**/worker",
+                      "**/worker.ts",
+                      "!#client/**",
+                      "!#domain/**",
+                      "!#api/client-type.ts"
+                    ],
+                    "message": "The client may import only the domain and the API client type (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["*.config.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    }
+  ]
+}
