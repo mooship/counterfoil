@@ -15,7 +15,7 @@ Structured data, which is all that Counterfoil reads, is under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 ([Wikidata:Licensing](https://www.wikidata.org/wiki/Wikidata:Licensing)). CC0 asks for no
 attribution. Each title still stores `source` (`wikidata`) and `source_licence` (`CC0-1.0`),
-and the app credits the source on the title page and in Settings.
+and the screens are to credit the source on the title page and in Settings (SPEC.md 6.3).
 
 ### Terms of use
 
