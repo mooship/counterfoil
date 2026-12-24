@@ -5,5 +5,5 @@
     "types": ["node"],
     "outDir": "./node_modules/.cache/tsc/node"
   },
-  "include": ["*.config.ts", "coverage-floors.ts", "scripts"]
+  "include": ["*.config.ts", "coverage-policy.ts", "scripts"]
 }

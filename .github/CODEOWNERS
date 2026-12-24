@@ -2,8 +2,8 @@
 * @mooship
 
 # Guardrails (SPEC.md 18.4). Only the owner merges changes to these.
-/.claude/ @mooship
+**/.claude/ @mooship
 /.github/ @mooship
-/AGENTS.md @mooship
-/CLAUDE.md @mooship
-/coverage-floors.ts @mooship
+AGENTS.md @mooship
+CLAUDE.md @mooship
+/coverage-policy.ts @mooship
