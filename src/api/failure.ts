@@ -9,6 +9,7 @@ export const statuses = {
   not_signed_in: 401,
   wrong_origin: 403,
   passkey_refused: 403,
+  scope_needed: 403,
   setup_refused: 403,
   consent_expired: 403,
   not_found: 404,

@@ -2,6 +2,7 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
+import type { ErrorCode } from '#application/error.ts';
 import {
   limitAttempts,
   refuseOtherSites,
@@ -37,7 +38,10 @@ type Instance = {
   ports: ConnectPorts;
   library: LibraryPorts;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
-  oauth: { answer(request: Request): Promise<Response> };
+  oauth: {
+    /** `note` is told why a tool refused, which an app is told in an answer with status 200. */
+    answer(request: Request, note: (code: ErrorCode) => void): Promise<Response>;
+  };
   /** The HTML of the app, which the consent page is made from. */
   loadPage: LoadPage;
   /** Whether one more attempt is allowed for this key. */
@@ -118,7 +122,8 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.route('/authorize', consentRoutes({ instanceName, ports, cookie, loadPage, allowAttempt }));
 
     // An app calls these from servers of its own, so they have no session, cookie or origin.
-    const answerApp = (context: Context) => oauth.answer(context.req.raw);
+    const answerApp = (context: Context<ApiEnvironment>) =>
+      oauth.answer(context.req.raw, (code) => context.set('errorCode', code));
     api.all('/token', limitAttempts(allowAttempt, 'token'), answerApp);
     api.all('/register', limitAttempts(allowAttempt, 'register'), answerApp);
     api.all('/mcp', limitAttempts(allowMcpRequest, 'mcp'), answerApp);

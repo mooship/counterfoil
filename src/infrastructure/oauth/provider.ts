@@ -9,6 +9,7 @@ import {
   OAuthResourceServer,
 } from '@cloudflare/workers-oauth-provider';
 import { noteUse } from '#application/connected-apps/note-use.ts';
+import type { ErrorCode } from '#application/error.ts';
 import type { Authorisation } from '#application/ports/authorisation.ts';
 import type {
   CallingApp,
@@ -51,6 +52,9 @@ const REGISTRATIONS_COUNTED_FOR_MS = HOUR_SECONDS * 1000;
 
 type Env = { OAUTH_KV: KVNamespace };
 
+/** Told why something was refused where the status of the answer does not say so, for the log. */
+type Note = (code: ErrorCode) => void;
+
 type OAuthParts = {
   publicOrigin: string;
   kv: KVNamespace;
@@ -59,7 +63,7 @@ type OAuthParts = {
   redirectUris: readonly string[];
   now: () => Date;
   hash: Hash;
-  answerMcp: (request: Request, app: CallingApp) => Promise<Response>;
+  answerMcp: (request: Request, app: CallingApp, note: Note) => Promise<Response>;
 };
 
 /**
@@ -94,7 +98,7 @@ export function createOAuth({
   now,
   hash,
   answerMcp,
-}: OAuthParts): Authorisation & { answer(request: Request): Promise<Response> } {
+}: OAuthParts): Authorisation & { answer(request: Request, note: Note): Promise<Response> } {
   const env: Env = { OAUTH_KV: kv };
   /**
    * For requests to connect, which any site can have the owner's browser make. The library
@@ -164,7 +168,7 @@ export function createOAuth({
     },
   });
 
-  const mcp = new OAuthResourceServer<Env, { app: ConnectedApp }>({
+  const mcp = new OAuthResourceServer<Env & { note: Note }, { app: ConnectedApp }>({
     resourceMetadata: { resource, authorization_servers: [publicOrigin] },
     // What an app is told to ask for. The owner may still grant less.
     requiredScopes: scopeSchema.options,
@@ -176,12 +180,14 @@ export function createOAuth({
       return { ...checked, props: { app } };
     },
     handler: {
-      fetch: (request, _env, { auth, props: { app } }) =>
-        answerMcp(request, {
-          clientId: app.clientId,
-          clientName: app.clientName,
-          scopes: app.scopes.filter((scope) => auth.scope.includes(scope)),
-        }),
+      fetch: (request, { note }, { auth, props: { app } }) => {
+        const scopes = app.scopes.filter((scope) => auth.scope.includes(scope));
+        return answerMcp(
+          request,
+          { clientId: app.clientId, clientName: app.clientName, scopes },
+          note,
+        );
+      },
     },
   });
 
@@ -320,7 +326,7 @@ export function createOAuth({
       }
     },
 
-    async answer(request) {
+    async answer(request, note) {
       const { pathname, search } = new URL(request.url);
       // Read here, because the library answers a body cut off for its size as if it were broken.
       const body = request.body ? await request.text() : null;
@@ -331,7 +337,7 @@ export function createOAuth({
         body,
       });
       if (pathname === '/mcp' || pathname.startsWith('/.well-known/oauth-protected-resource'))
-        return mcp.fetch(asked, env, context());
+        return mcp.fetch(asked, { ...env, note }, context());
       if (pathname === '/register') {
         const response = await registrar.fetch(asked, env, context());
         // Only the limit on registrations answers with this status.

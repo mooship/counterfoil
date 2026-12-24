@@ -27,3 +27,4 @@ const stubFilterSchema = z.strictObject({
 export type StubFilter = z.infer<typeof stubFilterSchema>;
 
 export const listStubsSchema = stubFilterSchema.extend(pageFields);
+export type ListStubs = z.infer<typeof listStubsSchema>;
