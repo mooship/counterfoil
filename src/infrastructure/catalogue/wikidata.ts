@@ -1,0 +1,279 @@
+import { z } from 'zod';
+import type {
+  CatalogueCandidate,
+  CatalogueProvider,
+  CatalogueTitle,
+} from '#application/ports/catalogue-provider.ts';
+import type { ExternalId, TitleKind } from '#domain/title.ts';
+import { cleanText } from './clean-text.ts';
+import { type Clock, createJsonFetcher, type Fetch } from './fetch-json.ts';
+
+/*
+ * Two services, both described in docs/data-sources.md. The full-text search finds the
+ * IDs, and the query service gives only the facts needed about them. The entities
+ * themselves run to hundreds of kilobytes each, too much for a Worker to parse.
+ */
+const SEARCH_URL = 'https://www.wikidata.org/w/api.php';
+const QUERY_URL = 'https://query.wikidata.org/sparql';
+
+/** For one search or lookup, with its attempts and waits. */
+const BUDGET_MILLISECONDS = 8000;
+const MAX_BYTES = 1024 * 1024;
+const MAX_RESULTS = 10;
+/** The search refuses more than 300 characters, not counting the classes. */
+const MAX_SEARCH_LENGTH = 200;
+const MAX_NAME_LENGTH = 200;
+const MAX_NAMES = 20;
+const ID = /^Q[1-9]\d{0,11}$/;
+const ENTITY = 'http://www.wikidata.org/entity/';
+
+/**
+ * What an item is an instance of. Listed, because the search cannot follow subclasses:
+ * an item of a rarer class is not found, and its title can be entered by hand.
+ */
+const CLASSES: Record<TitleKind, readonly string[]> = {
+  film: [
+    'Q11424', // film
+    'Q24862', // short film
+    'Q202866', // animated film
+    'Q506240', // television film
+    'Q93204', // documentary film
+    'Q20650540', // anime film
+    'Q226730', // silent film
+    'Q17517379', // animated short film
+    'Q29168811', // animated feature film
+  ],
+  series: [
+    'Q5398426', // television series
+    'Q1259759', // miniseries
+    'Q581714', // animated series
+    'Q63952888', // anime television series
+    'Q117467246', // animated television series
+    'Q526877', // web series
+    'Q1366112', // drama television series
+  ],
+};
+
+/** A date known only to the decade or century would give a wrong year. */
+const dated = (property: string) =>
+  `?item p:${property} ?s . ?s a wikibase:BestRank ; psv:${property} ?t . ` +
+  '?t wikibase:timeValue ?value ; wikibase:timePrecision ?precision FILTER(?precision >= 9)';
+
+const labelled = (language: string) =>
+  `?item rdfs:label ?value FILTER(LANG(?value) = "${language}")`;
+
+const PATTERNS = {
+  class: '?item wdt:P31 ?value',
+  label: labelled('en'),
+  defaultLabel: labelled('mul'),
+  originalLabel:
+    '?item wdt:P364/wdt:P424 ?code . ?item rdfs:label ?value FILTER(LANG(?value) = ?code)',
+  originalTitle: '?item wdt:P1476 ?value',
+  language: '?item wdt:P364/wdt:P218 ?value',
+  wikiLanguage: '?item wdt:P364/wdt:P424 ?value',
+  genre: '?item wdt:P136/rdfs:label ?value FILTER(LANG(?value) = "en")',
+  published: dated('P577'),
+  started: dated('P580'),
+  ended: dated('P582'),
+  imdb: '?item wdt:P345 ?value',
+  tvmaze: '?item wdt:P8600 ?value',
+  alias: '?item skos:altLabel ?value FILTER(LANG(?value) = "en")',
+};
+type Field = keyof typeof PATTERNS;
+
+/**
+ * One row for each fact. The items are named again in each branch, because the newer
+ * backend of the query service otherwise matches every item before narrowing.
+ */
+function factsQuery(ids: readonly string[], fields: readonly Field[]): string {
+  const values = `VALUES ?item { ${ids.map((id) => `wd:${id}`).join(' ')} }`;
+  const branches = fields.map(
+    (field) => `{ ${values} ${PATTERNS[field]} BIND("${field}" AS ?field) }`,
+  );
+  return `SELECT ?item ?field ?value WHERE { ${branches.join(' UNION ')} }`;
+}
+
+const searchSchema = z.object({
+  query: z.object({ search: z.array(z.object({ title: z.string() })) }),
+});
+
+const termSchema = z.object({ value: z.string(), 'xml:lang': z.string().optional() });
+const factsSchema = z.object({
+  results: z.object({
+    bindings: z.array(z.object({ item: termSchema, field: termSchema, value: termSchema })),
+  }),
+});
+type Term = z.infer<typeof termSchema>;
+type Facts = (field: Field) => Term[];
+
+const unique = (values: string[]) => [...new Set(values)].sort();
+
+function textsOf(terms: readonly Term[], maxLength = MAX_NAME_LENGTH): string[] {
+  return unique(terms.map(({ value }) => cleanText(value, maxLength)).filter(Boolean));
+}
+
+function yearsOf(terms: readonly Term[]): number[] {
+  return terms.map(({ value }) => Number.parseInt(value, 10)).filter((year) => year > 0);
+}
+
+const earliest = (years: number[]) => (years.length ? Math.min(...years) : null);
+const latest = (years: number[]) => (years.length ? Math.max(...years) : null);
+
+function kindOf(facts: Facts): TitleKind | null {
+  const classes = facts('class').map(({ value }) => value.replace(ENTITY, ''));
+  const isA = (kind: TitleKind) => classes.some((each) => CLASSES[kind].includes(each));
+  // A miniseries is often a television film too.
+  if (isA('series')) return 'series';
+  return isA('film') ? 'film' : null;
+}
+
+/** The language of the original title if it is one of them, which is the likeliest first. */
+function languageOf(facts: Facts): string | null {
+  const short = textsOf(facts('language'), 35);
+  const codes = short.length ? short : textsOf(facts('wikiLanguage'), 35);
+  const titled = facts('originalTitle').map((title) => title['xml:lang']);
+  return codes.find((code) => titled.includes(code)) ?? codes[0] ?? null;
+}
+
+function namesOf(facts: Facts, language: string | null) {
+  const inLanguage = (terms: Term[]) => {
+    const own = terms.filter((term) => term['xml:lang'] === language);
+    return textsOf(own.length ? own : terms)[0];
+  };
+  const original = inLanguage(facts('originalTitle')) ?? inLanguage(facts('originalLabel'));
+  const name = textsOf(facts('label'))[0] ?? textsOf(facts('defaultLabel'))[0] ?? original;
+  if (!name) return null;
+  return { name, originalName: original && original !== name ? original : null };
+}
+
+function externalIdsOf(id: string, facts: Facts): ExternalId[] {
+  const matching = (field: 'imdb' | 'tvmaze', form: RegExp) =>
+    unique(facts(field).map(({ value }) => value))
+      .filter((value) => form.test(value))
+      .map((externalId) => ({ provider: field, externalId }));
+  return [
+    { provider: 'wikidata', externalId: id },
+    ...matching('imdb', /^tt\d{1,12}$/),
+    ...matching('tvmaze', /^\d{1,12}$/),
+  ];
+}
+
+/** Null for what is not a film or a series, or has no name. */
+function titleOf(id: string, facts: Facts): CatalogueTitle | null {
+  const kind = kindOf(facts);
+  const originalLanguage = languageOf(facts);
+  const names = namesOf(facts, originalLanguage);
+  if (!kind || !names) return null;
+  const published = yearsOf(facts('published'));
+  const started = yearsOf(facts('started'));
+  return {
+    externalId: id,
+    kind,
+    ...names,
+    alternativeNames: textsOf(facts('alias'))
+      .filter((alias) => alias !== names.name && alias !== names.originalName)
+      .slice(0, MAX_NAMES),
+    year: earliest(kind === 'series' && started.length ? started : published),
+    endYear: kind === 'series' ? latest(yearsOf(facts('ended'))) : null,
+    runtimeMinutes: null,
+    originalLanguage,
+    overview: null,
+    imageRef: null,
+    genres: textsOf(facts('genre'), 100).slice(0, MAX_NAMES),
+    externalIds: externalIdsOf(id, facts),
+    source: 'wikidata',
+    sourceLicence: 'CC0-1.0',
+  };
+}
+
+function candidateOf(title: CatalogueTitle): CatalogueCandidate {
+  const { alternativeNames, runtimeMinutes, overview, imageRef, ...candidate } = title;
+  return candidate;
+}
+
+export function createWikidataCatalogue(options: {
+  fetch: Fetch;
+  clock: Clock;
+  /** How Wikimedia can reach whoever runs this instance. Its User-Agent policy asks for it. */
+  contactUrl: string;
+}): CatalogueProvider {
+  const { clock, fetch } = options;
+  const fetchJson = createJsonFetcher({
+    provider: 'wikidata',
+    hosts: [new URL(SEARCH_URL).hostname, new URL(QUERY_URL).hostname],
+    userAgent: `Counterfoil/0.0 (${new URL(options.contactUrl).href})`,
+    maxBytes: MAX_BYTES,
+    clock,
+    fetch,
+  });
+
+  /** One for each ID that is a title, in the order of the IDs. */
+  async function titlesOf(
+    ids: readonly string[],
+    fields: readonly Field[],
+    limits: { signal: AbortSignal; deadline: number },
+  ): Promise<CatalogueTitle[]> {
+    if (ids.length === 0) return [];
+    const url = new URL(QUERY_URL);
+    url.search = new URLSearchParams({
+      query: factsQuery(ids, fields),
+      format: 'json',
+    }).toString();
+    const { results } = await fetchJson(url, factsSchema, limits);
+    return ids.flatMap((id) => {
+      const rows = results.bindings.filter(({ item }) => item.value === ENTITY + id);
+      const facts: Facts = (wanted) =>
+        rows.filter(({ field }) => field.value === wanted).map(({ value }) => value);
+      return titleOf(id, facts) ?? [];
+    });
+  }
+
+  const allFields = Object.keys(PATTERNS) as Field[];
+  const limitsFor = (signal: AbortSignal) => ({
+    signal,
+    deadline: clock.now() + BUDGET_MILLISECONDS,
+  });
+
+  return {
+    id: 'wikidata',
+
+    async search({ text, kind }, signal) {
+      signal.throwIfAborted();
+      // Only words are left, in lower case, so that nothing is read as an operator.
+      const words = text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{M}\p{N}'’]+/gu, ' ')
+        .trim()
+        .slice(0, MAX_SEARCH_LENGTH);
+      if (!words) return [];
+      const classes = kind ? CLASSES[kind] : [...CLASSES.film, ...CLASSES.series];
+      const url = new URL(SEARCH_URL);
+      url.search = new URLSearchParams({
+        action: 'query',
+        list: 'search',
+        srsearch: `${words} haswbstatement:${classes.map((each) => `P31=${each}`).join('|')}`,
+        srlimit: String(MAX_RESULTS),
+        srprop: '',
+        srinfo: '',
+        format: 'json',
+        formatversion: '2',
+      }).toString();
+      const limits = limitsFor(signal);
+      const { query } = await fetchJson(url, searchSchema, limits);
+      const ids = query.search.map(({ title }) => title).filter((title) => ID.test(title));
+      const titles = await titlesOf(
+        ids.slice(0, MAX_RESULTS),
+        allFields.filter((field) => field !== 'alias'),
+        limits,
+      );
+      return titles.filter((title) => !kind || title.kind === kind).map(candidateOf);
+    },
+
+    async getTitle(externalId, signal) {
+      signal.throwIfAborted();
+      if (!ID.test(externalId)) return null;
+      const [title] = await titlesOf([externalId], allFields, limitsFor(signal));
+      return title ?? null;
+    },
+  };
+}
