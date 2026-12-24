@@ -120,6 +120,26 @@ test('no request of 25 items needs more than half of the queries allowed', async
   for (const each of Object.values(counts)) expect(each).toBeLessThanOrEqual(QUERY_LIMIT / 2);
 });
 
+test('a full batch of the longest text fits in what the database takes at once', async () => {
+  const actor = inD1(local.d1);
+  const titleIds: string[] = [];
+  for (let place = 0; place < 25; place += 1) {
+    const { title } = acceptedIn(await actor.add({ kind: 'film', name: `Title ${place}` }));
+    titleIds.push(title?.id ?? '');
+  }
+  // Of all that text can hold, this takes the most bytes for its length.
+  const reaction = '東'.repeat(4000);
+  const sender = (key: string): Sender => ({ actor: 'owner', clientName: null, key });
+  const saved = titleIds.map(() => 'saved');
+
+  const stubs = titleIds.map((titleId) => ({ titleId, status: 'want', reaction }));
+  expect(codesIn(await actor.update(stubs, sender('one')))).toEqual(saved);
+  const viewings = titleIds.map((titleId) => ({ titleId, reaction }));
+  const logged = await actor.log(viewings, sender('two'));
+  expect(codesIn(logged)).toEqual(saved);
+  expect(await actor.log(viewings, sender('two'))).toEqual({ ...logged, isRepeat: true });
+});
+
 const small = fc.nat({ max: 7 });
 const flag = fc.boolean();
 const rating = fc.option(fc.integer({ min: 1, max: 10 }));

@@ -273,7 +273,10 @@ Rules:
 - `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there. The rows of one write share a `write_id`, so that they can be undone together.
 - `stubs.version` provides optimistic concurrency. A stale write returns a conflict with the current record. A viewing is always written together with its stub, so the stub's version guards its viewings too.
 - FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores accents on Latin letters, so "Shogun" finds "Shōgun". In other scripts a mark can make another letter, so marks are kept there as part of the word.
-- A request with an idempotency key uses it up in the same batch as its writes, whatever becomes of them. `response` records what became of each write, so a repeat gets the same answer. The same key with a different `request_hash` is refused.
+- A request with an idempotency key uses it up in the same batch as its writes, whatever becomes of them. `response` records what became of each write, so a repeat gets the same answer. The same key with a different `request_hash` is refused. A key lasts 30 days and belongs to one client. After a refusal, a new attempt needs a new key. A repeated answer says if its write was undone since.
+- A write that loses a race is refused with the current record, and never tried again on newer data. The caller has not seen that data.
+- Undo reverses every change that shares a `write_id`, or none. It refuses if a record is no longer as that write left it, or if something newer hangs on a record that would go, and it names the newer change. So the newest write to a stub is undone first. An undo is a write of its own, and undoing it brings the first change back.
+- One title has at most 50 genres, 50 external IDs and 100 alternative names, and one stub at most 50 tags.
 - The free plan allows 50 D1 queries per Worker invocation. Batch tools must use set-based queries, never one query per item. Tests assert the query count for a full batch of 25.
 - FTS query input is escaped and never passed through as raw syntax.
 - Migrations are forward-only and reviewed as SQL. D1's own export refuses a database with FTS5 tables, so the JSON export (15.4) is the supported way to move or restore a library.
@@ -295,7 +298,7 @@ Rules:
 2. **Ask when unsure.** Lookup returns candidates with year, kind and a distinguishing detail. If several fit, the description tells the assistant to ask the owner.
 3. **Batch.** Anything likely to be called in a loop accepts an array of up to 25.
 4. **Partial failure is explicit.** Batch results report success or failure for each item.
-5. **Retries are safe.** Repeating the same logged viewing (same title, season and known date) returns the existing record and says so. For viewings with unknown dates, a match within 10 minutes counts as a repeat. `isRewatch` marks a new viewing whenever the date is less exact than a day, because two viewings can share a month or a year.
+5. **Retries are safe.** Repeating the same logged viewing (same title, season and known date) returns the existing record and says so. For viewings with unknown dates, a match within 10 minutes counts as a repeat. `isRewatch` marks a new viewing whenever the date is less exact than a day, because two viewings can share a month or a year. Nothing else in a repeated item is written. A title added by hand is refused if one of the same kind and name is there, unless their years differ or the caller says that it is different.
 6. **Return what the assistant needs.** Structured output with an output schema, plus a short text form. Lists are paginated and capped.
 7. **Errors are instructions.** Each has a stable code, a plain sentence and the next step. No stack traces.
 8. **Annotate honestly.** `readOnlyHint`, `destructiveHint` and `idempotentHint` must match actual behaviour, and a test checks them.
