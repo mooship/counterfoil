@@ -2,8 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { createInMemoryStorage } from '#application/in-memory/storage.ts';
 import type { StoredResponse } from '#application/ports/library.ts';
 import { MAX_PAGE_SIZE, type Page, type PageRequest } from '#application/ports/page.ts';
+import { idSchema } from '#domain/record.ts';
 import { createExamples, saveAll } from './examples.ts';
-import { createD1Storage, openD1Storage, type Storage } from './storage-under-test.ts';
+import {
+  createD1Storage,
+  createTestIds,
+  openD1Storage,
+  type Storage,
+} from './storage-under-test.ts';
 
 let d1: Awaited<ReturnType<typeof openD1Storage>>;
 
@@ -14,7 +20,7 @@ beforeAll(async () => {
 afterAll(() => d1.close());
 
 const implementations: [string, () => Promise<Storage>][] = [
-  ['in memory', async () => createInMemoryStorage()],
+  ['in memory', async () => createInMemoryStorage(createTestIds())],
   [
     'in D1',
     async () => {
@@ -196,7 +202,7 @@ describe.each(implementations)('%s', (_name, create) => {
       expect(await storage.taste.findTasteRule(rule.id)).toEqual(newRule);
       expect(await allChanges()).toEqual(
         [...created.changes, ...updated.changes]
-          .map((change) => ({ ...change, undoneAt: null }))
+          .map((change) => ({ ...change, undoneAt: null, writeId: expect.any(String) }))
           .sort((one, other) => (one.id > other.id ? -1 : 1)),
       );
     });
@@ -305,6 +311,50 @@ describe.each(implementations)('%s', (_name, create) => {
       });
     });
 
+    test('refuses to delete a title that has gained a stub or suggestion', async () => {
+      const [stubbed, suggested, bare] = [make.title(), make.title(), make.title()];
+      const stub = make.stub(stubbed);
+      const suggestions = [make.suggestion(suggested), make.suggestion(suggested)];
+      const [known, gained] = suggestions;
+      if (!known) throw new Error('There is no suggestion');
+      await save(
+        make.creation({ title: stubbed, stub }),
+        make.creation({ title: suggested, suggestions }),
+        make.creation({ title: bare }),
+      );
+
+      const saved = await storage.library.save([
+        { changes: [make.change('title', stubbed, null)] },
+        {
+          changes: [make.change('title', suggested, null), make.change('suggestion', known, null)],
+        },
+        { changes: [make.change('title', bare, null)] },
+      ]);
+
+      expect(saved).toEqual({
+        outcome: 'done',
+        results: [
+          {
+            saved: false,
+            current: [
+              { entity: 'title', record: stubbed },
+              { entity: 'stub', record: stub },
+            ],
+          },
+          {
+            saved: false,
+            current: [
+              { entity: 'title', record: suggested },
+              { entity: 'suggestion', record: known },
+              { entity: 'suggestion', record: gained },
+            ],
+          },
+          { saved: true },
+        ],
+      });
+      expect(await allChanges()).toHaveLength(7);
+    });
+
     test('refuses to change any record that has changed or gone', async () => {
       const title = make.title();
       const stub = make.stub(title);
@@ -362,7 +412,11 @@ describe.each(implementations)('%s', (_name, create) => {
       await save(undo);
 
       const change = await storage.changeLog.findChange(undone[0] ?? '');
-      expect(change).toEqual({ ...created.changes[0], undoneAt: undo.changes[0]?.createdAt });
+      expect(change).toEqual({
+        ...created.changes[0],
+        undoneAt: undo.changes[0]?.createdAt,
+        writeId: expect.any(String),
+      });
 
       const again = make.creation({ tasteRules: [make.tasteRule()] });
       expect(
@@ -396,7 +450,6 @@ describe.each(implementations)('%s', (_name, create) => {
         // An orphan, a parent with children, and a film viewing with a season.
         make.creation({ stub: make.stub(make.title()) }),
         make.creation({ suggestions: [make.suggestion(make.title())] }),
-        { changes: [make.change('title', title, null)] },
         { changes: [make.change('stub', watched, null)] },
         {
           changes: [
@@ -638,6 +691,28 @@ describe.each(implementations)('%s', (_name, create) => {
       expect(await read()).toEqual(ids.toReversed());
       expect(await read(stub.id)).toEqual([ids[2], ids[1]]);
       expect(await changeLog.findChange(make.newId())).toBeNull();
+    });
+
+    test('the changes of one write share an ID, by which they are found, oldest first', async () => {
+      const title = make.title();
+      const together = make.creation({ title, stub: make.stub(title) });
+      const apart = make.creation({ tasteRules: [make.tasteRule()] });
+      await save(together, apart);
+      const { changeLog } = storage;
+      const find = async (id = '') => (await changeLog.findChange(id))?.writeId ?? '';
+      const [writeId, otherId] = [
+        await find(together.changes[0]?.id),
+        await find(apart.changes[0]?.id),
+      ];
+
+      expect(idSchema.safeParse(writeId).success).toBe(true);
+      expect(otherId).not.toBe(writeId);
+      expect(await changeLog.findWrite(writeId)).toEqual(
+        together.changes.map((change) => ({ ...change, undoneAt: null, writeId })),
+      );
+      expect(await changeLog.findWrite(make.newId())).toEqual([]);
+      const { items } = await changeLog.listChanges({}, { limit: 10 });
+      expect(items.map((change) => change.writeId)).toEqual([otherId, writeId, writeId]);
     });
 
     test('suggestions come last changed first, for one outcome', async () => {

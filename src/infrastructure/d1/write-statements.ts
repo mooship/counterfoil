@@ -51,6 +51,16 @@ function taken({ records, links }: Items): Step[] {
   ];
 }
 
+/** Finds writes that would delete a title from under a stub or suggestion they do not know of. */
+function orphaning({ deletedTitles }: Items): Step[] {
+  return ['stubs', 'suggestions'].map((children) => ({
+    sql: `SELECT item.value ->> 'write' FROM json_each(?) AS item
+      JOIN ${children} AS child ON child.title_id = item.value ->> 'id'
+      WHERE child.id NOT IN (SELECT value FROM json_each(item.value, '$.with'))`,
+    list: deletedTitles,
+  }));
+}
+
 function undoneAlready({ undone }: Items): Step {
   return {
     sql: `SELECT item.value ->> 'write' FROM json_each(?) AS item
@@ -69,15 +79,17 @@ export function decide(d1: D1Database, items: Items, key: string | undefined) {
     stale(items, 'suggestion'),
     stale(items, 'taste_rule'),
     ...taken(items),
+    ...orphaning(items),
     undoneAlready(items),
   ]);
   return d1
     .prepare(
       `INSERT INTO changes
-        (id, actor, client_name, operation, entity, entity_id, before, after, created_at)
+        (id, actor, client_name, operation, entity, entity_id, before, after, created_at, write_id)
       SELECT item.value ->> 'id', item.value ->> 'actor', item.value ->> 'clientName',
         item.value ->> 'operation', item.value ->> 'entity', item.value ->> 'entityId',
-        item.value ->> 'before', item.value ->> 'after', item.value ->> 'createdAt'
+        item.value ->> 'before', item.value ->> 'after', item.value ->> 'createdAt',
+        item.value ->> 'writeId'
       FROM json_each(?) AS item
       WHERE ${refused.map(({ sql }) => `item.value ->> 'write' NOT IN (${sql}) AND `).join('')}
         NOT EXISTS (SELECT 1 FROM idempotency_keys WHERE key = ?)

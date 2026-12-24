@@ -25,7 +25,7 @@ INSERT INTO suggestions (id, title_id, reason, outcome, outcome_reason, created_
 INSERT INTO taste_rules (id, kind, text, active, created_at, updated_at) VALUES
 	('rule-1', 'avoid', 'no talking animals', 1, 1, 1),
 	('rule-2', 'prefer', 'anything with a lighthouse', 0, 1, 1);
-INSERT INTO changes (id, actor, client_name, operation, entity, entity_id, before, after, undone_at, created_at) VALUES
-	('change-1', 'assistant', 'Example', 'create', 'stub', 'stub-film', NULL, '{"rating":9}', NULL, 1),
-	('change-2', 'owner', NULL, 'update', 'stub', 'stub-film', '{"rating":9}', '{"rating":8}', 3, 2);
+INSERT INTO changes (id, actor, client_name, operation, entity, entity_id, before, after, undone_at, created_at, write_id) VALUES
+	('change-1', 'assistant', 'Example', 'create', 'stub', 'stub-film', NULL, '{"rating":9}', NULL, 1, 'write-1'),
+	('change-2', 'owner', NULL, 'update', 'stub', 'stub-film', '{"rating":9}', '{"rating":8}', 3, 2, NULL);
 INSERT INTO idempotency_keys (key, request_hash, response, expires_at, created_at) VALUES ('key-1', 'hash', '{}', 10, 1);

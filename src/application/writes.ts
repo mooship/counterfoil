@@ -31,12 +31,24 @@ function claimsOfWrite({ changes }: CheckedWrite): Set<string> {
   return new Set(records.flatMap((record) => (record ? claimsOf(record) : [])));
 }
 
+/** The titles that a write deletes, which nothing may still hang on. */
+export function titlesDeletedBy({ changes }: CheckedWrite): string[] {
+  return changes
+    .filter(({ entity, after }) => entity === 'title' && after === null)
+    .map(recordIdOf);
+}
+
 /** Refuses a write, with the present state of every record it is about. */
 export function refusal(write: CheckedWrite, records: readonly LibraryRecord[]): WriteResult {
   const claims = claimsOfWrite(write);
+  const deletedTitles = titlesDeletedBy(write);
   return {
     saved: false,
-    current: records.filter((record) => claimsOf(record).some((claim) => claims.has(claim))),
+    current: records.filter(
+      (item) =>
+        claimsOf(item).some((claim) => claims.has(claim)) ||
+        ('titleId' in item.record && deletedTitles.includes(item.record.titleId)),
+    ),
   };
 }
 

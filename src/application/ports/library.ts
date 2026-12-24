@@ -83,8 +83,10 @@ export type Library = {
   /** Dated viewings only, newest first. */
   listViewings(page: PageRequest): Promise<Page<ListedViewing>>;
   /**
-   * Makes each change and records it, which cannot be done separately. A write is
-   * refused if a record is no longer as its `before` says. `response` is stored
+   * Makes each change and records it, which cannot be done separately. The changes
+   * of one write are recorded under one new write ID. A write is refused if a record
+   * is no longer as its `before` says, or a title it deletes has gained a stub or
+   * suggestion. `response` is stored
    * with the writes, but only if none was refused: if one was, store the response
    * that says so by saving it with no writes.
    */

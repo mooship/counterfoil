@@ -7,7 +7,13 @@ import type {
   WriteResult,
 } from '#application/ports/library.ts';
 import type { NewId } from '#application/ports/new-id.ts';
-import { type CheckedWrite, checkedWrites, recordIn, refusal } from '#application/writes.ts';
+import {
+  type CheckedWrite,
+  checkedWrites,
+  recordIn,
+  refusal,
+  titlesDeletedBy,
+} from '#application/writes.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
@@ -38,9 +44,11 @@ async function readContested(
     .flatMap((change) => [recordIn(change, 'before'), recordIn(change, 'after')])
     .filter((record) => record !== null);
   const ids = valuesOf(wanted.map(({ record }) => record.id));
-  const titleIds = valuesOf(
-    wanted.flatMap(({ entity, record }) => (entity === 'stub' ? record.titleId : [])),
-  );
+  const deletedTitleIds = writes.flatMap(titlesDeletedBy);
+  const titleIds = valuesOf([
+    ...deletedTitleIds,
+    ...wanted.flatMap(({ entity, record }) => (entity === 'stub' ? record.titleId : [])),
+  ]);
   const externalIds = JSON.stringify(
     wanted.flatMap(({ entity, record }) => (entity === 'title' ? record.externalIds : [])),
   );
@@ -64,7 +72,13 @@ async function readContested(
       .from(stubs)
       .where(or(inArray(stubs.id, ids), inArray(stubs.titleId, titleIds))),
     db.select().from(viewings).where(inArray(viewings.id, ids)),
-    db.select().from(suggestions).where(inArray(suggestions.id, ids)),
+    db
+      .select()
+      .from(suggestions)
+      .where(
+        or(inArray(suggestions.id, ids), inArray(suggestions.titleId, valuesOf(deletedTitleIds))),
+      )
+      .orderBy(suggestions.id),
     db.select().from(tasteRules).where(inArray(tasteRules.id, ids)),
   ]);
   return [

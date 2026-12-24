@@ -261,7 +261,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `tags`, `stub_tags` | Owner's labels |
 | `suggestions` | `title_id`, `reason`, `outcome` (`open`, `accepted`, `dismissed`, `already_seen`), `outcome_reason` |
 | `taste_rules` | `kind` (`avoid`, `prefer`), `text`, `active` |
-| `changes` | `actor` (`owner`, `assistant`), `client_name`, `operation`, `entity`, `entity_id`, `before`, `after`, `undone_at`; append-only |
+| `changes` | `actor` (`owner`, `assistant`), `client_name`, `operation`, `entity`, `entity_id`, `before`, `after`, `undone_at`, `write_id`; append-only |
 | `idempotency_keys` | `key`, `request_hash`, `response`, `expires_at` |
 | `passkeys`, `sessions`, `auth_challenges` | See section 7 |
 
@@ -270,7 +270,7 @@ Rules:
 - Foreign keys are on. Constraints enforce rating range, status values and season uniqueness.
 - Foreign keys never cascade. D1 cannot switch foreign keys off, so with a cascade, rebuilding a table would silently delete its child rows. Deleting a record deletes what depends on it first, in the same batch.
 - A write and its `changes` row go in the same D1 batch.
-- `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there.
+- `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there. The rows of one write share a `write_id`, so that they can be undone together.
 - `stubs.version` provides optimistic concurrency. A stale write returns a conflict with the current record. A viewing is always written together with its stub, so the stub's version guards its viewings too.
 - FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores diacritics, so "Shogun" finds "Shōgun".
 - The free plan allows 50 D1 queries per Worker invocation. Batch tools must use set-based queries, never one query per item. Tests assert the query count for a full batch of 25.

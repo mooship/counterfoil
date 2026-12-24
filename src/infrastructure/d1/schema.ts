@@ -275,10 +275,13 @@ export const changes = sqliteTable(
     before: text('before', { mode: 'json' }),
     after: text('after', { mode: 'json' }),
     undoneAt: integer('undone_at', { mode: 'timestamp_ms' }),
+    /** Shared by the changes made together, which are undone together. */
+    writeId: text('write_id'),
     createdAt: createdAt(),
   },
   (table) => [
     index('changes_entity_id_id').on(table.entityId, table.id),
+    index('changes_write_id').on(table.writeId),
     check('changes_actor', oneOf(table.actor, actorSchema.options)),
     check('changes_before', sql`json_valid(${table.before})`),
     check('changes_after', sql`json_valid(${table.after})`),

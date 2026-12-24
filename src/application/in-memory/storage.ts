@@ -2,6 +2,7 @@ import { recordIdOf } from '#domain/change.ts';
 import { isSameName } from '#domain/search-text.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
 import type { Library, LibraryEntry, ListedStub } from '../ports/library.ts';
+import type { NewId } from '../ports/new-id.ts';
 import type { Taste } from '../ports/taste.ts';
 import { save } from './save.ts';
 import { entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
@@ -13,7 +14,11 @@ function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
 }
 
 /** What tests of the use cases store things in. It keeps the same contract as D1. */
-export function createInMemoryStorage(): { library: Library; changeLog: ChangeLog; taste: Taste } {
+export function createInMemoryStorage(newId: NewId): {
+  library: Library;
+  changeLog: ChangeLog;
+  taste: Taste;
+} {
   let state: InMemoryState = { records: new Map(), changes: [], responses: new Map() };
   const entryWhere = (matches: (entry: LibraryEntry) => boolean) =>
     entriesIn(state).find(matches) ?? null;
@@ -57,7 +62,7 @@ export function createInMemoryStorage(): { library: Library; changeLog: ChangeLo
         page,
       ),
     async save(writes, response) {
-      const saved = save(state, writes, response);
+      const saved = save(state, newId, writes, response);
       state = saved.state;
       return saved.result;
     },
@@ -69,6 +74,10 @@ export function createInMemoryStorage(): { library: Library; changeLog: ChangeLo
 
   const changeLog: ChangeLog = {
     findChange: async (id) => state.changes.find((change) => change.id === id) ?? null,
+    findWrite: async (writeId) =>
+      state.changes
+        .filter((change) => change.writeId === writeId)
+        .sort((one, other) => (one.id < other.id ? -1 : 1)),
     listChanges: async ({ recordId }, page) =>
       pageOf(
         state.changes.filter((change) => recordId === undefined || recordIdOf(change) === recordId),

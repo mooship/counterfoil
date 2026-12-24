@@ -1,6 +1,6 @@
 import { getTableColumns } from 'drizzle-orm';
 import type { NewId } from '#application/ports/new-id.ts';
-import type { CheckedWrite } from '#application/writes.ts';
+import { type CheckedWrite, titlesDeletedBy } from '#application/writes.ts';
 import { type Change, type ChangeEntity, recordIdOf } from '#domain/change.ts';
 import { stubs, suggestions, tasteRules, titles, viewings } from './schema.ts';
 
@@ -67,13 +67,19 @@ export function itemsIn(writes: readonly CheckedWrite[], newId: NewId) {
       suggestion: records('suggestion'),
       taste_rule: records('taste_rule'),
     },
-    audit: writes.flatMap(({ changes }, write) =>
-      changes.map((change) => ({
+    audit: writes.flatMap(({ changes }, write) => {
+      const writeId = newId();
+      return changes.map((change) => ({
         ...change,
         write,
+        writeId,
         entityId: recordIdOf(change),
         createdAt: change.createdAt.getTime(),
-      })),
+      }));
+    }),
+    /** `with` is everything in the same write, which may delete what hangs on the title. */
+    deletedTitles: writes.flatMap((checked, write) =>
+      titlesDeletedBy(checked).map((id) => ({ write, id, with: checked.changes.map(recordIdOf) })),
     ),
     undone: writes.flatMap(({ changes: [first], undoes }, write) =>
       undoes.map((id) => ({ write, change: first.id, id, at: first.createdAt.getTime() })),

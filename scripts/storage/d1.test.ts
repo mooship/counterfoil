@@ -182,6 +182,21 @@ test('a write that lands at the last moment is not overwritten, and the late one
   expect(await readLibrary(local.d1)).toEqual(afterRival);
 });
 
+test('a title is not deleted if it gains a suggestion at the last moment', async () => {
+  const title = make.title();
+  const suggestion = make.suggestion(title);
+  await saveAll(storage.library, [make.creation({ title })]);
+  const rival = createD1Storage(local.d1).library;
+  watched.interruptNextBatch(() => saveAll(rival, [make.creation({ suggestions: [suggestion] })]));
+
+  const saved = await storage.library.save([{ changes: [make.change('title', title, null)] }]);
+
+  expect(saved).toMatchObject({ results: [{ saved: false }] });
+  expect(await storage.library.findEntries([title.id])).toMatchObject([
+    { suggestions: [suggestion] },
+  ]);
+});
+
 test('of requests sent at once with one key, one writes and the rest get its answer', async () => {
   const writes = Array.from({ length: 10 }, () =>
     make.creation({ tasteRules: [make.tasteRule()] }),

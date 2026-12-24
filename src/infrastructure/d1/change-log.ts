@@ -6,7 +6,7 @@ import { changeSchema } from '#domain/change.ts';
 import { changes } from './schema.ts';
 
 function toChange(row: typeof changes.$inferSelect): RecordedChange {
-  return { ...changeSchema.parse(row), undoneAt: row.undoneAt };
+  return { ...changeSchema.parse(row), undoneAt: row.undoneAt, writeId: row.writeId };
 }
 
 export function createD1ChangeLog(d1: D1Database): ChangeLog {
@@ -15,6 +15,15 @@ export function createD1ChangeLog(d1: D1Database): ChangeLog {
     async findChange(id) {
       const row = await db.select().from(changes).where(eq(changes.id, id)).get();
       return row ? toChange(row) : null;
+    },
+
+    async findWrite(writeId) {
+      const rows = await db
+        .select()
+        .from(changes)
+        .where(eq(changes.writeId, writeId))
+        .orderBy(changes.id);
+      return rows.map(toChange);
     },
 
     async listChanges({ recordId }, page) {

@@ -1,6 +1,14 @@
 import { type Change, recordIdOf } from '#domain/change.ts';
 import type { LibraryRecord, SaveResult, StoredResponse, Write } from '../ports/library.ts';
-import { type CheckedWrite, checkedWrites, claimsOf, recordIn, refusal } from '../writes.ts';
+import type { NewId } from '../ports/new-id.ts';
+import {
+  type CheckedWrite,
+  checkedWrites,
+  claimsOf,
+  recordIn,
+  refusal,
+  titlesDeletedBy,
+} from '../writes.ts';
 import { checkRelations, type InMemoryState } from './state.ts';
 
 function isUnchanged(change: Change, now: LibraryRecord | undefined): boolean {
@@ -21,16 +29,31 @@ function isTaken(change: Change, others: Iterable<LibraryRecord>): boolean {
   );
 }
 
+function wouldOrphan(write: CheckedWrite, others: Iterable<LibraryRecord>): boolean {
+  const deletedTitles = titlesDeletedBy(write);
+  const ownIds = write.changes.map(recordIdOf);
+  return [...others].some(
+    ({ record }) =>
+      'titleId' in record && deletedTitles.includes(record.titleId) && !ownIds.includes(record.id),
+  );
+}
+
 function isRefused(write: CheckedWrite, { records, changes }: InMemoryState): boolean {
   return (
     write.changes.some(
       (change) =>
         !isUnchanged(change, records.get(recordIdOf(change))) || isTaken(change, records.values()),
-    ) || write.undoes.some((id) => changes.find((change) => change.id === id)?.undoneAt !== null)
+    ) ||
+    wouldOrphan(write, records.values()) ||
+    write.undoes.some((id) => changes.find((change) => change.id === id)?.undoneAt !== null)
   );
 }
 
-function applied(state: InMemoryState, { changes, undoes }: CheckedWrite): InMemoryState {
+function applied(
+  state: InMemoryState,
+  { changes, undoes }: CheckedWrite,
+  writeId: string,
+): InMemoryState {
   const records = new Map(state.records);
   for (const change of changes) {
     const after = recordIn(change, 'after');
@@ -45,7 +68,7 @@ function applied(state: InMemoryState, { changes, undoes }: CheckedWrite): InMem
       ...state.changes.map((change) =>
         undoes.includes(change.id) ? { ...change, undoneAt } : change,
       ),
-      ...changes.map((change) => ({ ...change, undoneAt: null })),
+      ...changes.map((change) => ({ ...change, undoneAt: null, writeId })),
     ],
   };
 }
@@ -53,6 +76,7 @@ function applied(state: InMemoryState, { changes, undoes }: CheckedWrite): InMem
 /** The state after saving, or the same state if nothing was written. Throws before changing any. */
 export function save(
   state: InMemoryState,
+  newId: NewId,
   unchecked: readonly Write[],
   response?: StoredResponse,
 ): { state: InMemoryState; result: SaveResult } {
@@ -64,7 +88,7 @@ export function save(
 
   const refused = new Set(writes.filter((write) => isRefused(write, state)));
   let next = state;
-  for (const write of writes) if (!refused.has(write)) next = applied(next, write);
+  for (const write of writes) if (!refused.has(write)) next = applied(next, write, newId());
   checkRelations(next);
   if (response && refused.size === 0) {
     const asStored = { ...response, response: JSON.parse(JSON.stringify(response.response)) };

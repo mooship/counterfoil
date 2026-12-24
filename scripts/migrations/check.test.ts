@@ -1,16 +1,27 @@
 import { cpSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
 import { checkMigrations, readMigrationSet, upgradeProblems } from './check.ts';
 import { findDestructiveSql } from './destructive-sql.ts';
 import { lossProblems } from './library.ts';
-import { statementsIn } from './sql.ts';
 
 const current = readMigrationSet('.');
 const none = { migrations: new Map<string, string>(), seed: '' };
-const statements = [...current.migrations.values()].flatMap(statementsIn).map(({ text }) => text);
+
+/** Everything the migrations have made, as SQLite now has it, because later ones alter it. */
+let statements: string[] = [];
+
+beforeAll(async () => {
+  const { databases, close } = await openLocalDatabases(['LIBRARY']);
+  await databases.LIBRARY.migrate(current.migrations);
+  const { results } = await databases.LIBRARY.d1
+    .prepare('SELECT sql FROM sqlite_master WHERE sql IS NOT NULL')
+    .all<{ sql: string }>();
+  statements = results.map(({ sql }) => sql);
+  await close();
+}, 30_000);
 
 /**
  * The way to rebuild a table on D1, which cannot switch foreign keys off. The
@@ -204,10 +215,9 @@ const addMigration = (sql: string) =>
   writeFileSync(join(repository, 'migrations/9999_next.sql'), sql);
 
 test('passes whether or not main has these migrations yet', async () => {
-  const passed = { problems: [], destructive: [] };
-
-  expect(await checkMigrations(repository, none)).toEqual(passed);
-  expect(await checkMigrations(repository, current)).toEqual(passed);
+  // With nothing on main, whatever these migrations drop on purpose is reported again.
+  expect((await checkMigrations(repository, none)).problems).toEqual([]);
+  expect(await checkMigrations(repository, current)).toEqual({ problems: [], destructive: [] });
 });
 
 test('fails when a migration on main was renamed', async () => {
