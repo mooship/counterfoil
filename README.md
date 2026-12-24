@@ -16,6 +16,13 @@ pnpm test:install   # downloads the test browser
 pnpm check          # runs every check
 ```
 
+To run it locally, in the browser and in the same runtime as production:
+
+```sh
+cp .dev.vars.example .dev.vars   # then replace SETUP_TOKEN, as the file explains
+pnpm dev            # the app on http://localhost:5173, and the Worker on 8787
+```
+
 ## Licence
 
 [Apache-2.0](LICENSE). Data from film and television catalogues has its own licences and is not covered by it.

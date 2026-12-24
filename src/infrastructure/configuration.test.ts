@@ -1,0 +1,59 @@
+import { expect, test } from 'vitest';
+import { readConfiguration } from './configuration.ts';
+
+const valid = {
+  INSTANCE_NAME: 'Stubs',
+  PUBLIC_ORIGIN: 'https://stubs.example',
+  CONTACT_URL: 'https://stubs.example/contact',
+  WEB_ANALYTICS: 'off',
+  SETUP_TOKEN: 'an-invented-token-of-32-characters',
+};
+
+test('reads a valid configuration', () => {
+  expect(readConfiguration(valid)).toEqual({
+    ok: true,
+    configuration: {
+      instanceName: 'Stubs',
+      publicOrigin: 'https://stubs.example',
+      contactUrl: 'https://stubs.example/contact',
+      webAnalytics: false,
+      setupToken: 'an-invented-token-of-32-characters',
+    },
+  });
+});
+
+test.for(['http://localhost:5173', 'https://localhost'])(
+  'accepts the local origin %s',
+  (origin) => {
+    expect(readConfiguration({ ...valid, PUBLIC_ORIGIN: origin }).ok).toBe(true);
+  },
+);
+
+test.for(Object.keys(valid))('names %s when it is missing', (name) => {
+  expect(readConfiguration({ ...valid, [name]: undefined })).toEqual({
+    ok: false,
+    invalidNames: [name],
+  });
+});
+
+test.for([
+  ['INSTANCE_NAME', '   '],
+  ['INSTANCE_NAME', 'x'.repeat(61)],
+  ['PUBLIC_ORIGIN', 'stubs.example'],
+  ['PUBLIC_ORIGIN', 'http://stubs.example'],
+  ['PUBLIC_ORIGIN', 'https://stubs.example/'],
+  ['PUBLIC_ORIGIN', 'https://stubs.example/app'],
+  ['PUBLIC_ORIGIN', 'ftp://stubs.example'],
+  ['CONTACT_URL', 'someone'],
+  ['CONTACT_URL', 'javascript:alert(1)'],
+  ['WEB_ANALYTICS', 'yes'],
+  ['SETUP_TOKEN', 'too-short'],
+] as const)('refuses %s=%j without repeating the value', ([name, value]) => {
+  const result = readConfiguration({ ...valid, [name]: value });
+
+  expect(result).toEqual({ ok: false, invalidNames: [name] });
+});
+
+test('names every invalid value at once', () => {
+  expect(readConfiguration({})).toEqual({ ok: false, invalidNames: Object.keys(valid) });
+});

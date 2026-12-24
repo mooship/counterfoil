@@ -1,0 +1,136 @@
+import { Hono } from 'hono';
+import { expect, test } from 'vitest';
+import { z } from 'zod';
+import { createApi, type LogEntry } from './api.ts';
+import { readJsonBody } from './json-body.ts';
+
+function exampleApi() {
+  const logs: LogEntry[] = [];
+  let time = 1000;
+  const api = createApi({
+    isConfigured: true,
+    log: (entry) => logs.push(entry),
+    now: () => {
+      time += 5;
+      return time;
+    },
+    newRequestId: () => 'request-1',
+  });
+  return { api, logs };
+}
+
+test('logs each request by its route', async () => {
+  const { api, logs } = exampleApi();
+
+  await api.request('/healthz?private=yes');
+
+  expect(logs).toEqual([{ requestId: 'request-1', route: '/healthz', status: 200, durationMs: 5 }]);
+});
+
+test('logs a route that answers every method', async () => {
+  const { api, logs } = exampleApi();
+  api.all('/mcp', (context) => context.body(null));
+
+  await api.request('/mcp', { method: 'POST' });
+
+  expect(logs[0]?.route).toBe('/mcp');
+});
+
+test('a route can set its own policy, and keeps the other headers', async () => {
+  const { api } = exampleApi();
+  api.get('/own', () => new Response(null, { headers: { 'Referrer-Policy': 'same-origin' } }));
+
+  const { headers } = await api.request('/own');
+
+  expect(headers.get('Referrer-Policy')).toBe('same-origin');
+  expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
+  expect(headers.get('Cache-Control')).toBe('no-store');
+});
+
+test('answers a bug with a plain error, and logs only its code', async () => {
+  const { api, logs } = exampleApi();
+  api.get('/api/titles/:id', () => {
+    throw new Error('private details');
+  });
+
+  const response = await api.request('/api/titles/private-title');
+
+  expect(response.status).toBe(500);
+  expect(await response.text()).not.toContain('private');
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(response.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+  expect(logs).toEqual([
+    {
+      requestId: 'request-1',
+      route: '/api/titles/:id',
+      status: 500,
+      durationMs: 5,
+      errorCode: 'internal',
+    },
+  ]);
+});
+
+test.for([
+  [100 * 1024, 200],
+  [100 * 1024 + 1, 413],
+] as const)(
+  'a body of %i bytes is answered with %i, whether or not its size is declared',
+  async ([size, status]) => {
+    const { api } = exampleApi();
+    api.post('/api/echo', async (context) => {
+      await context.req.text();
+      return context.body(null);
+    });
+    const body = 'x'.repeat(size);
+
+    const declared = await api.request('/api/echo', {
+      method: 'POST',
+      headers: { 'Content-Length': String(size) },
+      body,
+    });
+    const streamed = await api.request('/api/echo', {
+      method: 'POST',
+      body: new Blob([body]).stream(),
+      duplex: 'half',
+    } as RequestInit);
+
+    expect([declared.status, streamed.status]).toEqual([status, status]);
+  },
+);
+
+test.for([
+  ['a valid body', 'application/json', '{"name":"Silt"}', true],
+  ['a declared character set', 'application/json; charset=utf-8', '{"name":"Silt"}', true],
+  ['an unknown field', 'application/json', '{"name":"Silt","extra":1}', false],
+  [
+    'an unknown field inside',
+    'application/json',
+    '{"name":"Silt","cast":[{"as":"Ada","x":1}]}',
+    false,
+  ],
+  ['a known field inside', 'application/json', '{"name":"Silt","cast":[{"as":"Ada"}]}', true],
+  ['a missing field', 'application/json', '{}', false],
+  ['broken JSON', 'application/json', '{"name":', false],
+  ['JSON sent as plain text', 'text/plain', '{"name":"Silt"}', false],
+  ['no content type', '', '{"name":"Silt"}', false],
+] as const)('reading a JSON body: %s', async ([, contentType, body, accepted]) => {
+  const api = new Hono();
+  api.post('/', async (context) => {
+    const body = await readJsonBody(
+      context,
+      z.object({
+        name: z.string(),
+        cast: z.array(z.object({ as: z.string() })).optional(),
+      }),
+    );
+    return context.json(body !== undefined);
+  });
+
+  const response = await api.request('/', {
+    method: 'POST',
+    headers: { 'Content-Type': contentType },
+    body,
+  });
+
+  expect(await response.json()).toBe(accepted);
+});

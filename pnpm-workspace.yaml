@@ -5,10 +5,11 @@ savePrefix: ""
 engineStrict: true
 strictDepBuilds: true
 
-# Install scripts stay blocked. esbuild works without its script, and our own prepare script runs Lefthook.
+# Install scripts stay blocked. esbuild and workerd work without theirs, and our own prepare script runs Lefthook.
 allowBuilds:
   esbuild: false
   lefthook: false
+  workerd: false
 
 # vanilla-extract asks for css-what 6, which has published advisories. Remove this once it asks for 8.1 or later.
 overrides:
