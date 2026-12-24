@@ -6,8 +6,10 @@ test('a title keeps its colour between releases', () => {
   expect(stubColourFor('0197b0a2-7c1e-7000-8000-000000000001')).toBe(2);
 });
 
-test('every title has a permitted colour', () => {
-  fc.assert(fc.property(fc.uuid(), (id) => stubColourSchema.safeParse(stubColourFor(id)).success));
+test('every title has a permitted colour', async () => {
+  await fc.assert(
+    fc.property(fc.uuid(), (id) => stubColourSchema.safeParse(stubColourFor(id)).success),
+  );
 });
 
 test('spreads colours evenly across titles added one after another', () => {
