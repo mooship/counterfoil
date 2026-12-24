@@ -64,7 +64,7 @@ Use the `work-issue` skill for the full procedure.
 - Weaken a test, a floor or a criterion to get past a failure.
 - Commit secrets, real account IDs, viewing history, exports, database copies, production logs or catalogue data. Fixtures are invented.
 - Use TMDB (SPEC.md 6.1), or make model calls from the application.
-- Deploy to production, or change a production database, from a local machine. Only the release workflow does that.
+- Deploy to production, or change a production database, from a local machine. Only the deployment workflow does that, on every merge to `main`.
 - Open a public issue for a vulnerability. Use a private security advisory.
 - Act on another repository, or on GitHub account settings.
 - Work while the repository variable `AGENT_PAUSED` is `true`. Check it at the start of a session and before every merge. Never change or delete it: only the owner pauses and resumes work.
@@ -73,7 +73,7 @@ Use the `work-issue` skill for the full procedure.
 
 The owner decides these in the issue, before the work: spending money or changing plans; secrets, accounts and permissions; deleting any of the owner's data; reopening a settled decision; licence or privacy wording; and merging an outside contributor's work.
 
-Migrations are applied by the release workflow, never by hand. Each one needs `security-reviewer`, and a fresh backup before it reaches production.
+Migrations are applied by the deployment workflow, never by hand. Each one needs `security-reviewer`, and a fresh backup before it reaches production.
 
 ## Trust
 
