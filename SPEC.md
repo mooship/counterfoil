@@ -602,10 +602,12 @@ Measured on a mid-range phone profile, and enforced in CI where stable.
 | Shell ready on repeat visit | 500ms |
 | Local library search, 2,000 titles | 50ms |
 | API reads, server time at p95 | 100ms |
-| Lighthouse, every category | 95 minimum, 100 as the aim |
+| Lighthouse: performance, accessibility, best practices and SEO | 100 each |
+| Lighthouse: agentic browsing | Every check that applies passes |
 
 - Lighthouse runs on the sign-in page and on a seeded, signed-in library, because a score for an empty login screen proves little.
-- Use the median of several runs. Bundle size is a hard gate.
+- Use the median of several runs. If 100 is not stable in CI, bring the measurements to the owner instead of lowering the target. Bundle size is a hard gate.
+- `robots.txt` and `llms.txt` are real files with nothing personal in them. Neither blocks the sign-in page: signing in protects the library, not hiding it.
 - Split code by route. Every new client dependency must state its compressed size in the pull request.
 - Every list query has an index and a limit. Check query plans in review.
 
