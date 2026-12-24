@@ -1,4 +1,5 @@
 {
   "$schema": "./node_modules/knip/schema.json",
-  "exclude": ["subpaths"]
+  "exclude": ["subpaths"],
+  "entry": [".claude/hooks/check-command.ts"]
 }

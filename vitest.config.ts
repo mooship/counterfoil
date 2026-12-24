@@ -9,11 +9,12 @@ export default mergeConfig(
       retry: 0,
       coverage: {
         provider: 'istanbul',
-        include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+        include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', '.claude/hooks/*.ts'],
         // The only exclusions: entry points, which only wire things together, and test files.
         exclude: [
           'src/client/main.tsx',
           'scripts/commit-msg-hook.ts',
+          '.claude/hooks/check-command.ts',
           '**/*.test.{ts,tsx}',
           '**/test-setup.ts',
         ],
@@ -29,7 +30,7 @@ export default mergeConfig(
           extends: true,
           test: {
             name: 'node',
-            include: ['{src,scripts}/**/*.test.ts'],
+            include: ['{src,scripts,.claude/hooks}/**/*.test.ts'],
             exclude: ['src/client/**'],
             environment: 'node',
           },
