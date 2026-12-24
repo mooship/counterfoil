@@ -6,11 +6,12 @@ import { suggestionSchema } from '#domain/suggestion.ts';
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
 import { titleSchema } from '#domain/title.ts';
 import { titleColumns, valuesOf } from './columns.ts';
+import { withSafeErrors } from './safe-errors.ts';
 import { suggestions, tasteRules, titles } from './schema.ts';
 
 export function createD1Taste(d1: D1Database): Taste {
   const db = drizzle(d1);
-  return {
+  return withSafeErrors({
     async findSuggestions(ids) {
       const rows = await db
         .select()
@@ -70,5 +71,5 @@ export function createD1Taste(d1: D1Database): Taste {
       const rules = rows.map((row) => tasteRuleSchema.parse(row));
       return toPage(rules, size, ({ createdAt, id }) => ({ sortedBy: createdAt.getTime(), id }));
     },
-  };
+  });
 }

@@ -1,16 +1,21 @@
 import type { ChangeEntity } from '#domain/change.ts';
 import { seasonFitsKind } from '#domain/viewing.ts';
 import type { RecordedChange } from '../ports/change-log.ts';
-import type { LibraryEntry, LibraryRecord, StoredResponse } from '../ports/library.ts';
+import type { KeyedRequest, LibraryEntry, LibraryRecord } from '../ports/library.ts';
 import { type Cursor, type Page, type PageRequest, pageSize, toPage } from '../ports/page.ts';
+import type { Contested } from '../writes.ts';
 
 type RecordOf<Entity extends ChangeEntity> = Extract<LibraryRecord, { entity: Entity }>['record'];
+
+/** Enough to say again what became of a write. */
+export type Answer = { writeId: string; contested: Contested };
 
 export type InMemoryState = {
   /** By ID. */
   records: ReadonlyMap<string, LibraryRecord>;
   changes: readonly RecordedChange[];
-  responses: ReadonlyMap<string, StoredResponse>;
+  /** By key. */
+  requests: ReadonlyMap<string, { request: KeyedRequest; answers: Answer[] }>;
 };
 
 export function recordsOf<Entity extends ChangeEntity>(

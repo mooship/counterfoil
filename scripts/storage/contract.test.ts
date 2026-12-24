@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createInMemoryStorage } from '#application/in-memory/storage.ts';
-import type { StoredResponse } from '#application/ports/library.ts';
+import type { KeyedRequest, SaveResult } from '#application/ports/library.ts';
+import { MAX_NAME_MATCHES } from '#application/ports/library.ts';
 import { MAX_PAGE_SIZE, type Page, type PageRequest } from '#application/ports/page.ts';
 import { idSchema } from '#domain/record.ts';
 import { createExamples, saveAll } from './examples.ts';
@@ -44,6 +45,14 @@ async function readAll<Item>(
   }
   return items;
 }
+
+const request = (values: Partial<KeyedRequest> = {}): KeyedRequest => ({
+  key: 'key',
+  requestHash: 'hash',
+  createdAt: new Date(1000),
+  expiresAt: new Date(2000),
+  ...values,
+});
 
 describe.each(implementations)('%s', (_name, create) => {
   let storage: Storage;
@@ -142,7 +151,7 @@ describe.each(implementations)('%s', (_name, create) => {
         '" OR *',
       ]);
 
-      expect(matches.map((entries) => entries.map(({ title }) => title.id).sort())).toEqual([
+      expect(matches.map(({ entries }) => entries.map(({ title }) => title.id).sort())).toEqual([
         [dark.id, other.id],
         [matter.id],
         [],
@@ -150,6 +159,25 @@ describe.each(implementations)('%s', (_name, create) => {
         [],
         [],
       ]);
+    });
+
+    test('are matched by name up to a limit, and the result says if there were more', async () => {
+      const named = (name: string, count: number) =>
+        Array.from({ length: count }, () => make.creation({ title: make.title({ name }) }));
+      const the = make.title({ name: 'The' });
+      await save(
+        ...named('The Paper Lighthouse', MAX_NAME_MATCHES),
+        make.creation({ title: the }),
+        ...named('Dark', MAX_NAME_MATCHES),
+      );
+
+      const [short, again, dark] = await storage.library.matchNames(['the', 'THE!', 'dark']);
+
+      expect(short?.entries.map(({ title }) => title)).toEqual([the]);
+      expect(short?.isCutShort).toBe(true);
+      expect(again).toEqual(short);
+      expect(dark?.entries).toHaveLength(MAX_NAME_MATCHES);
+      expect(dark?.isCutShort).toBe(false);
     });
   });
 
@@ -280,8 +308,14 @@ describe.each(implementations)('%s', (_name, create) => {
       expect(saved).toEqual({
         outcome: 'done',
         results: [
-          { saved: false, current: [{ entity: 'stub', record: first.after }] },
-          { saved: true },
+          {
+            saved: false,
+            current: [
+              { entity: 'title', record: title },
+              { entity: 'stub', record: first.after },
+            ],
+          },
+          { saved: true, writeId: expect.any(String) },
         ],
       });
       expect(await storage.library.findEntries([title.id, other.id])).toMatchObject([
@@ -349,7 +383,7 @@ describe.each(implementations)('%s', (_name, create) => {
               { entity: 'suggestion', record: gained },
             ],
           },
-          { saved: true },
+          { saved: true, writeId: expect.any(String) },
         ],
       });
       expect(await allChanges()).toHaveLength(7);
@@ -442,21 +476,22 @@ describe.each(implementations)('%s', (_name, create) => {
       const watched = make.stub(other);
       const viewings = [make.viewing(watched, null)];
       await save(make.creation({ title: other, stub: watched, viewings }));
+      const misfit = make.title();
+      const misfitStub = make.stub(misfit);
       const good = make.creation({ tasteRules: [make.tasteRule()] });
       const edit = make.edit(stub, {});
 
       const mistakes = [
         { changes: [] },
         // An orphan, a parent with children, and a film viewing with a season.
-        make.creation({ stub: make.stub(make.title()) }),
-        make.creation({ suggestions: [make.suggestion(make.title())] }),
         { changes: [make.change('stub', watched, null)] },
-        {
-          changes: [
-            edit.change,
-            make.change('viewing', null, make.viewing(stub, null, { seasonNumber: 1 })),
-          ],
-        },
+        make.creation({
+          title: misfit,
+          stub: misfitStub,
+          viewings: [make.viewing(misfitStub, null, { seasonNumber: 1 })],
+        }),
+        // A stub that moves to another title.
+        { changes: [make.edit(stub, { titleId: other.id }).change] },
         // A viewing without its stub, a version that does not move on, and nonsense.
         { changes: [make.change('viewing', null, make.viewing(stub, null))] },
         { changes: [make.change('stub', stub, { ...stub, rating: 4 })] },
@@ -479,70 +514,237 @@ describe.each(implementations)('%s', (_name, create) => {
       );
     });
 
+    test('a write sent again is refused, and does not bring back what it wrote', async () => {
+      const title = make.title();
+      const stub = make.stub(title);
+      const rule = make.tasteRule();
+      const creation = make.creation({ tasteRules: [rule] });
+      await save(make.creation({ title, stub }), creation);
+      const second = make.edit(stub, { reaction: 'Second', tags: ['old'] });
+      const third = make.edit(second.after, { reaction: 'Third', tags: ['new'] });
+      await save({ changes: [second.change] });
+      await save({ changes: [third.change] });
+      await save({ changes: [make.change('taste_rule', rule, null)] });
+      const before = await allChanges();
+
+      for (const key of [undefined, 'one', 'two']) {
+        const saved = await storage.library.save(
+          [{ changes: [second.change] }, creation],
+          key === undefined ? undefined : request({ key }),
+        );
+        expect(saved).toEqual({
+          outcome: 'done',
+          results: [
+            { saved: false, current: [{ entity: 'stub', record: third.after }] },
+            { saved: false, current: [] },
+          ],
+        });
+      }
+
+      expect(await storage.library.findEntries([title.id])).toMatchObject([{ stub: third.after }]);
+      expect(await storage.taste.findTasteRule(rule.id)).toBeNull();
+      expect(await allChanges()).toEqual(before);
+    });
+
+    test('refuses a title whose genres or external IDs have changed', async () => {
+      const title = make.title({ genres: ['Drama'] });
+      await save(make.creation({ title }));
+      const comedy = { ...title, genres: ['Comedy'] };
+      await save({ changes: [make.change('title', title, comedy)] });
+
+      const refused = { saved: false, current: [{ entity: 'title', record: comedy }] };
+      const linked = { ...title, externalIds: [{ provider: 'example', externalId: '1' }] };
+      expect(
+        await storage.library.save([{ changes: [make.change('title', title, linked)] }]),
+      ).toEqual({ outcome: 'done', results: [refused] });
+
+      const known = { ...comedy, externalIds: linked.externalIds };
+      await save({ changes: [make.change('title', comedy, known)] });
+      expect(
+        await storage.library.save([{ changes: [make.change('title', comedy, null)] }]),
+      ).toEqual({
+        outcome: 'done',
+        results: [{ saved: false, current: [{ entity: 'title', record: known }] }],
+      });
+    });
+
+    test('refuses only the item that hangs on a title that has gone', async () => {
+      const [title, gone] = [make.title(), make.title()];
+      await save(make.creation({ title }), make.creation({ title: gone }));
+      await save({ changes: [make.change('title', gone, null)] });
+      const stub = make.stub(gone);
+
+      const saved = await storage.library.save([
+        make.creation({ stub, viewings: [make.viewing(stub, null)] }),
+        make.creation({ suggestions: [make.suggestion(gone)] }),
+        make.creation({ stub: make.stub(title) }),
+      ]);
+
+      expect(saved).toEqual({
+        outcome: 'done',
+        results: [
+          { saved: false, current: [] },
+          { saved: false, current: [] },
+          { saved: true, writeId: expect.any(String) },
+        ],
+      });
+    });
+
+    test('refuses a kind correction or a viewing when the other was first', async () => {
+      const [title, corrected] = [make.title(), make.title()];
+      const [stub, correctedStub] = [make.stub(title), make.stub(corrected)];
+      const series = { ...corrected, kind: 'series' } as const;
+      await save(make.creation({ title }), make.creation({ title: corrected }));
+      await save(make.creation({ stub, viewings: [make.viewing(stub, null)] }), {
+        changes: [make.change('title', corrected, series)],
+      });
+
+      const saved = await storage.library.save([
+        { changes: [make.change('title', title, { ...title, kind: 'series' })] },
+        make.creation({ stub: correctedStub, viewings: [make.viewing(correctedStub, null)] }),
+      ]);
+
+      expect(saved).toEqual({
+        outcome: 'done',
+        results: [
+          {
+            saved: false,
+            current: [
+              { entity: 'title', record: title },
+              { entity: 'stub', record: stub },
+            ],
+          },
+          { saved: false, current: [{ entity: 'title', record: series }] },
+        ],
+      });
+    });
+
+    test('keeps one of an external ID listed twice, and refuses it to a second title', async () => {
+      const externalId = { provider: 'example', externalId: '1' };
+      const first = make.title({ externalIds: [externalId, { ...externalId }] });
+      const second = make.title({ externalIds: [externalId] });
+      const [third, fourth] = [make.title(), make.title()].map((title) => ({
+        ...title,
+        externalIds: [{ provider: 'example', externalId: '2' }],
+      }));
+      if (!third || !fourth) throw new Error('There are too few titles');
+      const kept = { ...first, externalIds: [externalId] };
+
+      const saved = await storage.library.save([
+        make.creation({ title: first }),
+        make.creation({ title: second }),
+        { changes: [make.change('title', null, third), make.change('title', null, fourth)] },
+      ]);
+
+      expect(saved).toEqual({
+        outcome: 'done',
+        results: [
+          { saved: true, writeId: expect.any(String) },
+          { saved: false, current: [{ entity: 'title', record: kept }] },
+          { saved: false, current: [] },
+        ],
+      });
+      expect(await storage.library.findEntries([first.id, second.id, third.id])).toMatchObject([
+        { title: kept },
+        null,
+        null,
+      ]);
+    });
+
+    test('text and dates are read back as they were written, or never written', async () => {
+      const rule = make.tasteRule({ text: '\0 no \0cafe\u0301 \ud83d' });
+      await save(make.creation({ tasteRules: [rule] }));
+      expect(await storage.taste.findTasteRule(rule.id)).toEqual({
+        ...rule,
+        text: 'no caf\u00e9 \ufffd',
+      });
+
+      for (const time of [Date.UTC(10_000, 0), -1]) {
+        const beyond = make.tasteRule({ createdAt: new Date(time) });
+        await expect(
+          storage.library.save([make.creation({ tasteRules: [beyond] })]),
+        ).rejects.toThrow();
+      }
+      expect(await allChanges()).toHaveLength(1);
+    });
+
     test('saving nothing is allowed', async () => {
       expect(await storage.library.save([])).toEqual({ outcome: 'done', results: [] });
     });
   });
 
-  describe('stored responses', () => {
-    const response = (values: Partial<StoredResponse> = {}): StoredResponse => ({
-      key: 'key',
-      requestHash: 'hash',
-      response: { items: ['saved', null, 1] },
-      createdAt: new Date(1000),
-      expiresAt: new Date(2000),
-      ...values,
-    });
-
-    test('are kept with the write until they expire', async () => {
-      const { library } = storage;
-      await library.save([make.creation({ title: make.title() })], response());
-
-      expect(await library.findResponse('key', new Date(1999))).toEqual(response());
-      expect(await library.findResponse('key', new Date(2000))).toBeNull();
-      expect(await library.findResponse('other', new Date(1000))).toBeNull();
-    });
-
-    test('stop a second write with the same key', async () => {
-      const { library } = storage;
-      await library.save([], response());
-      const title = make.title();
-
-      const again = response({ requestHash: 'another', response: 'another' });
-      const saved = await library.save([make.creation({ title })], again);
-
-      expect(saved).toEqual({ outcome: 'answered_before', stored: response() });
-      expect(await library.save([], again)).toEqual(saved);
-      expect(await library.findEntries([title.id])).toEqual([null]);
-      expect(await allChanges()).toEqual([]);
-    });
-
-    test('give way once expired', async () => {
-      const { library } = storage;
-      await library.save([], response());
-      const later = response({ createdAt: new Date(2000), expiresAt: new Date(3000) });
-
-      const saved = await library.save([make.creation({ title: make.title() })], later);
-
-      expect(saved).toEqual({ outcome: 'done', results: [{ saved: true }] });
-      expect(await library.findResponse('key', new Date(2500))).toEqual(later);
-    });
-
-    test('are not kept if any write was refused', async () => {
+  describe('requests with a key', () => {
+    /** One write that is made and one that is refused. */
+    const partlyRefused = async () => {
       const title = make.title();
       const stub = make.stub(title);
       await save(make.creation({ title, stub }));
+      return () => [
+        make.creation({ tasteRules: [make.tasteRule()] }),
+        make.creation({ stub: make.stub(title) }),
+      ];
+    };
+    const rules = async () =>
+      (await storage.taste.listTasteRules({ active: true }, { limit: 100 })).items;
+
+    test('sent again, get the first results for each item and write nothing', async () => {
+      const writes = await partlyRefused();
+      const first = await storage.library.save(writes(), request());
+      expect(first).toMatchObject({
+        outcome: 'done',
+        results: [{ saved: true }, { saved: false, current: [{ entity: 'stub' }] }],
+      });
+      const before = await allChanges();
+
+      const repeated = { ...first, outcome: 'repeated' };
+      expect(await storage.library.save(writes(), request())).toEqual(repeated);
+      expect(await storage.library.save([], request())).toEqual(repeated);
+      expect(await storage.library.findRepeat(request())).toEqual(repeated);
+      expect(await allChanges()).toEqual(before);
+    });
+
+    test('are told when the key was used for something else', async () => {
+      await storage.library.save([make.creation({ tasteRules: [make.tasteRule()] })], request());
+      const other = request({ requestHash: 'another' });
 
       const saved = await storage.library.save(
-        [
-          make.creation({ stub: make.stub(title) }),
-          make.creation({ tasteRules: [make.tasteRule()] }),
-        ],
-        response(),
+        [make.creation({ tasteRules: [make.tasteRule()] })],
+        other,
       );
 
-      expect(saved).toMatchObject({ results: [{ saved: false }, { saved: true }] });
-      expect(await storage.library.findResponse('key', new Date(1000))).toBeNull();
+      expect(saved).toEqual({ outcome: 'key_reused' });
+      expect(await storage.library.findRepeat(other)).toEqual({ outcome: 'key_reused' });
+      expect(await rules()).toHaveLength(1);
+    });
+
+    test('may use the key again once it has expired', async () => {
+      const { library } = storage;
+      await library.save([], request());
+      const later = request({ createdAt: new Date(2000), expiresAt: new Date(3000) });
+
+      expect(await library.findRepeat(request({ createdAt: new Date(1999) }))).toEqual({
+        outcome: 'repeated',
+        results: [],
+      });
+      expect(await library.findRepeat(later)).toBeNull();
+      expect(await library.findRepeat(request({ key: 'other' }))).toBeNull();
+      expect(await library.save([], later)).toEqual({ outcome: 'done', results: [] });
+    });
+
+    test('write once when sent ten times at once', async () => {
+      const writes = await partlyRefused();
+
+      const saved = await Promise.all(
+        Array.from({ length: 10 }, () => storage.library.save(writes(), request())),
+      );
+
+      const outcomes = saved.map(({ outcome }) => outcome).sort();
+      expect(outcomes).toEqual(['done', ...Array.from({ length: 9 }, () => 'repeated')]);
+      const resultsOf = (each: SaveResult) => 'results' in each && each.results;
+      const [first] = saved.map(resultsOf);
+      expect(first).toMatchObject([{ saved: true }, { saved: false }]);
+      for (const each of saved) expect(resultsOf(each)).toEqual(first);
+      expect(await rules()).toHaveLength(1);
     });
   });
 
@@ -660,6 +862,28 @@ describe.each(implementations)('%s', (_name, create) => {
       ]) {
         expect([text, await isFound(text)]).toEqual([text, false]);
       }
+    });
+
+    test('marks are part of a word, and only the ones on Latin letters are ignored', async () => {
+      const names = ['Мой', 'かば', 'किताब', 'ร้าน', 'Οδός', 'Shōgun', 'Sho\u0304gun'];
+      for (const name of names) {
+        const title = make.title({ name });
+        await save(make.creation({ title, stub: make.stub(title) }));
+      }
+      const find = async (text: string) =>
+        (await storage.library.listStubs({ text }, { limit: 10 })).items.map(
+          ({ title }) => title.name,
+        );
+
+      expect(await find('мои')).toEqual([]);
+      expect(await find('мой')).toEqual(['Мой']);
+      expect(await find('か')).toEqual(['かば']);
+      expect(await find('が')).toEqual([]);
+      expect(await find('ताब')).toEqual([]);
+      expect(await find('किता')).toEqual(['किताब']);
+      expect(await find('าน')).toEqual([]);
+      expect(await find('ΟΔΌΣ')).toEqual(['Οδός']);
+      expect(await find('shogun')).toEqual(['Shōgun', 'Shōgun']);
     });
 
     test('viewings come newest first, without those that have no date', async () => {

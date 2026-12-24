@@ -1,10 +1,15 @@
 import { recordIdOf } from '#domain/change.ts';
-import { isSameName } from '#domain/search-text.ts';
+import { nameKey } from '#domain/search-text.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
-import type { Library, LibraryEntry, ListedStub } from '../ports/library.ts';
+import {
+  type Library,
+  type LibraryEntry,
+  type ListedStub,
+  MAX_NAME_MATCHES,
+} from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import type { Taste } from '../ports/taste.ts';
-import { save } from './save.ts';
+import { findRepeat, save } from './save.ts';
 import { entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
 
@@ -13,13 +18,17 @@ function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
   return stub ? [{ title, stub, lastWatchedOn: dates.at(-1) ?? null }] : [];
 }
 
+function nameKeysOf({ title }: LibraryEntry): string[] {
+  return [title.name, title.originalName ?? '', ...title.alternativeNames].map(nameKey);
+}
+
 /** What tests of the use cases store things in. It keeps the same contract as D1. */
 export function createInMemoryStorage(newId: NewId): {
   library: Library;
   changeLog: ChangeLog;
   taste: Taste;
 } {
-  let state: InMemoryState = { records: new Map(), changes: [], responses: new Map() };
+  let state: InMemoryState = { records: new Map(), changes: [], requests: new Map() };
   const entryWhere = (matches: (entry: LibraryEntry) => boolean) =>
     entriesIn(state).find(matches) ?? null;
 
@@ -36,13 +45,20 @@ export function createInMemoryStorage(newId: NewId): {
         ),
       ),
     matchNames: async (names) =>
-      names.map((name) =>
-        entriesIn(state).filter(({ title }) =>
-          [title.name, title.originalName ?? '', ...title.alternativeNames].some((own) =>
-            isSameName(own, name),
-          ),
-        ),
-      ),
+      names.map((name) => {
+        const key = nameKey(name);
+        const entries = entriesIn(state).map((entry) => ({ entry, keys: nameKeysOf(entry) }));
+        const containing = entries.filter(({ keys }) =>
+          keys.some((own) => key !== '' && ` ${own} `.includes(` ${key} `)),
+        );
+        return {
+          entries: containing
+            .filter(({ keys }) => keys.includes(key))
+            .slice(0, MAX_NAME_MATCHES)
+            .map(({ entry }) => entry),
+          isCutShort: containing.length > MAX_NAME_MATCHES,
+        };
+      }),
     listStubs: async (filter, page) =>
       pageOf(
         entriesIn(state)
@@ -61,15 +77,12 @@ export function createInMemoryStorage(newId: NewId): {
         ({ viewing }) => ({ sortedBy: viewing.watchedOn, id: viewing.id }),
         page,
       ),
-    async save(writes, response) {
-      const saved = save(state, newId, writes, response);
+    async save(writes, request) {
+      const saved = save(state, newId, writes, request);
       state = saved.state;
       return saved.result;
     },
-    async findResponse(key, now) {
-      const stored = state.responses.get(key);
-      return stored && stored.expiresAt > now ? stored : null;
-    },
+    findRepeat: async (request) => findRepeat(state, request),
   };
 
   const changeLog: ChangeLog = {

@@ -3,10 +3,10 @@ import { z } from 'zod';
 export const idSchema = z.uuidv7();
 
 /** A date in the library is a `Date`, and in the JSON of the audit trail an ISO string. */
-export const timestampSchema = z.union([
-  z.date(),
-  z.iso.datetime().transform((text) => new Date(text)),
-]);
+export const timestampSchema = z
+  .union([z.date(), z.iso.datetime().transform((text) => new Date(text))])
+  // A year of five digits is written in a form that would not be read back.
+  .pipe(z.date().min(new Date(0)).max(new Date('9999-12-31T23:59:59.999Z')));
 
 export const recordSchema = z.object({
   id: idSchema,
@@ -14,11 +14,15 @@ export const recordSchema = z.object({
   updatedAt: timestampSchema,
 });
 
-/** Half an emoji, left by cutting text short, would not be read back as it was written. */
+/**
+ * Half an emoji, left by cutting text short, and a zero byte would not be read back
+ * as they were written. An accent is joined to its letter, so that text which looks
+ * the same is the same.
+ */
 export function textSchema(maxLength: number) {
   return z
     .string()
-    .overwrite((text) => text.toWellFormed())
+    .overwrite((text) => text.toWellFormed().replaceAll('\0', '').normalize('NFC'))
     .trim()
     .min(1)
     .max(maxLength);

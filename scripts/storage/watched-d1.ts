@@ -10,6 +10,7 @@ export function watch(d1: D1Database) {
   const ran: Ran[] = [];
   const originals = new WeakMap<object, { statement: D1PreparedStatement; note: () => void }>();
   let beforeBatch: (() => Promise<void>) | undefined;
+  let failure: Error | undefined;
 
   const wrap = (statement: D1PreparedStatement, sql: string, values: unknown[]) => {
     const note = () => {
@@ -19,7 +20,7 @@ export function watch(d1: D1Database) {
       <Result>(run: () => Promise<Result>) =>
       () => {
         note();
-        return run();
+        return failure ? Promise.reject(failure) : run();
       };
     const wrapped = {
       bind: (...bound: unknown[]) => wrap(statement.bind(...bound), sql, bound),
@@ -43,6 +44,7 @@ export function watch(d1: D1Database) {
         return original;
       });
       for (const { note } of known) note();
+      if (failure) throw failure;
       return d1.batch(known.map(({ statement }) => statement));
     },
   } as unknown as D1Database;
@@ -50,6 +52,9 @@ export function watch(d1: D1Database) {
   return {
     d1: watched,
     ran,
+    failWith(error: Error) {
+      failure = error;
+    },
     interruptNextBatch(interrupt: () => Promise<void>) {
       beforeBatch = interrupt;
     },

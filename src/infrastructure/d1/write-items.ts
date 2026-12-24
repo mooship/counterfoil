@@ -1,6 +1,6 @@
 import { getTableColumns } from 'drizzle-orm';
 import type { NewId } from '#application/ports/new-id.ts';
-import { type CheckedWrite, titlesDeletedBy } from '#application/writes.ts';
+import { type CheckedWrite, type Expectations, expectationsOf } from '#application/writes.ts';
 import { type Change, type ChangeEntity, recordIdOf } from '#domain/change.ts';
 import { stubs, suggestions, tasteRules, titles, viewings } from './schema.ts';
 
@@ -17,8 +17,7 @@ export const columnNames = (entity: ChangeEntity): string[] =>
 
 type Row = Record<string, unknown>;
 
-/** `write` is the place of its write in the batch, and `change` the ID of its audit row. */
-type Item = { write: number; change: string; id: string };
+type Item = { writeId: string; id: string };
 
 function toRow(entity: ChangeEntity, record: Readonly<Row> | null): Row | null {
   if (!record) return null;
@@ -36,13 +35,12 @@ function itemsOf<Entity extends ChangeEntity, Value extends object>(
   entity: Entity,
   list: (change: Extract<Change, { entity: Entity }>) => readonly Value[],
 ): (Item & Value)[] {
-  return writes.flatMap(({ changes }, write) =>
+  return writes.flatMap(({ writeId, changes }) =>
     changes
       .filter((change): change is Extract<Change, { entity: Entity }> => change.entity === entity)
       .flatMap((change) =>
         list(change).map((value) => ({
-          write,
-          change: change.id,
+          writeId,
           id: recordIdOf(change),
           ...value,
         })),
@@ -58,6 +56,12 @@ export function itemsIn(writes: readonly CheckedWrite[], newId: NewId) {
     ]);
   const named = (names: readonly string[], createdAt: Date) =>
     names.map((name) => ({ name, nameId: newId(), at: createdAt.getTime() }));
+  const expected = <Value extends object>(list: (from: Expectations) => readonly Value[]) =>
+    writes.flatMap((write) =>
+      list(expectationsOf(write)).map((value) => ({ writeId: write.writeId, ...value })),
+    );
+  const withoutOthers = (which: 'deleted' | 'otherKind') =>
+    expected((from) => from[which].map((id) => ({ id, own: from.own })));
 
   return {
     records: {
@@ -67,37 +71,49 @@ export function itemsIn(writes: readonly CheckedWrite[], newId: NewId) {
       suggestion: records('suggestion'),
       taste_rule: records('taste_rule'),
     },
-    audit: writes.flatMap(({ changes }, write) => {
-      const writeId = newId();
-      return changes.map((change) => ({
+    audit: writes.flatMap(({ writeId, changes }) =>
+      changes.map((change) => ({
         ...change,
-        write,
         writeId,
         entityId: recordIdOf(change),
         createdAt: change.createdAt.getTime(),
-      }));
-    }),
-    /** `with` is everything in the same write, which may delete what hangs on the title. */
-    deletedTitles: writes.flatMap((checked, write) =>
-      titlesDeletedBy(checked).map((id) => ({ write, id, with: checked.changes.map(recordIdOf) })),
+      })),
     ),
-    undone: writes.flatMap(({ changes: [first], undoes }, write) =>
-      undoes.map((id) => ({ write, change: first.id, id, at: first.createdAt.getTime() })),
+    expected: {
+      existing: expected(({ existing }) => existing.map((id) => ({ id }))),
+      deleted: withoutOthers('deleted'),
+      otherKind: withoutOthers('otherKind'),
+      viewed: expected(({ viewed }) =>
+        viewed.map(({ titleId, hasSeason }) => ({
+          id: titleId,
+          kind: hasSeason ? 'series' : 'film',
+        })),
+      ),
+    },
+    undone: writes.flatMap(({ writeId, changes: [first], undoes }) =>
+      undoes.map((id) => ({ writeId, id, at: first.createdAt.getTime() })),
     ),
-    /** `keep` has the links each record is to have, to find those to remove, and `add` has them one by one. */
+    /**
+     * `had` and `keep` are the links of each record before and after, to find those
+     * that have changed and those to remove, and `add` has the latter one by one.
+     */
     links: {
       genres: {
-        keep: itemsOf(writes, 'title', ({ after }) => [{ keep: after?.genres ?? [] }]),
+        records: itemsOf(writes, 'title', ({ before, after }) => [
+          { had: before?.genres ?? [], keep: after?.genres ?? [] },
+        ]),
         add: itemsOf(writes, 'title', ({ after, createdAt }) =>
           named(after?.genres ?? [], createdAt),
         ),
       },
       tags: {
-        keep: itemsOf(writes, 'stub', ({ after }) => [{ keep: after?.tags ?? [] }]),
+        records: itemsOf(writes, 'stub', ({ after }) => [{ keep: after?.tags ?? [] }]),
         add: itemsOf(writes, 'stub', ({ after, createdAt }) => named(after?.tags ?? [], createdAt)),
       },
       externalIds: {
-        keep: itemsOf(writes, 'title', ({ after }) => [{ keep: after?.externalIds ?? [] }]),
+        records: itemsOf(writes, 'title', ({ before, after }) => [
+          { had: before?.externalIds ?? [], keep: after?.externalIds ?? [] },
+        ]),
         add: itemsOf(writes, 'title', ({ after, createdAt }) =>
           (after?.externalIds ?? []).map((own) => ({ ...own, at: createdAt.getTime() })),
         ),

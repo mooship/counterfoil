@@ -1,15 +1,17 @@
 import { type Change, recordIdOf } from '#domain/change.ts';
-import type { LibraryRecord, SaveResult, StoredResponse, Write } from '../ports/library.ts';
+import type { KeyedRequest, LibraryRecord, SaveResult, Write } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import {
   type CheckedWrite,
   checkedWrites,
   claimsOf,
+  clashing,
+  contestedBy,
+  currentOf,
+  expectationsOf,
   recordIn,
-  refusal,
-  titlesDeletedBy,
 } from '../writes.ts';
-import { checkRelations, type InMemoryState } from './state.ts';
+import { type Answer, checkRelations, type InMemoryState, recordsOf } from './state.ts';
 
 function isUnchanged(change: Change, now: LibraryRecord | undefined): boolean {
   if (change.entity === 'stub' && now?.entity === 'stub') {
@@ -18,42 +20,48 @@ function isUnchanged(change: Change, now: LibraryRecord | undefined): boolean {
   return JSON.stringify(change.before) === JSON.stringify(now?.record ?? null);
 }
 
-function isTaken(change: Change, others: Iterable<LibraryRecord>): boolean {
+function isTaken(change: Change, { records }: InMemoryState): boolean {
   const after = recordIn(change, 'after');
   if (!after) return false;
   const claims = claimsOf(after);
-  return [...others].some(
+  return [...records.values()].some(
     (other) =>
       other.record.id !== after.record.id &&
       claimsOf(other).some((claim) => claims.includes(claim)),
   );
 }
 
-function wouldOrphan(write: CheckedWrite, others: Iterable<LibraryRecord>): boolean {
-  const deletedTitles = titlesDeletedBy(write);
-  const ownIds = write.changes.map(recordIdOf);
-  return [...others].some(
-    ({ record }) =>
-      'titleId' in record && deletedTitles.includes(record.titleId) && !ownIds.includes(record.id),
+function meetsExpectations(write: CheckedWrite, state: InMemoryState): boolean {
+  const { existing, deleted, otherKind, viewed, own } = expectationsOf(write);
+  const titles = new Map(recordsOf(state, 'title').map((title) => [title.id, title]));
+  const stubs = recordsOf(state, 'stub');
+  const hanging = [...stubs, ...recordsOf(state, 'suggestion')];
+  const titleOfStub = new Map(stubs.map(({ id, titleId }) => [id, titleId]));
+  return (
+    existing.every((titleId) => titles.has(titleId)) &&
+    !hanging.some(({ id, titleId }) => deleted.includes(titleId) && !own.includes(id)) &&
+    !recordsOf(state, 'viewing').some(
+      ({ id, stubId }) => otherKind.includes(titleOfStub.get(stubId) ?? '') && !own.includes(id),
+    ) &&
+    viewed.every(({ titleId, hasSeason }) => (titles.get(titleId)?.kind === 'series') === hasSeason)
   );
 }
 
-function isRefused(write: CheckedWrite, { records, changes }: InMemoryState): boolean {
+function isRefused(write: CheckedWrite, state: InMemoryState): boolean {
+  const recorded = new Map(state.changes.map((change) => [change.id, change]));
   return (
     write.changes.some(
       (change) =>
-        !isUnchanged(change, records.get(recordIdOf(change))) || isTaken(change, records.values()),
+        recorded.has(change.id) ||
+        !isUnchanged(change, state.records.get(recordIdOf(change))) ||
+        isTaken(change, state),
     ) ||
-    wouldOrphan(write, records.values()) ||
-    write.undoes.some((id) => changes.find((change) => change.id === id)?.undoneAt !== null)
+    !meetsExpectations(write, state) ||
+    write.undoes.some((id) => recorded.get(id)?.undoneAt !== null)
   );
 }
 
-function applied(
-  state: InMemoryState,
-  { changes, undoes }: CheckedWrite,
-  writeId: string,
-): InMemoryState {
+function applied(state: InMemoryState, { writeId, changes, undoes }: CheckedWrite): InMemoryState {
   const records = new Map(state.records);
   for (const change of changes) {
     const after = recordIn(change, 'after');
@@ -73,31 +81,47 @@ function applied(
   };
 }
 
-/** The state after saving, or the same state if nothing was written. Throws before changing any. */
+function resultsOf(state: InMemoryState, answers: readonly Answer[]) {
+  const made = new Set(state.changes.map(({ writeId }) => writeId));
+  return answers.map(({ writeId, contested }) =>
+    made.has(writeId)
+      ? ({ saved: true, writeId } as const)
+      : ({ saved: false, current: currentOf(contested, [...state.records.values()]) } as const),
+  );
+}
+
+/** What happened when this request was first sent, unless it is new or its key has expired. */
+export function findRepeat(
+  state: InMemoryState,
+  { key, requestHash, createdAt }: KeyedRequest,
+): Exclude<SaveResult, { outcome: 'done' }> | null {
+  const first = state.requests.get(key);
+  if (!first || first.request.expiresAt <= createdAt) return null;
+  if (first.request.requestHash !== requestHash) return { outcome: 'key_reused' };
+  return { outcome: 'repeated', results: resultsOf(state, first.answers) };
+}
+
+/** The state after saving. Throws before changing any. */
 export function save(
   state: InMemoryState,
   newId: NewId,
   unchecked: readonly Write[],
-  response?: StoredResponse,
+  request?: KeyedRequest,
 ): { state: InMemoryState; result: SaveResult } {
-  const writes = checkedWrites(unchecked);
-  const stored = response && state.responses.get(response.key);
-  if (stored && stored.expiresAt > response.createdAt) {
-    return { state, result: { outcome: 'answered_before', stored } };
-  }
+  const writes = checkedWrites(unchecked, newId);
+  const repeat = request && findRepeat(state, request);
+  if (repeat) return { state, result: repeat };
 
-  const refused = new Set(writes.filter((write) => isRefused(write, state)));
-  let next = state;
-  for (const write of writes) if (!refused.has(write)) next = applied(next, write, newId());
+  const clashes = clashing(writes);
+  const admitted = writes.filter((write) => !clashes.has(write) && !isRefused(write, state));
+  const answers = writes.map((write) => ({
+    writeId: write.writeId,
+    contested: contestedBy(write),
+  }));
+  let next = admitted.reduce(applied, state);
   checkRelations(next);
-  if (response && refused.size === 0) {
-    const asStored = { ...response, response: JSON.parse(JSON.stringify(response.response)) };
-    next = { ...next, responses: new Map(next.responses).set(response.key, asStored) };
+  if (request) {
+    next = { ...next, requests: new Map(next.requests).set(request.key, { request, answers }) };
   }
-
-  const records = [...next.records.values()];
-  const results = writes.map((write) =>
-    refused.has(write) ? refusal(write, records) : ({ saved: true } as const),
-  );
-  return { state: next, result: { outcome: 'done', results } };
+  return { state: next, result: { outcome: 'done', results: resultsOf(next, answers) } };
 }

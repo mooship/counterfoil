@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import type { ChangeLog, RecordedChange } from '#application/ports/change-log.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import { changeSchema } from '#domain/change.ts';
+import { withSafeErrors } from './safe-errors.ts';
 import { changes } from './schema.ts';
 
 function toChange(row: typeof changes.$inferSelect): RecordedChange {
@@ -11,7 +12,7 @@ function toChange(row: typeof changes.$inferSelect): RecordedChange {
 
 export function createD1ChangeLog(d1: D1Database): ChangeLog {
   const db = drizzle(d1);
-  return {
+  return withSafeErrors({
     async findChange(id) {
       const row = await db.select().from(changes).where(eq(changes.id, id)).get();
       return row ? toChange(row) : null;
@@ -41,5 +42,5 @@ export function createD1ChangeLog(d1: D1Database): ChangeLog {
         .limit(size + 1);
       return toPage(rows.map(toChange), size, ({ id }) => ({ sortedBy: null, id }));
     },
-  };
+  });
 }

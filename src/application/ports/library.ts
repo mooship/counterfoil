@@ -49,24 +49,37 @@ type RecordOf<OneChange> = OneChange extends Change
 export type LibraryRecord = RecordOf<Change>;
 
 export type WriteResult =
-  | { saved: true }
-  /** Something else changed first. These are the records in question as they are now, if they still exist. */
+  /** The write ID finds what was written, through `ChangeLog.findWrite`. */
+  | { saved: true; writeId: string }
+  /**
+   * Something else changed first. These are the records in question, as they are
+   * now and if they still exist, oldest first.
+   */
   | { saved: false; current: LibraryRecord[] };
 
-/** What was answered to a request with an idempotency key, for when it is sent again. */
-export type StoredResponse = {
+/** A request that may be sent again, such as after its answer was lost. */
+export type KeyedRequest = {
   key: string;
+  /** Stands for all that the request says, to tell another request with the same key. */
   requestHash: string;
-  /** Anything that JSON can hold. */
-  response: unknown;
   createdAt: Date;
   expiresAt: Date;
 };
 
 export type SaveResult =
   | { outcome: 'done'; results: WriteResult[] }
-  /** The key was used first by another request, so nothing was written. */
-  | { outcome: 'answered_before'; stored: StoredResponse };
+  /** The same request came before. Nothing was written now, and this is what happened then. */
+  | { outcome: 'repeated'; results: WriteResult[] }
+  /** Another request came before with this key. Nothing was written. */
+  | { outcome: 'key_reused' };
+
+type NameMatches = {
+  entries: LibraryEntry[];
+  /** Whether more titles hold these words than were looked at, so that one may be missing. */
+  isCutShort: boolean;
+};
+
+export const MAX_NAME_MATCHES = 50;
 
 export type Library = {
   /** One result for each ID, in the same order. */
@@ -75,21 +88,26 @@ export type Library = {
   findEntriesByExternalId(ids: readonly ExternalId[]): Promise<(LibraryEntry | null)[]>;
   /**
    * For each name, every title called that, give or take case, diacritics and
-   * punctuation. Which one is meant, such as by its year, is for the caller.
+   * punctuation. Which one is meant, such as by its year, is for the caller. At most
+   * `MAX_NAME_MATCHES` titles that hold the words are looked at for each name.
    */
-  matchNames(names: readonly string[]): Promise<LibraryEntry[][]>;
+  matchNames(names: readonly string[]): Promise<NameMatches[]>;
   /** By newest viewing, then those with no dated viewing, newest stub first. */
   listStubs(filter: StubFilter, page: PageRequest): Promise<Page<ListedStub>>;
   /** Dated viewings only, newest first. */
   listViewings(page: PageRequest): Promise<Page<ListedViewing>>;
   /**
    * Makes each change and records it, which cannot be done separately. The changes
-   * of one write are recorded under one new write ID. A write is refused if a record
-   * is no longer as its `before` says, or a title it deletes has gained a stub or
-   * suggestion. `response` is stored
-   * with the writes, but only if none was refused: if one was, store the response
-   * that says so by saving it with no writes.
+   * of one write are recorded under one new write ID, and a change ID is used once.
+   *
+   * A write is refused if anything it relies on has changed: a record is no longer as
+   * its `before` says, its title has gone or changed kind, a title to be deleted has
+   * gained a stub or suggestion, or another record has what only one may have.
+   *
+   * The key of a request is used up whatever becomes of its writes. A save with no
+   * writes is allowed, and uses up the key too.
    */
-  save(writes: readonly Write[], response?: StoredResponse): Promise<SaveResult>;
-  findResponse(key: string, now: Date): Promise<StoredResponse | null>;
+  save(writes: readonly Write[], request?: KeyedRequest): Promise<SaveResult>;
+  /** What `save` would answer if this request came before, and null if it is new. */
+  findRepeat(request: KeyedRequest): Promise<Exclude<SaveResult, { outcome: 'done' }> | null>;
 };

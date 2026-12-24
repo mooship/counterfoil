@@ -1,7 +1,8 @@
 import { eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
-import type { Library, LibraryEntry } from '#application/ports/library.ts';
-import { isSameName, wordsIn } from '#domain/search-text.ts';
+import { z } from 'zod';
+import { type Library, type LibraryEntry, MAX_NAME_MATCHES } from '#application/ports/library.ts';
+import { nameKey, wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
 import { titleSchema } from '#domain/title.ts';
@@ -41,6 +42,15 @@ async function readEntries(db: DrizzleD1Database, titleIds: SQL): Promise<Librar
   });
 }
 
+type Candidate = {
+  key: string;
+  id: string;
+  name: string;
+  originalName: string | null;
+  /** JSON, as this is read without Drizzle's columns. */
+  alternativeNames: string;
+};
+
 type EntryReader = Pick<
   Library,
   'findEntries' | 'findEntryOfViewing' | 'findEntriesByExternalId' | 'matchNames'
@@ -77,40 +87,43 @@ export function createEntryReader(db: DrizzleD1Database): EntryReader {
     },
 
     async matchNames(names) {
-      // The index finds names that contain these words. Whether they are the whole name is checked after.
-      const phrases = names.flatMap((name) => {
-        const words = wordsIn(name);
-        return words.length > 0 ? `{names alternative_names} : "${words.join(' ')}"` : [];
-      });
-      const candidates = await db
-        .select({
-          id: titles.id,
-          name: titles.name,
-          originalName: titles.originalName,
-          alternativeNames: titles.alternativeNames,
-        })
-        .from(titles)
-        .where(
-          inArray(
-            titles.id,
-            sql`(
-              select title_id from json_each(${JSON.stringify(phrases)}) as phrase
-              join title_search on title_search match phrase.value
-              join title_search_rows on title_search_rows.row_number = title_search.rowid
-            )`,
-          ),
-        );
-      const idsByName = names.map((name) =>
-        candidates
-          .filter((title) =>
-            [title.name, title.originalName ?? '', ...title.alternativeNames].some((own) =>
-              isSameName(own, name),
-            ),
-          )
-          .map(({ id }) => id),
+      const phrases = new Map(
+        names.map((name) => [nameKey(name), wordsIn(name).join(' ')] as const),
       );
-      const entries = await readEntries(db, valuesOf([...new Set(idsByName.flat())]));
-      return idsByName.map((ids) => entries.filter(({ title }) => ids.includes(title.id)));
+      phrases.delete('');
+      // The index finds names that hold these words, the shortest names first. Whether the
+      // words are the whole name is checked after.
+      const candidates = await db.all<Candidate>(sql`
+        select phrase.value ->> 0 as key, titles.id, titles.name,
+          titles.original_name as originalName, titles.alternative_names as alternativeNames
+        from json_each(${JSON.stringify([...phrases])}) as phrase
+        cross join title_search_rows on title_search_rows.row_number in (
+          select rowid from title_search
+          where title_search match '{names alternative_names} : "' || (phrase.value ->> 1) || '"'
+          order by rank limit ${MAX_NAME_MATCHES + 1}
+        )
+        cross join titles on titles.id = title_search_rows.title_id
+      `);
+      const foundFor = (name: string) => {
+        const found = candidates.filter(({ key }) => key === nameKey(name));
+        const ids = found
+          .filter(({ key, name: main, originalName, alternativeNames }) =>
+            [main, originalName ?? '', ...z.array(z.string()).parse(JSON.parse(alternativeNames))]
+              .map(nameKey)
+              .includes(key),
+          )
+          .map(({ id }) => id)
+          .slice(0, MAX_NAME_MATCHES);
+        return { ids, isCutShort: found.length > MAX_NAME_MATCHES };
+      };
+
+      const matches = names.map(foundFor);
+      const ids = [...new Set(matches.flatMap((match) => match.ids))];
+      const entries = ids.length > 0 ? await readEntries(db, valuesOf(ids)) : [];
+      return matches.map((match) => ({
+        entries: entries.filter(({ title }) => match.ids.includes(title.id)),
+        isCutShort: match.isCutShort,
+      }));
     },
   };
 }

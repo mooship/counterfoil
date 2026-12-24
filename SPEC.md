@@ -272,7 +272,8 @@ Rules:
 - A write and its `changes` row go in the same D1 batch.
 - `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there. The rows of one write share a `write_id`, so that they can be undone together.
 - `stubs.version` provides optimistic concurrency. A stale write returns a conflict with the current record. A viewing is always written together with its stub, so the stub's version guards its viewings too.
-- FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores diacritics, so "Shogun" finds "Shōgun".
+- FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores accents on Latin letters, so "Shogun" finds "Shōgun". In other scripts a mark can make another letter, so marks are kept there as part of the word.
+- A request with an idempotency key uses it up in the same batch as its writes, whatever becomes of them. `response` records what became of each write, so a repeat gets the same answer. The same key with a different `request_hash` is refused.
 - The free plan allows 50 D1 queries per Worker invocation. Batch tools must use set-based queries, never one query per item. Tests assert the query count for a full batch of 25.
 - FTS query input is escaped and never passed through as raw syntax.
 - Migrations are forward-only and reviewed as SQL. D1's own export refuses a database with FTS5 tables, so the JSON export (15.4) is the supported way to move or restore a library.

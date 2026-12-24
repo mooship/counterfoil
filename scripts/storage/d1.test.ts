@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { Write } from '#application/ports/library.ts';
@@ -60,10 +61,13 @@ function fullWrite(place: number): { create: Write; update: () => Write; titleId
   };
 }
 
-const responseTo = (key: string) => ({
+function fullTitleId({ changes }: Write): string {
+  return changes[0]?.after?.id ?? '';
+}
+
+const requestWith = (key: string) => ({
   key,
   requestHash: 'hash',
-  response: {},
   createdAt: new Date(1000),
   expiresAt: new Date(2000),
 });
@@ -89,24 +93,24 @@ test('a request that reads and writes 25 items stays far below the query limit',
     ),
     names: await queriesFor(() => library.matchNames(titleIds.map((_, place) => `Title ${place}`))),
     suggestions: await queriesFor(() => storage.taste.findSuggestions(titleIds)),
-    response: await queriesFor(() => library.findResponse('key', new Date(0))),
+    repeat: await queriesFor(() => library.findRepeat(requestWith('key'))),
   };
   const undoes = creations.map(({ changes }) => changes[0]?.id ?? '');
   const updates = items.map(({ update }, place) => ({
     ...update(),
     undoes: undoes.slice(place, place + 1),
   }));
-  const updating = await queriesFor(() => library.save(updates, responseTo('key')));
+  const updating = await queriesFor(() => library.save(updates, requestWith('key')));
   const refusing = await queriesFor(async () => {
     const saved = await library.save(
       items.map(({ update }) => update()),
-      responseTo('other'),
+      requestWith('other'),
     );
     expect(saved).toMatchObject({ results: items.map(() => ({ saved: false })) });
   });
 
-  expect(reads).toEqual({ entries: 4, externalIds: 4, names: 5, suggestions: 1, response: 1 });
-  expect({ creating, updating, refusing }).toEqual({ creating: 19, updating: 21, refusing: 26 });
+  expect(reads).toEqual({ entries: 4, externalIds: 4, names: 5, suggestions: 1, repeat: 1 });
+  expect({ creating, updating, refusing }).toEqual({ creating: 19, updating: 21, refusing: 25 });
   const everyRead = Object.values(reads).reduce((total, count) => total + count);
   expect(everyRead + refusing).toBeLessThanOrEqual(QUERY_LIMIT);
 });
@@ -144,7 +148,10 @@ test('of writers that all start from the same stub, one wins and the rest leave 
   const winners = writes.filter((_, place) => results[place]?.saved);
   expect(winners).toHaveLength(1);
   const [winner] = winners;
-  const current = [{ entity: 'stub', record: winner?.after }];
+  const current = [
+    { entity: 'title', record: title },
+    { entity: 'stub', record: winner?.after },
+  ];
   expect(results.filter((result) => !result?.saved)).toEqual(
     Array.from({ length: 9 }, () => ({ saved: false, current })),
   );
@@ -175,11 +182,15 @@ test('a write that lands at the last moment is not overwritten, and the late one
 
   const saved = await storage.library.save(
     items.map(({ update }) => update()),
-    responseTo('key'),
+    requestWith('key'),
   );
 
   expect(saved).toMatchObject({ results: [{ saved: false }, { saved: false }] });
-  expect(await readLibrary(local.d1)).toEqual(afterRival);
+  const { idempotency_keys: claimed, ...rest } = Object.fromEntries(await readLibrary(local.d1));
+  const { idempotency_keys: _none, ...expected } = Object.fromEntries(afterRival ?? []);
+  expect(rest).toEqual(expected);
+  // The key is used up all the same, so that a repeat is told what happened.
+  expect(claimed).toHaveLength(1);
 });
 
 test('a title is not deleted if it gains a suggestion at the last moment', async () => {
@@ -197,19 +208,67 @@ test('a title is not deleted if it gains a suggestion at the last moment', async
   ]);
 });
 
-test('of requests sent at once with one key, one writes and the rest get its answer', async () => {
-  const writes = Array.from({ length: 10 }, () =>
-    make.creation({ tasteRules: [make.tasteRule()] }),
-  );
+test('a write sent again leaves every table as it was', async () => {
+  const { create, update } = fullWrite(1);
+  await saveAll(storage.library, [create]);
+  const first = { ...update(), undoes: [create.changes[0]?.id ?? ''] };
+  await saveAll(storage.library, [first]);
+  const [entry] = await storage.library.findEntries([fullTitleId(create)]);
+  if (!entry?.stub) throw new Error('There is no stub');
+  await saveAll(storage.library, [
+    { changes: [make.edit(entry.stub, { reaction: 'Newer', tags: ['newer'] }).change] },
+  ]);
+  const { idempotency_keys: _none, ...before } = Object.fromEntries(await readLibrary(local.d1));
 
-  const saved = await Promise.all(
-    writes.map((write) => storage.library.save([write], responseTo('key'))),
-  );
+  for (const key of [undefined, 'key']) {
+    for (const write of [first, create]) {
+      const saved = await storage.library.save(
+        [write],
+        key === undefined ? undefined : requestWith(`${key} ${write.changes[0]?.id}`),
+      );
+      expect(saved).toMatchObject({ outcome: 'done', results: [{ saved: false }] });
+    }
+    const { idempotency_keys: _keys, ...after } = Object.fromEntries(await readLibrary(local.d1));
+    expect(after).toEqual(before);
+  }
+});
 
-  expect(saved.filter(({ outcome }) => outcome === 'done')).toHaveLength(1);
-  expect(saved.filter(({ outcome }) => outcome === 'answered_before')).toHaveLength(9);
-  const { items } = await storage.taste.listTasteRules({ active: true }, { limit: 100 });
-  expect(items).toHaveLength(1);
+test('an error says what failed and nothing of what was searched for or written', async () => {
+  const title = make.title();
+  await saveAll(storage.library, [make.creation({ title, stub: make.stub(title) })]);
+  const secret = 'private words';
+  const breakages: [string, () => Promise<unknown>][] = [
+    ['listStubs', () => storage.library.listStubs({ text: secret }, { limit: 1 })],
+    ['matchNames', () => storage.library.matchNames([secret])],
+    ['findRepeat', () => storage.library.findRepeat(requestWith(secret))],
+    [
+      'save',
+      () =>
+        storage.library.save([make.creation({ tasteRules: [make.tasteRule({ text: secret })] })]),
+    ],
+    ['listChanges', () => storage.changeLog.listChanges({ recordId: secret }, { limit: 1 })],
+    ['findTasteRule', () => storage.taste.findTasteRule(secret)],
+  ];
+  const broken = watch(local.d1);
+  broken.failWith(new Error(`D1_ERROR: near "${secret}": SQLITE_ERROR`, { cause: secret }));
+  storage = createD1Storage(broken.d1);
+
+  for (const [name, work] of breakages) {
+    const error = await work().then(
+      () => null,
+      (thrown: Error) => thrown,
+    );
+    expect(error?.message).toContain(name);
+    expect(error?.message).toContain('SQLITE_ERROR');
+    expect(inspect(error, { depth: 10, showHidden: true })).not.toContain(secret);
+  }
+
+  await local.d1.prepare('UPDATE titles SET alternative_names = \'[7, "private words"]\'').run();
+  const invalid = await createD1Storage(local.d1)
+    .library.findEntries([title.id])
+    .catch((thrown: Error) => thrown);
+  expect(invalid).toBeInstanceOf(Error);
+  expect(inspect(invalid, { depth: 10, showHidden: true })).not.toContain(secret);
 });
 
 test('no text at all is an error or acts as search syntax', async () => {
@@ -330,6 +389,13 @@ test('a page of any list reads a small part of a library of 2,000 titles', async
     expect(query.sql).toMatch(/limit \?/i);
     expect([name, (await rowsRead(query)) < 1000]).toEqual([name, true]);
   }
+
+  watched.ran.length = 0;
+  const matches = await library.matchNames(Array.from({ length: 25 }, () => 'title'));
+  expect(matches.every(({ isCutShort }) => isCutShort)).toBe(true);
+  let rowsMatched = 0;
+  for (const query of watched.ran) rowsMatched += await rowsRead(query);
+  expect(rowsMatched).toBeLessThan(5000);
 
   // Someone typing asks for many of these.
   for (const [text, count] of [
