@@ -18,6 +18,12 @@ Look for:
 4. The same knowledge in two places: rules, limits, schemas, error codes or messages.
 5. Weak tests: ones that would pass with the feature broken, repeat the implementation, or depend on time, order or the network. Break the code in your copy and see whether a test notices.
 6. Guardrails weakened without the `needs-owner` label, such as a loosened lint rule or an edit to SPEC.md sections 14 or 18.
+7. For a migration or query:
+   - upgrading a database that already holds data loses or changes none of it, and the deployed version still works on the new schema;
+   - the Drizzle schema and the SQL agree, and no migration already on `main` has changed;
+   - destructive SQL is reported, and a column or table is dropped only after a merge that stopped using it is live;
+   - triggers survive a table rebuild, and the search index stays in step;
+   - queries use an index and a limit, and batches stay within the query limit.
 
 Report each finding with:
 

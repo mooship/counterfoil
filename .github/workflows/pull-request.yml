@@ -43,7 +43,7 @@ jobs:
     permissions:
       pull-requests: write # to add the label; no code is checked out in this job
     steps:
-      - name: Label changes that only the owner may merge
+      - name: Label changes to guardrails
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -52,6 +52,6 @@ jobs:
           # The API lists at most 3000 files, so a larger change is labelled without looking.
           count=$(gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .changed_files)
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files" --jq '.[] | .filename, .previous_filename // empty')
-          if [ "$count" -ge 3000 ] || grep -E '^(coverage-policy\.ts|\.github/)|(^|/)(AGENTS\.md|CLAUDE\.md|\.claude/)' <<< "$files"; then
+          if [ "$count" -ge 3000 ] || grep -E '^(coverage-policy\.ts|biome\.json|\.github/)|(^|/)(AGENTS\.md|CLAUDE\.md|\.claude/)' <<< "$files"; then
             gh api --silent "repos/$GH_REPO/issues/$NUMBER/labels" -f 'labels[]=needs-owner'
           fi
