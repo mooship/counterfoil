@@ -26,8 +26,7 @@ function cleaned(text: string): string {
     .toWellFormed()
     .replaceAll('\t', ' ')
     .replace(/[^\P{Cc}\n]/gu, '');
-  // Joined before as well, so that what is judged is what will be read back.
-  return withoutInvisible(printed.normalize('NFC')).normalize('NFC');
+  return withoutInvisible(printed);
 }
 
 /** Text of one line. */

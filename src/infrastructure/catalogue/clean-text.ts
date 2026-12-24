@@ -54,8 +54,9 @@ function cut(text: string, length: number): string {
 export function cleanText(text: string, maxLength: number): string {
   const visible = cut(text, maxLength * READ_PER_KEPT)
     .toWellFormed()
-    .replace(BREAKS, ' ');
-  const printed = withoutInvisible(visible).replace(PILED_MARKS, '$1').replace(COMMENT, '');
+    .replace(BREAKS, ' ')
+    .replace(PILED_MARKS, '$1');
+  const printed = withoutInvisible(visible).replace(COMMENT, '');
   const cleaned = withoutTags(printed).replace(/\s+/g, ' ').trim().normalize('NFC');
   return cut(cleaned, maxLength).trim();
 }

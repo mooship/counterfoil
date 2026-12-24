@@ -50,13 +50,15 @@ test('a line or paragraph separator is a space in text of one line', () => {
 test.each([
   ['Latin letters', 'a\u200Cb\u200Dc', 'abc'],
   ['an accented letter', 'cafe\u0301\u200C', 'caf\u00E9'],
+  ['an accent that joins its letter once cleaned', 'a\u200B\u0308\u200D', '\u00E4'],
+  ['marks that change places once cleaned', '\u0301\u200D\u200C\u094D\u200D', '\u094D\u0301'],
   ['Greek and Cyrillic', 'α\u200Cβ ж\u200Dд', 'αβ жд'],
   ['Han', '東\u200D京', '東京'],
 ])('a joiner is left out between %s, which do not need one', (_case, text, kept) => {
   expect(textSchema(100).parse(text)).toBe(kept);
 });
 
-test('cleaning text twice changes nothing', () => {
+test('cleaning text twice changes nothing', async () => {
   const piece = fc.constantFrom(
     ...['a', 'e', ' ', '\n', '\t', '1', '<', '\u0301', '\u0308', '\u034F', '\u200B'],
     ...['\u200C', '\u200D', '\u202E', '\u2028', '\u2029', '\uFE0F', '\u{E0067}', '\u{1F3F4}'],
@@ -67,7 +69,7 @@ test('cleaning text twice changes nothing', () => {
     fc.string({ unit: 'binary', maxLength: 8 }),
   );
 
-  fc.assert(
+  await fc.assert(
     fc.property(text, (written) => {
       for (const schema of [textSchema(100), proseSchema(100)]) {
         const once = schema.safeParse(written);

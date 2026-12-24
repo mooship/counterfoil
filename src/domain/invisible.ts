@@ -22,7 +22,8 @@ const JOINING_SCRIPTS = [
   ...['Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada'],
   ...['Malayalam', 'Sinhala', 'Myanmar', 'Khmer', 'Tibetan', 'Balinese', 'Javanese'],
 ];
-const JOINING = `[${JOINING_SCRIPTS.map((script) => `\\p{scx=${script}}`).join('')}]`;
+/** Not the accents that all scripts share, which Unicode lists under some of these too. */
+const JOINING = `(?![\\u0300-\\u036F])[${JOINING_SCRIPTS.map((script) => `\\p{scx=${script}}`).join('')}]`;
 const SPELT = '[\\p{L}\\p{M}]';
 const PICTURE = '[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F]';
 const JOINER = '[\\u200C\\u200D]';
@@ -39,7 +40,17 @@ const KEPT_JOINERS = [
 
 const KEPT_OR_STRAY_JOINER = new RegExp(`(${KEPT_JOINERS.join('|')})|${JOINER}`, 'gu');
 
-/** Leaves out what cannot be seen, except where an emoji or a script needs it. */
+/**
+ * Leaves out what cannot be seen, except where an emoji or a script needs it, and joins
+ * accents to their letters. Marks that something unseen kept apart change places once it
+ * has gone, which can leave a joiner with nothing to join. So this repeats until nothing
+ * changes, and cleaning the result again changes nothing either.
+ */
 export function withoutInvisible(text: string): string {
-  return text.replace(KEPT_OR_UNSEEN, '$1').replace(KEPT_OR_STRAY_JOINER, '$1');
+  const cleaned = text
+    .normalize('NFC')
+    .replace(KEPT_OR_UNSEEN, '$1')
+    .replace(KEPT_OR_STRAY_JOINER, '$1')
+    .normalize('NFC');
+  return cleaned === text ? text : withoutInvisible(cleaned);
 }
