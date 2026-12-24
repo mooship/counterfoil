@@ -1,17 +1,27 @@
 import type { PasskeyProof } from '#domain/passkey.ts';
-import type { ConfirmedAction } from '../ports/challenges.ts';
+import type { ChallengeReason, ConfirmedAction } from '../ports/challenges.ts';
 import type { Session } from '../ports/sign-in-store.ts';
 import { newChallenge } from './challenge.ts';
 import { checkPasskey } from './check-passkey.ts';
 import type { SignInPorts } from './ports.ts';
 
-/** Asks for a passkey before `action`. The answer is good for that action only, once. */
+const reasonFor = (
+  { id }: Session,
+  action: ConfirmedAction,
+  about: string | undefined,
+): ChallengeReason => ({ purpose: action, sessionId: id, ...(about !== undefined && { about }) });
+
+/**
+ * Asks for a passkey before `action`. The answer is good for that action only, once,
+ * and for nothing but what it is `about`.
+ */
 export async function askOwnerToConfirm(
   ports: SignInPorts,
   session: Session,
   action: ConfirmedAction,
+  about?: string,
 ): Promise<object> {
-  const challenge = await newChallenge(ports, { purpose: action, sessionId: session.id });
+  const challenge = await newChallenge(ports, reasonFor(session, action, about));
   return ports.ceremony.askForProof(challenge);
 }
 
@@ -24,7 +34,8 @@ export async function isConfirmedByOwner(
   session: Session,
   action: ConfirmedAction,
   proof: PasskeyProof,
+  about?: string,
 ): Promise<boolean> {
-  const passkey = await checkPasskey(ports, proof, { purpose: action, sessionId: session.id });
+  const passkey = await checkPasskey(ports, proof, reasonFor(session, action, about));
   return passkey !== undefined;
 }

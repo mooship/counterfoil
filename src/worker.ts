@@ -4,14 +4,20 @@ import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { type Configuration, readConfiguration } from '#infrastructure/configuration.ts';
+import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
+import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import { answerMcp } from '#mcp/answer.ts';
 
 declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      OAUTH_KV: KVNamespace;
+      ASSETS: Fetcher;
       AUTH_LIMITER: RateLimit;
+      MCP_LIMITER: RateLimit;
     }
   }
 }
@@ -31,17 +37,33 @@ const newId = createUuidV7({
 });
 
 function createInstance(configuration: Configuration) {
+  const { publicOrigin, redirectUris } = configuration;
+  const now = () => new Date();
+  const apps = createD1ConnectedAppStore(env.DB);
+  const oauth = createOAuth({
+    publicOrigin,
+    kv: env.OAUTH_KV,
+    apps,
+    redirectUris,
+    now,
+    answerMcp,
+  });
   return {
-    publicOrigin: configuration.publicOrigin,
-    signIn: {
+    publicOrigin,
+    oauth,
+    loadPage: async () => (await env.ASSETS.fetch(`${publicOrigin}/`)).text(),
+    ports: {
+      apps,
+      authorisation: oauth,
       store: createD1SignInStore(env.DB),
       ceremony: createPasskeyCeremony(configuration),
       challenges: createChallenges(configuration.setupToken),
       secrets: createSecrets(configuration.setupToken),
       newId,
-      now: () => new Date(),
+      now,
     },
     allowAttempt: async (key: string) => (await env.AUTH_LIMITER.limit({ key })).success,
+    allowMcpRequest: async (key: string) => (await env.MCP_LIMITER.limit({ key })).success,
   };
 }
 

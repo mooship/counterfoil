@@ -1,11 +1,13 @@
 /** Actions that need the owner's passkey again, however recently they signed in. */
-export type ConfirmedAction = 'add_passkey' | 'delete_passkey';
+export type ConfirmedAction = 'add_passkey' | 'delete_passkey' | 'connect_app';
 
 /** What a challenge is for. It is of no use for anything else, or in another session. */
 export type ChallengeReason = {
-  purpose: 'setup' | 'sign_in' | 'new_passkey' | ConfirmedAction;
+  purpose: 'setup' | 'sign_in' | 'new_passkey' | 'consent' | ConfirmedAction;
   /** Null before anyone has signed in. */
   sessionId: string | null;
+  /** What exactly it is for, if the purpose alone does not say. */
+  about?: string;
 };
 
 /**

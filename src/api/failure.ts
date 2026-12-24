@@ -4,10 +4,12 @@ import type { Session } from '#application/ports/sign-in-store.ts';
 
 const statuses = {
   invalid_input: 400,
+  app_refused: 400,
   not_signed_in: 401,
   wrong_origin: 403,
   passkey_refused: 403,
   setup_refused: 403,
+  consent_expired: 403,
   not_found: 404,
   last_passkey: 409,
   too_large: 413,
@@ -15,6 +17,8 @@ const statuses = {
   internal: 500,
   misconfigured: 503,
 } as const satisfies Record<ErrorCode, number>;
+
+export const failureStatus = <Code extends ErrorCode>(code: Code) => statuses[code];
 
 export type ApiEnvironment = {
   Variables: {
