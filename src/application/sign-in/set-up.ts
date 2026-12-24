@@ -1,6 +1,6 @@
 import type { NewPasskey } from '#domain/passkey.ts';
 import type { SetupUse } from '../ports/sign-in-store.ts';
-import { issueChallenge } from './challenge.ts';
+import { newChallenge } from './challenge.ts';
 import { makePasskey } from './make-passkey.ts';
 import type { SignInPorts } from './ports.ts';
 
@@ -15,9 +15,11 @@ async function openSetup(
   token: string,
 ): Promise<SetupUse | undefined> {
   const isRight = await secrets.isSetupToken(token);
+  const time = now();
   const use = {
     tokenHash: await secrets.hash(token),
-    reopenedAfter: new Date(now().getTime() - REOPENED_FOR_MS),
+    now: time,
+    reopenedAfter: new Date(time.getTime() - REOPENED_FOR_MS),
   };
   const isOpen = await store.isSetupOpen(use);
   return isRight && isOpen ? use : undefined;
@@ -26,7 +28,7 @@ async function openSetup(
 export async function startSetup(ports: SignInPorts, token: string): Promise<object | undefined> {
   if (!(await openSetup(ports, token))) return undefined;
   const existing = await ports.store.listPasskeys();
-  return issueChallenge(ports, await ports.ceremony.askForNew(existing), reason);
+  return ports.ceremony.askForNew(await newChallenge(ports, reason), existing);
 }
 
 /** Enrols a passkey without signing in, which is then the first thing it is used for. */

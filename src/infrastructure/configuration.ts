@@ -12,7 +12,9 @@ const environmentSchema = z.object({
   PUBLIC_ORIGIN: z.string().refine(isOrigin),
   CONTACT_URL: z.url({ protocol: /^(https|mailto)$/ }),
   WEB_ANALYTICS: z.enum(['on', 'off']),
-  SETUP_TOKEN: z.string().min(32),
+  // Just what `openssl rand -base64 32` prints. Challenges are signed with a key made from it,
+  // so a token that someone thought up could be guessed without ever asking the server.
+  SETUP_TOKEN: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
 });
 
 export type Configuration = {

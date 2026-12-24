@@ -342,15 +342,22 @@ const insertPasskey = (row: Row = {}) =>
     ...row,
   });
 
-test('a passkey, a session token and a used setup token are each there once', async () => {
-  const passkey = await insertPasskey({ credential_id: 'same', setup_token_hash: 'same' });
+test('a passkey, a session token, a used challenge and a used setup token are each there once', async () => {
+  const passkey = await insertPasskey({ credential_id: 'same' });
   await insertPasskey();
   await expect(insertPasskey({ credential_id: 'same' })).rejects.toThrow('UNIQUE');
-  await expect(insertPasskey({ setup_token_hash: 'same' })).rejects.toThrow('UNIQUE');
 
   const session = { passkey_id: passkey, token_hash: 'same', expires_at: 2 };
   await insert('sessions', session);
   await expect(insert('sessions', session)).rejects.toThrow('UNIQUE');
+
+  for (const sql of [
+    "INSERT INTO used_challenges VALUES ('same', 2, 1)",
+    "INSERT INTO used_setup_tokens VALUES ('same', 1)",
+  ]) {
+    await d1.prepare(sql).run();
+    await expect(d1.prepare(sql).run()).rejects.toThrow('UNIQUE');
+  }
 });
 
 test('a passkey counts in whole numbers, and is not deleted under its sessions', async () => {

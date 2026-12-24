@@ -1,6 +1,6 @@
 import type { PasskeyProof } from '#domain/passkey.ts';
 import type { Session } from '../ports/sign-in-store.ts';
-import { issueChallenge } from './challenge.ts';
+import { newChallenge } from './challenge.ts';
 import { checkPasskey } from './check-passkey.ts';
 import type { SignInPorts } from './ports.ts';
 
@@ -19,7 +19,7 @@ function expiryFrom(now: Date, createdAt: Date): Date {
 }
 
 export async function startSignIn(ports: SignInPorts): Promise<object> {
-  return issueChallenge(ports, await ports.ceremony.askForProof(), reason);
+  return ports.ceremony.askForProof(await newChallenge(ports, reason));
 }
 
 /** The token is for the owner's browser alone, and is not kept here. */

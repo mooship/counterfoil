@@ -1,12 +1,3 @@
-CREATE TABLE `auth_challenges` (
-	`challenge` text PRIMARY KEY NOT NULL,
-	`purpose` text NOT NULL,
-	`session_id` text,
-	`expires_at` integer NOT NULL,
-	`created_at` integer NOT NULL
-);
-
-CREATE INDEX `auth_challenges_expires_at` ON `auth_challenges` (`expires_at`);
 CREATE TABLE `passkeys` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
@@ -14,7 +5,6 @@ CREATE TABLE `passkeys` (
 	`public_key` text NOT NULL,
 	`counter` integer NOT NULL,
 	`transports` text NOT NULL,
-	`setup_token_hash` text,
 	`last_used_at` integer,
 	`created_at` integer NOT NULL,
 	`updated_at` integer NOT NULL,
@@ -23,7 +13,6 @@ CREATE TABLE `passkeys` (
 );
 
 CREATE UNIQUE INDEX `passkeys_credential_id` ON `passkeys` (`credential_id`);
-CREATE UNIQUE INDEX `passkeys_setup_token_hash` ON `passkeys` (`setup_token_hash`);
 CREATE TABLE `sessions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`token_hash` text NOT NULL,
@@ -41,4 +30,16 @@ CREATE TABLE `setup_reopenings` (
 	`created_at` integer NOT NULL,
 	CONSTRAINT "setup_reopenings_id" CHECK("setup_reopenings"."id" in ('reopened')),
 	CONSTRAINT "setup_reopenings_created_at" CHECK("setup_reopenings"."created_at" is null or (typeof("setup_reopenings"."created_at") = 'integer' and "setup_reopenings"."created_at" >= 0))
+);
+
+CREATE TABLE `used_challenges` (
+	`challenge` text PRIMARY KEY NOT NULL,
+	`expires_at` integer NOT NULL,
+	`created_at` integer NOT NULL
+);
+
+CREATE INDEX `used_challenges_expires_at` ON `used_challenges` (`expires_at`);
+CREATE TABLE `used_setup_tokens` (
+	`token_hash` text PRIMARY KEY NOT NULL,
+	`created_at` integer NOT NULL
 );

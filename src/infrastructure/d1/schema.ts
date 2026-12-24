@@ -9,7 +9,6 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
-import type { ChallengePurpose } from '#application/ports/sign-in-store.ts';
 import { type Actor, actorSchema, type ChangeEntity } from '#domain/change.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import { type Status, statusSchema } from '#domain/status.ts';
@@ -333,14 +332,11 @@ export const passkeys = sqliteTable(
     publicKey: text('public_key').notNull(),
     counter: integer('counter').notNull(),
     transports: text('transports', { mode: 'json' }).$type<string[]>().notNull(),
-    /** Of the setup token that enrolled it, so that the same token cannot enrol another. */
-    setupTokenHash: text('setup_token_hash'),
     lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
     ...timestamps(),
   },
   (table) => [
     uniqueIndex('passkeys_credential_id').on(table.credentialId),
-    uniqueIndex('passkeys_setup_token_hash').on(table.setupTokenHash),
     check('passkeys_counter', wholeNumber(table.counter, sql`>= 0`)),
     check('passkeys_transports', sql`json_valid(${table.transports})`),
   ],
@@ -363,19 +359,22 @@ export const sessions = sqliteTable(
   ],
 );
 
-export const authChallenges = sqliteTable(
-  'auth_challenges',
+/** Only those answered with a good passkey, kept until they would have expired. */
+export const usedChallenges = sqliteTable(
+  'used_challenges',
   {
     challenge: text('challenge').primaryKey(),
-    /** What it was asked for, which is all that it can be used for. */
-    purpose: text('purpose').$type<ChallengePurpose>().notNull(),
-    /** Not a foreign key: a challenge may outlive its session, but is of no use without it. */
-    sessionId: text('session_id'),
     expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index('auth_challenges_expires_at').on(table.expiresAt)],
+  (table) => [index('used_challenges_expires_at').on(table.expiresAt)],
 );
+
+/** Kept for good, so that a token works once, whatever becomes of the passkey it enrolled. */
+export const usedSetupTokens = sqliteTable('used_setup_tokens', {
+  tokenHash: text('token_hash').primaryKey(),
+  createdAt: createdAt(),
+});
 
 /** One row at most, which the owner writes by hand to recover access (docs/recovering-access.md). */
 export const setupReopenings = sqliteTable(

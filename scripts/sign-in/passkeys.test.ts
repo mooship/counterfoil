@@ -21,12 +21,15 @@ beforeEach(async () => {
   cookie = await instance.signIn(phone);
 });
 
-async function add(device: Authenticator, name: string, as = cookie) {
-  const asked = await instance.askFor('/api/passkeys/options', { cookie: as });
-  return instance.send('POST', '/api/passkeys', {
-    cookie: as,
-    body: { name, answer: device.make(asked) },
-  });
+const add = (device: Authenticator, name: string) =>
+  instance.addPasskey(cookie, phone, device, name);
+
+/** The options for a new passkey, after confirming with the phone. */
+async function askToAdd(as: string) {
+  const proof = phone.prove(
+    await instance.askFor('/api/passkeys/addition-options', { cookie: as }),
+  );
+  return instance.askFor('/api/passkeys/options', { cookie: as, body: { proof } });
 }
 
 type Listed = { id: string; name: string; lastUsedAt: string | null };
@@ -66,7 +69,7 @@ test('a passkey cannot be added twice, or in the name of another session', async
   expect(await errorCode(await add(phone, 'Again'))).toBe('passkey_refused');
 
   const other = await instance.signIn(phone);
-  const asked = await instance.askFor('/api/passkeys/options', { cookie: other });
+  const asked = await askToAdd(other);
   const response = await instance.send('POST', '/api/passkeys', {
     cookie,
     body: { name: 'Swapped', answer: newDevice().make(asked) },
@@ -76,7 +79,7 @@ test('a passkey cannot be added twice, or in the name of another session', async
 });
 
 test('a name that is empty or a field that is unknown is refused', async () => {
-  const asked = await instance.askFor('/api/passkeys/options', { cookie });
+  const asked = await askToAdd(cookie);
   const answer = newDevice().make(asked);
   for (const body of [{ name: ' ', answer }, { name: 'Laptop', answer, extra: 1 }, { answer }]) {
     const response = await instance.send('POST', '/api/passkeys', { cookie, body });
@@ -166,4 +169,41 @@ test('nothing about signing in reaches the audit trail', async () => {
 
   const changes = await database.d1.prepare('SELECT count(*) AS n FROM changes').first<number>('n');
   expect(changes).toBe(0);
+});
+
+test('a borrowed session cannot add a passkey without the owner', async () => {
+  const thief = newDevice();
+  const ask = (path: string) => instance.askFor(path, { cookie });
+  const request = (proof?: unknown) =>
+    instance.send('POST', '/api/passkeys/options', { cookie, body: { proof } });
+
+  expect(await errorCode(await request())).toBe('invalid_input');
+  const own = thief.prove(await ask('/api/passkeys/addition-options'));
+  expect(await errorCode(await request(own))).toBe('passkey_refused');
+  // Not even an answer that the owner gave for something else will do.
+  const forDeletion = phone.prove(await ask('/api/passkeys/deletion-options'));
+  expect(await errorCode(await request(forDeletion))).toBe('passkey_refused');
+  const forSignIn = phone.prove(await instance.askFor('/api/auth/sign-in/options'));
+  expect(await errorCode(await request(forSignIn))).toBe('passkey_refused');
+
+  // Nor is the challenge for one step good for the other.
+  const answer = thief.make(await ask('/api/passkeys/addition-options'));
+  const added = await instance.send('POST', '/api/passkeys', {
+    cookie,
+    body: { name: 'Thief', answer },
+  });
+  expect(await errorCode(added)).toBe('passkey_refused');
+  expect(await list()).toHaveLength(1);
+});
+
+test('a session that has expired is not listed', async () => {
+  await instance.signIn(phone);
+  await database.d1
+    .prepare('UPDATE sessions SET expires_at = ? WHERE id = (SELECT max(id) FROM sessions)')
+    .bind(instance.now())
+    .run();
+
+  const response = await instance.send('GET', '/api/sessions', { cookie });
+
+  expect(((await response.json()) as { sessions: unknown[] }).sessions).toHaveLength(1);
 });

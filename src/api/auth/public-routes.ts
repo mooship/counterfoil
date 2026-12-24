@@ -8,11 +8,12 @@ import { type ApiEnvironment, failure } from '../failure.ts';
 import { readJsonBody } from '../json-body.ts';
 import type { SessionCookie } from './session-cookie.ts';
 
-const startSetupSchema = z.object({ token: z.string().min(1).max(1000) });
-const finishSetupSchema = startSetupSchema.extend({
+/** With the name, so that a bad one is refused before the device has made a passkey. */
+const startSetupSchema = z.object({
+  token: z.string().min(1).max(1000),
   name: passkeyNameSchema,
-  answer: newPasskeySchema,
 });
+const finishSetupSchema = startSetupSchema.extend({ answer: newPasskeySchema });
 const signInSchema = z.object({ proof: passkeyProofSchema });
 
 /** The only routes under /api that work before signing in. */

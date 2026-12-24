@@ -1,60 +1,9 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "81ddbbd8-2574-4f33-a8f0-a8d69a67c2f0",
+  "id": "1eeb8a0e-599d-4fab-8796-cc24cbb53de0",
   "prevId": "780321d2-5703-480b-be5d-bf35e9e5a438",
   "tables": {
-    "auth_challenges": {
-      "name": "auth_challenges",
-      "columns": {
-        "challenge": {
-          "name": "challenge",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "purpose": {
-          "name": "purpose",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "auth_challenges_expires_at": {
-          "name": "auth_challenges_expires_at",
-          "columns": ["expires_at"],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "changes": {
       "name": "changes",
       "columns": {
@@ -311,13 +260,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "setup_token_hash": {
-          "name": "setup_token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "last_used_at": {
           "name": "last_used_at",
           "type": "integer",
@@ -344,11 +286,6 @@
         "passkeys_credential_id": {
           "name": "passkeys_credential_id",
           "columns": ["credential_id"],
-          "isUnique": true
-        },
-        "passkeys_setup_token_hash": {
-          "name": "passkeys_setup_token_hash",
-          "columns": ["setup_token_hash"],
           "isUnique": true
         }
       },
@@ -1237,6 +1174,67 @@
           "value": "json_valid(\"titles\".\"alternative_names\") and json_type(\"titles\".\"alternative_names\") = 'array'"
         }
       }
+    },
+    "used_challenges": {
+      "name": "used_challenges",
+      "columns": {
+        "challenge": {
+          "name": "challenge",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "used_challenges_expires_at": {
+          "name": "used_challenges_expires_at",
+          "columns": ["expires_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "used_setup_tokens": {
+      "name": "used_setup_tokens",
+      "columns": {
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "viewings": {
       "name": "viewings",

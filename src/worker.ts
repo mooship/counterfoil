@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { createApi } from '#api/api.ts';
+import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { type Configuration, readConfiguration } from '#infrastructure/configuration.ts';
@@ -35,6 +36,7 @@ function createInstance(configuration: Configuration) {
     signIn: {
       store: createD1SignInStore(env.DB),
       ceremony: createPasskeyCeremony(configuration),
+      challenges: createChallenges(configuration.setupToken),
       secrets: createSecrets(configuration.setupToken),
       newId,
       now: () => new Date(),

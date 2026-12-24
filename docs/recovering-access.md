@@ -1,29 +1,86 @@
 # Recovering access
 
-For when every device with a passkey for your instance is lost. You need your Cloudflare account, and nothing else: whoever controls that account can always get back in, so protect it well.
+Counterfoil has no password and no reset email. Whoever controls the Cloudflare account that runs an instance can always get back in, so protect that account well.
 
-An agent never does this. No command here is run for you, and none needs a login other than yours.
+Everything here is done in the [Cloudflare dashboard](https://dash.cloudflare.com), signed in as yourself, and an agent never does it for you:
 
-1. **Change the setup token.** A token that has enrolled a passkey never works again while that passkey exists. Make a new one, and keep it out of chats and tickets:
+- **Statements** go in your D1 database's **Console**, one at a time.
+- **`SETUP_TOKEN`** is in your Worker's **Settings**, under **Variables and Secrets**.
 
-   ```sh
-   openssl rand -base64 32
-   ```
+Choose what happened:
 
-   In the Cloudflare dashboard, open your Worker, then Settings, then Variables and Secrets, and replace `SETUP_TOKEN`. With Wrangler instead: `pnpm exec wrangler secret put SETUP_TOKEN --name <your Worker>`, which asks for the value so that it does not end up in your shell's history.
+- [Every device is lost](#every-device-is-lost), and you cannot sign in.
+- [One device is lost](#one-device-is-lost), and you can still sign in with another.
+- [Someone else got in](#someone-else-got-in), or might have.
 
-2. **Reopen setup for 15 minutes.** In the dashboard, open your D1 database, then Console, and run:
+## Every device is lost
+
+1. [Change the setup token](#changing-the-setup-token). A token never works twice.
+2. Reopen setup for 15 minutes. Running this again starts the 15 minutes again.
 
    ```sql
    INSERT OR REPLACE INTO setup_reopenings (id, created_at) VALUES ('reopened', unixepoch() * 1000);
    ```
 
-   With Wrangler instead: `pnpm exec wrangler d1 execute <your database> --remote --command "<the statement above>"`.
+3. Open `/setup` on your instance, and enter the new token and a name for the passkey. Setup closes as soon as the passkey is added.
+4. Remove each lost device as [below](#one-device-is-lost). Until you do, a lost device that can still be unlocked can still sign in.
 
-   Running it again starts the 15 minutes again.
+## One device is lost
 
-3. **Add a passkey.** Open `/setup` on your instance, and enter the new token and a name for the passkey. Setup closes as soon as the passkey is added.
+1. List your passkeys, and copy the `id` of the one on the lost device.
 
-4. **Sign in, then delete the passkeys of the lost devices.** That also signs those devices out. Until then a lost device that can still be unlocked can still sign in.
+   ```sql
+   SELECT id, name, datetime(created_at / 1000, 'unixepoch') AS added, datetime(last_used_at / 1000, 'unixepoch') AS last_used FROM passkeys ORDER BY id;
+   ```
 
-If setup says that it is closed or the token is not right, the 15 minutes are over or the token is not the new one. Start again from step 1.
+2. Sign that device out, with the `id` in place of `PASTE-THE-ID`.
+
+   ```sql
+   DELETE FROM sessions WHERE passkey_id = 'PASTE-THE-ID';
+   ```
+
+3. Delete its passkey. If this fails, the device has just signed in again: repeat step 2, then this.
+
+   ```sql
+   DELETE FROM passkeys WHERE id = 'PASTE-THE-ID';
+   ```
+
+## Someone else got in
+
+This signs everyone out, you included, and removes every passkey. Your library is not touched.
+
+1. [Change the setup token](#changing-the-setup-token) first. With no passkeys left, setup is open to whoever holds a token that has not been used.
+2. End every session.
+
+   ```sql
+   DELETE FROM sessions;
+   ```
+
+3. Delete every passkey. If this fails, someone has just signed in again: repeat step 2, then this.
+
+   ```sql
+   DELETE FROM passkeys;
+   ```
+
+4. Open `/setup` straight away, and enter the new token and a name for your passkey.
+
+If they could have reached your Cloudflare account, secure that first: change its password, and end its other sessions.
+
+## Changing the setup token
+
+Make a new token. Counterfoil accepts only what this command prints, because a token that someone thought up can be guessed:
+
+```sh
+openssl rand -base64 32
+```
+
+Put it in `SETUP_TOKEN` in the dashboard, and keep it out of chats and tickets. You stay signed in where you are. A sign-in that is under way has to be started again.
+
+If setup says that it is closed or the token is not right, either the token is not the new one or the 15 minutes are over.
+
+## With Wrangler instead
+
+The same can be done from a terminal. It needs more: a copy of this repository, Node and pnpm, `pnpm install`, and `pnpm exec wrangler login` with your own account.
+
+- For the token: `pnpm exec wrangler secret put SETUP_TOKEN --name <your Worker>`, which asks for the value, so that it stays out of your shell's history.
+- For a statement: `pnpm exec wrangler d1 execute <your database> --remote --command "<the statement>"`.

@@ -1,23 +1,13 @@
 import { and, desc, eq, gt, lte, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
-import type {
-  ChallengeUse,
-  Passkey,
-  Session,
-  SetupUse,
-  SignInStore,
-} from '#application/ports/sign-in-store.ts';
+import type { Passkey, Session, SetupUse, SignInStore } from '#application/ports/sign-in-store.ts';
 import { withSafeErrors } from './safe-errors.ts';
-import { authChallenges, passkeys, sessions, setupReopenings } from './schema.ts';
+import { passkeys, sessions, setupReopenings, usedChallenges, usedSetupTokens } from './schema.ts';
 
 /** Far more than one person needs. The newest come first, because the IDs sort by time. */
 const MOST_LISTED = 100;
 
-function toPasskey({
-  updatedAt: _updatedAt,
-  setupTokenHash: _setupTokenHash,
-  ...passkey
-}: typeof passkeys.$inferSelect): Passkey {
+function toPasskey({ updatedAt: _updatedAt, ...passkey }: typeof passkeys.$inferSelect): Passkey {
   return passkey;
 }
 
@@ -25,10 +15,11 @@ function toSession({ tokenHash: _tokenHash, ...session }: typeof sessions.$infer
   return session;
 }
 
-const setupIsOpen = ({ tokenHash, reopenedAfter }: SetupUse) => sql`(
+const setupIsOpen = ({ tokenHash, now, reopenedAfter }: SetupUse) => sql`(
   NOT EXISTS (SELECT 1 FROM passkeys)
-  OR EXISTS (SELECT 1 FROM setup_reopenings WHERE created_at > ${reopenedAfter.getTime()})
-) AND NOT EXISTS (SELECT 1 FROM passkeys WHERE setup_token_hash = ${tokenHash})`;
+  OR EXISTS (SELECT 1 FROM setup_reopenings
+    WHERE created_at > ${reopenedAfter.getTime()} AND created_at <= ${now.getTime()})
+) AND NOT EXISTS (SELECT 1 FROM used_setup_tokens WHERE token_hash = ${tokenHash})`;
 
 const isNotTheLast = sql`(SELECT count(*) FROM passkeys) > 1`;
 
@@ -39,12 +30,12 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
    * The condition and the new row are one statement, so nothing can come between
    * them. The values are in the order of the table's columns.
    */
-  const insertPasskey = (passkey: Passkey, setupTokenHash: string | null, condition = sql`1`) =>
+  const insertPasskey = (passkey: Passkey, condition = sql`1`) =>
     db
       .insert(passkeys)
       .select(
         sql`SELECT ${passkey.id}, ${passkey.name}, ${passkey.credentialId}, ${passkey.publicKey},
-          ${passkey.counter}, ${JSON.stringify(passkey.transports)}, ${setupTokenHash}, NULL,
+          ${passkey.counter}, ${JSON.stringify(passkey.transports)}, NULL,
           ${passkey.createdAt.getTime()}, ${passkey.createdAt.getTime()}
         WHERE ${condition}`,
       )
@@ -52,26 +43,16 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
       .returning({ id: passkeys.id });
 
   return withSafeErrors<SignInStore>({
-    async saveChallenge(use: ChallengeUse, times) {
-      await db.batch([
-        db.delete(authChallenges).where(lte(authChallenges.expiresAt, times.createdAt)),
-        db.insert(authChallenges).values({ ...use, ...times }),
+    async recordChallengeUse(challenge, expiresAt, now) {
+      const [, used] = await db.batch([
+        db.delete(usedChallenges).where(lte(usedChallenges.expiresAt, now)),
+        db
+          .insert(usedChallenges)
+          .values({ challenge, expiresAt, createdAt: now })
+          .onConflictDoNothing()
+          .returning({ challenge: usedChallenges.challenge }),
       ]);
-    },
-
-    async takeChallenge({ challenge, purpose, sessionId }, now) {
-      // One statement, so of two requests at the same moment only one gets the row.
-      const taken = await db
-        .delete(authChallenges)
-        .where(eq(authChallenges.challenge, challenge))
-        .returning()
-        .get();
-      return (
-        taken !== undefined &&
-        taken.purpose === purpose &&
-        taken.sessionId === sessionId &&
-        taken.expiresAt > now
-      );
+      return used.length === 1;
     },
 
     async isSetupOpen(use) {
@@ -80,17 +61,20 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
     },
 
     async addFirstPasskey(passkey, use) {
+      // A batch cannot branch, so the later steps look for the passkey that the first one added.
+      const isAdded = sql`EXISTS (SELECT 1 FROM passkeys WHERE id = ${passkey.id})`;
       const [added] = await db.batch([
-        insertPasskey(passkey, use.tokenHash, setupIsOpen(use)),
+        insertPasskey(passkey, setupIsOpen(use)),
         db
-          .delete(setupReopenings)
-          .where(sql`EXISTS (SELECT 1 FROM passkeys WHERE id = ${passkey.id})`),
+          .insert(usedSetupTokens)
+          .select(sql`SELECT ${use.tokenHash}, ${use.now.getTime()} WHERE ${isAdded}`),
+        db.delete(setupReopenings).where(isAdded),
       ]);
       return added.length === 1;
     },
 
     async addPasskey(passkey) {
-      const added = await insertPasskey(passkey, null);
+      const added = await insertPasskey(passkey);
       return added.length === 1;
     },
 

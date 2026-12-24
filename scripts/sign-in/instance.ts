@@ -1,5 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { createApi, type LogEntry } from '#api/api.ts';
+import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
@@ -9,10 +10,17 @@ import { readMigrations } from '../migrations/history.ts';
 import { type Authenticator, createAuthenticator } from './authenticator.ts';
 
 const publicOrigin = 'https://stubs.example';
-export const setupToken = 'an-invented-token-of-32-characters';
+export const setupToken = 'an+invented+setup+token+for+the+tests+00001=';
+export const rotatedToken = 'another+invented+setup+token+for+tests+0002=';
 const site = { origin: publicOrigin, rpId: 'stubs.example' };
 
-const signInTables = ['sessions', 'passkeys', 'auth_challenges', 'setup_reopenings'];
+const signInTables = [
+  'sessions',
+  'passkeys',
+  'used_challenges',
+  'used_setup_tokens',
+  'setup_reopenings',
+];
 
 export async function openDatabase() {
   const { databases, close } = await openLocalDatabases(['DB']);
@@ -40,6 +48,7 @@ export function createInstance(d1: D1Database, options: { token?: string; origin
       signIn: {
         store: createD1SignInStore(d1),
         ceremony: createPasskeyCeremony({ instanceName: 'Stubs', publicOrigin: origin }),
+        challenges: createChallenges(options.token ?? setupToken),
         secrets: createSecrets(options.token ?? setupToken),
         newId: createUuidV7({
           now: () => time,
@@ -100,8 +109,15 @@ export function createInstance(d1: D1Database, options: { token?: string; origin
 
     async setUp(device: Authenticator, name = 'Phone') {
       const token = options.token ?? setupToken;
-      const asked = await askFor('/api/auth/setup/options', { body: { token } });
+      const asked = await askFor('/api/auth/setup/options', { body: { token, name } });
       return send('POST', '/api/auth/setup', { body: { token, name, answer: device.make(asked) } });
+    },
+
+    /** Adds `added` in the session of `cookie`, confirmed with `owner`. */
+    async addPasskey(cookie: string, owner: Authenticator, added: Authenticator, name: string) {
+      const proof = owner.prove(await askFor('/api/passkeys/addition-options', { cookie }));
+      const asked = await askFor('/api/passkeys/options', { cookie, body: { proof } });
+      return send('POST', '/api/passkeys', { cookie, body: { name, answer: added.make(asked) } });
     },
 
     /** Signs in and returns the cookie that the browser would send from then on. */
@@ -127,7 +143,7 @@ export async function errorCode(response: Response): Promise<string | undefined>
 
 export const newDevice = () => createAuthenticator(site);
 
-/** The statement in docs/recovering-access.md, with a test's clock in place of the database's. */
+/** What docs/recovering-access.md does, with a test's clock in place of the database's. */
 export async function reopenSetup(d1: D1Database, now: number) {
   await d1
     .prepare("INSERT OR REPLACE INTO setup_reopenings (id, created_at) VALUES ('reopened', ?)")

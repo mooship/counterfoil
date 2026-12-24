@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { watch } from '../storage/watched-d1.ts';
 import type { Authenticator } from './authenticator.ts';
 import {
   cookieFrom,
@@ -8,9 +9,11 @@ import {
   type Instance,
   newDevice,
   openDatabase,
+  rotatedToken,
   setupToken,
 } from './instance.ts';
 
+const wrongToken = 'a+wrong+setup+token+that+nobody+chose+00003=';
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
@@ -77,12 +80,78 @@ test.for([
   expect((await answerWith(device.prove(asked))).status).toBe(status);
 });
 
-test('expired challenges are cleared away', async () => {
-  await ask();
+test('used challenges are cleared away once they have expired', async () => {
+  await instance.signIn(device);
   instance.pass(5 * MINUTE);
-  await ask();
+  await instance.signIn(device);
 
-  expect(await count('auth_challenges')).toBe(1);
+  expect(await count('used_challenges')).toBe(1);
+});
+
+test('nothing is written for anyone who has not proved who they are', async () => {
+  const watched = watch(database.d1);
+  const on = createInstance(watched.d1);
+  const proof = device.prove(await on.askFor('/api/auth/sign-in/options'));
+  const finish = (path: string, body: object) => on.send('POST', `/api/auth/${path}`, { body });
+  const wrong = { token: wrongToken, name: 'Phone' };
+  const madeUp = newDevice().make({ challenge: 'bm90LWdpdmVu' });
+
+  const responses = [
+    await finish('sign-in', { proof: { ...proof, id: 'unknown', rawId: 'unknown' } }),
+    await finish('sign-in', { proof: newDevice().prove({ challenge: 'bm90LWdpdmVu' }) }),
+    await finish('sign-in', {
+      proof: device.prove(await on.askFor('/api/auth/sign-in/options'), { key: otherKey }),
+    }),
+    await finish('setup/options', wrong),
+    await finish('setup', { ...wrong, answer: madeUp }),
+    await finish('setup/options', { token: setupToken, name: 'Phone' }),
+    await on.send('GET', '/api/sessions', { cookie: '__Host-session=made-up' }),
+  ];
+
+  expect(responses.map(({ status }) => status)).toEqual([403, 403, 403, 403, 403, 403, 401]);
+  expect(watched.ran.length).toBeGreaterThan(0);
+  expect(watched.ran.map(({ sql }) => sql).filter((sql) => !/^select/i.test(sql))).toEqual([]);
+});
+
+test('a challenge changed in any part is refused', async () => {
+  const { challenge } = await ask();
+  for (const place of [0, 20, 40, challenge.length - 3]) {
+    const other = challenge[place] === 'A' ? 'B' : 'A';
+    const changed = challenge.slice(0, place) + other + challenge.slice(place + 1);
+    const response = await answerWith(device.prove({ challenge: changed }));
+    expect(await errorCode(response), `${place}`).toBe('passkey_refused');
+  }
+});
+
+test('a used challenge is not new again when it is spelled another way', async () => {
+  const { challenge } = await ask();
+  expect((await answerWith(device.prove({ challenge }))).status).toBe(204);
+
+  // Its last character carries two bits that decoding throws away.
+  const bytes = Buffer.from(challenge, 'base64url');
+  const alphabet = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'];
+  const spellings = alphabet
+    .map((last) => challenge.slice(0, -1) + last)
+    .filter((other) => other !== challenge && Buffer.from(other, 'base64url').equals(bytes));
+  expect(spellings).toHaveLength(3);
+  for (const other of [...spellings, `${challenge}=`]) {
+    const response = await answerWith(device.prove({ challenge: other }));
+    expect(await errorCode(response), other).toBe('passkey_refused');
+  }
+});
+
+test('rotating the setup token leaves sessions open, and only voids unanswered challenges', async () => {
+  const cookie = await instance.signIn(device);
+  const asked = await ask();
+  const rotated = createInstance(database.d1, { token: rotatedToken });
+
+  const late = await rotated.send('POST', '/api/auth/sign-in', {
+    body: { proof: device.prove(asked) },
+  });
+
+  expect(await errorCode(late)).toBe('passkey_refused');
+  expect((await rotated.send('GET', '/api/sessions', { cookie })).status).toBe(200);
+  expect(await rotated.signIn(device)).not.toBe('');
 });
 
 const { privateKey: otherKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -115,10 +184,10 @@ test('a new passkey is checked as strictly', async () => {
     { crossOrigin: true },
   ];
   for (const wrong of wrongs) {
-    const body = { token: setupToken };
+    const body = { token: setupToken, name: 'Phone' };
     const asked = await instance.askFor('/api/auth/setup/options', { body });
     const response = await instance.send('POST', '/api/auth/setup', {
-      body: { ...body, name: 'Phone', answer: newDevice().make(asked, wrong) },
+      body: { ...body, answer: newDevice().make(asked, wrong) },
     });
     expect(await errorCode(response), JSON.stringify(wrong)).toBe('setup_refused');
   }
@@ -190,11 +259,11 @@ test('only http://localhost gets the plain cookie that Safari needs there', asyn
   await database.empty();
   const local = createInstance(database.d1, { origin });
   const localDevice = newDevice();
-  const body = { token: setupToken };
+  const body = { token: setupToken, name: 'Phone' };
   const site = { origin, rpId: 'localhost' };
   const asked = await local.askFor('/api/auth/setup/options', { body });
   await local.send('POST', '/api/auth/setup', {
-    body: { ...body, name: 'Laptop', answer: localDevice.make(asked, site) },
+    body: { ...body, answer: localDevice.make(asked, site) },
   });
   const proof = localDevice.prove(await local.askFor('/api/auth/sign-in/options'), site);
   const response = await local.send('POST', '/api/auth/sign-in', { body: { proof } });
@@ -302,7 +371,18 @@ test('attempts are counted by network, and refused before anything is looked up'
   expect(response.status).toBe(429);
   expect(await errorCode(response)).toBe('too_many_attempts');
   expect(instance.attempts.at(-1)).toBe('sign-in 2001:db8:1:2');
-  expect(await count('auth_challenges')).toBe(0);
+});
+
+test('reading does not count as an attempt, or another site could use them all up', async () => {
+  instance.attempts.length = 0;
+
+  for (const path of ['sign-in', 'sign-in/options', 'setup', 'missing']) {
+    await instance.send('GET', `/api/auth/${path}`, {
+      headers: { Origin: 'https://evil.example' },
+    });
+  }
+
+  expect(instance.attempts).toEqual([]);
 });
 
 test('signing in stops if attempts cannot be counted, and an open session goes on', async () => {

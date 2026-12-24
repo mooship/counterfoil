@@ -12,7 +12,7 @@ const vars = {
   PUBLIC_ORIGIN: 'https://stubs.example',
   CONTACT_URL: 'https://stubs.example/contact',
   WEB_ANALYTICS: 'off',
-  SETUP_TOKEN: 'an-invented-token-of-32-characters',
+  SETUP_TOKEN: 'an+invented+setup+token+for+the+tests+00001=',
 };
 
 let folder: string;
@@ -261,7 +261,9 @@ describe('in a browser', () => {
     expect(await page.context().cookies()).toEqual([]);
     expect(addresses.join(' ')).not.toContain(vars.SETUP_TOKEN);
     await expect.poll(() => JSON.stringify(signInServer.getLogs())).toContain('/api/sign-out');
-    expect(JSON.stringify(signInServer.getLogs())).not.toMatch(/an-invented-token|stubs\.example/);
+    expect(JSON.stringify(signInServer.getLogs())).not.toMatch(
+      /invented\+setup\+token|stubs\.example/,
+    );
     // Asking whether anyone is signed in is answered with 401, which Chromium reports as an error.
     expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
   }, 30_000);

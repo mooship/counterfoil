@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import {
   createInstance,
@@ -7,6 +6,7 @@ import {
   newDevice,
   openDatabase,
   reopenSetup,
+  rotatedToken,
   setupToken,
 } from './instance.ts';
 
@@ -27,7 +27,7 @@ beforeEach(async () => {
 });
 
 const askWith = async (token: string, on = instance) =>
-  on.send('POST', '/api/auth/setup/options', { body: { token } });
+  on.send('POST', '/api/auth/setup/options', { body: { token, name: 'Phone' } });
 
 const countPasskeys = () =>
   database.d1.prepare('SELECT count(*) AS n FROM passkeys').first<number>('n');
@@ -44,7 +44,9 @@ test('the setup token enrols the first passkey, which can then sign in', async (
 
 test('asks for a passkey that is kept on the device and checks who is there', async () => {
   expect(
-    await instance.askFor('/api/auth/setup/options', { body: { token: setupToken } }),
+    await instance.askFor('/api/auth/setup/options', {
+      body: { token: setupToken, name: 'Phone' },
+    }),
   ).toMatchObject({
     rp: { id: 'stubs.example', name: 'Stubs' },
     attestation: 'none',
@@ -53,14 +55,14 @@ test('asks for a passkey that is kept on the device and checks who is there', as
 });
 
 test('a wrong token, a used one and a closed setup all look the same', async () => {
-  const wrong = await askWith('another-token-that-is-long-enough');
+  const wrong = await askWith('a+wrong+setup+token+that+nobody+chose+00003=');
   await instance.setUp(newDevice());
   const used = await askWith(setupToken);
-  const closed = await askWith('a-new-token-while-setup-is-closed', createInstance(database.d1));
-  const rotated = await askWith(
-    'a-rotated-token-without-reopening',
-    createInstance(database.d1, { token: 'a-rotated-token-without-reopening' }),
+  const closed = await askWith(
+    'a+wrong+setup+token+that+nobody+chose+00003=',
+    createInstance(database.d1),
   );
+  const rotated = await askWith(rotatedToken, createInstance(database.d1, { token: rotatedToken }));
 
   const answers = await Promise.all(
     [wrong, used, closed, rotated].map(async (response) => ({
@@ -74,12 +76,12 @@ test('a wrong token, a used one and a closed setup all look the same', async () 
 });
 
 test('setup that began before another finished cannot finish too', async () => {
-  const body = { token: setupToken };
+  const body = { token: setupToken, name: 'Late' };
   const late = await instance.askFor('/api/auth/setup/options', { body });
   await instance.setUp(newDevice());
 
   const response = await instance.send('POST', '/api/auth/setup', {
-    body: { ...body, name: 'Late', answer: newDevice().make(late) },
+    body: { ...body, answer: newDevice().make(late) },
   });
 
   expect(await errorCode(response)).toBe('setup_refused');
@@ -94,7 +96,7 @@ test.for(['first run', 'reopened'])(
     let before = 0;
     if (state === 'reopened') {
       await instance.setUp(newDevice());
-      token = 'a-rotated-token-of-32-characters';
+      token = rotatedToken;
       on = createInstance(database.d1, { token });
       await reopenSetup(database.d1, on.now());
       before = 1;
@@ -102,7 +104,7 @@ test.for(['first run', 'reopened'])(
     // Each has a good challenge and a passkey of its own, so only the token is shared.
     const bodies = [];
     for (let place = 0; place < 10; place += 1) {
-      const asked = await on.askFor('/api/auth/setup/options', { body: { token } });
+      const asked = await on.askFor('/api/auth/setup/options', { body: { token, name: 'Phone' } });
       bodies.push({ token, name: `Device ${place}`, answer: newDevice().make(asked) });
     }
 
@@ -119,7 +121,7 @@ test('a rotated token reopens setup for 15 minutes, for one passkey', async () =
   const lost = newDevice();
   const found = newDevice();
   await instance.setUp(lost);
-  const token = 'a-rotated-token-of-32-characters';
+  const token = rotatedToken;
   const rotated = createInstance(database.d1, { token });
   await reopenSetup(database.d1, rotated.now());
 
@@ -132,11 +134,11 @@ test('a rotated token reopens setup for 15 minutes, for one passkey', async () =
 
 test('reopening ends after 15 minutes, even for setup that has begun', async () => {
   await instance.setUp(newDevice());
-  const token = 'a-rotated-token-of-32-characters';
+  const token = rotatedToken;
   const rotated = createInstance(database.d1, { token });
   await reopenSetup(database.d1, rotated.now());
   rotated.pass(14 * MINUTE);
-  const asked = await rotated.askFor('/api/auth/setup/options', { body: { token } });
+  const asked = await rotated.askFor('/api/auth/setup/options', { body: { token, name: 'Phone' } });
 
   rotated.pass(MINUTE);
 
@@ -154,25 +156,56 @@ test('reopening without rotating the token does nothing', async () => {
   expect(await errorCode(await askWith(setupToken))).toBe('setup_refused');
 });
 
-test('the documented statement reopens setup', async () => {
-  const [statement = ''] =
-    /INSERT OR REPLACE INTO setup_reopenings[^;]+;/.exec(
-      readFileSync('docs/recovering-access.md', 'utf8'),
-    ) ?? [];
+test('a used token stays used, even once its passkey is deleted', async () => {
+  const phone = newDevice();
+  await instance.setUp(phone);
+  await instance.addPasskey(await instance.signIn(phone), phone, newDevice(), 'Laptop');
+  await database.d1.batch(
+    ['DELETE FROM sessions', "DELETE FROM passkeys WHERE name = 'Phone'"].map((sql) =>
+      database.d1.prepare(sql),
+    ),
+  );
+  await reopenSetup(database.d1, instance.now());
+  expect(await errorCode(await askWith(setupToken))).toBe('setup_refused');
 
-  await database.d1.prepare(statement).run();
-  await database.d1.prepare(statement).run();
+  await database.d1.prepare('DELETE FROM passkeys').run();
+  expect(await errorCode(await askWith(setupToken))).toBe('setup_refused');
+});
 
-  const { results } = await database.d1
-    .prepare('SELECT abs(created_at - unixepoch() * 1000) < 60000 AS is_now FROM setup_reopenings')
-    .all();
-  expect(results).toEqual([{ is_now: 1 }]);
+test('a reopening dated in the future is not open yet', async () => {
+  await instance.setUp(newDevice());
+  const rotated = createInstance(database.d1, { token: rotatedToken });
+  await reopenSetup(database.d1, rotated.now() + 365 * 24 * 60 * MINUTE);
+
+  expect(await errorCode(await askWith(rotatedToken, rotated))).toBe('setup_refused');
+});
+
+test('using a reopening clears it away', async () => {
+  await instance.setUp(newDevice());
+  const rotated = createInstance(database.d1, { token: rotatedToken });
+  await reopenSetup(database.d1, rotated.now());
+
+  await rotated.setUp(newDevice());
+
+  const left = await database.d1
+    .prepare('SELECT count(*) AS n FROM setup_reopenings')
+    .first<number>('n');
+  expect(left).toBe(0);
+});
+
+test('a name that would be refused is refused before a device is asked for a passkey', async () => {
+  for (const name of [' ', 'x'.repeat(61)]) {
+    const response = await instance.send('POST', '/api/auth/setup/options', {
+      body: { token: setupToken, name },
+    });
+    expect(await errorCode(response)).toBe('invalid_input');
+  }
 });
 
 test('the setup token is not stored', async () => {
   await instance.setUp(newDevice());
 
-  const { results } = await database.d1.prepare('SELECT * FROM passkeys').all();
+  const { results } = await database.d1.prepare('SELECT * FROM used_setup_tokens').all();
 
   expect(results).toHaveLength(1);
   expect(JSON.stringify(results)).not.toContain(setupToken);

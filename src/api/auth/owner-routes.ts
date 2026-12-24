@@ -9,8 +9,8 @@ import { type ApiEnvironment, failure } from '../failure.ts';
 import { readJsonBody } from '../json-body.ts';
 import type { SessionCookie } from './session-cookie.ts';
 
+const confirmedSchema = z.object({ proof: passkeyProofSchema });
 const addPasskeySchema = z.object({ name: passkeyNameSchema, answer: newPasskeySchema });
-const deletePasskeySchema = z.object({ proof: passkeyProofSchema });
 
 /** The owner's own passkeys and sessions. Every route needs a session, which `requireSession` sees to. */
 export function ownerRoutes(ports: SignInPorts, cookie: SessionCookie) {
@@ -27,9 +27,15 @@ export function ownerRoutes(ports: SignInPorts, cookie: SessionCookie) {
         })),
       });
     })
-    .post('/passkeys/options', async (context) =>
-      context.json({ options: await startAddingPasskey(ports, context.var.session) }),
+    .post('/passkeys/addition-options', async (context) =>
+      context.json({ options: await askOwnerToConfirm(ports, context.var.session, 'add_passkey') }),
     )
+    .post('/passkeys/options', async (context) => {
+      const body = await readJsonBody(context, confirmedSchema);
+      if (!body) return failure(context, 'invalid_input');
+      const options = await startAddingPasskey(ports, context.var.session, body.proof);
+      return options ? context.json({ options }) : failure(context, 'passkey_refused');
+    })
     .post('/passkeys', async (context) => {
       const body = await readJsonBody(context, addPasskeySchema);
       if (!body) return failure(context, 'invalid_input');
@@ -42,7 +48,7 @@ export function ownerRoutes(ports: SignInPorts, cookie: SessionCookie) {
       }),
     )
     .delete('/passkeys/:id', async (context) => {
-      const body = await readJsonBody(context, deletePasskeySchema);
+      const body = await readJsonBody(context, confirmedSchema);
       if (!body) return failure(context, 'invalid_input');
       const request = { id: context.req.param('id'), proof: body.proof };
       const outcome = await deletePasskey(ports, context.var.session, request);

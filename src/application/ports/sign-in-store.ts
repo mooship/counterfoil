@@ -1,16 +1,3 @@
-/** Actions that need the owner's passkey again, however recently they signed in. */
-export type ConfirmedAction = 'delete_passkey';
-
-export type ChallengePurpose = 'setup' | 'sign_in' | 'add_passkey' | ConfirmedAction;
-
-/** A challenge can be used once, before it expires, for the purpose and session it was made for. */
-export type ChallengeUse = {
-  challenge: string;
-  purpose: ChallengePurpose;
-  /** Null before anyone has signed in. */
-  sessionId: string | null;
-};
-
 export type Passkey = {
   id: string;
   name: string;
@@ -33,16 +20,15 @@ export type Session = {
 };
 
 /** When setup may enrol a passkey: with an unused token, if there is no passkey or it was reopened. */
-export type SetupUse = { tokenHash: string; reopenedAfter: Date };
+export type SetupUse = { tokenHash: string; now: Date; reopenedAfter: Date };
 
 /** Whatever must happen only once is decided by the store in one step, and never by a check before it. */
 export type SignInStore = {
-  saveChallenge(use: ChallengeUse, times: { createdAt: Date; expiresAt: Date }): Promise<void>;
-  /** Whether the challenge was good. It no longer is, whatever the answer. */
-  takeChallenge(use: ChallengeUse, now: Date): Promise<boolean>;
+  /** False if it was used before. Remembered until it expires, and is then refused anyway. */
+  recordChallengeUse(challenge: string, expiresAt: Date, now: Date): Promise<boolean>;
 
   isSetupOpen(use: SetupUse): Promise<boolean>;
-  /** Uses up the token and closes setup, or returns false. */
+  /** Uses up the token for good and closes setup, or returns false. */
   addFirstPasskey(passkey: Passkey, use: SetupUse): Promise<boolean>;
   /** False if it is already there. */
   addPasskey(passkey: Passkey): Promise<boolean>;

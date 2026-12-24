@@ -38,8 +38,9 @@ export function createPasskeyCeremony(instance: {
   };
 
   return {
-    async askForNew(existing) {
-      const options = await generateRegistrationOptions({
+    askForNew: (challenge, existing) =>
+      generateRegistrationOptions({
+        challenge: isoBase64URL.toBuffer(challenge),
         rpName: instance.instanceName,
         rpID,
         userID: ownerHandle,
@@ -52,19 +53,16 @@ export function createPasskeyCeremony(instance: {
         })),
         authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
         supportedAlgorithmIDs: algorithms,
-      });
-      return { challenge: options.challenge, options };
-    },
+      }),
 
-    async askForProof() {
-      // Names no passkeys, because anyone may ask.
-      const options = await generateAuthenticationOptions({
+    // Names no passkeys, because anyone may ask.
+    askForProof: (challenge) =>
+      generateAuthenticationOptions({
+        challenge: isoBase64URL.toBuffer(challenge),
         rpID,
         timeout: WAIT_MS,
         userVerification: 'required',
-      });
-      return { challenge: options.challenge, options };
-    },
+      }),
 
     challengeIn({ response }) {
       try {

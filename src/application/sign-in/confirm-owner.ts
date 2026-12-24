@@ -1,6 +1,7 @@
 import type { PasskeyProof } from '#domain/passkey.ts';
-import type { ConfirmedAction, Session } from '../ports/sign-in-store.ts';
-import { issueChallenge } from './challenge.ts';
+import type { ConfirmedAction } from '../ports/challenges.ts';
+import type { Session } from '../ports/sign-in-store.ts';
+import { newChallenge } from './challenge.ts';
 import { checkPasskey } from './check-passkey.ts';
 import type { SignInPorts } from './ports.ts';
 
@@ -10,15 +11,13 @@ export async function askOwnerToConfirm(
   session: Session,
   action: ConfirmedAction,
 ): Promise<object> {
-  return issueChallenge(ports, await ports.ceremony.askForProof(), {
-    purpose: action,
-    sessionId: session.id,
-  });
+  const challenge = await newChallenge(ports, { purpose: action, sessionId: session.id });
+  return ports.ceremony.askForProof(challenge);
 }
 
 /**
- * The fresh passkey check of SPEC.md 7.1. Whatever cannot be undone calls this
- * first and stops if it returns false.
+ * The fresh passkey check of SPEC.md 7.1. Whatever a borrowed session must not be
+ * able to do calls this first, and stops if it returns false.
  */
 export async function isConfirmedByOwner(
   ports: SignInPorts,
