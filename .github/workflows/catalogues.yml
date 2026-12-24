@@ -4,7 +4,7 @@ name: Catalogues
 # It is never required, because an outage of theirs must not block a pull request.
 on:
   schedule:
-    - cron: '23 4 * * 1'
+    - cron: "23 4 * * 1"
   workflow_dispatch:
 
 permissions: {}
