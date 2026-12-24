@@ -274,7 +274,7 @@ Rules:
 - FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores diacritics, so "Shogun" finds "Shōgun".
 - The free plan allows 50 D1 queries per Worker invocation. Batch tools must use set-based queries, never one query per item. Tests assert the query count for a full batch of 25.
 - FTS query input is escaped and never passed through as raw syntax.
-- Migrations are forward-only and reviewed as SQL. D1 can export a database with FTS5 tables but cannot import that dump, so the JSON export (15.4) is the supported way to move or restore a library.
+- Migrations are forward-only and reviewed as SQL. D1's own export refuses a database with FTS5 tables, so the JSON export (15.4) is the supported way to move or restore a library.
 
 ---
 
