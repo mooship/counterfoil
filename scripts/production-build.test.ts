@@ -182,6 +182,39 @@ test.for(['/', '/titles/example', '/healthz', '/api/missing'])(
   },
 );
 
+test.for(['/robots.txt', '/llms.txt'])('%s is a file of its own, not the app', async (path) => {
+  const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toMatch(/^text\/plain/);
+  const text = await response.text();
+  expect(text).not.toContain('<');
+  // Nothing of the instance or its owner.
+  expect(text).not.toContain(vars.INSTANCE_NAME);
+});
+
+test('robots may read the sign-in page', () => {
+  expect(files.get('robots.txt')).toMatch(/^User-agent: \*$/m);
+  expect(files.get('robots.txt')).not.toMatch(/^Disallow: \/$/m);
+});
+
+test('llms.txt says what this is, and where its source is', () => {
+  const text = files.get('llms.txt') ?? '';
+
+  expect(text).toMatch(/^# Counterfoil\n\n> /);
+  expect(text).toContain('https://github.com/mooship/counterfoil');
+});
+
+test('the page describes itself, and sets the theme before it paints', () => {
+  const html = files.get('index.html') ?? '';
+
+  expect(html).toMatch(/<meta name="description" content="[^"]+"/);
+  // A plain script in the head, which the browser waits for, and none written into the page.
+  expect(html).toMatch(/<script\s+src="\/theme\.js"><\/script>/);
+  expect(html.indexOf('/theme.js')).toBeLessThan(html.indexOf('rel="stylesheet"'));
+  expect([...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>/g)]).toEqual([]);
+});
+
 test('the health check says nothing but its status', async () => {
   const response = await server.fetch('/healthz');
 
@@ -272,6 +305,7 @@ describe('in a browser', () => {
     await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();
     await page.getByRole('link', { name: 'Go to sign in' }).click();
     await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('link', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Sign out' }).waitFor();
 
     expect(await page.context().cookies()).toEqual([
