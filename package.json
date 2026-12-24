@@ -29,6 +29,7 @@
     "check:test": "vitest run --coverage",
     "check:types": "tsc --build",
     "check:unused": "knip",
+    "catalogue:live": "node scripts/check-live-catalogue.ts",
     "fix": "biome check --write",
     "test": "vitest",
     "prepare": "lefthook install",
