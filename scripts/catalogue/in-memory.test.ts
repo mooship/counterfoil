@@ -10,6 +10,7 @@ function titleOf({ imdbId, ...record }: InventedRecord) {
     runtimeMinutes: null,
     overview: null,
     imageRef: null,
+    seasons: [],
     externalIds: [
       { provider: 'imdb', externalId: imdbId },
       { provider: 'wikidata', externalId: record.externalId },

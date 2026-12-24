@@ -185,6 +185,7 @@ function titleOf(id: string, facts: Facts): CatalogueTitle | null {
     originalLanguage,
     overview: null,
     imageRef: null,
+    seasons: [],
     genres: textsOf(facts('genre'), 100).slice(0, MAX_NAMES),
     externalIds: externalIdsOf(id, facts),
     source: 'wikidata',
@@ -193,7 +194,7 @@ function titleOf(id: string, facts: Facts): CatalogueTitle | null {
 }
 
 function candidateOf(title: CatalogueTitle): CatalogueCandidate {
-  const { alternativeNames, runtimeMinutes, overview, imageRef, ...candidate } = title;
+  const { alternativeNames, runtimeMinutes, overview, imageRef, seasons, ...candidate } = title;
   return candidate;
 }
 
