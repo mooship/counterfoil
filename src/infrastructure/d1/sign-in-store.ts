@@ -1,6 +1,12 @@
-import { and, desc, eq, gt, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, lte, type SQL, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
-import type { Passkey, Session, SetupUse, SignInStore } from '#application/ports/sign-in-store.ts';
+import type {
+  Passkey,
+  Session,
+  SessionUse,
+  SetupUse,
+  SignInStore,
+} from '#application/ports/sign-in-store.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import { passkeys, sessions, setupReopenings, usedChallenges, usedSetupTokens } from './schema.ts';
 
@@ -21,6 +27,9 @@ const setupIsOpen = ({ tokenHash, now, reopenedAfter }: SetupUse) => sql`(
     WHERE created_at > ${reopenedAfter.getTime()} AND created_at <= ${now.getTime()})
 ) AND NOT EXISTS (SELECT 1 FROM used_setup_tokens WHERE token_hash = ${tokenHash})`;
 
+const isOpenSession = ({ sessionId, now }: SessionUse) =>
+  sql`EXISTS (SELECT 1 FROM sessions WHERE id = ${sessionId} AND expires_at > ${now.getTime()})`;
+
 const isNotTheLast = sql`(SELECT count(*) FROM passkeys) > 1`;
 
 export function createD1SignInStore(d1: D1Database): SignInStore {
@@ -30,7 +39,7 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
    * The condition and the new row are one statement, so nothing can come between
    * them. The values are in the order of the table's columns.
    */
-  const insertPasskey = (passkey: Passkey, condition = sql`1`) =>
+  const insertPasskey = (passkey: Passkey, condition: SQL) =>
     db
       .insert(passkeys)
       .select(
@@ -48,7 +57,11 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
         db.delete(usedChallenges).where(lte(usedChallenges.expiresAt, now)),
         db
           .insert(usedChallenges)
-          .values({ challenge, expiresAt, createdAt: now })
+          // Not one that has expired since it was checked, whose use may just have been cleared away.
+          .select(
+            sql`SELECT ${challenge}, ${expiresAt.getTime()}, ${now.getTime()}
+              WHERE ${expiresAt.getTime()} > ${now.getTime()}`,
+          )
           .onConflictDoNothing()
           .returning({ challenge: usedChallenges.challenge }),
       ]);
@@ -73,8 +86,8 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
       return added.length === 1;
     },
 
-    async addPasskey(passkey) {
-      const added = await insertPasskey(passkey);
+    async addPasskey(passkey, by) {
+      const added = await insertPasskey(passkey, isOpenSession(by));
       return added.length === 1;
     },
 
@@ -106,16 +119,30 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
       return meta.changes === 1;
     },
 
-    async deletePasskey(id) {
-      const [, deleted, remaining] = await db.batch([
-        db.delete(sessions).where(and(eq(sessions.passkeyId, id), isNotTheLast)),
+    async deletePasskey(id, by) {
+      const [, deleted, remaining, stillOpen] = await db.batch([
+        // The passkey goes first, as its sessions may include the one that asks for this.
+        db.run(sql`PRAGMA defer_foreign_keys = ON`),
         db
           .delete(passkeys)
-          .where(and(eq(passkeys.id, id), isNotTheLast))
+          .where(and(eq(passkeys.id, id), isNotTheLast, isOpenSession(by)))
           .returning({ id: passkeys.id }),
         db.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, id)),
+        db
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(and(eq(sessions.id, by.sessionId), gt(sessions.expiresAt, by.now))),
+        db
+          .delete(sessions)
+          .where(
+            and(
+              eq(sessions.passkeyId, id),
+              sql`NOT EXISTS (SELECT 1 FROM passkeys WHERE id = ${id})`,
+            ),
+          ),
       ]);
       if (deleted.length > 0) return 'deleted';
+      if (stillOpen.length === 0) return 'not_signed_in';
       return remaining.length > 0 ? 'last_passkey' : 'not_found';
     },
 
@@ -136,7 +163,10 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
     },
 
     async renewSession({ id, expiresAt, updatedAt }) {
-      await db.update(sessions).set({ expiresAt, updatedAt }).where(eq(sessions.id, id));
+      await db
+        .update(sessions)
+        .set({ expiresAt, updatedAt })
+        .where(and(eq(sessions.id, id), gt(sessions.expiresAt, updatedAt)));
     },
 
     async listSessions(now) {
@@ -149,8 +179,8 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
       return rows.map(toSession);
     },
 
-    async deleteSession(id) {
-      const { meta } = await db.delete(sessions).where(eq(sessions.id, id));
+    async deleteSession(id, by) {
+      const { meta } = await db.delete(sessions).where(and(eq(sessions.id, id), isOpenSession(by)));
       return meta.changes === 1;
     },
   });

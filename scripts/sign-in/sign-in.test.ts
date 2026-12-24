@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
+import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { watch } from '../storage/watched-d1.ts';
 import type { Authenticator } from './authenticator.ts';
@@ -78,6 +79,33 @@ test.for([
   instance.pass(wait);
 
   expect((await answerWith(device.prove(asked))).status).toBe(status);
+});
+
+test('a used challenge stays used when it expires during the request', async () => {
+  const asked = await ask();
+  instance.pass(5 * MINUTE - 1);
+  expect((await answerWith(device.prove(asked))).status).toBe(204);
+
+  // Time passes as the passkey is looked up, once the challenge has been found to be in time.
+  let lookedUp = 0;
+  const slow = {
+    prepare: (sql: string) => {
+      if (/^select .* from "passkeys"/i.test(sql)) {
+        lookedUp += 1;
+        late.pass(1);
+      }
+      return database.d1.prepare(sql);
+    },
+    batch: (statements: D1PreparedStatement[]) => database.d1.batch(statements),
+  } as unknown as D1Database;
+  const late = createInstance(slow);
+  late.pass(instance.now() - late.now());
+  const again = await late.send('POST', '/api/auth/sign-in', {
+    body: { proof: device.prove(asked) },
+  });
+
+  expect(lookedUp).toBe(1);
+  expect(await errorCode(again)).toBe('passkey_refused');
 });
 
 test('used challenges are cleared away once they have expired', async () => {

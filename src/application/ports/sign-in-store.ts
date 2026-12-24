@@ -22,26 +22,36 @@ export type Session = {
 /** When setup may enrol a passkey: with an unused token, if there is no passkey or it was reopened. */
 export type SetupUse = { tokenHash: string; now: Date; reopenedAfter: Date };
 
+/**
+ * On whose word something is done. It is done only if that session is still open as it
+ * is written, because the session may have been ended since the request began.
+ */
+export type SessionUse = { sessionId: string; now: Date };
+
 /** Whatever must happen only once is decided by the store in one step, and never by a check before it. */
 export type SignInStore = {
-  /** False if it was used before. Remembered until it expires, and is then refused anyway. */
+  /** False if it was used before or has expired. A used one is remembered until it expires. */
   recordChallengeUse(challenge: string, expiresAt: Date, now: Date): Promise<boolean>;
 
   isSetupOpen(use: SetupUse): Promise<boolean>;
   /** Uses up the token for good and closes setup, or returns false. */
   addFirstPasskey(passkey: Passkey, use: SetupUse): Promise<boolean>;
-  /** False if it is already there. */
-  addPasskey(passkey: Passkey): Promise<boolean>;
+  /** False if it is already there, or the session has ended. */
+  addPasskey(passkey: Passkey, by: SessionUse): Promise<boolean>;
   findPasskey(credentialId: string): Promise<Passkey | null>;
   listPasskeys(): Promise<Passkey[]>;
   /** False if the counter has not moved on, which can mean a copied passkey, or it has been deleted. */
   recordPasskeyUse(id: string, counter: number, now: Date): Promise<boolean>;
   /** Ends its sessions too. The last one stays, or the owner would be locked out. */
-  deletePasskey(id: string): Promise<'deleted' | 'not_found' | 'last_passkey'>;
+  deletePasskey(
+    id: string,
+    by: SessionUse,
+  ): Promise<'deleted' | 'not_signed_in' | 'not_found' | 'last_passkey'>;
 
   addSession(session: Session, tokenHash: string): Promise<void>;
   findSession(tokenHash: string, now: Date): Promise<Session | null>;
+  /** Does nothing to a session that has ended. */
   renewSession(session: Session): Promise<void>;
   listSessions(now: Date): Promise<Session[]>;
-  deleteSession(id: string): Promise<boolean>;
+  deleteSession(id: string, by: SessionUse): Promise<boolean>;
 };

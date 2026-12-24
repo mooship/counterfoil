@@ -27,5 +27,7 @@ export async function addPasskey(
   passkey: { name: string; answer: NewPasskey },
 ): Promise<boolean> {
   const made = await makePasskey(ports, passkey, reasonFor(session));
-  return made !== undefined && ports.store.addPasskey(made);
+  return (
+    made !== undefined && ports.store.addPasskey(made, { sessionId: session.id, now: ports.now() })
+  );
 }

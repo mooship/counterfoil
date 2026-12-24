@@ -68,7 +68,7 @@ If they could have reached your Cloudflare account, secure that first: change it
 
 ## Changing the setup token
 
-Make a new token. Counterfoil accepts only what this command prints, because a token that someone thought up can be guessed:
+Make a new token with this command, and never make one up. Counterfoil checks only that a token has the right form, and cannot tell a random one from one that can be guessed:
 
 ```sh
 openssl rand -base64 32

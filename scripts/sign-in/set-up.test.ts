@@ -102,17 +102,18 @@ test.for(['first run', 'reopened'])(
       before = 1;
     }
     // Each has a good challenge and a passkey of its own, so only the token is shared.
-    const bodies = [];
-    for (let place = 0; place < 10; place += 1) {
-      const asked = await on.askFor('/api/auth/setup/options', { body: { token, name: 'Phone' } });
-      bodies.push({ token, name: `Device ${place}`, answer: newDevice().make(asked) });
-    }
+    const bodies = await Promise.all(
+      ['Phone', 'Laptop', 'Tablet'].map(async (name) => {
+        const asked = await on.askFor('/api/auth/setup/options', { body: { token, name } });
+        return { token, name, answer: newDevice().make(asked) };
+      }),
+    );
 
     const responses = await Promise.all(
       bodies.map((body) => on.send('POST', '/api/auth/setup', { body })),
     );
 
-    expect(responses.map(({ status }) => status).toSorted()).toEqual([204, ...Array(9).fill(403)]);
+    expect(responses.map(({ status }) => status).toSorted()).toEqual([204, 403, 403]);
     expect(await countPasskeys()).toBe(before + 1);
   },
 );

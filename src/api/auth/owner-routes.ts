@@ -69,12 +69,18 @@ export function ownerRoutes(ports: SignInPorts, cookie: SessionCookie) {
       });
     })
     .post('/sign-out', async (context) => {
-      await store.deleteSession(context.var.session.id);
+      await store.deleteSession(context.var.session.id, {
+        sessionId: context.var.session.id,
+        now: now(),
+      });
       cookie.clear(context);
       return context.body(null, 204);
     })
     .delete('/sessions/:id', async (context) => {
-      const isDeleted = await store.deleteSession(context.req.param('id'));
+      const isDeleted = await store.deleteSession(context.req.param('id'), {
+        sessionId: context.var.session.id,
+        now: now(),
+      });
       return isDeleted ? context.body(null, 204) : failure(context, 'not_found');
     });
 }

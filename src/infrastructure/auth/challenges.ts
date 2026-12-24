@@ -10,7 +10,7 @@ const algorithm = { name: 'HMAC', hash: 'SHA-256' };
 /**
  * A key of its own, made from the setup token and a label. Anyone can ask for a
  * challenge and test guesses at the token against it, which is hopeless only
- * because the configuration insists on a token of 32 random bytes.
+ * because the token is 32 random bytes. The configuration can check only its form.
  */
 async function deriveKey(setupToken: string): Promise<CryptoKey> {
   const text = new TextEncoder();

@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
+import { watch } from '../storage/watched-d1.ts';
 import type { Authenticator } from './authenticator.ts';
 import { createInstance, errorCode, type Instance, newDevice, openDatabase } from './instance.ts';
 
@@ -206,4 +208,71 @@ test('a session that has expired is not listed', async () => {
   const response = await instance.send('GET', '/api/sessions', { cookie });
 
   expect(((await response.json()) as { sessions: unknown[] }).sessions).toHaveLength(1);
+});
+
+test.for([
+  ['is revoked', 'DELETE FROM sessions'],
+  ['expires', 'UPDATE sessions SET expires_at = 1'],
+] as const)(
+  'nothing more is done for a session that %s while it is being served',
+  async ([, end]) => {
+    await add(newDevice(), 'Laptop');
+    const laptopId = await idOf('Laptop');
+    const names = async () => {
+      const { results } = await database.d1.prepare('SELECT name FROM passkeys ORDER BY id').all();
+      return results.map((row) => row['name']);
+    };
+    const watched = watch(database.d1);
+    const on = createInstance(watched.d1);
+    // The first batch records the use of a challenge, which is after the session was looked up.
+    const endFirst = () =>
+      watched.interruptNextBatch(async () => {
+        await database.d1.prepare(end).run();
+      });
+
+    const asked = await askToAdd(cookie);
+    endFirst();
+    const added = await on.send('POST', '/api/passkeys', {
+      cookie,
+      body: { name: 'Too late', answer: newDevice().make(asked) },
+    });
+    expect(added.status).toBe(403);
+
+    cookie = await instance.signIn(phone);
+    const proof = phone.prove(await instance.askFor('/api/passkeys/deletion-options', { cookie }));
+    endFirst();
+    const deleted = await on.send('DELETE', `/api/passkeys/${laptopId}`, {
+      cookie,
+      body: { proof },
+    });
+    expect(await errorCode(deleted)).toBe('not_signed_in');
+
+    expect(await names()).toEqual(['Phone', 'Laptop']);
+  },
+);
+
+test('a session that has ended can neither end another nor be renewed', async () => {
+  await instance.signIn(phone);
+  const store = createD1SignInStore(database.d1);
+  const now = new Date(instance.now());
+  const [other, ended] = await store.listSessions(now);
+  if (!other || !ended) throw new Error('There are not two sessions');
+  const late = ended.expiresAt;
+  await database.d1
+    .prepare('UPDATE sessions SET expires_at = ? WHERE id = ?')
+    .bind(late.getTime() + 1, other.id)
+    .run();
+
+  expect(await store.deleteSession(other.id, { sessionId: ended.id, now: late })).toBe(false);
+  await store.renewSession({ ...ended, updatedAt: late, expiresAt: new Date(late.getTime() + 9) });
+
+  expect((await store.listSessions(late)).map(({ id }) => id)).toEqual([other.id]);
+});
+
+test('a passkey can be deleted from its own session, which ends', async () => {
+  await add(newDevice(), 'Laptop');
+
+  expect((await remove(await idOf('Phone'))).status).toBe(204);
+
+  expect((await instance.send('GET', '/api/passkeys', { cookie })).status).toBe(401);
 });
