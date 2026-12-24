@@ -1,5 +1,6 @@
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig, mergeConfig } from 'vitest/config';
+import { coverageFloors } from './coverage-floors.ts';
 import viteConfig from './vite.config.ts';
 
 export default mergeConfig(
@@ -17,12 +18,7 @@ export default mergeConfig(
           '**/*.test.{ts,tsx}',
           '**/test-setup.ts',
         ],
-        thresholds: {
-          lines: 85,
-          branches: 85,
-          'src/domain/**': { lines: 95, branches: 95 },
-          'src/application/**': { lines: 95, branches: 95 },
-        },
+        thresholds: coverageFloors,
       },
       projects: [
         {
