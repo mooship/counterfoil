@@ -61,6 +61,7 @@ const ghOptions = {
   description: '--description',
   json: '--json',
   subject: '--subject',
+  commit: '--match-head-commit',
 };
 
 const apiOptions = {
@@ -170,7 +171,11 @@ function ghProblem(words: string[]): string | null {
   if (subject !== 'pr') return null;
   if (action === 'review' && words.some((word) => /^(-\w*a|--approve)/.test(word)))
     return approvals;
-  return values.has('--admin') ? 'Never bypass a check with --admin.' : null;
+  if (values.has('--admin')) return 'Never bypass a check with --admin.';
+  const commit = values.get('--match-head-commit')?.at(-1) ?? '';
+  return action === 'merge' && !/^[0-9a-f]{40}$/i.test(commit)
+    ? 'Merge with --match-head-commit and the full commit hash, written out, so that only the commit that was checked can merge.'
+    : null;
 }
 
 const wranglerOptions = { '-c': '--config', '-e': '--env', cwd: '--cwd', name: '--name' };
@@ -185,7 +190,7 @@ function wranglerProblem(words: string[]): string | null {
     (changesProduction.test(command) && !isOn('--dry-run')) ||
     (isOn('--remote') && /^(d1|kv|r2)\b/.test(command));
   return touchesProduction
-    ? 'Only the release workflow changes what is deployed: the Worker, its secrets and its data (SPEC.md 18.4).'
+    ? 'Only the deployment workflow changes what is deployed: the Worker, its secrets and its data (SPEC.md 18.4).'
     : null;
 }
 
