@@ -1,0 +1,189 @@
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { openLocalDatabases } from '../local-d1.ts';
+import { readMigrations } from '../migrations/history.ts';
+import { applySql, searchProblems } from '../migrations/library.ts';
+import {
+  backedUp,
+  leftOut,
+  listBackups,
+  loadRows,
+  queryLocally,
+  readBackup,
+  readLibraryRows,
+  removeOldBackups,
+  tablesPresent,
+  writeBackup,
+} from './backup.ts';
+import type { Storage } from './cloudflare.ts';
+import { openRehearsal, secrets } from './rehearsal.ts';
+import { restore } from './restore.ts';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const migrations = readMigrations('migrations');
+const names = ['LIBRARY', 'EMPTY', 'STEPS', 'RESTORED', 'IN_USE'] as const;
+let opened: Awaited<ReturnType<typeof openLocalDatabases<(typeof names)[number]>>>;
+const databases = () => opened.databases;
+const waits: number[] = [];
+const wait = async (milliseconds: number) => {
+  waits.push(milliseconds);
+};
+
+beforeAll(async () => {
+  opened = await openLocalDatabases(names);
+  const { d1, migrate } = databases().LIBRARY;
+  await migrate(migrations);
+  await applySql(d1, readFileSync('scripts/migrations/seed.sql', 'utf8'));
+  // More than two pages, one of them of a table whose key has two columns.
+  await d1.batch([
+    d1.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 450)
+       INSERT INTO tags (id, name, created_at, updated_at)
+       SELECT printf('more-%04d', i), 'tag ''"' || char(10) || ' ありがとう ' || i, 1, 1 FROM n`,
+    ),
+    d1.prepare(
+      "INSERT INTO stub_tags (stub_id, tag_id, created_at) SELECT stubs.id, tags.id, 1 FROM stubs, tags WHERE tags.id LIKE 'more-%'",
+    ),
+  ]);
+});
+afterAll(() => opened.close());
+beforeEach(() => {
+  waits.length = 0;
+});
+
+function createStorage() {
+  const values = new Map<string, string>();
+  const storage: Storage = {
+    put: async (key, value) => {
+      values.set(key, value);
+    },
+    get: async (key) => values.get(key),
+    list: async (prefix) => [...values.keys()].filter((key) => key.startsWith(prefix)),
+    remove: async (key) => {
+      values.delete(key);
+    },
+  };
+  return { storage, values };
+}
+
+const about = (day: number) => ({
+  commit: 'abcdef0123456789abcdef0123456789abcdef01',
+  bookmark: 'a-bookmark',
+  migrations: [...migrations.keys()],
+  now: new Date(Date.UTC(2026, 11, day)),
+});
+
+test('every table that ever was is either backed up or left out on purpose', async () => {
+  const { d1, migrate } = databases().STEPS;
+  const seen = new Set<string>();
+  for (const [name, sql] of migrations) {
+    await migrate(new Map([[name, sql]]));
+    for (const table of await tablesPresent(queryLocally(d1))) seen.add(table);
+  }
+
+  expect([...seen].sort()).toEqual([...backedUp, ...leftOut].sort());
+});
+
+test('a backup in parts gives the same library back, search included', async () => {
+  const query = queryLocally(databases().LIBRARY.d1);
+  const { storage, values } = createStorage();
+  const lines = await readLibraryRows(query);
+  expect(lines).toHaveLength(3 + 1 + 1 + 1 + 2 + 2 + 2 + 451 + 902 + 1 + 2 + 2);
+
+  const name = await writeBackup(storage, lines, about(1), 20_000);
+  expect(values.size).toBeGreaterThan(5);
+  expect(Math.max(...[...values.values()].map((value) => Buffer.byteLength(value)))).toBeLessThan(
+    20_000,
+  );
+  const everything = [...values.values()].join();
+  for (const secret of ['credential-1', 'token-hash-1', 'setup-hash-1', 'app.example', 'key-1']) {
+    expect(everything).not.toContain(secret);
+  }
+
+  const backup = await readBackup(storage, name, wait);
+  expect(backup.lines).toEqual(lines);
+  const { d1, migrate } = databases().EMPTY;
+  await migrate(migrations);
+  await loadRows(queryLocally(d1), backup.lines);
+  expect(await readLibraryRows(queryLocally(d1))).toEqual(lines);
+  expect(await searchProblems(d1)).toEqual([]);
+});
+
+test('a part that is changed or missing is found out', async () => {
+  const { storage, values } = createStorage();
+  const name = await writeBackup(storage, ['["tags",{"id":"1"}]'], about(1));
+  const key = `${name}/part-0001`;
+
+  values.set(key, '["tags",{"id":"2"}]');
+  await expect(readBackup(storage, name, wait)).rejects.toThrow('has changed');
+  values.delete(key);
+  await expect(readBackup(storage, name, wait)).rejects.toThrow('is not there');
+});
+
+test('waits for storage that does not know the backup yet', async () => {
+  const { storage } = createStorage();
+  const name = await writeBackup(storage, [], about(1));
+  let asked = 0;
+  const slow: Storage = {
+    ...storage,
+    get: async (key) => {
+      asked += 1;
+      return asked < 4 ? undefined : storage.get(key);
+    },
+  };
+
+  expect((await readBackup(slow, name, wait)).lines).toEqual([]);
+  expect(waits).toHaveLength(3);
+});
+
+test('the last five whole backups are kept, and what a failed run left is removed', async () => {
+  const { storage, values } = createStorage();
+  const written: string[] = [];
+  for (let day = 1; day <= 7; day += 1) {
+    written.push(await writeBackup(storage, ['["tags",{"id":"1"}]'], about(day)));
+  }
+  values.delete(`${written[4]}/manifest`);
+  await storage.put('something-else', 'stays');
+
+  await removeOldBackups(storage);
+
+  const kept = [1, 2, 3, 5, 6].map((index) => written[index]);
+  expect(await listBackups(storage)).toEqual(kept);
+  expect(values.size).toBe(5 * 2 + 1);
+});
+
+test('the owner restores a backup into a new database, and never into one in use', async () => {
+  const source = openRehearsal(databases().IN_USE);
+  await source.start();
+  source.commit({ 'migrations/0006_note.sql': 'ALTER TABLE tags ADD note text;' });
+  await source.deploy();
+  const target = openRehearsal(databases().RESTORED);
+  const printed: string[] = [];
+  const restoreInto = (world: typeof target, name?: string) =>
+    restore({
+      environment: { ...secrets, NEW_DATABASE_ID: secrets.D1_DATABASE_ID },
+      plainEnvironment: {},
+      name,
+      repository: source.folder,
+      fetch: world.fetch,
+      run: world.run,
+      wait,
+      print: (line) => printed.push(line),
+    });
+
+  await restoreInto(source);
+  const [name = ''] = printed;
+  expect(name).toMatch(/^backup\/2026-12-24T/);
+  await expect(restoreInto(source, name)).rejects.toThrow('not empty');
+
+  for (const [key, value] of source.kv) target.kv.set(key, value);
+  await restoreInto(target, name);
+
+  expect(printed.at(-1)).toMatch(/^Restored \d+ rows/);
+  expect(await readLibraryRows(target.query)).toHaveLength(20);
+  // The tables are those of the moment of the backup, so the next deployment brings the rest.
+  expect(await target.query("SELECT * FROM d1_migrations WHERE name LIKE '0006%'")).toEqual([]);
+  source.close();
+  target.close();
+});

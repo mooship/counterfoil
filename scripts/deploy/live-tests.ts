@@ -1,0 +1,47 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { git, type MigrationFiles } from '../migrations/history.ts';
+import type { Run } from './commands.ts';
+import { Stopped } from './stopped.ts';
+
+/** The folders whose tests use the app's own code on a migrated database. A test keeps this whole. */
+export const databaseTests = ['scripts/storage', 'scripts/sign-in', 'scripts/connect'];
+
+/**
+ * Runs the live commit's own tests on the schema that the new migrations make. Its code
+ * goes on serving while they are applied, and comes back after a rollback. Code that
+ * still uses a column or table that a migration drops fails here.
+ */
+export async function checkLiveCode(options: {
+  repository: string;
+  live: string;
+  migrations: MigrationFiles;
+  run: Run;
+  environment: Record<string, string>;
+}): Promise<void> {
+  const { repository, live, migrations, run, environment } = options;
+  const folder = mkdtempSync(join(tmpdir(), 'counterfoil-live-'));
+  const copy = join(folder, 'live');
+  try {
+    git(repository, 'worktree', 'add', '--quiet', '--detach', copy, live);
+    for (const [name, sql] of migrations) writeFileSync(join(copy, 'migrations', name), sql);
+
+    const tests = databaseTests.filter((path) => existsSync(join(copy, path)));
+    if (tests.length === 0) throw new Stopped('The live commit has no tests that use a database.');
+    for (const args of [
+      ['install', '--frozen-lockfile', '--ignore-scripts'],
+      ['exec', 'vitest', 'run', '--project', 'node', ...tests],
+    ]) {
+      const { ok, output } = await run('pnpm', args, { cwd: copy, env: environment });
+      if (!ok) {
+        throw new Stopped(
+          `The live version (${live.slice(0, 7)}) does not work on the new schema, or its tests could not run. If this commit drops something, the commit that stopped using it has to be live first.\n\n${output.slice(-6000)}`,
+        );
+      }
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+    git(repository, 'worktree', 'prune');
+  }
+}

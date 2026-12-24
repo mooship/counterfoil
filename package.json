@@ -33,6 +33,7 @@
     "fix": "biome check --write",
     "test": "vitest",
     "prepare": "lefthook install",
+    "backup:restore": "node scripts/restore-backup.ts",
     "test:install": "playwright install --only-shell chromium"
   },
   "dependencies": {
