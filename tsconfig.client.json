@@ -6,5 +6,10 @@
     "types": ["vite/client"],
     "outDir": "./node_modules/.cache/tsc/client"
   },
-  "include": ["src/client"]
+  "include": ["src/client"],
+  "references": [
+    {
+      "path": "./tsconfig.server.json"
+    }
+  ]
 }

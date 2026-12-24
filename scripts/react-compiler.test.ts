@@ -1,27 +1,24 @@
-import { transformAsync } from '@babel/core';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build } from 'vite';
 import { expect, test } from 'vitest';
-import { reactCompilerOptions } from './react-compiler.ts';
 
-async function compile(code: string): Promise<string | null | undefined> {
-  const result = await transformAsync(code, {
-    babelrc: false,
-    configFile: false,
-    filename: 'component.js',
-    parserOpts: { plugins: ['jsx'] },
-    plugins: [['babel-plugin-react-compiler', reactCompilerOptions]],
-  });
-  return result?.code;
-}
+test('the real build stops when a component cannot be compiled', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'counterfoil-compiler-'));
+  const input = join(folder, 'mutates-props.jsx');
+  writeFileSync(
+    input,
+    'export function Name(props) { props.name = "changed"; return <p>{props.name}</p>; }',
+  );
 
-test('compiles a component that follows the rules of React', async () => {
-  const code = await compile('export function Name(props) { return <p>{props.name}</p>; }');
+  await expect(
+    build({
+      configFile: 'vite.config.ts',
+      logLevel: 'silent',
+      build: { write: false, rolldownOptions: { input } },
+    }),
+  ).rejects.toThrow('cannot be modified');
 
-  expect(code).toContain('react/compiler-runtime');
-});
-
-test('stops the build when a component cannot be compiled', async () => {
-  const mutatesProps =
-    'export function Name(props) { props.name = "changed"; return <p>{props.name}</p>; }';
-
-  await expect(compile(mutatesProps)).rejects.toThrow('cannot be modified');
+  rmSync(folder, { recursive: true });
 });

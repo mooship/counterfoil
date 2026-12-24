@@ -27,13 +27,18 @@ export default mergeConfig(
       projects: [
         {
           extends: true,
-          test: { name: 'node', include: ['scripts/**/*.test.ts'], environment: 'node' },
+          test: {
+            name: 'node',
+            include: ['{src,scripts}/**/*.test.ts'],
+            exclude: ['src/client/**'],
+            environment: 'node',
+          },
         },
         {
           extends: true,
           test: {
             name: 'components',
-            include: ['src/client/**/*.test.tsx'],
+            include: ['src/client/**/*.test.{ts,tsx}'],
             setupFiles: ['src/client/test-setup.ts'],
             browser: {
               enabled: true,

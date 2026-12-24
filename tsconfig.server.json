@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": [],
+    "outDir": "./node_modules/.cache/tsc/server"
+  },
+  "include": ["src"],
+  "exclude": ["src/client"],
+  "references": []
+}

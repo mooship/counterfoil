@@ -9,6 +9,14 @@
   "engines": {
     "node": ">=26"
   },
+  "imports": {
+    "#domain/*": "./src/domain/*",
+    "#application/*": "./src/application/*",
+    "#infrastructure/*": "./src/infrastructure/*",
+    "#api/*": "./src/api/*",
+    "#mcp/*": "./src/mcp/*",
+    "#client/*": "./src/client/*"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -20,7 +28,8 @@
     "check:unused": "knip",
     "fix": "biome check --write",
     "test": "vitest",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install",
+    "test:install": "playwright install --only-shell chromium"
   },
   "dependencies": {
     "react": "19.3.1",

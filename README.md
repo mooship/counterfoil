@@ -1,0 +1,21 @@
+# Counterfoil
+
+A counterfoil is the part of a ticket you keep. Counterfoil keeps yours: what you watched, what you thought of it, and why.
+
+It is a single-user service with two ways in: an MCP server, so that an AI assistant can check and update your library during a conversation, and an app for your phone.
+
+**It is at an early stage and there is nothing to use yet.** [SPEC.md](SPEC.md) describes what is being built, and the [issues](https://github.com/mooship/counterfoil/issues) show progress.
+
+## Development
+
+You need Node 26 and pnpm 12. No Cloudflare account is needed.
+
+```sh
+pnpm install
+pnpm test:install   # downloads the test browser
+pnpm check          # runs every check
+```
+
+## Licence
+
+[Apache-2.0](LICENSE). Data from film and television catalogues has its own licences and is not covered by it.
