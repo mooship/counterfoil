@@ -15,7 +15,12 @@ export type Clock = {
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /** `deadline` is by the clock, and covers every attempt and every wait between them. */
-type Limits = { signal: AbortSignal; deadline: number };
+type Limits = {
+  signal: AbortSignal;
+  deadline: number;
+  /** Reads a 404 as `null`, which the schema must allow. It is otherwise a failure. */
+  nullIfNotFound?: boolean;
+};
 
 export type JsonFetcher = <Schema extends z.ZodType>(
   url: URL,
@@ -121,7 +126,7 @@ export function createJsonFetcher(options: {
     }
   }
 
-  return async (url, schema, { signal, deadline }) => {
+  return async (url, schema, { signal, deadline, nullIfNotFound = false }) => {
     if (url.protocol !== 'https:' || url.port !== '' || !hosts.includes(url.hostname)) {
       throw new Error('Not a catalogue address');
     }
@@ -135,6 +140,7 @@ export function createJsonFetcher(options: {
         if (!parsed?.success) throw failure('bad_response');
         return parsed.data;
       }
+      if (answer.status === 404 && nullIfNotFound) return schema.parse(null);
       const reason =
         answer.status === 429
           ? 'rate_limited'

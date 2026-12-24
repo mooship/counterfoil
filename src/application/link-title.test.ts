@@ -21,6 +21,7 @@ const record: CatalogueTitle = {
   originalLanguage: 'ja',
   overview: 'A keeper folds a light out of paper.',
   imageRef: null,
+  seasons: [],
   genres: ['drama'],
   externalIds: [
     { provider: 'imdb', externalId: 'tt9900001' },

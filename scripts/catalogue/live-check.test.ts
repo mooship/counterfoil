@@ -17,6 +17,7 @@ const titleNamed = (name: string, kind: 'film' | 'series', externalId: string): 
   originalLanguage: 'en',
   overview: null,
   imageRef: null,
+  seasons: [],
   genres: ['drama'],
   externalIds: [{ provider: 'imdb', externalId: 'tt9900001' }],
   source: 'wikidata',
