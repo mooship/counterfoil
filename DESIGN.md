@@ -8,6 +8,12 @@ A book of ticket stubs. The stub is the only loud thing on a screen: coloured st
 
 Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effects, paper texture and decorative icons.
 
+| Light | Dark |
+| ----- | ---- |
+| ![Six ticket stubs on a phone in the light theme](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same stubs in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
+
+`docs/screenshots/` has the sheet and the desktop too. The titles are invented.
+
 ## Tokens
 
 Components use `tokens` from `src/client/design/tokens.css.ts`, never a raw colour, size or duration. `scripts/raw-values.test.ts` rejects those outside theme files.
