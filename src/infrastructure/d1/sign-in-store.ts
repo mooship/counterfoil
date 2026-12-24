@@ -10,7 +10,7 @@ import type {
 import { withSafeErrors } from './safe-errors.ts';
 import { authChallenges, passkeys, sessions, setupReopenings } from './schema.ts';
 
-/** Far more than one person needs. */
+/** Far more than one person needs. The newest come first, because the IDs sort by time. */
 const MOST_LISTED = 100;
 
 function toPasskey({
@@ -104,11 +104,7 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
     },
 
     async listPasskeys() {
-      const rows = await db
-        .select()
-        .from(passkeys)
-        .orderBy(desc(passkeys.createdAt), desc(passkeys.id))
-        .limit(MOST_LISTED);
+      const rows = await db.select().from(passkeys).orderBy(desc(passkeys.id)).limit(MOST_LISTED);
       return rows.map(toPasskey);
     },
 
@@ -164,7 +160,7 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
         .select()
         .from(sessions)
         .where(gt(sessions.expiresAt, now))
-        .orderBy(desc(sessions.createdAt), desc(sessions.id))
+        .orderBy(desc(sessions.id))
         .limit(MOST_LISTED);
       return rows.map(toSession);
     },

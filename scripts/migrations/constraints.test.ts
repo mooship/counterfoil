@@ -331,3 +331,45 @@ test('a change cannot be removed through its row number', async () => {
   const kept = d1.prepare('SELECT count(*) AS n FROM changes WHERE id IN (?, ?)').bind(id, other);
   expect(await kept.first('n')).toBe(2);
 });
+
+const insertPasskey = (row: Row = {}) =>
+  insert('passkeys', {
+    name: 'Example',
+    credential_id: newId(),
+    public_key: 'key',
+    counter: 0,
+    transports: '[]',
+    ...row,
+  });
+
+test('a passkey, a session token and a used setup token are each there once', async () => {
+  const passkey = await insertPasskey({ credential_id: 'same', setup_token_hash: 'same' });
+  await insertPasskey();
+  await expect(insertPasskey({ credential_id: 'same' })).rejects.toThrow('UNIQUE');
+  await expect(insertPasskey({ setup_token_hash: 'same' })).rejects.toThrow('UNIQUE');
+
+  const session = { passkey_id: passkey, token_hash: 'same', expires_at: 2 };
+  await insert('sessions', session);
+  await expect(insert('sessions', session)).rejects.toThrow('UNIQUE');
+});
+
+test('a passkey counts in whole numbers, and is not deleted under its sessions', async () => {
+  await expect(insertPasskey({ counter: -1 })).rejects.toThrow('passkeys_counter');
+  await expect(insertPasskey({ counter: 1.5 })).rejects.toThrow('passkeys_counter');
+  await expect(insertPasskey({ transports: 'usb' })).rejects.toThrow('passkeys_transports');
+
+  const passkey = await insertPasskey();
+  await insert('sessions', { passkey_id: passkey, token_hash: 'other', expires_at: 2 });
+  await expect(d1.prepare('DELETE FROM passkeys WHERE id = ?').bind(passkey).run()).rejects.toThrow(
+    'FOREIGN KEY',
+  );
+});
+
+test('setup is reopened by one row, with a time that is a number', async () => {
+  const reopen = (id: string, time: number | string) =>
+    d1.prepare('INSERT INTO setup_reopenings VALUES (?, ?)').bind(id, time).run();
+
+  await expect(reopen('other', 1)).rejects.toThrow('setup_reopenings_id');
+  await expect(reopen('reopened', '2026-12-24')).rejects.toThrow('setup_reopenings_created_at');
+  await reopen('reopened', 1);
+});
