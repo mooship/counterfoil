@@ -121,7 +121,8 @@ test.for([140, 150, 157, 200, 203])(
     await page.viewport(400, 600);
     const screen = await render(
       <div style={{ width: '300px', height: `${height}px`, background: 'black' }}>
-        <Stub {...lampRoom} />
+        {/* One short word, which fits on a line in any fallback font. */}
+        <Stub {...lampRoom} name="Silt" />
       </div>,
     );
     const backdrop = screen.container.firstElementChild;
