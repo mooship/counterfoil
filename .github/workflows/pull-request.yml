@@ -1,0 +1,57 @@
+name: Pull request
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: Title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # The title becomes the commit message on main, which the changelog is built from.
+      - name: Check that the title is a conventional commit message
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/pull-request-title.ts
+
+  guardrails:
+    name: Guardrails
+    # Runs started by forks and Dependabot get a read-only token, so they cannot add a label.
+    # The owner reviews forks anyway, and dependabot.yml sets the label itself.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write # to add the label; no code is checked out in this job
+    steps:
+      - name: Label changes that only the owner may merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # The API lists at most 3000 files, so a larger change is labelled without looking.
+          count=$(gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .changed_files)
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files" --jq '.[] | .filename, .previous_filename // empty')
+          if [ "$count" -ge 3000 ] || grep -E '^(coverage-policy\.ts|\.github/)|(^|/)(AGENTS\.md|CLAUDE\.md|\.claude/)' <<< "$files"; then
+            gh api --silent "repos/$GH_REPO/issues/$NUMBER/labels" -f 'labels[]=needs-owner'
+          fi
