@@ -68,8 +68,11 @@ standard SPARQL and was also tried on the new backend, but check the endpoint be
 - Only items that are directly an instance of a listed class are found. Rarer classes, and
   television programmes that are not series, can be entered by hand.
 - Seasons and episodes are left out.
-- Of several original languages, the one of the original title is kept, or else the first
-  code in order.
+- A language has its two-letter code, its Wikimedia code or both. Of several original
+  languages, the one that the original title is tagged with is kept, by either code. Failing
+  that, it is the first two-letter code in order, and then the first Wikimedia code.
+- No more than the first 40 values of one kind are read for an item, and only the start of
+  a very long value.
 - Film posters are not fetched.
 
 ### Checking that it still works

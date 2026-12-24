@@ -28,7 +28,7 @@ type LinkResult =
  * names to the other names and its IDs for providers that have none here, and says
  * where the data came from, which is all that it overwrites.
  */
-function merged(title: Title, record: CatalogueTitle, now: Date): Title {
+function merged(title: Title, record: CatalogueTitle, now: Date): Title | null {
   const originalName =
     title.originalName ?? (record.originalName === title.name ? null : record.originalName);
   const names = new Set([
@@ -38,7 +38,7 @@ function merged(title: Title, record: CatalogueTitle, now: Date): Title {
     ),
   ]);
   const providers = new Set(title.externalIds.map(({ provider }) => provider));
-  return titleSchema.parse({
+  const { data } = titleSchema.safeParse({
     ...title,
     originalName,
     alternativeNames: [...names],
@@ -58,6 +58,7 @@ function merged(title: Title, record: CatalogueTitle, now: Date): Title {
     refreshedAt: now,
     updatedAt: now,
   });
+  return data ?? null;
 }
 
 /** Links a title that the owner entered by hand to a catalogue record. */
@@ -88,6 +89,15 @@ export async function linkTitle(
 
   const now = deps.now();
   const after = merged(title, record, now);
+  // The title was read from the library, so what the domain refuses came from the record.
+  if (!after) {
+    return {
+      ok: false,
+      problem: 'provider_failed',
+      provider: catalogue.id,
+      reason: 'bad_response',
+    };
+  }
   const saved = await library.save([
     {
       changes: [

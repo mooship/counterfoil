@@ -227,6 +227,22 @@ describe('linking is refused', () => {
   });
 });
 
+test.each([
+  ['a year no number can hold exactly', { year: 1e20 }],
+  ['a name too long', { name: 'x'.repeat(501) }],
+])('a record with %s is the provider failing', async (_case, values) => {
+  const { add, link, stored } = await setUp({ records: [{ ...record, ...values }] });
+  const title = await add();
+
+  expect(await link({ titleId: title.id })).toEqual({
+    ok: false,
+    problem: 'provider_failed',
+    provider: 'wikidata',
+    reason: 'bad_response',
+  });
+  expect(await stored(title.id)).toEqual(title);
+});
+
 test('a provider that fails is named, and the library carries on', async () => {
   const { add, link, stored, library } = await setUp({ isDown: true });
   const title = await add();

@@ -28,11 +28,14 @@ const MAX_ATTEMPTS = 3;
 const FIRST_BACKOFF_MILLISECONDS = 1000;
 const WORTH_ANOTHER_ATTEMPT = new Set([429, 502, 503, 504]);
 
-/** Seconds or a date, as RFC 9110 allows, and null if it is neither. */
+/** The one form of date that RFC 9110 lets a server send. */
+const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+
+/** Whole seconds or an HTTP date, and null if it is neither. */
 function retryAfter(header: string | null, now: number): number | null {
   if (header === null) return null;
   if (/^\d+$/.test(header)) return Number(header) * 1000;
-  const date = Date.parse(header);
+  const date = HTTP_DATE.test(header) ? Date.parse(header) : Number.NaN;
   return Number.isNaN(date) ? null : Math.max(date - now, 0);
 }
 

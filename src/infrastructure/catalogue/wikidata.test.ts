@@ -80,6 +80,57 @@ describe('requests', () => {
   });
 });
 
+describe('the query', () => {
+  async function sent() {
+    const { catalogue, requests } = setUp({ Q1: film });
+    await catalogue.getTitle('Q1', signal);
+    const query = requests[0]?.url.searchParams.get('query') ?? '';
+    const [, body = ''] = /WHERE \{ (.*) \}$/.exec(query) ?? [];
+    return Object.fromEntries(
+      body.split(' UNION ').map((branch) => {
+        const [, pattern = '', field = ''] =
+          /^\{ VALUES \?item \{ wd:Q1 \} (.*) BIND\("(\w+)" AS \?field\) \}$/.exec(branch) ?? [];
+        return [field, pattern];
+      }),
+    );
+  }
+
+  test.each([
+    ['published', 'P577'],
+    ['started', 'P580'],
+    ['ended', 'P582'],
+  ])('takes the %s date only at its best rank, and to the year or better', async (field, id) => {
+    const pattern = (await sent())[field];
+
+    expect(pattern).toContain(`?item p:${id} ?s . ?s a wikibase:BestRank ; psv:${id} ?t .`);
+    expect(pattern).toContain('wikibase:timePrecision ?precision FILTER(?precision >= 9)');
+  });
+
+  test.each([
+    ['label', '"en"'],
+    ['defaultLabel', '"mul"'],
+    ['genre', '"en"'],
+    ['alias', '"en"'],
+    ['originalLabel', '?code'],
+  ])('takes the %s in one language', async (field, language) => {
+    expect((await sent())[field]).toContain(`FILTER(LANG(?value) = ${language})`);
+  });
+
+  test.each([
+    ['class', 'wdt:P31 '],
+    ['originalTitle', 'wdt:P1476 '],
+    ['language', 'wdt:P364/wdt:P218 '],
+    ['wikiLanguage', 'wdt:P364/wdt:P424 ?value'],
+    ['originalLabel', 'wdt:P364/wdt:P424 ?code .'],
+    ['genre', 'wdt:P136/rdfs:label '],
+    ['imdb', 'wdt:P345 '],
+    ['tvmaze', 'wdt:P8600 '],
+    ['alias', 'skos:altLabel '],
+  ])('asks for the %s', async (field, path) => {
+    expect((await sent())[field]).toContain(path);
+  });
+});
+
 describe('kind', () => {
   test.each([
     ['a film', ['Q11424'], 'film'],
@@ -139,6 +190,28 @@ describe('name', () => {
   test('leaves out an item that has none at all', async () => {
     expect(await nameOf()).toBeNull();
     expect(await nameOf(['label', '<br>', 'en'])).toBeNull();
+    expect(await nameOf(['label', '\u3164', 'en'])).toBeNull();
+  });
+
+  test('takes the label in the original language before a title in another', async () => {
+    const found = await nameOf(
+      ['label', 'Paper Lighthouse', 'en'],
+      ['language', 'ja'],
+      ['originalTitle', 'The Lamp', 'en-gb'],
+      ['originalLabel', '灯台', 'ja'],
+    );
+
+    expect(found?.originalName).toBe('灯台');
+  });
+
+  test('takes any title if the original language has neither title nor label', async () => {
+    const found = await nameOf(
+      ['label', 'Paper Lighthouse', 'en'],
+      ['language', 'ja'],
+      ['originalTitle', 'The Lamp', 'en'],
+    );
+
+    expect(found?.originalName).toBe('The Lamp');
   });
 
   test('comes with the other names, once each', async () => {
@@ -185,6 +258,29 @@ describe('facts', () => {
     ).toMatchObject({ year: 2004, endYear: 2009 });
   });
 
+  test.each([
+    '99999999999999999999-01-01T00:00:00Z',
+    '10000-01-01T00:00:00Z',
+    '-0044-03-15T00:00:00Z',
+  ])('give no year for the date %s', async (date) => {
+    const series: Fact[] = [
+      ['class', 'Q5398426'],
+      ['label', 'Lantern', 'en'],
+      ['started', date],
+      ['ended', date],
+    ];
+
+    expect(await titleOf(series)).toMatchObject({ year: null, endYear: null });
+  });
+
+  test('are read from no more than a few values of each kind', async () => {
+    const blanks = Array.from({ length: 40 }, (): Fact => ['alias', '\u200B', 'en']);
+
+    const found = await titleOf([...film, ...blanks, ['alias', 'One too many', 'en']]);
+
+    expect(found?.alternativeNames).toEqual([]);
+  });
+
   test('list each genre once, cleaned and in order', async () => {
     const found = await titleOf([
       ...film,
@@ -222,6 +318,16 @@ describe('facts', () => {
         ['language', 'de'],
       ],
       'de',
+    ],
+    [
+      'that of the original title, if only Wikimedia has a code for it',
+      [
+        ['language', 'en'],
+        ['wikiLanguage', 'en'],
+        ['wikiLanguage', 'yue'],
+        ['originalTitle', '燈', 'yue'],
+      ],
+      'yue',
     ],
     ['nothing if none is given', [], null],
   ] satisfies [string, Fact[], string | null][])('give as language %s', async (_c, facts, code) => {

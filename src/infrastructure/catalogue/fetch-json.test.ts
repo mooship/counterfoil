@@ -157,6 +157,8 @@ describe('backoff', () => {
     ['as many seconds as Retry-After says', '2', 2000],
     ['until the date Retry-After says', 'Tue, 01 Jan 2030 00:00:03 GMT', 3000],
     ['a second if Retry-After cannot be read', 'soon', 1000],
+    ['a second for a fraction, which is no number of seconds', '1.5', 1000],
+    ['a second for a date that is not as HTTP writes it', '2030-01-01T00:00:03Z', 1000],
   ])('waits %s', async (_case, retryAfter, wait) => {
     const { ask, slept } = setUp(status(429, { 'Retry-After': retryAfter }), json({ answer: 4 }));
 

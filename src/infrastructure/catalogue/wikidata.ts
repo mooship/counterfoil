@@ -24,6 +24,8 @@ const MAX_RESULTS = 10;
 const MAX_SEARCH_LENGTH = 200;
 const MAX_NAME_LENGTH = 200;
 const MAX_NAMES = 20;
+/** How many values of one kind are read for an item, which bounds the work of cleaning them. */
+const MAX_VALUES = 40;
 const ID = /^Q[1-9]\d{0,11}$/;
 const ENTITY = 'http://www.wikidata.org/entity/';
 
@@ -109,11 +111,15 @@ type Facts = (field: Field) => Term[];
 const unique = (values: string[]) => [...new Set(values)].sort();
 
 function textsOf(terms: readonly Term[], maxLength = MAX_NAME_LENGTH): string[] {
-  return unique(terms.map(({ value }) => cleanText(value, maxLength)).filter(Boolean));
+  const read = terms.slice(0, MAX_VALUES);
+  return unique(read.map(({ value }) => cleanText(value, maxLength)).filter(Boolean));
 }
 
 function yearsOf(terms: readonly Term[]): number[] {
-  return terms.map(({ value }) => Number.parseInt(value, 10)).filter((year) => year > 0);
+  // Four digits, as in every other date of the library.
+  return terms
+    .map(({ value }) => Number.parseInt(value, 10))
+    .filter((year) => year > 0 && year <= 9999);
 }
 
 const earliest = (years: number[]) => (years.length ? Math.min(...years) : null);
@@ -130,17 +136,17 @@ function kindOf(facts: Facts): TitleKind | null {
 /** The language of the original title if it is one of them, which is the likeliest first. */
 function languageOf(facts: Facts): string | null {
   const short = textsOf(facts('language'), 35);
-  const codes = short.length ? short : textsOf(facts('wikiLanguage'), 35);
+  const long = textsOf(facts('wikiLanguage'), 35);
   const titled = facts('originalTitle').map((title) => title['xml:lang']);
-  return codes.find((code) => titled.includes(code)) ?? codes[0] ?? null;
+  const matching = [...short, ...long].find((code) => titled.includes(code));
+  return matching ?? short[0] ?? long[0] ?? null;
 }
 
 function namesOf(facts: Facts, language: string | null) {
-  const inLanguage = (terms: Term[]) => {
-    const own = terms.filter((term) => term['xml:lang'] === language);
-    return textsOf(own.length ? own : terms)[0];
-  };
-  const original = inLanguage(facts('originalTitle')) ?? inLanguage(facts('originalLabel'));
+  const inLanguage = (terms: Term[]) =>
+    textsOf(terms.filter((term) => term['xml:lang'] === language))[0];
+  const titles = facts('originalTitle');
+  const original = inLanguage(titles) ?? inLanguage(facts('originalLabel')) ?? textsOf(titles)[0];
   const name = textsOf(facts('label'))[0] ?? textsOf(facts('defaultLabel'))[0] ?? original;
   if (!name) return null;
   return { name, originalName: original && original !== name ? original : null };
