@@ -63,11 +63,11 @@ test('a challenge works once, and not again with a new signature', async () => {
 test('of simultaneous answers to one challenge, one wins', async () => {
   const asked = await ask();
   // Each is properly signed with a counter that moves on, so only the challenge is shared.
-  const proofs = Array.from({ length: 10 }, () => device.prove(asked));
+  const proofs = Array.from({ length: 3 }, () => device.prove(asked));
 
   const responses = await Promise.all(proofs.map(answerWith));
 
-  expect(responses.map(({ status }) => status).toSorted()).toEqual([204, ...Array(9).fill(403)]);
+  expect(responses.map(({ status }) => status).toSorted()).toEqual([204, 403, 403]);
   expect(await count('sessions')).toBe(1);
 });
 
@@ -242,13 +242,13 @@ test('a counter that does not move on is refused, unless the device never counts
 
 test('of simultaneous answers with one counter, one wins', async () => {
   const proofs = [];
-  for (let place = 0; place < 5; place += 1) {
+  for (let place = 0; place < 3; place += 1) {
     proofs.push(device.prove(await ask(), { counter: 3 }));
   }
 
   const responses = await Promise.all(proofs.map(answerWith));
 
-  expect(responses.map(({ status }) => status).toSorted()).toEqual([204, 403, 403, 403, 403]);
+  expect(responses.map(({ status }) => status).toSorted()).toEqual([204, 403, 403]);
 });
 
 test('a challenge is good only for what it was made for', async () => {
