@@ -433,11 +433,11 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 
 ### 7.2 OAuth for MCP
 
-- Authorisation code flow with PKCE (S256 only), refresh token rotation and audience-bound tokens. An access token lasts an hour, and a connection 30 days from its last refresh. A used code or a replaced refresh token ends the connection.
+- Authorisation code flow with PKCE (S256 only), refresh token rotation and audience-bound tokens. An access token lasts an hour, and a connection 30 days from its last refresh. A code that is used twice ends the connection, and so does a replaced refresh token, except just after a refresh, when KV may be behind.
 - Support Client ID Metadata Documents, with Dynamic Client Registration as a fallback for older clients. Ten apps may register in an hour, because anyone can, and KV's daily writes are limited.
 - Return 401 with a `WWW-Authenticate` header pointing to the protected resource metadata. Its `resource` must exactly equal the MCP URL.
 - Redirect URIs must match exactly. Allow `https://claude.ai/api/mcp/auth_callback` by default, loopback addresses for local tools, and extra entries through configuration.
-- The consent page shows the client's name, redirect host and requested scopes. It warns that names are self-declared. It must have CSRF protection, forbid framing and require an explicit tap every time a new client connects. Connecting also takes a fresh passkey check, because the connection outlives the session.
+- The consent page shows the instance's and the client's name, redirect host and requested scopes. It warns that names are self-declared, and against links that someone sent. The owner chooses the scopes, and nothing is chosen beforehand. It must have CSRF protection, forbid framing and require an explicit tap every time a new client connects. Connecting also takes a fresh passkey check, because the connection outlives the session.
 - `library:read` and `library:write` are separate, and the owner may grant read only. Each tool checks its scope itself.
 - Settings lists connected apps with last use, and can revoke each one. KV is eventually consistent, so each MCP request checks that the app still has a row in `connected_apps`. Deleting the row revokes the app at once.
 - `/mcp` accepts bearer tokens only and never the session cookie.

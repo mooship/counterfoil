@@ -108,6 +108,24 @@ test('a choice is made by pressing its words, or with the arrow keys', async () 
   await expect.element(read).toHaveFocus();
 });
 
+test('a choice that is missing says so, and has none to begin with', async () => {
+  const screen = await render(
+    <Choice
+      label="Access"
+      name="access"
+      value={null}
+      onValueChange={() => {}}
+      options={[{ value: 'read', label: 'Read only' }]}
+      error="Choose one."
+    />,
+  );
+  const group = screen.getByRole('radiogroup', { name: 'Access' });
+
+  await expect.element(group).toHaveAccessibleDescription('Choose one.');
+  await expect.element(group).toHaveAttribute('aria-invalid', 'true');
+  await expect.element(group.getByRole('radio')).not.toBeChecked();
+});
+
 test('each option of a choice is big enough to press', async () => {
   const screen = await render(<Access />);
 

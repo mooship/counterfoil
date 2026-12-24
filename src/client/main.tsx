@@ -17,7 +17,10 @@ if (import.meta.env.DEV && location.pathname === '/design') {
     </StrictMode>,
   );
 } else {
-  const consent = readConsent(document);
+  const query = location.search.slice(1);
+  const consent = readConsent(document, query);
+  // Going back can bring this page as it was left, waiting for the browser to leave.
+  if (consent) addEventListener('pageshow', (event) => event.persisted && location.reload());
   root.render(
     <StrictMode>
       <App
@@ -26,7 +29,7 @@ if (import.meta.env.DEV && location.pathname === '/design') {
         consentPage={
           consent && {
             consent,
-            query: location.search.slice(1),
+            query,
             reload: () => location.reload(),
           }
         }

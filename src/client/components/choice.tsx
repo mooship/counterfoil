@@ -7,8 +7,11 @@ type ChoiceProps<Value extends string> = {
   label: string;
   name: string;
   options: { value: Value; label: string; description?: string }[];
-  value: Value;
+  /** Null until something is chosen. */
+  value: Value | null;
   onValueChange: (value: Value) => void;
+  /** What is wrong and how to fix it. */
+  error?: string | undefined;
 };
 
 /** One of a few, each said in full. */
@@ -18,6 +21,7 @@ export function Choice<Value extends string>({
   options,
   value,
   onValueChange,
+  error,
 }: ChoiceProps<Value>) {
   const id = useId();
 
@@ -29,9 +33,11 @@ export function Choice<Value extends string>({
       <RadioGroup
         className={styles.options}
         aria-labelledby={id}
+        aria-describedby={error && `${id}-error`}
+        aria-invalid={error ? true : undefined}
         name={name}
         value={value}
-        onValueChange={onValueChange}
+        onValueChange={(chosen) => chosen !== null && onValueChange(chosen)}
       >
         {options.map((option) => (
           <label
@@ -61,6 +67,11 @@ export function Choice<Value extends string>({
           </label>
         ))}
       </RadioGroup>
+      {error && (
+        <p id={`${id}-error`} className={styles.error}>
+          {error}
+        </p>
+      )}
     </div>
   );
 }

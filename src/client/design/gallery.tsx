@@ -138,6 +138,17 @@ export function Gallery() {
             { value: 'read', label: 'Read only' },
           ]}
         />
+        <Choice
+          label="Nothing chosen yet"
+          name="missing-access"
+          value={null}
+          onValueChange={() => {}}
+          options={[
+            { value: 'write', label: 'Read and change' },
+            { value: 'read', label: 'Read only' },
+          ]}
+          error="Choose what the app may do."
+        />
       </section>
 
       <section className={styles.section}>

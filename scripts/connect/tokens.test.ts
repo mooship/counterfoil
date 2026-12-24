@@ -410,6 +410,28 @@ test('connecting and renewing cost few writes to KV', async () => {
   expect(instance.kvWrites).toEqual([]);
 });
 
+test.for([
+  ['https://claude.ai/client.json', 3],
+  ['https://app.example/client.json', 2],
+] as const)('an hourly renewal by %s costs %i writes to KV', async ([clientId, writes]) => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      client_id: clientId,
+      client_name: 'Published assistant',
+      redirect_uris: [claudeCallback],
+      token_endpoint_auth_method: 'none',
+    }),
+  );
+  const app = createApp(instance, clientId);
+  const { refresh_token } = await app.connect(cookie, owner);
+  instance.kvWrites.length = 0;
+  pass(HOUR);
+
+  await tokensIn(await app.refresh(refresh_token));
+
+  expect(instance.kvWrites).toHaveLength(writes);
+});
+
 test('Claude is sent back to its own address', async () => {
   const app = await registeredApp(instance);
   const query = app.queryWith();

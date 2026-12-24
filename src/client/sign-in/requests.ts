@@ -70,6 +70,18 @@ export async function signIn(): Promise<void> {
   await send('POST', '/api/auth/sign-in', { proof });
 }
 
+/** Asked before the browser leaves to turn an app down, because offline it would end on a page of its own. */
+export async function checkConnection(): Promise<void> {
+  try {
+    await send('GET', '/healthz');
+  } catch {
+    throw new RequestFailed({
+      message:
+        'Nothing was connected. The server could not be reached, so the app does not know yet. You can close this page.',
+    });
+  }
+}
+
 /** A passkey's answer for this one app and this much access. Nothing is granted by it alone. */
 export async function proveForApp(query: string, access: Access): Promise<object> {
   const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(

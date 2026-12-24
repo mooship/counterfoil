@@ -63,3 +63,9 @@ export const words = style({ display: 'grid', minWidth: 0 });
 export const name = style({ fontWeight: font.weightStrong });
 
 export const description = style({ fontSize: text.sm, color: color.muted });
+
+export const error = style({
+  fontSize: text.sm,
+  fontWeight: font.weightStrong,
+  color: color.danger,
+});
