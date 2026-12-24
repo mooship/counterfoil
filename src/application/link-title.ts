@@ -1,5 +1,6 @@
 import type { Actor } from '#domain/change.ts';
-import { type Title, titleSchema } from '#domain/title.ts';
+import { MAX_NAMES_IN_SET } from '#domain/record.ts';
+import { MAX_ALTERNATIVE_NAMES, MAX_EXTERNAL_IDS, type Title, titleSchema } from '#domain/title.ts';
 import { askCatalogue, type CatalogueAnswer } from './ask-catalogue.ts';
 import { combinedSource, sourcesOf } from './credits.ts';
 import { imdbIdsDisagree } from './imdb-disagreement.ts';
@@ -31,14 +32,9 @@ type LinkResult =
   | { ok: false; problem: 'held_by_another'; titleId: string }
   | Extract<CatalogueAnswer<never>, { ok: false }>;
 
-/* As many as a title can hold. */
-const MAX_GENRES = 20;
-const MAX_ALTERNATIVE_NAMES = 100;
-const MAX_EXTERNAL_IDS = 50;
-
 /** All that was there, and as much of what is new as there is room for. */
 function withRoomFor<Value>(held: readonly Value[], added: readonly Value[], most: number) {
-  return [...held, ...added.slice(0, Math.max(most - held.length, 0))];
+  return [...held, ...added.slice(0, most - held.length)];
 }
 
 /**
@@ -67,7 +63,7 @@ function merged(title: Title, record: CatalogueTitle, now: Date): Title | null {
     originalLanguage: title.originalLanguage ?? record.originalLanguage,
     overview: title.overview ?? record.overview,
     imageRef: title.imageRef ?? record.imageRef,
-    genres: title.genres.length ? title.genres : record.genres.slice(0, MAX_GENRES),
+    genres: title.genres.length ? title.genres : record.genres.slice(0, MAX_NAMES_IN_SET),
     externalIds: withRoomFor(
       title.externalIds,
       record.externalIds

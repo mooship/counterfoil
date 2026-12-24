@@ -140,24 +140,26 @@ const LARGEST_VALUE = 2_000_000;
 
 const bytesIn = (value: unknown) => new TextEncoder().encode(String(value)).length;
 
-test('the longest text in a full batch fits in one value of the database', async () => {
-  const watched = watch(local.d1);
-  const actor = inD1(watched.d1);
-  const sender = (key: string): Sender => ({
-    actor: 'owner',
-    clientId: null,
-    clientName: null,
-    key,
-  });
-  const titleIds: string[] = [];
-  for (let place = 0; place < 25; place += 1) {
-    const { title } = acceptedIn(await actor.add({ kind: 'film', name: `Title ${place}` }));
-    titleIds.push(title?.id ?? '');
-  }
-  const largest: number[] = [];
+// Three bytes each in UTF-8, and one that is escaped, and escaped again in a stored reply.
+test.each(['東', '"'])(
+  'the longest text in a full batch, all %s, fits in one value',
+  async (letter) => {
+    const watched = watch(local.d1);
+    const actor = inD1(watched.d1);
+    const sender = (key: string): Sender => ({
+      actor: 'owner',
+      clientId: null,
+      clientName: null,
+      key,
+    });
+    const make = createExamples();
+    const titles = Array.from({ length: 25 }, (_, place) => make.title({ name: `Title ${place}` }));
+    await saveAll(
+      actor.ports.library,
+      titles.map((title) => make.creation({ title })),
+    );
+    const titleIds = titles.map(({ id }) => id);
 
-  // Three bytes each in UTF-8, and one that is escaped, and escaped again in a stored reply.
-  for (const letter of ['東', '"']) {
     const long = (length: number) => letter.repeat(length);
     const tags = Array.from({ length: 20 }, (_, place) => `${place}`.padEnd(100, letter));
     const texts = { reaction: long(4000), whereWatched: long(200), tags };
@@ -182,13 +184,13 @@ test('the longest text in a full batch fits in one value of the database', async
       expect(codesIn(result)).toEqual(titleIds.map(() => 'saved'));
     }
     const values = watched.ran.flatMap(({ values: bound }) => bound);
-    largest.push(Math.max(...values.map(bytesIn)));
-  }
+    const largest = Math.max(...values.map(bytesIn));
 
-  expect(Math.max(...largest)).toBeLessThanOrEqual(LARGEST_VALUE);
-  // Close enough to the limit to show that this is the most there can be.
-  expect(Math.min(...largest)).toBeGreaterThan(LARGEST_VALUE / 2);
-});
+    expect(largest).toBeLessThanOrEqual(LARGEST_VALUE);
+    // Close enough to the limit to show that this is the most there can be.
+    expect(largest).toBeGreaterThan(LARGEST_VALUE / 2);
+  },
+);
 
 test('the largest reply of every operation stays below 1 MB, and fits in the database', async () => {
   const largestReply = 1_000_000;

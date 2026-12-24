@@ -12,10 +12,13 @@ export function externalIdKey({ provider, externalId }: ExternalId): string {
   return JSON.stringify([provider, externalId]);
 }
 
+export const MAX_ALTERNATIVE_NAMES = 100;
+export const MAX_EXTERNAL_IDS = 50;
+
 /** Each appears once, in a fixed order, as theirs means nothing. */
 const externalIdsSchema = z
   .array(externalIdSchema)
-  .max(50)
+  .max(MAX_EXTERNAL_IDS)
   .transform((ids) => {
     const byKey = new Map(ids.map((id) => [externalIdKey(id), id]));
     return [...byKey].sort(([one], [other]) => (one < other ? -1 : 1)).map(([, id]) => id);
@@ -25,7 +28,7 @@ export const titleSchema = recordSchema.extend({
   kind: titleKindSchema,
   name: textSchema(500),
   originalName: textSchema(500).nullable(),
-  alternativeNames: z.array(textSchema(500)).max(100),
+  alternativeNames: z.array(textSchema(500)).max(MAX_ALTERNATIVE_NAMES),
   year: z.int().nullable(),
   endYear: z.int().nullable(),
   runtimeMinutes: z.int().min(1).nullable(),

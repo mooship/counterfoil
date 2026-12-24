@@ -44,11 +44,13 @@ export function proseSchema(maxLength: number) {
 
 export const reactionSchema = proseSchema(4000);
 
+export const MAX_NAMES_IN_SET = 20;
+
 /**
  * Names whose order means nothing: each appears once, in a fixed order. One record
  * holds a limited number, so that a full batch still fits in what a database takes at once.
  */
 export const nameSetSchema = z
   .array(textSchema(100))
-  .max(20)
+  .max(MAX_NAMES_IN_SET)
   .transform((names) => [...new Set(names)].sort());
