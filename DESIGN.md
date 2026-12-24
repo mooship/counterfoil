@@ -60,7 +60,4 @@ The tear is the one flourish. It plays once, when `torn` becomes true, and never
 
 ## Adding a component
 
-1. Write its test first, finding it by role and label.
-2. Put it in `src/client/components/`, with its styles beside it.
-3. Show every state in `src/client/design/gallery.tsx`. `gallery.test.tsx` then checks accessibility and a 320px screen in every theme.
-4. Look at it on a phone and a desktop, in light and dark.
+Follow the `add-component` skill in `.claude/skills/`.

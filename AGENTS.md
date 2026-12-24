@@ -106,7 +106,7 @@ To change one, open a pull request, label it `needs-owner` and leave it until th
 
 The owner decides these in the issue, before the work: spending money or changing plans; secrets, accounts and permissions; deleting any of the owner's data, other than by a reviewed migration; reopening a settled decision; licence or privacy wording; and merging an outside contributor's work.
 
-Migrations are applied by the deployment workflow, never by hand. Each one needs `security-reviewer`. The workflow makes a fresh backup, and checks that it can be read, before applying any.
+Migrations are applied by the deployment workflow, never by hand. Each one needs `security-reviewer`. The workflow must make a fresh backup, and check that it can be read, before applying any.
 
 ## Trust
 
