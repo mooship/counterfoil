@@ -53,3 +53,26 @@ test('says when the provider fails', async () => {
     'wikidata, a series: wikidata: unavailable',
   ]);
 });
+
+const show = {
+  ...titleNamed('Twin Peaks', 'series', '2'),
+  overview: 'A town.',
+  seasons: [{ number: 1, name: null, episodeCount: 8, premieredOn: '1990-04-08' }],
+  source: 'tvmaze' as const,
+};
+
+test('asks TVmaze only about series', async () => {
+  const provider = createInMemoryCatalogue([show], { id: 'tvmaze' });
+
+  expect(await liveProblems(provider, signal)).toEqual([]);
+});
+
+test('says when TVmaze loses a summary or the seasons', async () => {
+  const bare = { ...show, overview: null, seasons: [] };
+  const provider = createInMemoryCatalogue([bare], { id: 'tvmaze' });
+
+  expect(await liveProblems(provider, signal)).toEqual([
+    'tvmaze, a series: no summary',
+    'tvmaze, a series: no seasons',
+  ]);
+});
