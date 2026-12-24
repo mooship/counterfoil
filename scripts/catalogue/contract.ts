@@ -23,7 +23,7 @@ export const film: InventedRecord = {
   imdbId: 'tt9900001',
 };
 
-export const series: InventedRecord = {
+const series: InventedRecord = {
   externalId: 'Q900002',
   kind: 'series',
   name: 'Lighthouse Lane',
@@ -116,11 +116,12 @@ export function catalogueContract(
     test('is a CatalogueError that names the provider', async () => {
       const provider = setUp(records, 'down');
 
+      // One at a time, so that neither rejects with nothing yet waiting for it.
       for (const call of [
-        provider.search({ text: 'lighthouse' }, signal),
-        provider.getTitle(first.externalId, signal),
+        () => provider.search({ text: 'lighthouse' }, signal),
+        () => provider.getTitle(first.externalId, signal),
       ]) {
-        const error = await call.catch((thrown: unknown) => thrown);
+        const error = await call().catch((thrown: unknown) => thrown);
         expect(error).toBeInstanceOf(CatalogueError);
         expect(error).toMatchObject({ provider: provider.id, reason: 'unavailable' });
       }

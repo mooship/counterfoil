@@ -273,3 +273,118 @@ test('a bug in a provider is not passed off as the provider failing', async () =
 
   await expect(result).rejects.toBe(bug);
 });
+
+const request = (titleId: string, externalId: string): LinkRequest => ({
+  titleId,
+  externalId,
+  actor: 'owner',
+  clientName: null,
+});
+
+describe('a title with facts from two catalogues', () => {
+  const show: CatalogueTitle = {
+    ...record,
+    externalId: '900001',
+    kind: 'series',
+    overview: 'A street by the sea.',
+    externalIds: [{ provider: 'tvmaze', externalId: '900001' }],
+    source: 'tvmaze',
+    sourceLicence: 'CC-BY-SA-4.0',
+  };
+  const fromWikidata = {
+    kind: 'series' as const,
+    externalIds: [
+      { provider: 'tvmaze', externalId: '900001' },
+      { provider: 'wikidata', externalId: 'Q900001' },
+    ],
+    source: 'wikidata',
+    sourceLicence: 'CC0-1.0',
+  };
+
+  test('is filled from TVmaze though Wikidata already gave it that ID', async () => {
+    const { add, deps, stored } = await setUp({ records: [] });
+    const title = await add(fromWikidata);
+    const catalogue = createInMemoryCatalogue([show], { id: 'tvmaze' });
+
+    const result = await linkTitle({ ...deps, catalogue }, request(title.id, '900001'), signal);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(await stored(title.id)).toMatchObject({
+      overview: 'A street by the sea.',
+      source: 'wikidata+tvmaze',
+      sourceLicence: 'CC0-1.0 AND CC-BY-SA-4.0',
+    });
+  });
+
+  test('is not asked for again once that catalogue is among its sources', async () => {
+    const { add, deps } = await setUp({ records: [] });
+    const title = await add({
+      ...fromWikidata,
+      source: 'wikidata+tvmaze',
+      sourceLicence: 'CC0-1.0 AND CC-BY-SA-4.0',
+    });
+    const catalogue = createInMemoryCatalogue([], { id: 'tvmaze', isDown: true });
+
+    const result = await linkTitle({ ...deps, catalogue }, request(title.id, '900001'), signal);
+
+    expect(result).toEqual({ ok: true, title });
+  });
+
+  test('keeps the credit it had when another catalogue fills the rest', async () => {
+    const { add, deps, stored } = await setUp({
+      records: [{ ...record, kind: 'series' }],
+    });
+    const title = await add({
+      kind: 'series',
+      externalIds: [{ provider: 'tvmaze', externalId: '900001' }],
+      source: 'tvmaze',
+      sourceLicence: 'CC-BY-SA-4.0',
+    });
+
+    await linkTitle(deps, request(title.id, 'Q900001'), signal);
+
+    expect(await stored(title.id)).toMatchObject({ source: 'wikidata+tvmaze' });
+  });
+});
+
+describe('a title near its limits', () => {
+  const many = (count: number) => Array.from({ length: count }, (_, at) => `Name ${at}`);
+  const ids = (count: number) =>
+    Array.from({ length: count }, (_, at) => ({ provider: `own${at}`, externalId: '1' }));
+
+  test('is given no more names or IDs than it can hold, and loses none', async () => {
+    const { add, deps, stored } = await setUp();
+    const title = await add({ alternativeNames: many(99), externalIds: ids(49) });
+
+    await linkTitle(deps, request(title.id, 'Q900001'), signal);
+
+    const after = await stored(title.id);
+    expect(after?.alternativeNames).toHaveLength(100);
+    expect(after?.alternativeNames).toEqual(expect.arrayContaining(many(99)));
+    expect(after?.externalIds).toHaveLength(50);
+    expect(after?.externalIds).toEqual(expect.arrayContaining(ids(49)));
+    // The ID at the catalogue that was asked is the one that must not be left out.
+    expect(after?.externalIds).toContainEqual({ provider: 'wikidata', externalId: 'Q900001' });
+  });
+
+  test('keeps what it has beyond them', async () => {
+    const { add, deps, stored } = await setUp();
+    const title = await add({ alternativeNames: many(101), externalIds: ids(51) });
+
+    await linkTitle(deps, request(title.id, 'Q900001'), signal);
+
+    const after = await stored(title.id);
+    expect(after?.alternativeNames).toHaveLength(101);
+    expect(after?.externalIds).toHaveLength(51);
+  });
+});
+
+test('takes no more genres than a title can hold', async () => {
+  const genres = Array.from({ length: 25 }, (_, at) => `genre ${String(at).padStart(2, '0')}`);
+  const { add, link, stored } = await setUp({ records: [{ ...record, genres }] });
+  const title = await add();
+
+  await link({ titleId: title.id });
+
+  expect((await stored(title.id))?.genres).toEqual(genres.slice(0, 20));
+});

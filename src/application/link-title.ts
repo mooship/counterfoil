@@ -1,6 +1,7 @@
 import type { Actor } from '#domain/change.ts';
 import { type Title, titleSchema } from '#domain/title.ts';
 import { askCatalogue, type CatalogueAnswer } from './ask-catalogue.ts';
+import { combinedSource, sourcesOf } from './credits.ts';
 import type { CatalogueProvider, CatalogueTitle } from './ports/catalogue-provider.ts';
 import type { Library } from './ports/library.ts';
 import type { NewId } from './ports/new-id.ts';
@@ -23,38 +24,52 @@ type LinkResult =
   | { ok: false; problem: 'held_by_another'; titleId: string }
   | Extract<CatalogueAnswer<never>, { ok: false }>;
 
+/* As many as a title can hold. */
+const MAX_GENRES = 20;
+const MAX_ALTERNATIVE_NAMES = 100;
+const MAX_EXTERNAL_IDS = 50;
+
+/** All that was there, and as much of what is new as there is room for. */
+function withRoomFor<Value>(held: readonly Value[], added: readonly Value[], most: number) {
+  return [...held, ...added.slice(0, Math.max(most - held.length, 0))];
+}
+
 /**
  * What the owner typed is never replaced. The catalogue fills what is empty, adds its
  * names to the other names and its IDs for providers that have none here, and says
- * where the data came from, which is all that it overwrites.
+ * where the data came from, which is all that it overwrites. A catalogue that filled
+ * something before stays named beside this one, as its licence requires.
  */
 function merged(title: Title, record: CatalogueTitle, now: Date): Title | null {
   const originalName =
     title.originalName ?? (record.originalName === title.name ? null : record.originalName);
-  const names = new Set([
-    ...title.alternativeNames,
-    ...[record.name, record.originalName, ...record.alternativeNames].filter(
-      (name) => name !== null && name !== title.name && name !== originalName,
+  const held = new Set([title.name, originalName, ...title.alternativeNames]);
+  const names = new Set(
+    [record.name, record.originalName, ...record.alternativeNames].filter(
+      (name): name is string => name !== null && !held.has(name),
     ),
-  ]);
+  );
   const providers = new Set(title.externalIds.map(({ provider }) => provider));
   const { data } = titleSchema.safeParse({
     ...title,
     originalName,
-    alternativeNames: [...names],
+    alternativeNames: withRoomFor(title.alternativeNames, [...names], MAX_ALTERNATIVE_NAMES),
     year: title.year ?? record.year,
     endYear: title.endYear ?? record.endYear,
     runtimeMinutes: title.runtimeMinutes ?? record.runtimeMinutes,
     originalLanguage: title.originalLanguage ?? record.originalLanguage,
     overview: title.overview ?? record.overview,
     imageRef: title.imageRef ?? record.imageRef,
-    genres: title.genres.length ? title.genres : record.genres,
-    externalIds: [
-      ...title.externalIds,
-      ...record.externalIds.filter(({ provider }) => !providers.has(provider)),
-    ],
-    source: record.source,
-    sourceLicence: record.sourceLicence,
+    genres: title.genres.length ? title.genres : record.genres.slice(0, MAX_GENRES),
+    externalIds: withRoomFor(
+      title.externalIds,
+      record.externalIds
+        .filter(({ provider }) => !providers.has(provider))
+        // The ID at the catalogue that was asked goes in first.
+        .sort((id) => (id.provider === record.source ? -1 : 0)),
+      MAX_EXTERNAL_IDS,
+    ),
+    ...combinedSource([...sourcesOf(title.source), record.source]),
     refreshedAt: now,
     updatedAt: now,
   });
@@ -72,9 +87,11 @@ export async function linkTitle(
   if (!entry) return { ok: false, problem: 'no_title' };
   const { title } = entry;
   const linked = title.externalIds.filter(({ provider }) => provider === catalogue.id);
-  // Sent again, the request has nothing left to do.
-  if (linked.some((id) => id.externalId === externalId)) return { ok: true, title };
-  if (linked.length) return { ok: false, problem: 'already_linked' };
+  const isSameRecord = linked.some((id) => id.externalId === externalId);
+  if (linked.length && !isSameRecord) return { ok: false, problem: 'already_linked' };
+  // Sent again, the request has nothing left to do. A catalogue may have given the ID of
+  // another without that one having been asked, and then it still is.
+  if (isSameRecord && sourcesOf(title.source).includes(catalogue.id)) return { ok: true, title };
 
   const answer = await askCatalogue(() => catalogue.getTitle(externalId, signal));
   if (!answer.ok) return answer;
