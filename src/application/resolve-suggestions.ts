@@ -45,6 +45,48 @@ function wanted(titleId: string, { at, newId }: Making): Stub {
   return { ...made, ...unsaid, status: 'want' };
 }
 
+/** What one item came to, before it is known how the whole request leaves things. */
+type Step = { draft: null } | { draft: Draft; outcome: 'saved' | 'unchanged' | 'already_resolved' };
+
+/** Takes one answer, which may add a stub to those there are. */
+function take(draft: Draft, item: Answer, stubs: Map<string, Stub>, make: Making): Step {
+  const { before, suggestion: current, write } = draft;
+  const next = answered(current, item);
+  if (!next) return { draft, outcome: 'already_resolved' };
+  if (next === current) return { draft, outcome: 'unchanged' };
+
+  const suggestion = { ...next, updatedAt: make.at };
+  const added =
+    suggestion.outcome === 'accepted' && !stubs.has(suggestion.titleId)
+      ? wanted(suggestion.titleId, make)
+      : null;
+  if (added) stubs.set(added.titleId, added);
+  // An earlier item may have made the stub in the write that this one adds to.
+  const others = write?.changes.filter(({ entity }) => entity !== 'suggestion') ?? [];
+  draft.suggestion = suggestion;
+  draft.write = Object.assign(write ?? {}, {
+    changes: [
+      ...others,
+      ...(added ? [make.change('stub', null, added)] : []),
+      make.change('suggestion', before, suggestion),
+    ],
+  });
+  return { draft, outcome: 'saved' };
+}
+
+function planned(step: Step, stubs: ReadonlyMap<string, Stub>): PlannedItem {
+  if (!step.draft) return { reply: refuse('suggestion_not_found') };
+  const {
+    outcome,
+    draft: { suggestion, write },
+  } = step;
+  const answer = { entity: 'suggestion', record: suggestion } as const;
+  if (outcome === 'already_resolved') return { reply: refuse(outcome, [answer]), write };
+  const stub = stubs.get(suggestion.titleId);
+  const records: LibraryRecord[] = stub ? [answer, { entity: 'stub', record: stub }] : [answer];
+  return { reply: accept(outcome, records), write };
+}
+
 /**
  * Keeps what the owner said to suggestions. Accepting one puts the title on the watchlist
  * if it has no stub, and leaves a stub that is there as it is. Saying that it was seen
@@ -64,40 +106,10 @@ export function resolveSuggestions(
     );
     const stubs = await stubsOf(ports.library, drafts.values());
 
-    return input.suggestions.map((item): PlannedItem => {
+    const steps = input.suggestions.map((item): Step => {
       const draft = drafts.get(item.suggestionId);
-      if (!draft) return { reply: refuse('suggestion_not_found') };
-      const { before, suggestion: current, write } = draft;
-      const next = answered(current, item);
-      const shown = (suggestion: Suggestion): LibraryRecord[] => {
-        const stub = stubs.get(suggestion.titleId);
-        return [
-          { entity: 'suggestion', record: suggestion },
-          ...(stub ? [{ entity: 'stub', record: stub } as const] : []),
-        ];
-      };
-      if (!next) {
-        return { reply: refuse('already_resolved', shown(current).slice(0, 1)), write };
-      }
-      if (next === current) return { reply: accept('unchanged', shown(current)), write };
-
-      const suggestion = { ...next, updatedAt: make.at };
-      const added =
-        suggestion.outcome === 'accepted' && !stubs.has(suggestion.titleId)
-          ? wanted(suggestion.titleId, make)
-          : null;
-      if (added) stubs.set(added.titleId, added);
-      // An earlier item may have made the stub in the write that this one adds to.
-      const others = write?.changes.filter(({ entity }) => entity !== 'suggestion') ?? [];
-      draft.suggestion = suggestion;
-      draft.write = Object.assign(write ?? {}, {
-        changes: [
-          ...others,
-          ...(added ? [make.change('stub', null, added)] : []),
-          make.change('suggestion', before, suggestion),
-        ],
-      });
-      return { reply: accept('saved', shown(suggestion)), write: draft.write };
+      return draft ? take(draft, item, stubs, make) : { draft: null };
     });
+    return steps.map((step) => planned(step, stubs));
   });
 }

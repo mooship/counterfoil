@@ -160,3 +160,23 @@ test('a batch holds 1 to 25 answers, none of which is open', () => {
   expect(isRead(Array.from({ length: 26 }, () => item))).toBe(false);
   expect(isRead([{ ...item, outcome: 'open' }])).toBe(false);
 });
+
+test('every reply shows the records as they are once the whole request is done', async () => {
+  const other = await (async () => {
+    await resolve({ outcome: 'dismissed' });
+    return suggested(titleId);
+  })();
+
+  const result = await library.resolve([
+    { suggestionId, outcome: 'dismissed', reason: 'Too long' },
+    { suggestionId: other, outcome: 'accepted' },
+    { suggestionId, outcome: 'already_seen', replace: true },
+  ]);
+
+  for (const place of [0, 2]) {
+    expect(acceptedIn(result, place)).toMatchObject({
+      suggestion: { outcome: 'already_seen' },
+      stub: { status: 'want' },
+    });
+  }
+});
