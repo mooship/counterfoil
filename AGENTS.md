@@ -58,9 +58,29 @@ Counterfoil is a single-user record of what you watched, what you thought of it 
 
 Use the `work-issue` skill for the full procedure.
 
+## Subagents
+
+The main session coordinates. It chooses issues, briefs subagents, checks their evidence and owns every merge.
+
+- Give each independent issue to a builder, in its own worktree and branch. Do small or strictly sequential work yourself: subagents share the owner's usage limit.
+- Keep at most three pull requests open. Only one branch at a time may add a migration.
+- A brief holds the issue number, spec sections, acceptance criteria, the files or layers it owns, and what to report back.
+- Builders never merge, change a guardrail or contact anyone.
+- A reviewer is never the builder. It gets the issue, spec sections and diff, not the builder's reasoning.
+
+Set the model on every subagent, by alias, so that none inherits the main session's. Never use Fable, for the main session or a subagent.
+
+| Model    | Use                                                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `haiku`  | Read-only or mechanical work with an obvious right answer: finding code, summarising logs, bulk renames. Never reviews a pull request or edits a guardrail |
+| `sonnet` | The default for building an issue, `code-reviewer` and `ui-reviewer`                                                                                       |
+| `opus`   | Coordinating, design decisions, `security-reviewer`, and building anything that needs `security-reviewer`                                                  |
+
+When an attempt fails for any reason but a missing fact, move up one model instead of repeating it.
+
 ## Never
 
-- Merge a change to a guardrail: this file, `CLAUDE.md`, `.claude/`, workflows, rulesets, `CODEOWNERS`, coverage floors and exclusions, performance budgets, loosened lint rules, or SPEC.md sections 14 and 18. Open the pull request, label it `needs-owner` and leave it.
+- Merge a change to a guardrail on your own review: this file, `CLAUDE.md`, `.claude/`, workflows, rulesets, `CODEOWNERS`, coverage floors and exclusions, performance budgets, loosened lint rules, or SPEC.md sections 14 and 18. Open the pull request, label it `needs-owner` and leave it until the owner, or the session the owner has named to review it, clears that exact commit.
 - Weaken a test, a floor or a criterion to get past a failure.
 - Commit secrets, real account IDs, viewing history, exports, database copies, production logs or catalogue data. Fixtures are invented.
 - Use TMDB (SPEC.md 6.1), or make model calls from the application.

@@ -838,7 +838,7 @@ Agents and skills live in `.claude/` and are part of the codebase: reviewed, tes
 | Agents | A separate pair of eyes with its own context |
 | `SPEC.md`, `DESIGN.md`, ADRs | What to build and why; the others link here instead of repeating it |
 
-**Agents.** All three are read only: they report findings and never edit, commit or merge. The main session does the building.
+**Agents.** These three are read only: they report findings and never edit, commit or merge. Who builds, and on which model, is in the "Subagents" section of `AGENTS.md`.
 
 | Agent | Used for | Looks for |
 |---|---|---|
