@@ -5,7 +5,11 @@
 export default {
   // The browser's own language, if there is a message file for it.
   strategy: ['preferredLanguage', 'baseLocale'],
-  emitTsDeclarations: true,
+  // TypeScript reads the types from the JavaScript itself. Declaration files would sit among the
+  // sources, where coverage tries to read them as code and cannot.
+  emitTsDeclarations: false,
+  // Real files, the same from the command and from the Vite plugin.
+  outputStructure: 'message-modules',
   // `pnpm check` compiles while other checks read the output, so nothing is removed first.
   cleanOutdir: false,
   emitReadme: false,

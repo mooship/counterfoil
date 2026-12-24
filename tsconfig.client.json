@@ -4,6 +4,7 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "types": ["vite/client"],
+    "allowJs": true,
     "outDir": "./node_modules/.cache/tsc/client"
   },
   "include": ["src/client"],
