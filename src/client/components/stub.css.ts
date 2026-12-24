@@ -5,10 +5,13 @@ import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, motion, size, space, text } = tokens;
 
-/** Half of each hole is cut from the ticket and half from its end, so they line up until it is torn. */
+/**
+ * Half of each hole is cut from the ticket and half from its end, so they line up until it is torn.
+ * `round` stretches the pitch to fit a whole number of holes into the height, so none is sliced.
+ */
 function perforatedAlong(edge: 'left' | 'right') {
   const holes = `radial-gradient(circle at ${edge}, transparent ${space.xxs}, currentColor calc(${space.xxs} * 1.12))`;
-  return { maskImage: holes, maskSize: `100% ${space.md}`, maskRepeat: 'repeat-y' };
+  return { maskImage: holes, maskSize: `100% ${space.md}`, maskRepeat: 'no-repeat round' };
 }
 
 export const stub = style({
