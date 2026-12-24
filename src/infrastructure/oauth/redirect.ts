@@ -13,15 +13,7 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
  */
 export function isLocalRedirect(uri: string): boolean {
   const url = URL.parse(uri);
-  return (
-    url !== null &&
-    // Only one spelling, so that what is checked here is what the browser follows.
-    url.href === uri &&
-    url.protocol === 'http:' &&
-    LOCAL_HOSTS.includes(url.hostname) &&
-    !uri.includes('@') &&
-    !uri.includes('#')
-  );
+  return url?.protocol === 'http:' && LOCAL_HOSTS.includes(url.hostname);
 }
 
 /** Whether an app may ask for the owner to be sent there with the key to the library. */

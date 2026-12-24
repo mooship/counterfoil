@@ -9,6 +9,7 @@ import {
   publicOrigin,
   seedPasskey,
 } from '../sign-in/instance.ts';
+import { watch } from '../storage/watched-d1.ts';
 import { claudeCallback, consentIn, createApp, registeredApp } from './app.ts';
 
 const MINUTE = 60 * 1000;
@@ -177,7 +178,11 @@ test.for(['https://claude.ai/api/mcp/auth_callback', 'https://app.example/callba
 
 test.for([
   ['a plain challenge', { code_challenge_method: 'plain' }, 'invalid_request'],
-  ['no challenge', { code_challenge: undefined }, 'invalid_request'],
+  [
+    'no challenge',
+    { code_challenge: undefined, code_challenge_method: undefined },
+    'invalid_request',
+  ],
   ['the implicit flow', { response_type: 'token' }, 'unsupported_response_type'],
   ['another audience', { resource: 'https://other.example/mcp' }, 'invalid_target'],
 ] as const)('the app is told that %s is refused', async ([, changed, error]) => {
@@ -335,6 +340,35 @@ test('nothing is granted once the session has ended', async () => {
   expect(response.status).toBe(401);
   expect(await consentIn(response)).toMatchObject({ retry: `/authorize?${app.queryWith()}` });
   expect(await rowCount()).toBe(0);
+});
+
+test('a session that ends while the answer is checked grants nothing', async () => {
+  const watched = watch(database.d1);
+  instance = createInstance(watched.d1);
+  const app = await registeredApp(instance);
+  const fields = await fullAnswer(app);
+  watched.interruptNextBatch(async () => {
+    await database.d1.prepare('DELETE FROM sessions').run();
+  });
+
+  const response = await app.answer(cookie, fields);
+
+  expect(response.status).toBe(401);
+  expect(await rowCount()).toBe(0);
+  expect(instance.kvWrites.filter((key) => key.startsWith('grant'))).toEqual([]);
+});
+
+test('a request that is sent back cannot write into the page', async () => {
+  const query = 'x=</script><script>alert(1)</script>';
+
+  const response = await instance.request('/authorize', {
+    method: 'POST',
+    headers: { Origin: publicOrigin },
+    body: new URLSearchParams({ query, token: 'x', decision: 'cancel' }).toString(),
+  });
+
+  expect((await response.clone().text()).match(/<\/script>/g)).toHaveLength(1);
+  expect(await consentIn(response)).toMatchObject({ retry: `/authorize?${query}` });
 });
 
 test('an answer that makes no sense is refused without repeating it', async () => {
