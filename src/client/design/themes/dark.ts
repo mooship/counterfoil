@@ -5,6 +5,13 @@ export const dark: Theme = {
   ...light,
   color: {
     ...light.color,
+    // The same six hues as by day, a little deeper and greyer so that they do not glare at night.
+    category1: '#E2A2AF',
+    category2: '#93C3A5',
+    category3: '#92B7D6',
+    category4: '#DDB45C',
+    category5: '#EA9F83',
+    category6: '#BAABDB',
     bg: '#0E1513',
     surface: '#18211E',
     ink: '#E9F0ED',
