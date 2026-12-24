@@ -95,10 +95,14 @@ test.for([
   '/api',
   '/api/missing',
   '/mcp',
+  '/mcp/x',
   '/authorize',
+  '/authorize/x',
   '/authorize?client_id=example',
   '/token',
+  '/token/x',
   '/register',
+  '/register/x',
   '/.well-known/oauth-authorization-server',
   '/.well-known/oauth-protected-resource/mcp',
 ])('%s is answered by the Worker, even for a browser opening a page', async (path) => {
@@ -151,7 +155,7 @@ test('the Worker logs what it did and nothing about the request', async () => {
   expect(JSON.stringify(server.getLogs())).not.toContain('private');
 });
 
-test('an invalid configuration refuses every request without revealing a value', async () => {
+test('an invalid configuration refuses every request to the Worker without revealing a value', async () => {
   const misconfigured = await serve('misconfigured', {
     ...vars,
     PUBLIC_ORIGIN: 'private-value',

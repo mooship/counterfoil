@@ -30,6 +30,7 @@
     "redact_query_string": true,
     // Invocation logs hold addresses and headers, which must never be logged (SPEC.md 14.2).
     "logs": { "enabled": true, "head_sampling_rate": 0.1, "invocation_logs": false },
-    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+    // Traces hold full addresses, locations and storage keys, and nothing can remove them.
+    "traces": { "enabled": false }
   }
 }

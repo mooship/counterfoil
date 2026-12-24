@@ -29,7 +29,7 @@ export function createApi({ isConfigured, log, now, newRequestId }: ApiOptions) 
   api.use(async (context, next) => {
     const startedAt = now();
     await next();
-    const route = matchedRoutes(context).find(({ method }) => method !== 'ALL')?.path;
+    const route = matchedRoutes(context).findLast(({ path }) => path !== '/*')?.path;
     const errorCode = context.get('errorCode');
     log({
       requestId: newRequestId(),
@@ -42,8 +42,13 @@ export function createApi({ isConfigured, log, now, newRequestId }: ApiOptions) 
 
   api.use(async (context, next) => {
     await next();
-    for (const [name, value] of Object.entries(securityHeaders)) context.header(name, value);
-    context.header('Cache-Control', 'no-store');
+    // Only the missing ones: a route such as the consent page needs a policy of its own.
+    for (const [name, value] of Object.entries({
+      ...securityHeaders,
+      'Cache-Control': 'no-store',
+    })) {
+      if (!context.res.headers.has(name)) context.header(name, value);
+    }
   });
 
   api.use((context, next) =>

@@ -27,6 +27,26 @@ test('logs each request by its route', async () => {
   expect(logs).toEqual([{ requestId: 'request-1', route: '/healthz', status: 200, durationMs: 5 }]);
 });
 
+test('logs a route that answers every method', async () => {
+  const { api, logs } = exampleApi();
+  api.all('/mcp', (context) => context.body(null));
+
+  await api.request('/mcp', { method: 'POST' });
+
+  expect(logs[0]?.route).toBe('/mcp');
+});
+
+test('a route can set its own policy, and keeps the other headers', async () => {
+  const { api } = exampleApi();
+  api.get('/own', () => new Response(null, { headers: { 'Referrer-Policy': 'same-origin' } }));
+
+  const { headers } = await api.request('/own');
+
+  expect(headers.get('Referrer-Policy')).toBe('same-origin');
+  expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
+  expect(headers.get('Cache-Control')).toBe('no-store');
+});
+
 test('answers a bug with a plain error, and logs only its code', async () => {
   const { api, logs } = exampleApi();
   api.get('/api/titles/:id', () => {
@@ -82,6 +102,13 @@ test.for([
   ['a valid body', 'application/json', '{"name":"Silt"}', true],
   ['a declared character set', 'application/json; charset=utf-8', '{"name":"Silt"}', true],
   ['an unknown field', 'application/json', '{"name":"Silt","extra":1}', false],
+  [
+    'an unknown field inside',
+    'application/json',
+    '{"name":"Silt","cast":[{"as":"Ada","x":1}]}',
+    false,
+  ],
+  ['a known field inside', 'application/json', '{"name":"Silt","cast":[{"as":"Ada"}]}', true],
   ['a missing field', 'application/json', '{}', false],
   ['broken JSON', 'application/json', '{"name":', false],
   ['JSON sent as plain text', 'text/plain', '{"name":"Silt"}', false],
@@ -89,8 +116,14 @@ test.for([
 ] as const)('reading a JSON body: %s', async ([, contentType, body, accepted]) => {
   const api = new Hono();
   api.post('/', async (context) => {
-    const { success } = await readJsonBody(context, z.object({ name: z.string() }));
-    return context.json(success);
+    const body = await readJsonBody(
+      context,
+      z.object({
+        name: z.string(),
+        cast: z.array(z.object({ as: z.string() })).optional(),
+      }),
+    );
+    return context.json(body !== undefined);
   });
 
   const response = await api.request('/', {

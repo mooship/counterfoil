@@ -3,5 +3,5 @@ INSTANCE_NAME="Stubs"
 PUBLIC_ORIGIN="http://localhost:5173"
 CONTACT_URL="https://example.com/contact"
 WEB_ANALYTICS="off"
-# At least 32 characters. Make your own with: openssl rand -base64 32
-SETUP_TOKEN="replace-me-with-32-random-characters"
+# Too short on purpose, so that nothing starts until you replace it with: openssl rand -base64 32
+SETUP_TOKEN="replace-me"
