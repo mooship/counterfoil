@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withoutInvisible } from './invisible.ts';
 
 export const idSchema = z.uuidv7();
 
@@ -17,14 +18,15 @@ export const recordSchema = z.object({
 /**
  * Half an emoji, left by cutting text short, would not be read back as it was written.
  * Control characters mean nothing here, and take up to six bytes each once stored. An
- * accent is joined to its letter, so that text which looks the same is the same.
+ * accent is joined to its letter, so that text which looks the same is the same. What
+ * cannot be seen goes too, as it could hide words that only a model would read.
  */
 function cleaned(text: string): string {
-  return text
+  const printed = text
     .toWellFormed()
     .replaceAll('\t', ' ')
-    .replace(/[^\P{Cc}\n]/gu, '')
-    .normalize('NFC');
+    .replace(/[^\P{Cc}\n]/gu, '');
+  return withoutInvisible(printed).normalize('NFC');
 }
 
 /** Text of one line. */

@@ -96,31 +96,10 @@ test('one suggestion answered twice in a batch is judged in turn', async () => {
 });
 
 test('two suggestions of one title, both accepted, make one stub', async () => {
-  await resolve({ outcome: 'dismissed' });
-  await library.undo(await lastChange());
-  // Two that were made at the same moment, which only a race can do.
-  const [first] = (await library.entry(titleId))?.suggestions ?? [];
-  if (!first) throw new Error('There is no suggestion');
-  const second = { ...first, id: library.newId() };
-  await library.ports.library.save([
-    {
-      changes: [
-        {
-          id: library.newId(),
-          actor: 'owner',
-          clientName: null,
-          operation: 'example',
-          createdAt: library.ports.now(),
-          entity: 'suggestion',
-          before: null,
-          after: second,
-        },
-      ],
-    },
-  ]);
+  const ids = await twin();
 
   const result = await library.resolve(
-    [first.id, second.id].map((id) => ({ suggestionId: id, outcome: 'accepted' })),
+    ids.map((id) => ({ suggestionId: id, outcome: 'accepted' })),
   );
 
   expect(codesIn(result)).toEqual(['saved', 'saved']);
@@ -179,4 +158,58 @@ test('every reply shows the records as they are once the whole request is done',
       stub: { status: 'want' },
     });
   }
+});
+
+/** A second open suggestion of the title, which only two requests at once can make. */
+async function twin(): Promise<[string, string]> {
+  const [first] = (await library.entry(titleId))?.suggestions ?? [];
+  if (!first) throw new Error('There is no suggestion');
+  const second = { ...first, id: library.newId() };
+  await library.ports.library.save([
+    {
+      changes: [
+        {
+          id: library.newId(),
+          actor: 'owner',
+          clientName: null,
+          operation: 'example',
+          createdAt: library.ports.now(),
+          entity: 'suggestion',
+          before: null,
+          after: second,
+        },
+      ],
+    },
+  ]);
+  return [first.id, second.id];
+}
+
+test('undoing an answer does not reopen a suggestion beside an open one', async () => {
+  await resolve({ outcome: 'dismissed' });
+  const dismissal = await lastChange();
+  library.wait(1);
+  const newer = await suggested(titleId);
+
+  expect(refusedIn(await library.undo(dismissal))).toMatchObject({
+    code: 'newer_change',
+    current: [{ entity: 'suggestion', record: { id: newer, outcome: 'open' } }],
+    blockedBy: { operation: 'record_suggestions' },
+  });
+});
+
+test('two acceptances that share a new stub are both refused if one loses a race', async () => {
+  const [first, second] = await twin();
+  const { save } = library.ports.library;
+  library.ports.library.save = async (...writes) => {
+    library.ports.library.save = save;
+    await library.resolve([{ suggestionId: first, outcome: 'dismissed' }]);
+    return save(...writes);
+  };
+
+  const result = await library.resolve(
+    [first, second].map((id) => ({ suggestionId: id, outcome: 'accepted' })),
+  );
+
+  expect(codesIn(result)).toEqual(['conflict', 'conflict']);
+  expect((await library.entry(titleId))?.stub).toBeNull();
 });

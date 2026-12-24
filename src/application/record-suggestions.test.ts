@@ -73,7 +73,9 @@ test('it is suggested again only when asked despite that, and the old answer sta
   // Whoever suggests it, or finds it suggested already, is told what was said before.
   const told = [{ outcome: 'open' }, { outcome: 'dismissed', outcomeReason: 'Too long' }];
   expect(saved.records).toMatchObject(told.map((record) => ({ record })));
-  expect(acceptedIn(await suggest()).records).toMatchObject(told.map((record) => ({ record })));
+  expect(acceptedIn(await suggest({ despiteHistory: true })).records).toMatchObject(
+    told.map((record) => ({ record })),
+  );
 
   expect((await library.entry(titleId))?.suggestions).toMatchObject([
     { outcome: 'dismissed', outcomeReason: 'Too long' },
@@ -155,4 +157,44 @@ test('a batch holds 1 to 25, each with a title and a reason', () => {
   expect(isRead([{ titleId: item.titleId }])).toBe(false);
   expect(isRead([{ ...item, reason: 'x'.repeat(1001) }])).toBe(false);
   expect(isRead([{ ...item, outcome: 'accepted' }])).toBe(false);
+});
+
+test('already seen is not forgotten when a later suggestion gets another answer', async () => {
+  await answered('already_seen', 'Years ago');
+  await answered('dismissed', 'Not again');
+
+  expect((await library.check([{ titleId }]))[0]).toMatchObject({ title: { isSeen: true } });
+  expect(refusedIn(await suggest()).current).toMatchObject([
+    { record: { outcome: 'dismissed' } },
+    { record: { outcome: 'already_seen', outcomeReason: 'Years ago' } },
+  ]);
+});
+
+test('a reason added to an old answer does not put it ahead of a newer one', async () => {
+  await answered('accepted');
+  const [first] = (await library.entry(titleId))?.suggestions ?? [];
+  await library.update([{ titleId, status: 'want' }]);
+  await answered('dismissed');
+  await library.resolve([
+    { suggestionId: first?.id, outcome: 'accepted', reason: 'Friends liked it' },
+  ]);
+
+  expect(refusedIn(await suggest()).code).toBe('dismissed_before');
+});
+
+test('an open suggestion of what has been seen since is refused like a new one', async () => {
+  await suggest();
+  await library.update([{ titleId, status: 'watched' }]);
+
+  expect(refusedIn(await suggest()).code).toBe('seen_before');
+  expect(codesIn(await suggest({ despiteHistory: true }))).toEqual(['unchanged']);
+});
+
+test('an acceptance is not shown as a reason against a title', async () => {
+  await answered('accepted', 'Yes please');
+  await library.update([{ titleId, status: 'watched' }]);
+
+  expect(refusedIn(await suggest()).current.map(({ entity }) => entity)).toEqual(['stub']);
+  const saved = acceptedIn(await suggest({ despiteHistory: true }));
+  expect(saved.records.map(({ entity }) => entity)).toEqual(['suggestion', 'stub']);
 });

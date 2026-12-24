@@ -1,3 +1,5 @@
+import { MAX_ACTIVE_RULES } from './taste-rule.ts';
+
 /** A stub rated this or higher is at the liked end of the scale. */
 export const MIN_LIKED_RATING = 8;
 /** A stub rated this or lower is at the disliked end. */
@@ -9,9 +11,9 @@ export const PROFILE_LIMITS = {
   disliked: 25,
   dropped: 25,
   recentViewings: 25,
-  rules: 50,
+  rules: MAX_ACTIVE_RULES,
   dismissals: 25,
 } as const;
 
-/** A longer reaction is cut here, and the title has all of it. */
-export const PROFILE_TEXT_LIMIT = 1000;
+/** A longer reaction or reason is cut here, and the title has all of it. */
+export const PROFILE_TEXT_LIMIT = 300;

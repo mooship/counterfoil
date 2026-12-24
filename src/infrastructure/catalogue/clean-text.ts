@@ -1,17 +1,11 @@
+import { withoutInvisible } from '#domain/invisible.ts';
+
 /** A comment, closed or not. */
 const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
 /** How a tag starts. A `<` before anything else is left, as in "<3". */
 const TAG_START = /^<(?:[!?]|\/?[a-z])/i;
 /** Line breaks and other control characters, which become spaces. */
 const BREAKS = /[\p{Cc}\p{Zl}\p{Zp}]+/gu;
-/**
- * What cannot be seen: controls that reverse the direction of text, variation
- * selectors and tags that can spell out hidden words, and fillers that look blank.
- * The two joiners are judged apart.
- */
-const INVISIBLE = /(?![\u200C\u200D])[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
-/** A joiner that is not between letters. Persian and Indic scripts spell with those that are. */
-const STRAY_JOINER = /(?<![\p{L}\p{M}])[\u200C\u200D]|[\u200C\u200D](?![\p{L}\p{M}])/gu;
 /**
  * More marks on one letter than any language writes. A long run of them takes time that
  * grows with its square to normalise.
@@ -60,11 +54,8 @@ function cut(text: string, length: number): string {
 export function cleanText(text: string, maxLength: number): string {
   const visible = cut(text, maxLength * READ_PER_KEPT)
     .toWellFormed()
-    .replace(BREAKS, ' ')
-    .replace(INVISIBLE, '')
-    .replace(STRAY_JOINER, '')
-    .replace(PILED_MARKS, '$1')
-    .replace(COMMENT, '');
-  const cleaned = withoutTags(visible).replace(/\s+/g, ' ').trim().normalize('NFC');
+    .replace(BREAKS, ' ');
+  const printed = withoutInvisible(visible).replace(PILED_MARKS, '$1').replace(COMMENT, '');
+  const cleaned = withoutTags(printed).replace(/\s+/g, ' ').trim().normalize('NFC');
   return cut(cleaned, maxLength).trim();
 }

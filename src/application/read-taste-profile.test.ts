@@ -53,6 +53,7 @@ test('both extremes are given, most extreme first, with the reactions', async ()
     reaction: null,
     isReactionCut: false,
   });
+  expect(liked.items[1]).not.toHaveProperty('reactionSeason');
   expect(liked.items[0]).toMatchObject({ reaction: 'The foghorn', isReactionCut: false });
 });
 
@@ -101,7 +102,14 @@ test('only active rules and dismissed suggestions are given', async () => {
 
   expect(rules).toEqual({
     total: 1,
-    items: [{ id: rule?.id, kind: 'avoid', text: 'no sequels' }],
+    items: [
+      {
+        id: rule?.id,
+        kind: 'avoid',
+        text: 'no sequels',
+        lastWrittenBy: { actor: 'assistant', clientName: 'Example' },
+      },
+    ],
   });
   expect(dismissals).toEqual({
     total: 1,
@@ -113,7 +121,9 @@ test('only active rules and dismissed suggestions are given', async () => {
         name: 'No',
         year: null,
         reason: 'Slow',
+        isReasonCut: false,
         outcomeReason: 'Too long',
+        isOutcomeReasonCut: false,
         answeredAt: library.ports.now(),
       },
     ],
@@ -157,4 +167,62 @@ test('nothing is averaged or inferred: each list holds only what was said', asyn
     'rules',
   ]);
   expect(JSON.stringify(profile)).not.toMatch(/average|score|favourite|genre/i);
+});
+
+test('a dismissal that was replaced by a later acceptance is not given, nor counted twice', async () => {
+  const twice = await library.addTitle({ name: 'Twice' });
+  const taken = await library.addTitle({ name: 'Taken' });
+  for (const [{ id }, outcome] of [
+    [twice, 'dismissed'],
+    [twice, 'dismissed'],
+    [taken, 'dismissed'],
+    [taken, 'accepted'],
+  ] as const) {
+    const recorded = await library.suggest([{ titleId: id, reason: 'Slow', despiteHistory: true }]);
+    library.wait(1);
+    await library.resolve([{ suggestionId: acceptedIn(recorded).suggestion?.id, outcome }]);
+    library.wait(1);
+  }
+
+  const { dismissals } = await library.profile();
+
+  expect([namesIn(dismissals), dismissals.total]).toEqual([['Twice'], 1]);
+});
+
+test('a drop has the reaction of the stub, or else of the latest viewing that has one', async () => {
+  const { id } = await library.addTitle({ kind: 'series', name: 'Orchard Street' });
+  await library.log([
+    { titleId: id, seasonNumber: 1, reaction: 'Fine' },
+    { titleId: id, seasonNumber: 2, rating: 2, reaction: 'Too slow', resultingStatus: 'dropped' },
+    { titleId: id, seasonNumber: 3 },
+  ]);
+
+  const { dropped, disliked } = await library.profile();
+
+  expect(dropped.items).toMatchObject([{ reaction: 'Too slow', reactionSeason: 2 }]);
+  expect(disliked).toEqual(none);
+
+  await library.update([{ titleId: id, reaction: 'Gave up' }]);
+  expect((await library.profile()).dropped.items).toMatchObject([
+    { reaction: 'Gave up', reactionSeason: null },
+  ]);
+});
+
+test('long reasons are cut too, and say so', async () => {
+  const long = 'x'.repeat(PROFILE_TEXT_LIMIT + 1);
+  const { id } = await library.addTitle({ name: 'No' });
+  const recorded = await library.suggest([{ titleId: id, reason: long }]);
+  await library.resolve([
+    { suggestionId: acceptedIn(recorded).suggestion?.id, outcome: 'dismissed', reason: long },
+  ]);
+
+  const [item] = (await library.profile()).dismissals.items;
+
+  expect(PROFILE_TEXT_LIMIT).toBe(300);
+  expect(item).toMatchObject({
+    reason: long.slice(1),
+    isReasonCut: true,
+    outcomeReason: long.slice(1),
+    isOutcomeReasonCut: true,
+  });
 });

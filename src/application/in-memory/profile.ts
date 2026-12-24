@@ -1,6 +1,9 @@
+import { recordIdOf } from '#domain/change.ts';
 import type { Stub } from '#domain/stub.ts';
 import { MAX_DISLIKED_RATING, MIN_LIKED_RATING } from '#domain/taste-profile.ts';
 import type { Title } from '#domain/title.ts';
+import { latestAnswer } from '#domain/title-history.ts';
+import type { Viewing } from '#domain/viewing.ts';
 import type { Listed, ProfileLimits, ProfileRecords, TitleRef } from '../ports/taste.ts';
 import { entriesIn, type InMemoryState, recordsOf } from './state.ts';
 
@@ -23,6 +26,30 @@ function first<Item>(
   return { total: all.length, items: [...all].sort(compare).slice(0, limit) };
 }
 
+/** Of the highest season, then the last date, then the newest, of those that have a reaction. */
+function latestReaction(viewings: readonly Viewing[]) {
+  const [latest] = first(
+    viewings.filter(({ reaction }) => reaction !== null),
+    ({ seasonNumber, watchedOn, id }) => [seasonNumber ?? -1, watchedOn ?? '', id],
+    1,
+  ).items;
+  return {
+    viewingReaction: latest?.reaction ?? null,
+    reactionSeason: latest?.seasonNumber ?? null,
+  };
+}
+
+/** Who made the newest change to a record. Change IDs sort by time. */
+function lastWriter({ changes }: InMemoryState, recordId: string) {
+  const [last] = first(
+    changes.filter((change) => recordIdOf(change) === recordId),
+    ({ id }) => [id],
+    1,
+  ).items;
+  if (!last) throw new Error('Every record was written by a change');
+  return { actor: last.actor, clientName: last.clientName };
+}
+
 export function readProfile(state: InMemoryState, limits: ProfileLimits): ProfileRecords {
   const entries = entriesIn(state);
   const stubs = entries.flatMap(({ title, stub }) => (stub ? [{ title: refOf(title), stub }] : []));
@@ -43,10 +70,21 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
       .filter(({ watchedOn }) => watchedOn !== null)
       .map((viewing) => ({ title: refOf(title), viewing })),
   );
-  const dismissals = entries.flatMap(({ title, suggestions }) =>
-    suggestions
-      .filter(({ outcome }) => outcome === 'dismissed')
-      .map((suggestion) => ({ title: refOf(title), suggestion })),
+  const dismissals = entries.flatMap(({ title, suggestions }) => {
+    const suggestion = latestAnswer(suggestions);
+    return suggestion?.outcome === 'dismissed' ? [{ title: refOf(title), suggestion }] : [];
+  });
+  const dropped = stubsWhere(
+    ({ status }) => status === 'dropped',
+    ({ updatedAt, id }) => [updatedAt.getTime(), id],
+    limits.dropped,
+  );
+  const viewingsOf = ({ titleId }: TitleRef) =>
+    entries.find(({ title }) => title.id === titleId)?.viewings ?? [];
+  const rules = first(
+    recordsOf(state, 'taste_rule').filter(({ active }) => active),
+    ({ createdAt, id }) => [createdAt.getTime(), id],
+    limits.rules,
   );
   return {
     liked: stubsWhere(
@@ -59,21 +97,22 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
       ({ rating, id }) => [-(rating ?? 0), id],
       limits.disliked,
     ),
-    dropped: stubsWhere(
-      ({ status }) => status === 'dropped',
-      ({ updatedAt, id }) => [updatedAt.getTime(), id],
-      limits.dropped,
-    ),
+    dropped: {
+      total: dropped.total,
+      items: dropped.items.map((item) => ({
+        ...item,
+        ...latestReaction(viewingsOf(item.title)),
+      })),
+    },
     recentViewings: first(
       viewings,
       ({ viewing }) => [viewing.watchedOn ?? '', viewing.id],
       limits.recentViewings,
     ),
-    rules: first(
-      recordsOf(state, 'taste_rule').filter(({ active }) => active),
-      ({ createdAt, id }) => [createdAt.getTime(), id],
-      limits.rules,
-    ),
+    rules: {
+      total: rules.total,
+      items: rules.items.map((rule) => ({ rule, lastWrittenBy: lastWriter(state, rule.id) })),
+    },
     dismissals: first(
       dismissals,
       ({ suggestion }) => [suggestion.updatedAt.getTime(), suggestion.id],

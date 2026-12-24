@@ -18,8 +18,8 @@ import type { Taste } from './ports/taste.ts';
 export type ResolvePorts = WritePorts & { taste: Pick<Taste, 'findSuggestions'> };
 
 type Answer = ResolveSuggestions['suggestions'][number];
-/** A suggestion as the items before have left it, with the write that does that. */
-type Draft = { before: Suggestion; suggestion: Suggestion; write?: Write };
+/** A suggestion as the items before have left it. */
+type Draft = { before: Suggestion; suggestion: Suggestion };
 
 /** The suggestion as answered, the same one if there is nothing to change, or null if refused. */
 function answered(current: Suggestion, { outcome, reason, replace }: Answer): Suggestion | null {
@@ -48,38 +48,74 @@ function wanted(titleId: string, { at, newId }: Making): Stub {
 /** What one item came to, before it is known how the whole request leaves things. */
 type Step = { draft: null } | { draft: Draft; outcome: 'saved' | 'unchanged' | 'already_resolved' };
 
-/** Takes one answer, which may add a stub to those there are. */
-function take(draft: Draft, item: Answer, stubs: Map<string, Stub>, make: Making): Step {
-  const { before, suggestion: current, write } = draft;
+/** Takes one answer, which may add a stub to those there are and those to be made. */
+function take(
+  draft: Draft,
+  item: Answer,
+  stubs: Map<string, Stub>,
+  added: Map<string, Stub>,
+  make: Making,
+): Step {
+  const current = draft.suggestion;
   const next = answered(current, item);
   if (!next) return { draft, outcome: 'already_resolved' };
   if (next === current) return { draft, outcome: 'unchanged' };
 
-  const suggestion = { ...next, updatedAt: make.at };
-  const added =
-    suggestion.outcome === 'accepted' && !stubs.has(suggestion.titleId)
-      ? wanted(suggestion.titleId, make)
-      : null;
-  if (added) stubs.set(added.titleId, added);
-  // An earlier item may have made the stub in the write that this one adds to.
-  const others = write?.changes.filter(({ entity }) => entity !== 'suggestion') ?? [];
-  draft.suggestion = suggestion;
-  draft.write = Object.assign(write ?? {}, {
-    changes: [
-      ...others,
-      ...(added ? [make.change('stub', null, added)] : []),
-      make.change('suggestion', before, suggestion),
-    ],
-  });
+  // A reason added later leaves the answer as old as it was, so that a newer one stays ahead.
+  const updatedAt = next.outcome === current.outcome ? current.updatedAt : make.at;
+  draft.suggestion = { ...next, updatedAt };
+  const { titleId, outcome } = draft.suggestion;
+  if (outcome === 'accepted' && !stubs.has(titleId)) {
+    const stub = wanted(titleId, make);
+    stubs.set(titleId, stub);
+    added.set(titleId, stub);
+  }
   return { draft, outcome: 'saved' };
 }
 
-function planned(step: Step, stubs: ReadonlyMap<string, Stub>): PlannedItem {
+/**
+ * One write for each changed suggestion, but one for all of a title that gets a stub, so
+ * that no reply shows a stub that another write was to make. Each is under the ID of
+ * every suggestion that relies on it.
+ */
+function writesFor(
+  drafts: ReadonlyMap<string, Draft>,
+  added: ReadonlyMap<string, Stub>,
+  { change }: Making,
+): Map<string, Write> {
+  const groups = new Map<string, Draft[]>();
+  for (const draft of drafts.values()) {
+    const { id, titleId } = draft.before;
+    const key = added.has(titleId) ? titleId : id;
+    groups.set(key, [...(groups.get(key) ?? []), draft]);
+  }
+  const writes = new Map<string, Write>();
+  for (const [key, group] of groups) {
+    const stub = added.get(key);
+    const changes = [
+      ...(stub ? [change('stub', null, stub)] : []),
+      ...group
+        .filter(({ before, suggestion }) => before !== suggestion)
+        .map(({ before, suggestion }) => change('suggestion', before, suggestion)),
+    ];
+    if (changes.length === 0) continue;
+    const write = { changes };
+    for (const { before } of group) writes.set(before.id, write);
+  }
+  return writes;
+}
+
+function planned(
+  step: Step,
+  stubs: ReadonlyMap<string, Stub>,
+  writes: ReadonlyMap<string, Write>,
+): PlannedItem {
   if (!step.draft) return { reply: refuse('suggestion_not_found') };
   const {
     outcome,
-    draft: { suggestion, write },
+    draft: { suggestion },
   } = step;
+  const write = writes.get(suggestion.id);
   const answer = { entity: 'suggestion', record: suggestion } as const;
   if (outcome === 'already_resolved') return { reply: refuse(outcome, [answer]), write };
   const stub = stubs.get(suggestion.titleId);
@@ -106,10 +142,12 @@ export function resolveSuggestions(
     );
     const stubs = await stubsOf(ports.library, drafts.values());
 
+    const added = new Map<string, Stub>();
     const steps = input.suggestions.map((item): Step => {
       const draft = drafts.get(item.suggestionId);
-      return draft ? take(draft, item, stubs, make) : { draft: null };
+      return draft ? take(draft, item, stubs, added, make) : { draft: null };
     });
-    return steps.map((step) => planned(step, stubs));
+    const writes = writesFor(drafts, added, make);
+    return steps.map((step) => planned(step, stubs, writes));
   });
 }

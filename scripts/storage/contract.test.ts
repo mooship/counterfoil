@@ -873,6 +873,35 @@ describe.each(implementations)('%s', (_name, create) => {
       });
     });
 
+    test('lists a title as dismissed only if it was the last answer', async () => {
+      const title = make.title();
+      const [earlier, later] = [new Date(10), new Date(20)];
+      await save(
+        make.creation({
+          title,
+          suggestions: [
+            make.suggestion(title, { outcome: 'dismissed', updatedAt: earlier }),
+            make.suggestion(title, { outcome: 'accepted', updatedAt: later }),
+          ],
+        }),
+      );
+
+      expect((await storage.taste.readProfile(all)).dismissals).toEqual(none);
+    });
+
+    test('gives a drop the reaction of its latest viewing that has one', async () => {
+      const title = make.title({ kind: 'series' });
+      const stub = make.stub(title, { status: 'dropped' });
+      const season = (seasonNumber: number, reaction: string | null) =>
+        make.viewing(stub, null, { seasonNumber, reaction });
+      const viewings = [season(2, 'Too slow'), season(1, 'Fine'), season(3, null)];
+      await save(make.creation({ title, stub, viewings }));
+
+      expect((await storage.taste.readProfile(all)).dropped.items).toMatchObject([
+        { reaction: null, viewingReaction: 'Too slow', reactionSeason: 2 },
+      ]);
+    });
+
     test('orders each list, caps it and counts all there are', async () => {
       const at = new Date(10);
       const titles = [10, 8, 8, 7, 5, 4, 1, 1, null].map((rating, place) => {
@@ -892,6 +921,7 @@ describe.each(implementations)('%s', (_name, create) => {
           stub,
           viewings: [make.viewing(stub, '2024-05-06'), make.viewing(stub, null)],
           suggestions: [
+            make.suggestion(title, { outcome: 'dismissed', updatedAt: new Date(5) }),
             make.suggestion(title, { outcome: 'dismissed', updatedAt: at }),
             make.suggestion(title),
           ],
@@ -913,9 +943,14 @@ describe.each(implementations)('%s', (_name, create) => {
         rating: 10,
         reaction: '0',
       });
+      expect(found.dropped.items[0]).toMatchObject({ viewingReaction: null, reactionSeason: null });
       expect(found.recentViewings.total).toBe(9);
       expect(names(found.recentViewings.items)).toEqual([8, 7, 6, 5, 4, 3, 2, 1, 0]);
-      expect(found.rules).toEqual({ total: 2, items: [rules[1], rules[0]] });
+      const lastWrittenBy = { actor: 'assistant', clientName: 'Example' };
+      expect(found.rules).toEqual({
+        total: 2,
+        items: [rules[1], rules[0]].map((rule) => ({ rule, lastWrittenBy })),
+      });
       expect(found.dismissals.total).toBe(9);
       expect(names(found.dismissals.items)).toEqual([8, 7, 6, 5, 4, 3, 2, 1, 0]);
 

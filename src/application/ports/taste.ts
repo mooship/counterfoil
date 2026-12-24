@@ -1,3 +1,4 @@
+import type { Actor } from '#domain/change.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Suggestion, SuggestionOutcome } from '#domain/suggestion.ts';
 import type { TasteRule } from '#domain/taste-rule.ts';
@@ -18,13 +19,16 @@ export type ProfileRecords = {
   liked: Listed<ProfiledStub>;
   /** Rated at or below `MAX_DISLIKED_RATING`: lowest first, then the newest stub. */
   disliked: Listed<ProfiledStub>;
-  /** Last changed first, then the newest stub. */
-  dropped: Listed<ProfiledStub>;
+  /**
+   * Last changed first, then the newest stub. With each comes the reaction of the latest
+   * viewing that has one: of the highest season, then the last date, then the newest.
+   */
+  dropped: Listed<ProfiledStub & { viewingReaction: string | null; reactionSeason: number | null }>;
   /** Dated viewings only, newest first. */
   recentViewings: Listed<{ title: TitleRef; viewing: Viewing }>;
-  /** Active ones, newest first. */
-  rules: Listed<TasteRule>;
-  /** Dismissed suggestions, last answered first. */
+  /** Active ones, newest first, with who wrote each last. */
+  rules: Listed<{ rule: TasteRule; lastWrittenBy: { actor: Actor; clientName: string | null } }>;
+  /** Titles whose last answer was a dismissal, with that suggestion, last answered first. */
   dismissals: Listed<{ title: TitleRef; suggestion: Suggestion }>;
 };
 

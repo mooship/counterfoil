@@ -104,7 +104,7 @@ test('an open suggestion is named, and one already seen counts as seen', async (
 });
 
 test('a name and year find the one title that fits both, whatever its accents and case', async () => {
-  const old = await add('Shōgun', 1980, { kind: 'series' });
+  const old = await add('Shōgun', 1980, { kind: 'series', endYear: 1980 });
   const remake = await add('Shōgun', 2024, { kind: 'series' });
 
   expect(await checkOne({ name: 'SHOGUN', year: 2024 })).toMatchObject({
@@ -212,4 +212,16 @@ test('a batch holds 1 to 25, each an ID or a name with a year', () => {
   expect(isRead(Array.from({ length: 26 }, () => item))).toBe(false);
   expect(isRead([{ name: 'Dark' }])).toBe(false);
   expect(isRead([{ ...item, titleId: library.newId() }])).toBe(false);
+});
+
+test('a later year of a running series may be a later season, so it is not unknown', async () => {
+  const id = await add('Orchard Street', 2019, { kind: 'series' });
+
+  expect(await checkOne({ name: 'Orchard Street', year: 2023 })).toMatchObject({
+    outcome: 'ambiguous',
+    candidates: [{ titleId: id }],
+  });
+  expect(await checkOne({ name: 'Orchard Street', year: 2017 })).toMatchObject({
+    outcome: 'unknown',
+  });
 });

@@ -240,8 +240,12 @@ test.each(['東', '"'])(
         tags: several(20, 100),
       });
       const viewings = [make.viewing(stub, '2024-05-06', { reaction: long(4000) })];
-      const said = { outcome: 'dismissed', outcomeReason: long(1000), reason: long(1000) } as const;
-      return { title, stub, viewings, suggestions: [make.suggestion(title, said)] };
+      // A dismissal and having seen it both stand, so a reply shows the two.
+      const said = { outcomeReason: long(1000), reason: long(1000) };
+      const suggestions = (['already_seen', 'dismissed'] as const).map((outcome) =>
+        make.suggestion(title, { ...said, outcome }),
+      );
+      return { title, stub, viewings, suggestions };
     });
     // In parts, as one value of a save holds less than all of them.
     for (let from = 0; from < seeded.length; from += 10) {
@@ -249,7 +253,7 @@ test.each(['東', '"'])(
     }
     await saveAll(actor.ports.library, [
       make.creation({
-        tasteRules: Array.from({ length: 51 }, () => make.tasteRule({ text: long(1000) })),
+        tasteRules: Array.from({ length: 51 }, () => make.tasteRule({ text: long(300) })),
       }),
     ]);
     const titleIds = seeded.slice(0, 25).map(({ title }) => title.id);

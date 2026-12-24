@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import { setTasteRuleSchema } from '#domain/set-taste-rule.ts';
+import { MAX_ACTIVE_RULES } from '#domain/taste-rule.ts';
 import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
@@ -83,5 +84,43 @@ test('a new rule needs a kind and text, and an edit something to change', () => 
   expect(isRead({ text })).toBe(false);
   expect(isRead({ id })).toBe(false);
   expect(isRead({ kind: 'avoid', text: ' ' })).toBe(false);
-  expect(isRead({ kind: 'avoid', text: 'x'.repeat(1001) })).toBe(false);
+  expect(isRead({ kind: 'avoid', text: 'x'.repeat(301) })).toBe(false);
+});
+
+test('no more rules are active than the profile gives, not even by undoing', async () => {
+  const off = await add();
+  await library.rule({ id: off.id, active: false });
+  const deactivation = await lastChange();
+  for (let place = 0; place < MAX_ACTIVE_RULES; place += 1) {
+    library.wait(1);
+    await library.rule({ kind: 'prefer', text: `${place}` });
+  }
+
+  const refused = [
+    await library.rule({ kind: 'avoid', text: 'one too many' }),
+    await library.rule({ id: off.id, active: true }),
+    await library.undo(deactivation),
+  ];
+
+  expect(refused.flatMap(codesIn)).toEqual(Array(3).fill('too_many_rules'));
+  expect(codesIn(await library.rule({ kind: 'avoid', text: 'kept', active: false }))).toEqual([
+    'saved',
+  ]);
+  const active = await library.ports.taste.listTasteRules({ active: true }, { limit: 100 });
+  expect(active.items).toHaveLength(MAX_ACTIVE_RULES);
+  const [newest] = active.items;
+  expect(codesIn(await library.rule({ id: newest?.id, text: 'edited' }))).toEqual(['saved']);
+});
+
+test('an edit of a rule that has changed since it was seen is refused', async () => {
+  const { id, kind, text: before, active } = await add();
+  const seen = { kind, text: before, active };
+  await library.rule({ id, text: 'no sequels' });
+
+  expect(refusedIn(await library.rule({ id, seen, text: 'no remakes' }))).toMatchObject({
+    code: 'conflict',
+    current: [{ entity: 'taste_rule', record: { text: 'no sequels' } }],
+  });
+  const now = { kind, text: 'no sequels', active };
+  expect(codesIn(await library.rule({ id, seen: now, text: 'no remakes' }))).toEqual(['saved']);
 });

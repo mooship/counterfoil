@@ -46,11 +46,10 @@ export type TitleCheck =
   | { outcome: 'unknown'; sameName: Report[] };
 
 /** Whether the title could be what is meant, although its year is not the one given. */
-function mayBeMeant({ year, endYear }: Title, wanted: number): boolean {
-  // Sources differ by a year, and a series is often dated by a later season.
-  return (
-    year === null || Math.abs(year - wanted) <= 1 || (wanted >= year && wanted <= (endYear ?? year))
-  );
+function mayBeMeant({ kind, year, endYear }: Title, wanted: number): boolean {
+  if (year === null || Math.abs(year - wanted) <= 1) return true;
+  // A series is often dated by a later season, and one with no last year may still run.
+  return kind === 'series' && wanted > year && (endYear === null || wanted <= endYear);
 }
 
 function yearsApart({ title }: LibraryEntry, wanted: number): number {

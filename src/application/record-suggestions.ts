@@ -1,7 +1,7 @@
 import type { LibraryRecord } from '#domain/library-record.ts';
 import type { RecordSuggestions } from '#domain/record-suggestions.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
-import { historyOf, latestAnswer } from '#domain/title-history.ts';
+import { historyOf, standingAnswers } from '#domain/title-history.ts';
 import {
   accept,
   answerRequest,
@@ -24,10 +24,9 @@ function stubOf({ stub }: LibraryEntry): LibraryRecord[] {
   return stub ? [{ entity: 'stub', record: stub }] : [];
 }
 
-/** What the owner last answered, if that says not to suggest the title, or that they know it. */
+/** What the owner said before that tells against the title. */
 function saidOf({ suggestions }: LibraryEntry) {
-  const answer = latestAnswer(suggestions);
-  return answer && answer.outcome !== 'accepted' ? [shown(answer)] : [];
+  return standingAnswers(suggestions).map(shown);
 }
 
 /** Why the title is not to be suggested without saying so, with what shows it. */
@@ -64,9 +63,10 @@ function added(entry: LibraryEntry, { titleId, reason }: Item, { at, newId, chan
 }
 
 /**
- * Keeps what was suggested and why. A title has one open suggestion, which stays as it is.
- * What the owner has seen or turned down is refused with what they did, unless the caller
- * says to suggest it all the same. No earlier answer is ever changed.
+ * Keeps what was suggested and why. What the owner has seen or turned down is refused with
+ * what they did, unless the caller says to suggest it all the same. A title has one open
+ * suggestion, which stays as it is. No earlier answer is ever changed. Two requests at the
+ * same moment can leave two open suggestions, or miss an answer just given.
  */
 export function recordSuggestions(
   ports: WritePorts,
@@ -87,10 +87,10 @@ export function recordSuggestions(
     return input.suggestions.map((item): PlannedItem => {
       const entry = entries.get(item.titleId);
       if (!entry) return { reply: refuse('title_not_found') };
-      const already = open.get(item.titleId);
-      if (already) return unchanged(entry, already, item);
       const refused = item.despiteHistory ? null : refusalFor(entry);
       if (refused) return { reply: refused };
+      const already = open.get(item.titleId);
+      if (already) return unchanged(entry, already, item);
       const made = added(entry, item, make);
       open.set(item.titleId, made.open);
       return made.planned;

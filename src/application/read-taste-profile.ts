@@ -1,13 +1,16 @@
 import { PROFILE_LIMITS, PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import type { Listed, ProfileRecords, Taste } from './ports/taste.ts';
 
-/** A reaction as far as a profile gives it, without half a character at the end. */
-function cut(reaction: string | null) {
-  const isCut = reaction !== null && reaction.length > PROFILE_TEXT_LIMIT;
-  const kept = isCut
-    ? reaction.slice(0, PROFILE_TEXT_LIMIT).replace(/[\uD800-\uDBFF]$/, '')
-    : reaction;
-  return { reaction: kept, isReactionCut: isCut };
+/** A text as far as a profile gives it, without half a character at the end. */
+function cut(text: string | null) {
+  const isCut = text !== null && text.length > PROFILE_TEXT_LIMIT;
+  const kept = isCut ? text.slice(0, PROFILE_TEXT_LIMIT).replace(/[\uD800-\uDBFF]$/, '') : text;
+  return { text: kept, isCut };
+}
+
+function reactionOf(reaction: string | null) {
+  const { text, isCut } = cut(reaction);
+  return { reaction: text, isReactionCut: isCut };
 }
 
 function each<Item, Shown>(
@@ -26,8 +29,17 @@ const stubShown = ({
   ...title,
   status,
   rating,
-  ...cut(reaction),
+  ...reactionOf(reaction),
 });
+
+/** The reason for a drop: what is said of the stub, or else of a viewing, with its season. */
+function dropShown(drop: ProfileRecords['dropped']['items'][number]) {
+  const { reaction, viewingReaction, reactionSeason } = drop;
+  return {
+    ...stubShown({ ...drop, reaction: reaction ?? viewingReaction }),
+    reactionSeason: reaction === null ? reactionSeason : null,
+  };
+}
 
 /**
  * What the owner has said and done that tells of their taste, as facts with counts. It has
@@ -39,16 +51,28 @@ export async function readTasteProfile({ taste }: { taste: Pick<Taste, 'readProf
   return {
     liked: each(found.liked, stubShown),
     disliked: each(found.disliked, stubShown),
-    dropped: each(found.dropped, stubShown),
+    dropped: each(found.dropped, dropShown),
     recentViewings: each(found.recentViewings, ({ title, viewing }) => {
       const { seasonNumber, watchedOn, datePrecision, completed, rating, reaction } = viewing;
       const when = { seasonNumber, watchedOn, datePrecision, completed };
-      return { ...title, ...when, rating, ...cut(reaction) };
+      return { ...title, ...when, rating, ...reactionOf(reaction) };
     }),
-    rules: each(found.rules, ({ id, kind, text }) => ({ id, kind, text })),
+    rules: each(found.rules, ({ rule: { id, kind, text }, lastWrittenBy }) => {
+      return { id, kind, text, lastWrittenBy };
+    }),
     dismissals: each(found.dismissals, ({ title, suggestion }) => {
-      const { id: suggestionId, reason, outcomeReason, updatedAt: answeredAt } = suggestion;
-      return { suggestionId, ...title, reason, outcomeReason, answeredAt };
+      const { id: suggestionId, updatedAt: answeredAt } = suggestion;
+      const reason = cut(suggestion.reason);
+      const answer = cut(suggestion.outcomeReason);
+      return {
+        suggestionId,
+        ...title,
+        reason: reason.text,
+        isReasonCut: reason.isCut,
+        outcomeReason: answer.text,
+        isOutcomeReasonCut: answer.isCut,
+        answeredAt,
+      };
     }),
   };
 }

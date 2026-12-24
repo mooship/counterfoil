@@ -59,6 +59,11 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     message: 'No taste rule has this ID.',
     nextStep: 'Read the taste profile for the rules there are, or add this as a new one.',
   },
+  too_many_rules: {
+    message: 'As many taste rules are active as can be, which is 50.',
+    nextStep:
+      'Ask the owner which rule no longer holds, deactivate it, and send this as a new request.',
+  },
   conflict: {
     message: 'The library has changed, so nothing was written.',
     nextStep:

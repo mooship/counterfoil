@@ -284,13 +284,14 @@ Rules:
 
 ### 4.6 Suggestions and taste
 
-- A title has one open suggestion. Suggesting it again leaves that one as it is and names the new reason as not saved.
-- A title is **seen** if it has a viewing, a stub other than `want`, or a suggestion last answered `already_seen`. It is **dismissed** if the suggestion answered last was dismissed. It can be both, and more.
-- What was seen or dismissed is refused with what the owner did, and suggested only if the caller says to despite that. A title on the watchlist may be suggested.
-- An answer is replaced only if the caller says to, as when the owner changes their mind. A reason may be added to an answer that has none.
+- A title has one open suggestion. Suggesting it again leaves that one as it is and names the new reason as not saved. An older one is not reopened beside it by an undo. Two requests at the same moment can still leave two open, or miss an answer just given.
+- A title is **seen** if it has a viewing, a stub other than `want`, or any suggestion answered `already_seen`. It is **dismissed** if the suggestion answered last was dismissed. It can be both, and more.
+- What was seen or dismissed is refused with what the owner did, and suggested only if the caller says to despite that, also when a suggestion of it is open. A title on the watchlist may be suggested.
+- An answer is replaced only if the caller says to, as when the owner changes their mind. A reason may be added to an answer that has none. An answer is as old as its outcome: a change of reason alone does not make it newer.
 - Accepting a suggestion puts the title on the watchlist if it has no stub, and leaves a stub that is there as it is. `already_seen` and `dismissed` change no stub and log no viewing.
-- The taste profile takes ratings of 8 and above as liked and 4 and below as disliked. It gives at most 25 of each, 25 drops, 25 dated viewings, 50 active rules and 25 dismissals, each with the number there are, and cuts a reaction at 1,000 characters.
-- A title is checked by ID, or by name and year. A name is matched only if one title of that kind has that year and no other is within a year of it, has no year, or is a series that ran then. Otherwise the answer is that it is ambiguous or unknown.
+- A taste rule is at most 300 characters, and at most 50 are active. An edit may say how the rule was last seen, and is then refused if it has changed.
+- The taste profile takes stubs rated 8 and above as liked and 4 and below as disliked. The ratings of viewings, such as of a season, do not count. It gives at most 25 of each, 25 drops, 25 dated viewings, every active rule with who wrote it last, and 25 titles whose last answer was a dismissal, each with the number there are. A drop has the reaction of its stub, or else of the latest viewing that has one. Reactions and reasons are cut at 300 characters.
+- A title is checked by ID, or by name and year. A name is matched only if one title of that kind has that year and no other is within a year of it, has no year, or is a series that ran then or may still be running. Otherwise the answer is that it is ambiguous or unknown.
 - The reason for a suggestion, and for the answer to it, is at most 1,000 characters, so that a batch of replies stays small.
 
 ---
