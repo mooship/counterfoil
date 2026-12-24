@@ -2,7 +2,6 @@ import axe from 'axe-core';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { SetupPage } from './setup-page.tsx';
 import { SignInPage } from './sign-in-page.tsx';
@@ -43,8 +42,18 @@ const allow = () =>
     path.endsWith('/options') ? Response.json({ options }) : new Response(null, { status: 204 }),
   );
 
-const showSignIn = (isSignedIn = false) =>
-  render(<SignInPage wasSignedIn={Promise.resolve(isSignedIn)} />);
+function passkeyAnswer() {
+  const bytes = new Uint8Array([1]).buffer;
+  return {
+    id: 'AQ',
+    rawId: bytes,
+    type: 'public-key',
+    response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes },
+    getClientExtensionResults: () => ({}),
+  } as unknown as Credential;
+}
+
+const showSignIn = (onSignedIn = () => {}) => render(<SignInPage onSignedIn={onSignedIn} />);
 
 async function fillInSetup({ token = 'an-invented-token', name = 'My phone' } = {}) {
   const screen = await render(<SetupPage />);
@@ -53,28 +62,15 @@ async function fillInSetup({ token = 'an-invented-token', name = 'My phone' } = 
   return screen;
 }
 
-test('signing out keeps focus on the button, which then signs in', async () => {
-  const fetched = answerWith(() => new Response(null, { status: 204 }));
-  const screen = await showSignIn(true);
-  await expect.element(screen.getByRole('status')).toHaveTextContent('You are signed in.');
+test('signing in says when it is done', async () => {
+  allow();
+  vi.spyOn(navigator.credentials, 'get').mockResolvedValue(passkeyAnswer());
+  const onSignedIn = vi.fn();
+  const screen = await showSignIn(onSignedIn);
 
-  await screen.getByRole('button', { name: 'Sign out' }).click();
+  await screen.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus();
-  await expect
-    .element(screen.getByRole('status'))
-    .toHaveTextContent('Sign in with your passkey to open your library.');
-  expect(fetched).toHaveBeenCalledWith('/api/sign-out', { method: 'POST' });
-});
-
-test('signing out works even if the session has already ended', async () => {
-  refuse('not_signed_in', 'Sign in to continue.');
-  const screen = await showSignIn(true);
-
-  await screen.getByRole('button', { name: 'Sign out' }).click();
-
-  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
-  await expect.element(screen.getByRole('alert')).toBeEmptyDOMElement();
+  await expect.poll(() => onSignedIn).toHaveBeenCalledTimes(1);
 });
 
 test('a refusal is announced in the words of the server, and again if it comes again', async () => {
@@ -230,17 +226,6 @@ test('a device that already has a passkey is sent to sign in with it', async () 
   await expect
     .element(screen.getByRole('alert'))
     .toHaveTextContent('This device already has a passkey for this site. Sign in with it instead.');
-});
-
-test('a slow start says what it waits for, and a quick one does not flash', async () => {
-  const screen = await render(<App path="/" wasSignedIn={new Promise(() => {})} />);
-
-  const waiting = screen.getByText('Checking whether you are signed in.');
-  await expect.element(waiting).toBeInTheDocument();
-  const { animationDelay, animationFillMode } = getComputedStyle(waiting.element());
-  expect(Number.parseFloat(animationDelay)).toBeGreaterThanOrEqual(0.3);
-  // Unseen until the delay is over.
-  expect(animationFillMode).toBe('backwards');
 });
 
 test('both fields are as wide as the form, and the button is not', async () => {

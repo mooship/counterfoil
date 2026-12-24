@@ -29,7 +29,7 @@ function endOf(container: Element): Element {
 
 test('gives the title, status and rating in words', async () => {
   const screen = await render(
-    <Stub {...lampRoom} rating={{ value: 8, label: 'Rated 8 out of 10' }} />,
+    <Stub {...lampRoom} rating={{ value: 8, outOf: '/10', label: 'Rated 8 out of 10' }} />,
   );
 
   await expect.element(screen.getByRole('heading', { level: 2 })).toHaveTextContent(lampRoom.name);

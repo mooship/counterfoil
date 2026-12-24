@@ -1,0 +1,49 @@
+import { keyframes, style } from '@vanilla-extract/css';
+import { tokens } from '../design/tokens.css.ts';
+
+const { color, font, motion, radius, size, space, text } = tokens;
+
+const appear = keyframes({ from: { opacity: 0 } });
+
+/** Unseen at first, so that a quick answer does not make it flash. */
+export const waiting = style({
+  color: color.muted,
+  animationName: appear,
+  animationDuration: motion.fast,
+  animationDelay: motion.patience,
+  animationFillMode: 'backwards',
+});
+
+export const quiet = style({ color: color.muted });
+
+export const panel = style({
+  display: 'grid',
+  justifyItems: 'start',
+  gap: space.md,
+  maxWidth: size.sheet,
+});
+
+export const words = style({ display: 'grid', gap: space.xs });
+
+export const heading = style({ fontSize: text.lg, fontWeight: font.weightStrong });
+
+/** Kept in the page when there is nothing to say, so that what comes into it is announced. */
+export const offline = style({ selectors: { '&:empty': { position: 'absolute' } } });
+
+const boxed = {
+  padding: space.sm,
+  borderRadius: radius.control,
+  backgroundColor: color.surface,
+  fontSize: text.sm,
+} as const;
+
+export const notice = style({ display: 'block', ...boxed });
+
+export const stale = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: space.sm,
+  ...boxed,
+});

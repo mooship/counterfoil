@@ -1,0 +1,63 @@
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  Outlet,
+  type RouterHistory,
+} from '@tanstack/react-router';
+import { SessionGate } from './session-gate.tsx';
+import { tabs as appTabs, type Tab } from './tabs.ts';
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: ReturnType<typeof createAppRouter>;
+  }
+  interface HistoryState {
+    /** The sheet that is open over the page, so that Back closes it. */
+    sheet?: string | undefined;
+  }
+}
+
+/**
+ * The addresses of the app. The four tabs have no component of their own: the frame draws
+ * them, to keep each alive while another is shown. A test may give other screens for them.
+ */
+export function createAppRouter({
+  history,
+  tabs = appTabs,
+}: {
+  history?: RouterHistory;
+  tabs?: readonly Tab[];
+} = {}) {
+  const root = createRootRoute({ component: Outlet });
+  const setup = createRoute({
+    getParentRoute: () => root,
+    path: 'setup',
+    component: lazyRouteComponent(() => import('../sign-in/setup-page.tsx'), 'SetupPage'),
+  });
+  // Everything that needs a session. Its address stays as it is while the owner signs in.
+  const signedIn = createRoute({
+    getParentRoute: () => root,
+    id: 'signed-in',
+    component: () => <SessionGate tabs={tabs} />,
+  });
+  const under = <Path extends string>(path: Path) =>
+    createRoute({ getParentRoute: () => signedIn, path });
+
+  return createRouter({
+    routeTree: root.addChildren([
+      setup,
+      signedIn.addChildren([
+        under('/'),
+        under('up-next'),
+        under('add'),
+        under('settings'),
+        // Any other address, which the frame says is not there.
+        under('$'),
+      ]),
+    ]),
+    // The router's own view transitions stay off, which is its default: React owns them.
+    ...(history && { history }),
+  });
+}

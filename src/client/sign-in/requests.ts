@@ -7,7 +7,8 @@ import {
   WebAuthnError,
 } from '@simplewebauthn/browser';
 import type { Access } from '#domain/access.ts';
-import { unanswered } from '../server/unanswered.ts';
+import { m } from '../paraglide/messages.js';
+import { fetchWithSession } from '../server/session.ts';
 
 /** What the owner is told when something fails. The code is the server's, if it was the server that refused. */
 export type Failure = { message: string; code?: string };
@@ -22,32 +23,24 @@ class RequestFailed extends Error {
 }
 
 async function send(method: string, path: string, body?: object): Promise<Response> {
-  const response = await fetch(path, {
+  const response = await fetchWithSession(path, {
     method,
     ...(body && {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
   }).catch(() => {
-    throw new RequestFailed({
-      message: unanswered.unreachable,
-    });
+    throw new RequestFailed({ message: m.failure_unreachable() });
   });
   if (response.ok) return response;
   // Something in front of the server may answer for it, with a page of its own.
   const answer = (await response.json().catch(() => null)) as { error?: Failure } | null;
-  throw new RequestFailed(
-    answer?.error ?? {
-      message: unanswered.bad_answer,
-    },
-  );
+  throw new RequestFailed(answer?.error ?? { message: m.failure_bad_answer() });
 }
 
 async function askFor<Options>(path: string, body?: object): Promise<Options> {
   if (!browserSupportsWebAuthn()) {
-    throw new RequestFailed({
-      message: 'This browser cannot use passkeys. Update it, or open this page in another browser.',
-    });
+    throw new RequestFailed({ message: m.failure_no_passkey_support() });
   }
   const response = await send('POST', path, body);
   return ((await response.json()) as { options: Options }).options;
@@ -75,10 +68,7 @@ export async function checkConnection(): Promise<void> {
   try {
     await send('GET', '/healthz');
   } catch {
-    throw new RequestFailed({
-      message:
-        'Nothing was connected. The server could not be reached, so the app does not know yet. You can close this page.',
-    });
+    throw new RequestFailed({ message: m.failure_not_connected() });
   }
 }
 
@@ -115,9 +105,9 @@ export function explain(error: unknown): Failure {
     return {
       message:
         error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
-          ? 'This device already has a passkey for this site. Sign in with it instead.'
-          : 'No passkey was used. Try again when you are ready.',
+          ? m.failure_already_registered()
+          : m.failure_no_passkey_used(),
     };
   }
-  return { message: 'Something went wrong. Please try again.' };
+  return { message: m.failure_unknown() };
 }

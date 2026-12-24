@@ -2,9 +2,9 @@ import axe from 'axe-core';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { type ConsentView, readConsent } from './consent.ts';
+import { ConsentPage } from './consent-page.tsx';
 
 afterEach(() => {
   sessionStorage.clear();
@@ -26,13 +26,7 @@ const asking = {
 const signedOut = { kind: 'signed_out', instanceName: 'Stubs' } as const;
 
 const show = (consent: ConsentView, reload = () => {}) =>
-  render(
-    <App
-      path="/authorize"
-      wasSignedIn={Promise.resolve(false)}
-      consentPage={{ consent, query: 'client_id=x', reload }}
-    />,
-  );
+  render(<ConsentPage consent={consent} query="client_id=x" reload={reload} />);
 
 /** The fields that a form would have sent, in place of leaving the page. */
 function catchForm() {

@@ -1,0 +1,56 @@
+import { style } from '@vanilla-extract/css';
+import { tokens } from '../design/tokens.css.ts';
+
+const { color, font, radius, size, space, text } = tokens;
+
+export const count = style({
+  fontSize: text.sm,
+  color: color.muted,
+  fontVariantNumeric: 'tabular-nums',
+});
+
+export const stubs = style({
+  display: 'grid',
+  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${size.column}), 1fr))`,
+  gap: space.md,
+  margin: 0,
+  padding: 0,
+  listStyle: 'none',
+});
+
+export const empty = style({ display: 'grid', gap: space.lg, maxWidth: size.sheet });
+
+export const lead = style({ color: color.muted });
+
+export const way = style({
+  display: 'grid',
+  justifyItems: 'start',
+  gap: space.sm,
+  padding: space.lg,
+  backgroundColor: color.surface,
+});
+
+export const wayHeading = style({
+  fontSize: text.xl,
+  fontWeight: font.weightDisplay,
+  fontStretch: font.stretchDisplay,
+  lineHeight: font.leadingDisplay,
+});
+
+export const address = style({
+  maxWidth: '100%',
+  padding: space.sm,
+  borderRadius: radius.control,
+  backgroundColor: color.bg,
+  overflowWrap: 'anywhere',
+  fontSize: text.sm,
+  userSelect: 'all',
+});
+
+export const settings = style({ display: 'grid', gap: space.xl, maxWidth: size.sheet });
+
+export const section = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
+
+export const sectionHeading = style({ fontWeight: font.weightStrong });
+
+export const failure = style({ color: color.danger, fontWeight: font.weightStrong });

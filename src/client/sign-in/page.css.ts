@@ -7,13 +7,24 @@ const appear = keyframes({ from: { opacity: 0 } });
 
 export const page = style({
   display: 'grid',
+  alignContent: 'start',
+  gridTemplateColumns: 'minmax(0, 1fr)',
   gap: space.lg,
   maxWidth: size.sheet,
   marginInline: 'auto',
   padding: space.lg,
+  paddingTop: `max(${space.xxxl}, env(safe-area-inset-top))`,
+  overflowWrap: 'anywhere',
 });
 
-export const heading = style({ fontSize: text.xl, fontWeight: font.weightStrong });
+export const heading = style({
+  fontSize: text.xxl,
+  fontWeight: font.weightDisplay,
+  fontStretch: font.stretchDisplay,
+  lineHeight: font.leadingDisplay,
+});
+
+export const wordmark = style([heading, { fontSize: text.xxxl }]);
 
 /** Unseen at first, so that a quick answer does not make it flash. */
 export const waiting = style({

@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { LONGEST_PASSKEY_NAME } from '#domain/passkey-name.ts';
 import { Button } from '../components/button.tsx';
 import { TextField } from '../components/text-field.tsx';
+import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
 import { setUp } from './requests.ts';
 import { useAttempt } from './use-attempt.ts';
@@ -11,9 +12,9 @@ const recoveryGuide = 'https://github.com/mooship/counterfoil/blob/main/docs/rec
 /** Checked here as well, because a device asked for a passkey makes one, wanted or not. */
 function problemWith(name: string): string | undefined {
   const { length } = name.normalize('NFC').trim();
-  if (length === 0) return 'Give the passkey a name.';
+  if (length === 0) return m.setup_name_missing();
   return length > LONGEST_PASSKEY_NAME
-    ? `Use ${LONGEST_PASSKEY_NAME} characters or fewer.`
+    ? m.setup_name_too_long({ count: LONGEST_PASSKEY_NAME })
     : undefined;
 }
 
@@ -44,12 +45,12 @@ export function SetupPage() {
       <main className={styles.page}>
         {/* The form that had focus is gone, so focus moves to what replaced it. */}
         <h1 className={styles.heading} tabIndex={-1} ref={(heading) => heading?.focus()}>
-          Your passkey is ready
+          {m.setup_done_title()}
         </h1>
-        <p>Setup is now closed. Use the passkey to sign in.</p>
+        <p>{m.setup_done()}</p>
         <div className={styles.actions}>
           <a className={styles.link} href="/">
-            Go to sign in
+            {m.setup_to_sign_in()}
           </a>
         </div>
       </main>
@@ -58,43 +59,43 @@ export function SetupPage() {
 
   return (
     <main className={styles.page}>
-      <h1 className={styles.heading}>Set up Counterfoil</h1>
-      <p>Add the first passkey for this instance, or a new one after losing the others.</p>
+      <h1 className={styles.heading}>{m.setup_title()}</h1>
+      <p>{m.setup_intro()}</p>
       {/* `post`, so that even a form sent without JavaScript never puts the token in the address. */}
       <form className={styles.form} method="post" onSubmit={submit}>
         <TextField
-          label="Setup token"
+          label={m.setup_token_label()}
           name="token"
           type="password"
           autoComplete="off"
           required
-          description="The SETUP_TOKEN that you gave this instance."
+          description={m.setup_token_description()}
         />
         <TextField
-          label="Name for this passkey"
+          label={m.setup_name_label()}
           name="name"
           autoComplete="off"
           required
-          description="So that you can tell it from others, such as “My phone”."
+          description={m.setup_name_description()}
           error={nameProblem}
         />
         <div className={styles.actions}>
           <Button type="submit" pending={isPending}>
-            Add passkey
+            {m.setup_add()}
           </Button>
         </div>
       </form>
-      <p role="status">{isPending && 'Follow the prompt from your device.'}</p>
+      <p role="status">{isPending && m.device_prompt()}</p>
       <p role="alert" className={styles.failure}>
         {failure?.message}
       </p>
       {failure?.code === 'setup_refused' && (
         <div className={styles.actions}>
           <a className={styles.link} href="/">
-            Go to sign in
+            {m.setup_to_sign_in()}
           </a>
           <a className={styles.link} href={recoveryGuide}>
-            How to recover access
+            {m.setup_recover()}
           </a>
         </div>
       )}

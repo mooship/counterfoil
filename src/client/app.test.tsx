@@ -1,21 +1,620 @@
-import { expect, test } from 'vitest';
+import { onlineManager, useQuery } from '@tanstack/react-query';
+import { createMemoryHistory } from '@tanstack/react-router';
+import axe from 'axe-core';
+import { useEffect, useState } from 'react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
+import { Sheet } from './components/sheet.tsx';
+import './design/global.css.ts';
+import { createAppRouter } from './frame/routes.tsx';
+import { type Tab, tabs } from './frame/tabs.ts';
+import { useSheet } from './frame/use-sheet.ts';
+import { api, ask } from './server/api.ts';
+import { createQueryClient } from './server/queries.ts';
 
-const signedOut = Promise.resolve(false);
-
-test('names the app in its main heading', async () => {
-  const screen = await render(<App path="/" wasSignedIn={signedOut} />);
-
-  await expect.element(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Counterfoil');
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  onlineManager.setOnline(true);
+  localStorage.clear();
+  document.documentElement.removeAttribute('data-theme');
+  document.documentElement.style.fontSize = '';
+  window.scrollTo(0, 0);
 });
 
-test('opens setup at /setup only', async () => {
-  const screen = await render(<App path="/setup" wasSignedIn={signedOut} />);
+const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, '0')}`;
+
+/** An invented title, as the library lists it. */
+function listed(end: number, name: string, over: { status?: string; rating?: number } = {}) {
+  return {
+    title: { id: id(end), name, kind: 'film', year: 1998, endYear: null },
+    stub: { id: id(end + 100), status: over.status ?? 'want', rating: over.rating ?? null },
+    lastWatchedOn: null,
+  };
+}
+
+const signedOut = () =>
+  Response.json({ error: { code: 'not_signed_in', message: 'Sign in.' } }, { status: 401 });
+
+type Server = {
+  session?: boolean;
+  items?: ReturnType<typeof listed>[];
+  next?: string | null;
+  /** In place of the library's answer. */
+  library?: (() => Response | Promise<Response>) | undefined;
+};
+
+/** A server that knows whether there is a session, and holds these stubs. */
+function serve(server: Server = {}) {
+  const state = { session: true, items: [], next: null, ...server };
+  const fetch = vi.fn(async (path: string, _init?: RequestInit) => {
+    if (path === '/api/sessions') return state.session ? Response.json({}) : signedOut();
+    if (path === '/api/auth/sign-in/options') {
+      return Response.json({ options: { challenge: 'AAAA' } });
+    }
+    if (path === '/api/auth/sign-in') {
+      state.session = true;
+      return new Response(null, { status: 204 });
+    }
+    if (path === '/api/sign-out') {
+      state.session = false;
+      return new Response(null, { status: 204 });
+    }
+    if (!state.session) return signedOut();
+    return state.library?.() ?? Response.json({ items: state.items, next: state.next });
+  });
+  vi.stubGlobal('fetch', fetch);
+  return { state, fetch };
+}
+
+function usePasskey() {
+  const bytes = new Uint8Array([1]).buffer;
+  vi.spyOn(navigator.credentials, 'get').mockResolvedValue({
+    id: 'AQ',
+    rawId: bytes,
+    type: 'public-key',
+    response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes },
+    getClientExtensionResults: () => ({}),
+  } as unknown as Credential);
+}
+
+async function open(address = '/', screens?: readonly Tab[]) {
+  const history = createMemoryHistory({ initialEntries: [address] });
+  const router = createAppRouter({ history, ...(screens && { tabs: screens }) });
+  const queryClient = createQueryClient();
+  const screen = await render(<App router={router} queryClient={queryClient} />);
+  return { screen, router, history, queryClient };
+}
+
+type Opened = Awaited<ReturnType<typeof open>>;
+
+const heading = (screen: Opened['screen'], name: string) =>
+  screen.getByRole('heading', { level: 1, name, exact: true });
+const tabLink = (screen: Opened['screen'], name: string) =>
+  screen.getByRole('navigation').getByRole('link', { name, exact: true });
+const goTo = (screen: Opened['screen'], name: string) => tabLink(screen, name).click();
+
+/** Screens of the tests' own, in place of the four. */
+const withScreen = (path: Tab['path'], Screen: Tab['Screen']) =>
+  tabs.map((tab) => (tab.path === path ? { ...tab, Screen } : tab));
+
+test.for([
+  ['/', 'Stubs'],
+  ['/up-next', 'Up next'],
+  ['/add', 'Add'],
+  ['/settings', 'Settings'],
+] as const)('%s is the tab %s, marked as the current one', async ([address, name]) => {
+  serve();
+
+  const { screen } = await open(address);
+
+  await expect.element(heading(screen, name)).toBeVisible();
+  await expect.element(tabLink(screen, name)).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('navigation').getByRole('link').elements()).toHaveLength(4);
+  await expect.poll(() => document.title).toBe(`${name} · Counterfoil`);
+});
+
+test('a change of page moves focus to its heading, and names the page', async () => {
+  serve();
+  const { screen, history } = await open('/');
+  await expect.element(heading(screen, 'Stubs')).toBeVisible();
+  // Arriving is not a change of page.
+  expect(document.activeElement).toBe(document.body);
+
+  await goTo(screen, 'Up next');
+
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+  expect(document.title).toBe('Up next · Counterfoil');
+  history.back();
+  await expect.element(heading(screen, 'Stubs')).toHaveFocus();
+  expect(document.title).toBe('Stubs · Counterfoil');
+});
+
+test('an address with nothing at it says so, inside the frame', async () => {
+  serve();
+  const { screen } = await open('/no/such/page');
+
+  await expect.element(heading(screen, 'There is no page here')).toBeVisible();
+  await screen.getByRole('link', { name: 'Go to your stubs' }).click();
+
+  await expect.element(heading(screen, 'Stubs')).toHaveFocus();
+});
+
+test('setup is outside the frame, and asks nothing about a session', async () => {
+  const { fetch } = serve({ session: false });
+
+  const { screen } = await open('/setup');
 
   await expect.element(screen.getByRole('button', { name: 'Add passkey' })).toBeVisible();
+  expect(screen.getByRole('navigation').elements()).toEqual([]);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
+test('a slow start says what it waits for, and a quick one does not flash', async () => {
+  vi.stubGlobal('fetch', () => new Promise(() => {}));
+
+  const { screen } = await open('/');
+
+  const waiting = screen.getByText('Checking whether you are signed in.');
+  await expect.element(waiting).toBeInTheDocument();
+  const { animationDelay, animationFillMode } = getComputedStyle(waiting.element());
+  expect(Number.parseFloat(animationDelay)).toBeGreaterThanOrEqual(0.3);
+  // Unseen until the delay is over.
+  expect(animationFillMode).toBe('backwards');
+});
+
+test('a visitor signs in, and is then on the page that was asked for', async () => {
+  const { fetch } = serve({ session: false });
+  usePasskey();
+  const { screen, router } = await open('/up-next');
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(document.activeElement).toBe(document.body);
+  expect(screen.getByRole('navigation').elements()).toEqual([]);
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/sessions']);
+
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+  expect(router.history.location.pathname).toBe('/up-next');
+});
+
+/** A screen with something half done, and a request that the server may refuse. */
+function Draft() {
+  const [text, setText] = useState('');
+  return (
+    <>
+      <label>
+        Note
+        <input value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <button type="button" onClick={() => ask(api.changes.$get({ query: {} }))}>
+        Ask
+      </button>
+    </>
+  );
+}
+
+test('a refused request leads to sign-in, and loses nothing that was typed', async () => {
+  const { state } = serve();
+  usePasskey();
+  const { screen } = await open('/add', withScreen('/add', Draft));
+  await screen.getByLabelText('Note').fill('Half a thought');
+
+  state.session = false;
+  await screen.getByRole('button', { name: 'Ask' }).click();
+
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect
+    .element(screen.getByRole('status'))
+    .toHaveTextContent('Your session has ended. Sign in again to carry on where you were.');
+  await expect.element(heading(screen, 'Counterfoil')).toHaveFocus();
+  await expect.element(screen.getByLabelText('Note')).not.toBeVisible();
+
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
+  await expect.element(heading(screen, 'Add')).toHaveFocus();
+});
+
+test('a library that was refused is asked for again after signing in', async () => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  usePasskey();
+  state.library = () => {
+    state.session = false;
+    state.library = undefined;
+    return signedOut();
+  };
+  const { screen } = await open('/');
+
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
+});
+
+test('signing out leaves nothing of the library, and then signs in again', async () => {
+  const { fetch } = serve({ items: [listed(1, 'Silt')] });
+  usePasskey();
+  const { screen, queryClient } = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await goTo(screen, 'Settings');
+
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+
+  await expect.element(heading(screen, 'Counterfoil')).toHaveFocus();
+  expect(fetch).toHaveBeenCalledWith('/api/sign-out', { method: 'POST' });
+  expect(queryClient.getQueryData(['stubs'])).toBeUndefined();
+  expect(document.body.textContent).not.toContain('Silt');
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+  await expect.element(heading(screen, 'Settings')).toHaveFocus();
+});
+
+test('signing out works even if the session has already ended', async () => {
+  const { state } = serve();
+  const { screen } = await open('/settings');
+  await expect.element(heading(screen, 'Settings')).toBeVisible();
+
+  state.session = false;
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+
+  await expect
+    .element(screen.getByRole('status'))
+    .toHaveTextContent('Sign in with your passkey to open your library.');
+  await expect.element(screen.getByRole('alert')).toBeEmptyDOMElement();
+});
+
+test('the library shows its stubs, with status and rating in words', async () => {
+  serve({
+    items: [listed(1, 'Silt', { status: 'watched', rating: 8 }), listed(2, 'The Lamp Room')],
+  });
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
+  await expect.element(screen.getByText('2 titles')).toBeVisible();
+  await expect.element(screen.getByText('Watched', { exact: true })).toBeVisible();
+  await expect.element(screen.getByText('Rated 8 out of 10')).toBeInTheDocument();
+  await expect.element(screen.getByText('Film, 1998').first()).toBeVisible();
+  // Torn once watched, and only then.
+  const torn = [...document.querySelectorAll('article')].map((stub) => 'torn' in stub.dataset);
+  expect(torn).toEqual([true, false]);
+});
+
+test('a library with more than a page says that it shows the newest', async () => {
+  serve({ items: [listed(1, 'Silt')], next: 'more' });
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByText('The newest 1 title', { exact: true })).toBeVisible();
+});
+
+test('an empty library offers two ways in', async () => {
+  serve();
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+  await expect.element(screen.getByText(`${location.origin}/mcp`)).toBeVisible();
+  await screen.getByRole('link', { name: 'Add a title' }).click();
+  await expect.element(heading(screen, 'Add')).toHaveFocus();
+});
+
+test('says that it is loading under the heading, with the tabs in place', async () => {
+  serve({ library: () => new Promise(() => {}) });
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  await expect.element(heading(screen, 'Stubs')).toBeVisible();
+  await expect.element(tabLink(screen, 'Add')).toBeVisible();
+});
+
+test('a screen that fails says why, keeps the tabs, and tries again', async () => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  state.library = () =>
+    Response.json({ error: { code: 'internal', message: 'It broke.' } }, { status: 500 });
+  const { screen } = await open('/');
+  await expect.element(screen.getByRole('alert').getByText('It broke.')).toBeVisible();
+  await goTo(screen, 'Settings');
+  await expect.element(heading(screen, 'Settings')).toHaveFocus();
+  await goTo(screen, 'Stubs');
+
+  state.library = undefined;
+  await screen.getByRole('button', { name: 'Try again' }).click();
+
+  await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
+});
+
+function Broken(): never {
+  throw new Error('private details');
+}
+
+test('a screen with a fault offers to reload, and says nothing of the fault', async () => {
+  serve();
+  // React reports what an error boundary catches.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  const { screen } = await open('/add', withScreen('/add', Broken));
+
+  await expect.element(screen.getByRole('button', { name: 'Reload the page' })).toBeVisible();
+  expect(document.body.textContent).not.toContain('private');
+  await goTo(screen, 'Up next');
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+});
+
+test('offline, it says so, and that nothing has been loaded yet', async () => {
+  serve();
+  onlineManager.setOnline(false);
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByText(/You are offline, and this has not/)).toBeVisible();
+  await expect.element(screen.getByText(/What you see may be out of date/)).toBeVisible();
+  onlineManager.setOnline(true);
+  await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+  expect(screen.getByText(/You are offline/).elements()).toEqual([]);
+});
+
+test('what could not be refreshed is kept, and said to be out of date', async () => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  const { screen, queryClient } = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+
+  state.library = () => Promise.reject(new TypeError('Failed to fetch'));
+  await queryClient.refetchQueries({ queryKey: ['stubs'] });
+
+  await expect.element(screen.getByText(/could not be refreshed/)).toBeVisible();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  state.library = undefined;
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => screen.getByText(/could not be refreshed/).elements()).toEqual([]);
+});
+
+const polls = vi.fn();
+
+/** A screen that polls, announces what it hears and can be focused. */
+function Lively() {
+  const [ticks, setTicks] = useState(0);
+  useQuery({ queryKey: ['probe'], queryFn: () => polls(), refetchInterval: 1000 });
+  useEffect(() => {
+    const timer = setInterval(() => setTicks((count) => count + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <>
+      <p aria-live="polite">{`Heard ${ticks} times`}</p>
+      <button type="button">Press</button>
+    </>
+  );
+}
+
+test('a hidden tab does not poll, announce or take focus', async () => {
+  serve();
+  polls.mockReset().mockReturnValue(1);
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const { screen } = await open('/add', withScreen('/add', Lively));
+  const announced = screen.getByText(/^Heard/);
+  await expect.element(announced).toBeInTheDocument();
+  await vi.advanceTimersByTimeAsync(3000);
+  await expect.element(announced).toHaveTextContent('Heard 3 times');
+  const whileShown = polls.mock.calls.length;
+  expect(whileShown).toBeGreaterThanOrEqual(3);
+  const button = screen.getByRole('button', { name: 'Press' }).element() as HTMLButtonElement;
+
+  await goTo(screen, 'Up next');
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(polls).toHaveBeenCalledTimes(whileShown);
+  // Kept, but drawn nowhere, so it is neither read out nor reached.
+  expect(announced.element().checkVisibility()).toBe(false);
+  await expect.element(announced).toHaveTextContent('Heard 3 times');
+  button.focus();
+  expect(document.activeElement).not.toBe(button);
+});
+
+function Long() {
+  const [text, setText] = useState('');
+  return (
+    <>
+      <label>
+        Note
+        <input value={text} onChange={(event) => setText(event.target.value)} />
+      </label>
+      <div style={{ height: '300vh' }} />
+    </>
+  );
+}
+
+test('each tab keeps what was in it, and its place', async () => {
+  serve();
+  const { screen } = await open('/add', withScreen('/add', Long));
+  await screen.getByLabelText('Note').fill('Half a thought');
+  window.scrollTo(0, 400);
+  await expect.poll(() => window.scrollY).toBe(400);
+
+  // The bar stays on screen however long the page is.
+  const bar = screen.getByRole('navigation').element().getBoundingClientRect();
+  expect(bar.bottom).toBe(window.innerHeight);
+
+  // Pressed where they are. Playwright would first scroll the page to where the bar stands in it.
+  const press = (name: string) => (tabLink(screen, name).element() as HTMLElement).click();
+  press('Up next');
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+  expect(window.scrollY).toBe(0);
+  press('Add');
+
+  await expect.element(heading(screen, 'Add')).toHaveFocus();
+  await expect.poll(() => window.scrollY).toBe(400);
+  await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
+});
+
+test('a change of page is animated by React, and not by the router', async () => {
+  serve();
+  const animate = vi.spyOn(document, 'startViewTransition');
+  const { screen, router } = await open('/');
+  await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+  animate.mockClear();
+
+  await goTo(screen, 'Up next');
+
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+  expect(animate).toHaveBeenCalled();
+  // With the router's own option off, every call is React's.
+  expect(router.options.defaultViewTransition).toBeUndefined();
+});
+
+function WithSheet() {
+  const sheet = useSheet('example');
+  return (
+    <>
+      <button type="button" onClick={() => sheet.onOpenChange(true)}>
+        Open sheet
+      </button>
+      <Sheet {...sheet} title="A sheet" closeLabel="Close">
+        <p>Inside</p>
+      </Sheet>
+    </>
+  );
+}
+
+test('Back closes an open sheet, and closing it leaves nothing to go back to', async () => {
+  serve();
+  const { screen, history } = await open('/up-next', withScreen('/add', WithSheet));
+  await goTo(screen, 'Add');
+  const sheet = screen.getByRole('dialog');
+  const opener = screen.getByRole('button', { name: 'Open sheet' });
+
+  await opener.click();
+  await expect.element(sheet).toBeVisible();
+  history.back();
+
+  await expect.poll(() => sheet.elements()).toEqual([]);
+  await expect.element(heading(screen, 'Add')).toBeVisible();
+
+  await opener.click();
+  await screen.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(() => sheet.elements()).toEqual([]);
+  await expect.element(opener).toHaveFocus();
+  history.back();
+  await expect.element(heading(screen, 'Up next')).toBeVisible();
+});
+
+async function loadThemeScript() {
+  const script = document.createElement('script');
+  script.src = '/theme.js';
+  const loaded = new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = reject;
+  });
+  document.head.append(script);
+  await loaded;
+  script.remove();
+}
+
+test('the theme follows the system unless one is chosen, and is kept', async () => {
+  serve();
+  const { screen } = await open('/settings');
+  const option = (name: string) => screen.getByRole('radio', { name });
+  await expect.element(option('Same as this device')).toBeChecked();
+
+  await option('Dark').click();
+  expect(document.documentElement.dataset['theme']).toBe('dark');
+
+  // As the next page load does, before anything is drawn.
+  document.documentElement.removeAttribute('data-theme');
+  await loadThemeScript();
+  expect(document.documentElement.dataset['theme']).toBe('dark');
+
+  await option('Same as this device').click();
+  expect(document.documentElement.dataset['theme']).toBeUndefined();
+  await loadThemeScript();
+  expect(document.documentElement.dataset['theme']).toBeUndefined();
+});
+
+test('the tabs work by keyboard', async () => {
+  serve();
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+
+  await userEvent.tab();
+  await userEvent.tab();
+  await expect.element(tabLink(screen, 'Up next')).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+});
+
+test.for([
+  [430, 'bottom'],
+  [899, 'bottom'],
+  [900, 'side'],
+  [1440, 'side'],
+] as const)('at %ipx wide the tabs are at the %s', async ([width, place]) => {
+  await page.viewport(width, 800);
+  serve();
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+
+  const bar = screen.getByRole('navigation').element().getBoundingClientRect();
+  const main = screen.getByRole('main').element().getBoundingClientRect();
+
+  if (place === 'side') {
+    expect(bar.right).toBeLessThanOrEqual(main.left);
+    expect(bar.height).toBe(800);
+  } else {
+    expect(bar.bottom).toBe(800);
+    expect(bar.width).toBe(width);
+  }
+  expect(main.width).toBeLessThanOrEqual(1024);
+});
+
+const library = [
+  listed(1, 'Silt', { status: 'watched', rating: 8 }),
+  listed(2, 'Pneumonoultramicroscopicsilicovolcanoconiosis'),
+];
+
+async function problems() {
+  await document.fonts.ready;
+  await Promise.all(document.getAnimations().map((animation) => animation.finished));
+  const { violations } = await axe.run(document.body);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+  return violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)]);
+}
+
+test.for(['light', 'dark'] as const)(
+  'every screen is accessible on a small phone with large text in the %s theme',
+  async (theme) => {
+    await page.viewport(320, 640);
+    document.documentElement.dataset['theme'] = theme;
+    document.documentElement.style.fontSize = '200%';
+    const { state } = serve({ items: library });
+    const { screen } = await open('/');
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+    expect(await problems()).toEqual([]);
+
+    for (const name of ['Up next', 'Add', 'Settings']) {
+      await goTo(screen, name);
+      await expect.element(heading(screen, name)).toHaveFocus();
+      expect(await problems()).toEqual([]);
+    }
+    state.session = false;
+    await screen.getByRole('button', { name: 'Sign out' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    expect(await problems()).toEqual([]);
+    await screen.unmount();
+
+    serve();
+    const empty = await open('/');
+    await expect.element(empty.screen.getByText('Your library is empty')).toBeVisible();
+    expect(await problems()).toEqual([]);
+  },
+);
+
 test('is compiled by React Compiler', () => {
-  expect(App.toString()).toContain('react.memo_cache_sentinel');
+  // The compiler keeps what a component made in a cache of this kind.
+  expect(App.toString()).toMatch(/_c\(\d+\)/);
 });

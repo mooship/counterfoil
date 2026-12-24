@@ -75,7 +75,9 @@ export function Gallery() {
               key={sample.name}
               {...sample}
               colour={colours[index % colours.length] ?? 1}
-              rating={value ? { value, label: `Rated ${value} out of 10` } : undefined}
+              rating={
+                value ? { value, outOf: '/10', label: `Rated ${value} out of 10` } : undefined
+              }
               headingLevel={3}
             />
           ))}

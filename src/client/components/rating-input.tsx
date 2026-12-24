@@ -1,6 +1,7 @@
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { useId } from 'react';
+import { formatNumber } from '../i18n/locale.ts';
 import * as styles from './rating-input.css.ts';
 
 const ratings = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -29,7 +30,7 @@ export function RatingInput({ label, name, value, onValueChange }: RatingInputPr
       >
         {ratings.map((rating) => (
           <Radio.Root key={rating} className={styles.option} value={rating}>
-            {rating}
+            {formatNumber(rating)}
           </Radio.Root>
         ))}
       </RadioGroup>

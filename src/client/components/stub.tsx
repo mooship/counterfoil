@@ -9,7 +9,8 @@ type StubProps = {
   details: string;
   /** Always in words, because the colour means nothing. */
   status: string;
-  rating?: { value: number; label: string } | undefined;
+  /** `value` and `outOf` are drawn, and `label` is read aloud in their place. */
+  rating?: { value: number | string; outOf: string; label: string } | undefined;
   colour: StubColour;
   /** A ticket is torn once its title has been watched. Changing this to true plays the tear. */
   torn: boolean;
@@ -42,7 +43,7 @@ export function Stub({
             <p>
               <span className={styles.rating} aria-hidden="true">
                 {rating.value}
-                <span className={styles.outOf}>/10</span>
+                <span className={styles.outOf}>{rating.outOf}</span>
               </span>
               <span className={visuallyHidden}>{rating.label}</span>
             </p>

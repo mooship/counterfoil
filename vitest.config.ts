@@ -36,7 +36,8 @@ export default mergeConfig(
           extends: true,
           // Vite cannot see these before it runs, and would reload the tests when it finds them.
           optimizeDeps: {
-            entries: ['src/client/**/*.{ts,tsx}'],
+            // The compiled messages have declarations of their own, which the scan cannot read.
+            entries: ['src/client/**/*.{ts,tsx}', '!src/client/paraglide/**'],
             include: ['@vanilla-extract/recipes/createRuntimeFn'],
           },
           test: {

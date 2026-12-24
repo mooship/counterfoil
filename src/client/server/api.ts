@@ -1,6 +1,13 @@
 import { hc } from 'hono/client';
 import type { Api, ApiError } from '#api/client-type.ts';
-import { unanswered } from './unanswered.ts';
+import { m } from '../paraglide/messages.js';
+import { fetchWithSession } from './session.ts';
+
+/** What went wrong before the server could say anything itself. */
+const unanswered = {
+  unreachable: m.failure_unreachable,
+  bad_answer: m.failure_bad_answer,
+} as const;
 
 type Unanswered = { code: keyof typeof unanswered; message: string };
 type ErrorOf<Body> = Body extends { error: infer Known } ? Known : never;
@@ -10,10 +17,10 @@ export type Answer<Body> =
   | { ok: false; error: ErrorOf<Body> | ApiError | Unanswered };
 
 /** Every request there is about the library, to be sent through `ask`. */
-export const api = hc<Api>('/api');
+export const api = hc<Api>('/api', { fetch: fetchWithSession });
 
 const failed = (code: keyof typeof unanswered) =>
-  ({ ok: false, error: { code, message: unanswered[code] } }) as const;
+  ({ ok: false, error: { code, message: unanswered[code]() } }) as const;
 
 /**
  * Waits for an answer and never throws. A write that was refused is an answer too: its
