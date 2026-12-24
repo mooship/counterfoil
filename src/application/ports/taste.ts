@@ -1,12 +1,41 @@
+import type { Stub } from '#domain/stub.ts';
 import type { Suggestion, SuggestionOutcome } from '#domain/suggestion.ts';
 import type { TasteRule } from '#domain/taste-rule.ts';
 import type { Title } from '#domain/title.ts';
+import type { Viewing } from '#domain/viewing.ts';
 import type { Page, PageRequest } from './page.ts';
+
+/** Enough of a title to know which one is meant. */
+export type TitleRef = { titleId: string } & Pick<Title, 'kind' | 'name' | 'year'>;
+
+/** How many there are in all, and as many of them as were asked for. */
+export type Listed<Item> = { total: number; items: Item[] };
+
+type ProfiledStub = { title: TitleRef } & Pick<Stub, 'status' | 'rating' | 'reaction'>;
+
+export type ProfileRecords = {
+  /** Rated at or above `MIN_LIKED_RATING`: highest first, then the newest stub. */
+  liked: Listed<ProfiledStub>;
+  /** Rated at or below `MAX_DISLIKED_RATING`: lowest first, then the newest stub. */
+  disliked: Listed<ProfiledStub>;
+  /** Last changed first, then the newest stub. */
+  dropped: Listed<ProfiledStub>;
+  /** Dated viewings only, newest first. */
+  recentViewings: Listed<{ title: TitleRef; viewing: Viewing }>;
+  /** Active ones, newest first. */
+  rules: Listed<TasteRule>;
+  /** Dismissed suggestions, last answered first. */
+  dismissals: Listed<{ title: TitleRef; suggestion: Suggestion }>;
+};
+
+export type ProfileLimits = Record<keyof ProfileRecords, number>;
 
 type ListedSuggestion = { title: Title; suggestion: Suggestion };
 
 /** What was suggested and what the owner prefers. `Library.save` writes both. */
 export type Taste = {
+  /** Everything a taste profile is made of, as it is at one moment. */
+  readProfile(limits: ProfileLimits): Promise<ProfileRecords>;
   /** One result for each ID, in the same order. */
   findSuggestions(ids: readonly string[]): Promise<(Suggestion | null)[]>;
   /** Last changed first. */

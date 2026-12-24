@@ -843,6 +843,90 @@ describe.each(implementations)('%s', (_name, create) => {
     });
   });
 
+  describe('the profile', () => {
+    const one = {
+      liked: 1,
+      disliked: 1,
+      dropped: 1,
+      recentViewings: 1,
+      rules: 1,
+      dismissals: 1,
+    };
+    const all = {
+      liked: 10,
+      disliked: 10,
+      dropped: 10,
+      recentViewings: 10,
+      rules: 10,
+      dismissals: 10,
+    };
+    const none = { total: 0, items: [] };
+
+    test('is empty for an empty library', async () => {
+      expect(await storage.taste.readProfile(all)).toEqual({
+        liked: none,
+        disliked: none,
+        dropped: none,
+        recentViewings: none,
+        rules: none,
+        dismissals: none,
+      });
+    });
+
+    test('orders each list, caps it and counts all there are', async () => {
+      const at = new Date(10);
+      const titles = [10, 8, 8, 7, 5, 4, 1, 1, null].map((rating, place) => {
+        const title = make.title({ name: `Title ${place}`, overview: 'Long' });
+        const status = place % 2 === 0 ? 'dropped' : 'watched';
+        const stub = make.stub(title, {
+          rating,
+          status,
+          reaction: `${place}`,
+          updatedAt: place < 5 ? at : new Date(place),
+        });
+        return { title, stub };
+      });
+      const writes = titles.map(({ title, stub }) =>
+        make.creation({
+          title,
+          stub,
+          viewings: [make.viewing(stub, '2024-05-06'), make.viewing(stub, null)],
+          suggestions: [
+            make.suggestion(title, { outcome: 'dismissed', updatedAt: at }),
+            make.suggestion(title),
+          ],
+        }),
+      );
+      const rules = [make.tasteRule(), make.tasteRule(), make.tasteRule({ active: false })];
+      await save(...writes, make.creation({ tasteRules: rules }));
+      const names = (items: { title: { name: string } }[]) =>
+        items.map(({ title }) => Number(title.name.slice(6)));
+
+      const found = await storage.taste.readProfile(all);
+
+      expect(names(found.liked.items)).toEqual([0, 2, 1]);
+      expect(names(found.disliked.items)).toEqual([7, 6, 5]);
+      expect(names(found.dropped.items)).toEqual([4, 2, 0, 8, 6]);
+      expect(found.liked.items[0]).toEqual({
+        title: { titleId: titles[0]?.title.id, kind: 'film', name: 'Title 0', year: 2019 },
+        status: 'dropped',
+        rating: 10,
+        reaction: '0',
+      });
+      expect(found.recentViewings.total).toBe(9);
+      expect(names(found.recentViewings.items)).toEqual([8, 7, 6, 5, 4, 3, 2, 1, 0]);
+      expect(found.rules).toEqual({ total: 2, items: [rules[1], rules[0]] });
+      expect(found.dismissals.total).toBe(9);
+      expect(names(found.dismissals.items)).toEqual([8, 7, 6, 5, 4, 3, 2, 1, 0]);
+
+      const capped = await storage.taste.readProfile(one);
+      for (const [list, { total, items }] of Object.entries(capped)) {
+        const whole = found[list as keyof typeof found];
+        expect({ total, items }).toEqual({ total: whole.total, items: whole.items.slice(0, 1) });
+      }
+    });
+  });
+
   describe('lists', () => {
     test('stubs come by newest viewing, then those with no date, in pages that do not overlap', async () => {
       const add = async (...days: (string | null)[]) => {

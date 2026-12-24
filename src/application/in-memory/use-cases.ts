@@ -12,6 +12,8 @@ import { addTitle } from '../add-title.ts';
 import type { RequestResult, Sender } from '../answer-request.ts';
 import { deleteViewing } from '../delete-viewing.ts';
 import { type LogPorts, logViewings } from '../log-viewings.ts';
+import type { Taste } from '../ports/taste.ts';
+import { readTasteProfile } from '../read-taste-profile.ts';
 import { recordSuggestions } from '../record-suggestions.ts';
 import { resolveSuggestions } from '../resolve-suggestions.ts';
 import { setTasteRule } from '../set-taste-rule.ts';
@@ -21,8 +23,10 @@ import { createInMemoryStorage } from './storage.ts';
 
 const assistant: Sender = { actor: 'assistant', clientId: 'example', clientName: 'Example' };
 
+type Ports = UndoPorts & LogPorts & { taste: Taste };
+
 /** The use cases as the API and MCP will call them: with input that a schema has read. */
-export function createUseCases(ports: UndoPorts & LogPorts) {
+export function createUseCases(ports: Ports) {
   return {
     log: (viewings: readonly object[], sender = assistant) =>
       logViewings(ports, logViewingsSchema.parse({ viewings }), sender),
@@ -38,6 +42,7 @@ export function createUseCases(ports: UndoPorts & LogPorts) {
       resolveSuggestions(ports, resolveSuggestionsSchema.parse({ suggestions }), sender),
     rule: (input: object, sender = assistant) =>
       setTasteRule(ports, setTasteRuleSchema.parse(input), sender),
+    profile: () => readTasteProfile(ports),
     undo: (changeId: string, sender = assistant) =>
       undoChange(ports, undoChangeSchema.parse({ changeId }), sender),
   };
@@ -52,7 +57,7 @@ export function createTestLibrary() {
     return `01a2a558-f400-7000-8000-${String(made).padStart(12, '0')}`;
   };
   const storage = createInMemoryStorage(newId);
-  const ports: UndoPorts & LogPorts = {
+  const ports: Ports = {
     ...storage,
     newId,
     now: () => new Date(time),
