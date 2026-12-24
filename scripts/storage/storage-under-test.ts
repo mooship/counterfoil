@@ -1,0 +1,63 @@
+import type { D1Database } from '@cloudflare/workers-types';
+import type { ChangeLog } from '#application/ports/change-log.ts';
+import type { Library } from '#application/ports/library.ts';
+import type { Taste } from '#application/ports/taste.ts';
+import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
+import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1Taste } from '#infrastructure/d1/taste.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import { openLocalDatabases } from '../local-d1.ts';
+import { readMigrations } from '../migrations/history.ts';
+
+export type Storage = { library: Library; changeLog: ChangeLog; taste: Taste };
+
+let generators = 0;
+
+/** The real generator with a clock that stands still, and bytes that tell each generator apart. */
+export function createTestIds() {
+  generators += 1;
+  const byte = generators % 256;
+  return createUuidV7({
+    now: () => Date.UTC(2026, 11, 24),
+    randomBytes: (length) => new Uint8Array(length).fill(byte),
+  });
+}
+
+/** One database for a whole test file, because making one takes a second. */
+export async function openD1Storage() {
+  const { databases, close } = await openLocalDatabases(['LIBRARY']);
+  const { d1, migrate } = databases.LIBRARY;
+  await migrate(readMigrations('migrations'));
+  const keepsChanges = await d1
+    .prepare("SELECT sql FROM sqlite_master WHERE name = 'changes_no_delete'")
+    .first<string>('sql');
+  if (!keepsChanges) throw new Error('There is no trigger called changes_no_delete');
+
+  return {
+    d1,
+    close,
+    /** Empties the database, children first. The audit trail gives way only without its trigger. */
+    async empty(): Promise<void> {
+      const tables = [
+        ...['stub_tags', 'viewings', 'stubs', 'tags', 'suggestions', 'taste_rules'],
+        ...['title_genres', 'genres', 'title_external_ids', 'titles'],
+        ...['changes', 'idempotency_keys'],
+      ];
+      await d1.batch(
+        [
+          'DROP TRIGGER changes_no_delete',
+          ...tables.map((table) => `DELETE FROM ${table}`),
+          keepsChanges,
+        ].map((sql) => d1.prepare(sql)),
+      );
+    },
+  };
+}
+
+export function createD1Storage(d1: D1Database): Storage {
+  return {
+    library: createD1Library(d1, createTestIds()),
+    changeLog: createD1ChangeLog(d1),
+    taste: createD1Taste(d1),
+  };
+}

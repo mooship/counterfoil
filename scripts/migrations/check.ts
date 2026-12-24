@@ -1,6 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as schema from '#infrastructure/d1/schema.ts';
+import { type LocalDatabase, openLocalDatabases } from '../local-d1.ts';
 import { type DestructiveSql, findDestructiveSql } from './destructive-sql.ts';
 import { historyProblems, type MigrationFiles, readMigrations } from './history.ts';
 import {
@@ -13,7 +14,6 @@ import {
   seedProblems,
   triggerAndViewProblems,
 } from './library.ts';
-import { type LocalDatabase, openLocalDatabases } from './local-d1.ts';
 import { driftProblems, snapshotProblems, sqlForSchema } from './schema-drift.ts';
 
 /** Migrations, and invented rows that fit the schema they make. */

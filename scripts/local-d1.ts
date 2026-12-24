@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { D1Database } from '@cloudflare/workers-types';
 import { createTestHarness } from 'wrangler';
-import type { MigrationFiles } from './history.ts';
+import type { MigrationFiles } from './migrations/history.ts';
 
 export type LocalDatabase = {
   d1: D1Database;

@@ -9,8 +9,8 @@ import { tasteRuleKindSchema } from '#domain/taste-rule.ts';
 import { titleKindSchema } from '#domain/title.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { changes } from '#infrastructure/d1/schema.ts';
+import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from './history.ts';
-import { openLocalDatabases } from './local-d1.ts';
 
 let d1: D1Database;
 let close: () => Promise<void>;

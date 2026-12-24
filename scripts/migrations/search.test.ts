@@ -1,7 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from './history.ts';
-import { openLocalDatabases } from './local-d1.ts';
 
 let d1: D1Database;
 let close: () => Promise<void>;

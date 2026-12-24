@@ -9,7 +9,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
-import { type Actor, actorSchema } from '#domain/change.ts';
+import { type Actor, actorSchema, type ChangeEntity } from '#domain/change.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import { type Status, statusSchema } from '#domain/status.ts';
 import { stubColourSchema } from '#domain/stub-colour.ts';
@@ -270,15 +270,18 @@ export const changes = sqliteTable(
     actor: text('actor').$type<Actor>().notNull(),
     clientName: text('client_name'),
     operation: text('operation').notNull(),
-    entity: text('entity').notNull(),
+    entity: text('entity').$type<ChangeEntity>().notNull(),
     entityId: text('entity_id').notNull(),
     before: text('before', { mode: 'json' }),
     after: text('after', { mode: 'json' }),
     undoneAt: integer('undone_at', { mode: 'timestamp_ms' }),
+    /** Shared by the changes made together, which are undone together. */
+    writeId: text('write_id'),
     createdAt: createdAt(),
   },
   (table) => [
     index('changes_entity_id_id').on(table.entityId, table.id),
+    index('changes_write_id').on(table.writeId),
     check('changes_actor', oneOf(table.actor, actorSchema.options)),
     check('changes_before', sql`json_valid(${table.before})`),
     check('changes_after', sql`json_valid(${table.after})`),
