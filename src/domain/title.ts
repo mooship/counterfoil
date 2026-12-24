@@ -13,16 +13,19 @@ export function externalIdKey({ provider, externalId }: ExternalId): string {
 }
 
 /** Each appears once, in a fixed order, as theirs means nothing. */
-const externalIdsSchema = z.array(externalIdSchema).transform((ids) => {
-  const byKey = new Map(ids.map((id) => [externalIdKey(id), id]));
-  return [...byKey].sort(([one], [other]) => (one < other ? -1 : 1)).map(([, id]) => id);
-});
+const externalIdsSchema = z
+  .array(externalIdSchema)
+  .max(50)
+  .transform((ids) => {
+    const byKey = new Map(ids.map((id) => [externalIdKey(id), id]));
+    return [...byKey].sort(([one], [other]) => (one < other ? -1 : 1)).map(([, id]) => id);
+  });
 
 export const titleSchema = recordSchema.extend({
   kind: titleKindSchema,
   name: textSchema(500),
   originalName: textSchema(500).nullable(),
-  alternativeNames: z.array(textSchema(500)),
+  alternativeNames: z.array(textSchema(500)).max(100),
   year: z.int().nullable(),
   endYear: z.int().nullable(),
   runtimeMinutes: z.int().min(1).nullable(),

@@ -6,10 +6,12 @@ import { knownPartOf, viewingDateSchema } from './viewing-date.ts';
 
 const UNDATED_REPEAT_WINDOW_MS = 10 * 60 * 1000;
 
+/** Null for films. Season 0 holds specials. */
+export const seasonNumberSchema = z.int().min(0).nullable();
+
 export const viewingSchema = z
   .object({
-    /** Null for films. Season 0 holds specials. */
-    seasonNumber: z.int().min(0).nullable(),
+    seasonNumber: seasonNumberSchema,
     completed: z.boolean(),
     rating: ratingSchema,
     reaction: reactionSchema.nullable(),

@@ -1,7 +1,7 @@
-import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { type DrizzleD1Database, drizzle } from 'drizzle-orm/d1';
 import { z } from 'zod';
-import type { Library, LibraryRecord, WriteResult } from '#application/ports/library.ts';
+import type { Library, WriteResult } from '#application/ports/library.ts';
 import type { NewId } from '#application/ports/new-id.ts';
 import {
   type Contested,
@@ -10,6 +10,7 @@ import {
   contestedBy,
   currentOf,
 } from '#application/writes.ts';
+import type { LibraryRecord } from '#domain/library-record.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
@@ -44,6 +45,16 @@ const answersSchema = z.array(
 );
 /** What is stored for a request, which is enough to say again what became of each write. */
 type Answers = z.infer<typeof answersSchema>;
+
+const responseSchema = z.object({ answers: answersSchema, reply: z.string() });
+
+/** The IDs of those writes of a stored request that have a row in the audit trail. */
+const writesWhere = (condition: SQL) =>
+  sql`(
+    select json_group_array(distinct write_id) from changes where ${condition} and write_id in (
+      select value ->> 'writeId' from json_each(idempotency_keys.response, '$.answers')
+    )
+  )`.mapWith((text: string) => z.array(z.string()).parse(JSON.parse(text)));
 
 async function readContested(
   db: DrizzleD1Database,
@@ -126,20 +137,17 @@ export function createD1Library(d1: D1Database, newId: NewId): Library {
         requestHash: idempotencyKeys.requestHash,
         response: idempotencyKeys.response,
         // A write that was made has its rows in the audit trail, which are there for good.
-        made: sql<string>`(
-          select json_group_array(distinct write_id) from changes where write_id in (
-            select value ->> 'writeId' from json_each(idempotency_keys.response)
-          )
-        )`,
+        made: writesWhere(sql`true`),
+        undone: writesWhere(sql`undone_at is not null`),
       })
       .from(idempotencyKeys)
       .where(and(eq(idempotencyKeys.key, key), gt(idempotencyKeys.expiresAt, createdAt)))
       .get();
     if (!first) return null;
     if (first.requestHash !== requestHash) return { outcome: 'key_reused' };
-    const made = new Set(z.array(z.string()).parse(JSON.parse(first.made)));
-    const results = await resultsOf(db, answersSchema.parse(first.response), made);
-    return { outcome: 'repeated', results };
+    const { answers, reply } = responseSchema.parse(first.response);
+    const results = await resultsOf(db, answers, new Set(first.made));
+    return { outcome: 'repeated', results, reply, undone: first.undone };
   };
 
   return withSafeErrors({
@@ -153,7 +161,10 @@ export function createD1Library(d1: D1Database, newId: NewId): Library {
         writeId: write.writeId,
         contested: contestedBy(write),
       }));
-      const claim = request && { key: request.key, answers: JSON.stringify(answers) };
+      const claim = request && {
+        key: request.key,
+        response: JSON.stringify({ answers, reply: request.reply }),
+      };
       const clashes = clashing(writes);
       const items = itemsIn(
         writes.filter((write) => !clashes.has(write)),
@@ -161,7 +172,7 @@ export function createD1Library(d1: D1Database, newId: NewId): Library {
       );
       const batch = [
         ...(request && claim
-          ? [forgetExpired(d1, request), claimKey(d1, request, claim.answers)]
+          ? [forgetExpired(d1, request), claimKey(d1, request, claim.response)]
           : []),
         ...(items.audit.length > 0 ? [decide(d1, items, claim), ...carryOut(d1, items)] : []),
       ];

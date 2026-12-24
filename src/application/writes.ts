@@ -1,6 +1,7 @@
 import { type Change, changeSchema, recordIdOf } from '#domain/change.ts';
+import type { LibraryRecord } from '#domain/library-record.ts';
 import { type ExternalId, externalIdKey } from '#domain/title.ts';
-import type { LibraryRecord, Write } from './ports/library.ts';
+import type { Write } from './ports/library.ts';
 import type { NewId } from './ports/new-id.ts';
 
 /** A write that has passed `checkedWrites`, which is the only place that makes one. */
@@ -113,21 +114,36 @@ export function claimsOf({ entity, record }: LibraryRecord): string[] {
   return entity === 'title' ? record.externalIds.map(externalIdKey) : [];
 }
 
+/** Whether the first write takes away what the second relies on, such as its title. */
+function upsets(first: Expectations, second: Expectations): boolean {
+  return (
+    first.deleted.some((titleId) => second.existing.includes(titleId)) ||
+    second.viewed.some(({ titleId }) => first.otherKind.includes(titleId))
+  );
+}
+
 /**
  * The writes that claim what an earlier write in the same save claims, or that claim
- * it twice themselves. The database is only asked about those that are left.
+ * it twice themselves, or that cannot be made along with an earlier one. Each is judged
+ * by what was there before, so the database would accept them one by one and then fail
+ * on them all. It is only asked about those that are left.
  */
 export function clashing(writes: readonly CheckedWrite[]): Set<CheckedWrite> {
   const claimed = new Set<string>();
+  const earlier: Expectations[] = [];
   return new Set(
-    writes.filter(({ changes }) => {
-      const claims = changes.flatMap((change) => {
+    writes.filter((write) => {
+      const expected = expectationsOf(write);
+      const claims = write.changes.flatMap((change) => {
         const after = recordIn(change, 'after');
         return after ? claimsOf(after) : [];
       });
       const clashes =
-        new Set(claims).size < claims.length || claims.some((claim) => claimed.has(claim));
+        new Set(claims).size < claims.length ||
+        claims.some((claim) => claimed.has(claim)) ||
+        earlier.some((other) => upsets(other, expected) || upsets(expected, other));
       for (const claim of claims) claimed.add(claim);
+      earlier.push(expected);
       return clashes;
     }),
   );

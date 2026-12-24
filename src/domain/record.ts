@@ -30,7 +30,11 @@ export function textSchema(maxLength: number) {
 
 export const reactionSchema = textSchema(4000);
 
-/** Names whose order means nothing: each appears once, in a fixed order. */
+/**
+ * Names whose order means nothing: each appears once, in a fixed order. One record
+ * holds a limited number, so that a full batch still fits in what a database takes at once.
+ */
 export const nameSetSchema = z
   .array(textSchema(100))
+  .max(50)
   .transform((names) => [...new Set(names)].sort());

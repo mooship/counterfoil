@@ -1,0 +1,179 @@
+import { beforeEach, expect, test } from 'vitest';
+import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+
+let library: ReturnType<typeof createTestLibrary>;
+
+beforeEach(() => {
+  library = createTestLibrary();
+});
+
+const onADay = { watchedOn: '2026-12-23', datePrecision: 'day' };
+
+test('the example of the specification is logged in one request', async () => {
+  const { id: titleId } = await library.addTitle({ kind: 'series' });
+
+  const logged = await library.log([
+    {
+      titleId,
+      seasonNumber: 1,
+      completed: true,
+      watchedOn: '2026-12-23',
+      datePrecision: 'day',
+      rating: 8,
+      reaction: 'Loved the set design.',
+      resultingStatus: 'watching',
+    },
+  ]);
+
+  const { viewing, stub, outcome } = acceptedIn(logged);
+  expect(outcome).toBe('saved');
+  expect(viewing).toMatchObject({
+    seasonNumber: 1,
+    completed: true,
+    ...onADay,
+    rating: 8,
+    reaction: 'Loved the set design.',
+    stubId: stub?.id,
+  });
+  // The rating of a season is not one of the series.
+  expect(stub).toMatchObject({ titleId, status: 'watching', rating: null, version: 1 });
+  expect(await library.entry(titleId)).toMatchObject({ stub, viewings: [viewing] });
+});
+
+test('every change says who made it, through what, and what was there before and after', async () => {
+  const { id: titleId } = await library.addTitle();
+  const first = acceptedIn(await library.log([{ titleId, ...onADay }]));
+  const owner = { actor: 'owner', clientName: null } as const;
+  const second = acceptedIn(await library.log([{ titleId, isRewatch: true }], owner));
+
+  const [viewing, stub, ...earlier] = await library.changes();
+  const details = { ...owner, operation: 'log_viewings', writeId: second.writeId };
+  expect(stub).toMatchObject({ ...details, before: first.stub, after: second.stub });
+  expect(viewing).toMatchObject({ ...details, before: null, after: second.viewing });
+  expect(earlier).toHaveLength(3);
+  for (const change of earlier) {
+    expect(change).toMatchObject({ actor: 'assistant', clientName: 'Example', before: null });
+  }
+});
+
+test("a film's first viewing fills an empty overall rating, and a rewatch changes nothing", async () => {
+  const { id: titleId } = await library.addTitle();
+
+  const logged = await library.log([
+    { titleId, watchedOn: '2020-01-01', datePrecision: 'day', rating: 8 },
+    { titleId, ...onADay, rating: 5 },
+  ]);
+
+  expect(codesIn(logged)).toEqual(['saved', 'saved']);
+  expect(acceptedIn(logged).stub).toMatchObject({ rating: 8, status: 'watched', version: 1 });
+  expect((await library.entry(titleId))?.viewings.map(({ rating }) => rating)).toEqual([8, 5]);
+});
+
+test('two seasons of a series are written together, and each has its own reply', async () => {
+  const [series, film] = [await library.addTitle({ kind: 'series' }), await library.addTitle()];
+
+  const logged = await library.log([
+    { titleId: series.id, seasonNumber: 1 },
+    { titleId: film.id },
+    { titleId: series.id, seasonNumber: 2, resultingStatus: 'watched' },
+  ]);
+
+  const [first, other, second] = [0, 1, 2].map((place) => acceptedIn(logged, place));
+  expect([first?.viewing?.seasonNumber, second?.viewing?.seasonNumber]).toEqual([1, 2]);
+  expect(second?.stub).toMatchObject({ status: 'watched', version: 1 });
+  expect(first?.stub).toEqual(second?.stub);
+  expect(first?.writeId).toBe(second?.writeId);
+  expect(other?.writeId).not.toBe(first?.writeId);
+});
+
+test('an item that is wrong is refused, and the others are written', async () => {
+  const [series, film] = [await library.addTitle({ kind: 'series' }), await library.addTitle()];
+
+  const logged = await library.log([
+    { titleId: library.newId() },
+    { titleId: series.id },
+    { titleId: film.id, seasonNumber: 1 },
+    { titleId: film.id, watchedOn: '2026-12-26', datePrecision: 'day' },
+    { titleId: film.id, watchedOn: '2027-01-01', datePrecision: 'year' },
+    { titleId: film.id, ...onADay },
+  ]);
+
+  expect(codesIn(logged)).toEqual([
+    'title_not_found',
+    'season_needed',
+    'season_not_allowed',
+    'date_in_future',
+    'date_in_future',
+    'saved',
+  ]);
+  expect((await library.entry(series.id))?.stub).toBeNull();
+  expect((await library.entry(film.id))?.viewings).toHaveLength(1);
+});
+
+test('a date is stored only as far as it is known', async () => {
+  const { id: titleId } = await library.addTitle();
+
+  // Some time this month is not in the future, whichever day of it was sent.
+  const logged = await library.log([
+    { titleId, watchedOn: '2026-12-31', datePrecision: 'month' },
+    { titleId },
+  ]);
+
+  expect(acceptedIn(logged).viewing).toMatchObject({ watchedOn: '2026-12-01' });
+  expect(acceptedIn(logged, 1).viewing).toMatchObject({
+    watchedOn: null,
+    datePrecision: 'unknown',
+  });
+});
+
+test('a repeat gives the viewing that is there, says so and writes nothing', async () => {
+  const { id: titleId } = await library.addTitle();
+  const first = acceptedIn(await library.log([{ titleId, ...onADay, rating: 8 }]));
+  const before = await library.changes();
+
+  const again = acceptedIn(
+    await library.log([{ titleId, ...onADay, rating: 2, resultingStatus: 'dropped' }]),
+  );
+
+  expect(again).toMatchObject({ outcome: 'already_logged', writeId: null });
+  expect([again.viewing, again.stub]).toEqual([first.viewing, first.stub]);
+  expect(await library.changes()).toEqual(before);
+});
+
+test('a repeat within one batch gives the viewing that the first made', async () => {
+  const { id: titleId } = await library.addTitle();
+
+  const logged = await library.log([{ titleId }, { titleId }, { titleId, isRewatch: true }]);
+
+  expect(codesIn(logged)).toEqual(['saved', 'already_logged', 'saved']);
+  expect(acceptedIn(logged, 1).viewing).toEqual(acceptedIn(logged, 0).viewing);
+  expect((await library.entry(titleId))?.viewings).toHaveLength(2);
+});
+
+test('a viewing with no date is a repeat for ten minutes', async () => {
+  const { id: titleId } = await library.addTitle();
+  await library.log([{ titleId }]);
+
+  library.wait(10);
+  expect(codesIn(await library.log([{ titleId }]))).toEqual(['already_logged']);
+  library.wait(1);
+  expect(codesIn(await library.log([{ titleId }]))).toEqual(['saved']);
+});
+
+test('a write that loses a race is refused with the records as they are now', async () => {
+  const { id: titleId } = await library.addTitle();
+  await library.update([{ titleId, status: 'want' }]);
+  const { save } = library.ports.library;
+  library.ports.library.save = async (...writes) => {
+    library.ports.library.save = save;
+    await library.update([{ titleId, reaction: 'Written first' }]);
+    return save(...writes);
+  };
+
+  const refused = refusedIn(await library.log([{ titleId }]));
+
+  const entry = await library.entry(titleId);
+  expect(refused.code).toBe('conflict');
+  expect(refused.current).toContainEqual({ entity: 'stub', record: entry?.stub });
+  expect(entry).toMatchObject({ stub: { reaction: 'Written first' }, viewings: [] });
+});

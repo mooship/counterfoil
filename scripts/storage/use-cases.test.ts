@@ -1,0 +1,376 @@
+import type { D1Database } from '@cloudflare/workers-types';
+import * as fc from 'fast-check';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import type { RequestResult, Sender } from '#application/answer-request.ts';
+import { createInMemoryStorage } from '#application/in-memory/storage.ts';
+import { acceptedIn, codesIn, createUseCases } from '#application/in-memory/use-cases.ts';
+import type { RecordedChange } from '#application/ports/change-log.ts';
+import type { Cursor } from '#application/ports/page.ts';
+import { type Change, recordIdOf } from '#domain/change.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import {
+  createD1Storage,
+  createTestIds,
+  openD1Storage,
+  type Storage,
+} from './storage-under-test.ts';
+import { watch } from './watched-d1.ts';
+
+const QUERY_LIMIT = 50;
+
+let local: Awaited<ReturnType<typeof openD1Storage>>;
+
+beforeAll(async () => {
+  local = await openD1Storage();
+}, 30_000);
+
+afterAll(() => local.close());
+
+beforeEach(() => local.empty());
+
+/** The use cases with a clock of their own. Two that are asked the same make the same IDs. */
+function createActor(storage: Storage) {
+  let time = Date.UTC(2026, 11, 24, 10);
+  const newId = createUuidV7({
+    now: () => time,
+    randomBytes: (length) => new Uint8Array(length).fill(255),
+  });
+  const ports = { ...storage, newId, now: () => new Date(time), hash: sha256 };
+  return {
+    ...createUseCases(ports),
+    ports,
+    wait: (minutes: number) => {
+      time += minutes * 60_000;
+    },
+  };
+}
+type Actor = ReturnType<typeof createActor>;
+
+const inMemory = () => createActor(createInMemoryStorage(createTestIds()));
+const inD1 = (d1: D1Database) => createActor(createD1Storage(d1));
+
+test('no request of 25 items needs more than half of the queries allowed', async () => {
+  const watched = watch(local.d1);
+  const actor = inD1(watched.d1);
+  const { library, changeLog } = actor.ports;
+  const titleIds: string[] = [];
+  for (let place = 0; place < 25; place += 1) {
+    const { title } = acceptedIn(await actor.add({ kind: 'series', name: `Title ${place}` }));
+    titleIds.push(title?.id ?? '');
+  }
+  const [firstId] = titleIds;
+  const viewings = titleIds.map((titleId) => ({ titleId, seasonNumber: 1, rating: 8 }));
+  const counts: Record<string, number> = {};
+  /** Counts everything the request asks of the database, and checks what became of its items. */
+  const count = async (
+    name: string,
+    request: (sender: Sender) => Promise<RequestResult>,
+    code = 'saved',
+  ) => {
+    actor.wait(1);
+    watched.ran.length = 0;
+    const result = await request({ actor: 'assistant', clientName: 'Example', key: name });
+    counts[name] = watched.ran.length;
+    expect(new Set(codesIn(result))).toEqual(new Set([code]));
+    return result;
+  };
+
+  const logged = await count('log', (sender) => actor.log(viewings, sender));
+  await count('log for one title', (sender) =>
+    actor.log(
+      titleIds.map((_, place) => ({ titleId: firstId, seasonNumber: place + 2 })),
+      sender,
+    ),
+  );
+  const [change] = (await changeLog.listChanges({}, { limit: 1 })).items;
+  await count('undo', (sender) => actor.undo(change?.id ?? '', sender));
+  const { viewing } = acceptedIn(logged, 1);
+  await count('delete', (sender) => actor.remove({ viewingId: viewing?.id }, sender));
+  await count('add', (sender) =>
+    actor.add({ kind: 'film', name: 'Lantern Bay', genres: ['Drama'] }, sender),
+  );
+  const tagged = titleIds.map((titleId) => ({ titleId, tags: ['cosy', 'rainy'] }));
+  await count('update', (sender) => actor.update(tagged, sender));
+  await count('repeat', () =>
+    actor.update(tagged, { actor: 'assistant', clientName: 'Example', key: 'update' }),
+  );
+
+  // The most that a batch can cost: every write loses a race, and its records are read again.
+  const { save } = library;
+  actor.ports.library.save = async (...writes) => {
+    const rival = inD1(local.d1);
+    rival.wait(1000);
+    await rival.update(titleIds.map((titleId) => ({ titleId, rating: 1 })));
+    return save(...writes);
+  };
+  const untagged = titleIds.map((titleId) => ({ titleId, tags: null }));
+  await count('lost race', (sender) => actor.update(untagged, sender), 'conflict');
+
+  expect(counts).toEqual({
+    log: 13,
+    'log for one title': 13,
+    undo: 16,
+    delete: 13,
+    add: 11,
+    update: 13,
+    repeat: 1,
+    'lost race': 16,
+  });
+  for (const each of Object.values(counts)) expect(each).toBeLessThanOrEqual(QUERY_LIMIT / 2);
+});
+
+const small = fc.nat({ max: 7 });
+const flag = fc.boolean();
+const rating = fc.option(fc.integer({ min: 1, max: 10 }));
+const maybe = <Value>(value: fc.Arbitrary<Value>) => fc.option(value, { nil: undefined });
+const rarely = <Value>(value: fc.Arbitrary<Value>) =>
+  fc.oneof({ weight: 5, arbitrary: fc.constant(undefined) }, value);
+
+const viewingItem = fc.record({
+  title: small,
+  season: fc.nat({ max: 2 }),
+  rating,
+  date: fc.constantFrom('2020-01-01', '2024-05-06', null),
+  isRewatch: flag,
+  resultingStatus: maybe(fc.constantFrom('watched', 'dropped')),
+});
+const stubItem = fc.record({
+  title: small,
+  status: maybe(fc.constantFrom('want', 'watching', 'paused')),
+  rating: maybe(rating),
+  reaction: maybe(fc.constantFrom('Slow', null)),
+  tags: maybe(fc.option(fc.subarray(['cosy', 'rainy', 'snug']))),
+  version: rarely(fc.integer({ min: 1, max: 4 })),
+});
+const step = fc.record({
+  /** A clock that stands still between two requests must not matter. */
+  waits: flag,
+  key: rarely(fc.constantFrom('one', 'two')),
+  does: fc.oneof(
+    fc.record({ kind: fc.constantFrom('film', 'series'), genres: fc.subarray(['Drama', 'Noir']) }),
+    {
+      weight: 3,
+      arbitrary: fc.record({ log: fc.array(viewingItem, { minLength: 1, maxLength: 4 }) }),
+    },
+    {
+      weight: 3,
+      arbitrary: fc.record({ update: fc.array(stubItem, { minLength: 1, maxLength: 4 }) }),
+    },
+    fc.record({ removeViewing: small }),
+    fc.record({ correctKind: small }),
+    fc.record({ suggest: small }),
+    fc.record({ addRule: fc.constantFrom('no talking animals', 'nothing loud') }),
+    { weight: 3, arbitrary: fc.record({ undo: small }) },
+  ),
+});
+type Step = typeof step extends fc.Arbitrary<infer Value> ? Value : never;
+
+const pick = <Value>(from: readonly Value[], which: number) => from[which % from.length];
+
+async function allChanges({ ports }: Actor): Promise<RecordedChange[]> {
+  const items: RecordedChange[] = [];
+  let next: Cursor | null | undefined;
+  do {
+    const page = await ports.changeLog.listChanges({}, { limit: 100, after: next ?? undefined });
+    items.push(...page.items);
+    next = page.next;
+  } while (next);
+  return items;
+}
+
+/** Everything there is about every title there ever was. A version only counts writes. */
+async function stateOf(actor: Actor, changes: readonly RecordedChange[]) {
+  const idsOf = (entity: Change['entity']) => [
+    ...new Set(changes.filter((change) => change.entity === entity).map(recordIdOf)),
+  ];
+  const entries = await actor.ports.library.findEntries(idsOf('title').sort());
+  const rules = await Promise.all(
+    idsOf('taste_rule')
+      .sort()
+      .map((id) => actor.ports.taste.findTasteRule(id)),
+  );
+  return {
+    rules: rules.filter((rule) => rule !== null),
+    entries: entries.flatMap((entry) =>
+      entry ? [{ ...entry, stub: entry.stub && { ...entry.stub, version: 0 } }] : [],
+    ),
+  };
+}
+
+/** Writes what only later use cases will, as one write of its own. */
+async function writeOther(
+  { ports }: Actor,
+  pairs: readonly { entity: Change['entity']; before: object | null; after: object }[],
+) {
+  const details = { actor: 'owner', clientName: null, operation: 'example' };
+  const createdAt = ports.now();
+  const changes = pairs.map((pair) => ({ id: ports.newId(), ...details, createdAt, ...pair }));
+  const saved = await ports.library.save([{ changes: changes as unknown as Change[] }]);
+  return saved.outcome === 'done' ? saved.results.map(({ saved: isSaved }) => isSaved) : null;
+}
+
+/** Carries out a step, with the numbers picking from whatever there is by then. */
+async function take(actor: Actor, { does, key }: Step, changes: readonly RecordedChange[]) {
+  const sender: Sender = { actor: 'assistant', clientName: 'Example', key };
+  const found = await actor.ports.library.findEntries([
+    ...new Set(changes.filter(({ entity }) => entity === 'title').map(recordIdOf)),
+  ]);
+  const entries = found.flatMap((entry) => entry ?? []);
+  const made = {
+    id: actor.ports.newId(),
+    createdAt: actor.ports.now(),
+    updatedAt: actor.ports.now(),
+  };
+  if ('kind' in does) return actor.add({ ...does, name: 'Lantern Bay', isDifferent: true }, sender);
+  if ('undo' in does) {
+    const change = pick(changes, does.undo);
+    return change && actor.undo(change.id, sender);
+  }
+  if ('addRule' in does) {
+    const rule = { ...made, kind: 'avoid', text: does.addRule, active: true } as const;
+    return writeOther(actor, [{ entity: 'taste_rule', before: null, after: rule }]);
+  }
+  if (entries.length === 0) return;
+  if ('log' in does) {
+    const viewings = does.log.map(({ title, season, date, ...item }) => {
+      const entry = pick(entries, title);
+      return {
+        ...item,
+        titleId: entry?.title.id,
+        // Now and then a season is wrong, and refused.
+        seasonNumber: entry?.title.kind === 'film' && season > 0 ? null : season,
+        watchedOn: date,
+        datePrecision: date === null ? 'unknown' : 'day',
+      };
+    });
+    return actor.log(viewings, sender);
+  }
+  if ('update' in does) {
+    const stubs = does.update.map(({ title, ...item }) => ({
+      ...item,
+      titleId: pick(entries, title)?.title.id,
+      status: Object.values(item).every((value) => value === undefined) ? 'want' : item.status,
+    }));
+    const useful = stubs.filter(({ titleId: _title, version: _version, ...fields }) =>
+      Object.values(fields).some((value) => value !== undefined),
+    );
+    return useful.length > 0 ? actor.update(useful, sender) : undefined;
+  }
+  if ('removeViewing' in does) {
+    const viewing = pick(
+      entries.flatMap(({ viewings }) => viewings),
+      does.removeViewing,
+    );
+    return viewing && actor.remove({ viewingId: viewing.id }, sender);
+  }
+  if ('suggest' in does) {
+    const titleId = pick(entries, does.suggest)?.title.id;
+    const suggestion = { ...made, titleId, reason: 'Slow', outcome: 'open', outcomeReason: null };
+    return writeOther(actor, [{ entity: 'suggestion', before: null, after: suggestion }]);
+  }
+  const entry = pick(entries, does.correctKind);
+  if (!entry) return;
+  const { title, stub, viewings } = entry;
+  const isFilm = title.kind === 'film';
+  return writeOther(actor, [
+    { entity: 'title', before: title, after: { ...title, kind: isFilm ? 'series' : 'film' } },
+    ...(stub
+      ? [{ entity: 'stub', before: stub, after: { ...stub, version: stub.version + 1 } } as const]
+      : []),
+    ...viewings.map((viewing) => {
+      const after = { ...viewing, seasonNumber: isFilm ? 1 : null };
+      return { entity: 'viewing', before: viewing, after } as const;
+    }),
+  ]);
+}
+
+/** Write IDs differ between the two versions, so what counts is whether there is one. */
+const comparable = (result: unknown): unknown =>
+  JSON.parse(
+    JSON.stringify(result ?? null, (key, value) => (key === 'writeId' ? value !== null : value)),
+  );
+
+/**
+ * Takes the steps, then undoes every write from the last to the first, undos among
+ * them, checking after each step that everything is as it was before it.
+ */
+async function thereAndBack(actor: Actor, steps: readonly Step[], outcomes: Set<string>) {
+  for (const kind of ['film', 'series']) await actor.add({ kind, name: 'The Paper Lighthouse' });
+  const story: unknown[] = [];
+  const taken: { writeIds: string[]; before: unknown }[] = [];
+  /** By the ID of an undo, the write that it undid. */
+  const targets = new Map<string, string>();
+  let changes = await allChanges(actor);
+  let state = await stateOf(actor, changes);
+
+  for (const each of steps) {
+    if (each.waits) actor.wait(1);
+    const known = new Set(changes.map(({ writeId }) => writeId));
+    const result = await take(actor, each, changes);
+    if (result && 'ok' in result && each.key && !('removeViewing' in each.does)) {
+      const again = await take(actor, each, changes);
+      expect(again).toEqual(result.ok ? { ...result, isRepeat: true } : result);
+    }
+    if (result && 'ok' in result) {
+      for (const code of result.ok ? codesIn(result) : [result.code]) outcomes.add(code);
+    }
+    changes = await allChanges(actor);
+    const writeIds = new Set(changes.flatMap(({ writeId }) => writeId ?? []));
+    const added = [...writeIds].filter((writeId) => !known.has(writeId));
+    if ('undo' in each.does && added[0] !== undefined) {
+      const target = changes.find(({ writeId, undoneAt }) => undoneAt && !targeted(writeId));
+      targets.set(added[0], target?.writeId ?? '');
+    }
+    taken.push({ writeIds: added, before: state });
+    state = await stateOf(actor, changes);
+    story.push(comparable(result), comparable(state));
+  }
+
+  // Undoing an undo does again what was undone, so that new write is now the one to undo.
+  const standIns = new Map<string, string>();
+  for (const { writeIds, before } of taken.toReversed()) {
+    for (const writeId of writeIds) {
+      const [change] = await actor.ports.changeLog.findWrite(standIns.get(writeId) ?? writeId);
+      const undone = acceptedIn(await actor.undo(change?.id ?? ''));
+      const target = targets.get(writeId);
+      if (target !== undefined) standIns.set(target, undone.writeId ?? '');
+    }
+    expect(await stateOf(actor, await allChanges(actor))).toEqual(before);
+  }
+  return story;
+
+  function targeted(writeId: string | null) {
+    return [...targets.values()].includes(writeId ?? '');
+  }
+}
+
+const everyOutcome = [
+  ...['saved', 'already_logged', 'key_reused', 'conflict', 'newer_change'],
+  ...['already_undone', 'season_not_allowed', 'status_needed'],
+];
+
+test('undoing every write, from the last to the first, goes back through every state', async () => {
+  const outcomes = new Set<string>();
+  await fc.assert(
+    fc.asyncProperty(fc.array(step, { minLength: 4, maxLength: 12 }), async (steps) => {
+      await thereAndBack(inMemory(), steps, outcomes);
+    }),
+    { numRuns: 1000 },
+  );
+  // Nothing is shown by runs in which nothing much happens.
+  expect([...outcomes].sort()).toEqual(expect.arrayContaining(everyOutcome.toSorted()));
+}, 30_000);
+
+test('the same requests come to the same in D1, there and back', async () => {
+  const outcomes = new Set<string>();
+  await fc.assert(
+    fc.asyncProperty(fc.array(step, { minLength: 4, maxLength: 8 }), async (steps) => {
+      await local.empty();
+      const expected = await thereAndBack(inMemory(), steps, outcomes);
+      expect(await thereAndBack(inD1(local.d1), steps, outcomes)).toEqual(expected);
+    }),
+    { numRuns: 6 },
+  );
+  expect(outcomes).toContain('saved');
+}, 60_000);

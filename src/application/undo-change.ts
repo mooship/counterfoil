@@ -1,0 +1,159 @@
+import { type Change, recordIdOf } from '#domain/change.ts';
+import type { LibraryRecord } from '#domain/library-record.ts';
+import type { UndoChange } from '#domain/undo-change.ts';
+import { seasonFitsKind } from '#domain/viewing.ts';
+import {
+  accept,
+  answerRequest,
+  type RequestResult,
+  refuse,
+  type Sender,
+  type WritePorts,
+} from './answer-request.ts';
+import { canonicalJson } from './canonical-json.ts';
+import type { ChangeLog, RecordedChange } from './ports/change-log.ts';
+import type { LibraryEntry } from './ports/library.ts';
+import { MAX_PAGE_SIZE } from './ports/page.ts';
+import type { Taste } from './ports/taste.ts';
+import { recordIn } from './writes.ts';
+
+export type UndoPorts = WritePorts & { changeLog: ChangeLog; taste: Pick<Taste, 'findTasteRule'> };
+
+/** A record that stands in the way, or the ID of one that is needed and has gone. */
+type Obstacle = { id: string; now: LibraryRecord | null };
+
+/** The version of a stub only counts its writes, so an undone write leaves it higher. */
+function isSame(one: LibraryRecord['record'] | null, other: LibraryRecord['record'] | null) {
+  const content = (record: typeof one) => canonicalJson(record && { ...record, version: null });
+  return content(one) === content(other);
+}
+
+function titleIdOf(change: Change): string[] {
+  const record = change.before ?? change.after;
+  if (change.entity === 'title') return [recordIdOf(change)];
+  return record && 'titleId' in record ? [record.titleId] : [];
+}
+
+function recordsOf({ title, stub, viewings, suggestions }: LibraryEntry): LibraryRecord[] {
+  return [
+    { entity: 'title', record: title },
+    ...(stub ? [{ entity: 'stub', record: stub } as const] : []),
+    ...viewings.map((record) => ({ entity: 'viewing', record }) as const),
+    ...suggestions.map((record) => ({ entity: 'suggestion', record }) as const),
+  ];
+}
+
+/** Records that would be left without what they hang on, or that no longer fit it. */
+function dependents(change: Change, entry: LibraryEntry): LibraryRecord[] {
+  const { title, stub } = entry;
+  const all = recordsOf(entry);
+  const { entity, before, after } = change;
+  if (entity === 'title' && after?.id === title.id) {
+    // A title goes with all it has, and a kind with the viewings that suit it.
+    if (!before) return all;
+    return before.kind === after.kind ? [] : all.filter((other) => other.entity === 'viewing');
+  }
+  if (entity === 'stub' && (before ?? after)?.titleId === title.id) {
+    // A title has one stub, so one that was deleted cannot come back beside another.
+    if (!after) return all.filter((other) => other.entity === 'stub');
+    return before ? [] : all.filter((other) => other.entity === 'viewing');
+  }
+  if (entity === 'viewing' && before && before.stubId === stub?.id) {
+    return seasonFitsKind(title.kind, before.seasonNumber)
+      ? []
+      : all.filter((other) => other.entity === 'title');
+  }
+  return [];
+}
+
+function obstaclesTo(
+  changes: readonly Change[],
+  entries: readonly LibraryEntry[],
+  current: ReadonlyMap<string, LibraryRecord>,
+): Obstacle[] {
+  const own = new Set(changes.map(recordIdOf));
+  const changed = changes
+    .map((change) => ({ change, id: recordIdOf(change) }))
+    .filter(({ change, id }) => !isSame(change.after, current.get(id)?.record ?? null))
+    .map(({ id }) => id);
+  const missingTitles = changes.flatMap(titleIdOf).filter((id) => !current.has(id));
+  const inTheWay = entries
+    .flatMap((entry) => changes.flatMap((change) => dependents(change, entry)))
+    .map(({ record }) => record.id);
+  const others = [...missingTitles, ...inTheWay].filter((id) => !own.has(id));
+  return [...new Set([...changed, ...others])].map((id) => ({ id, now: current.get(id) ?? null }));
+}
+
+/**
+ * The change that made the record what it is now. If newer ones were undone, the undo
+ * left the same record, so the oldest that did is the one to undo next.
+ */
+async function changeBehind(
+  { id, now }: Obstacle,
+  changeLog: ChangeLog,
+): Promise<{ changeId: string; operation: string } | null> {
+  const { items } = await changeLog.listChanges({ recordId: id }, { limit: MAX_PAGE_SIZE });
+  const found = items.findLast(
+    ({ after, undoneAt }) => undoneAt === null && isSame(after, now?.record ?? null),
+  );
+  return found ? { changeId: found.id, operation: found.operation } : null;
+}
+
+/** The change that puts back what the given one changed, from the record as it is now. */
+function reversalOf({ before }: Change, now: LibraryRecord | null) {
+  const after =
+    before && 'version' in before && now?.entity === 'stub'
+      ? { ...before, version: now.record.version + 1 }
+      : before;
+  return { before: now?.record ?? null, after };
+}
+
+/**
+ * Puts back what one write changed, all of it or nothing. It refuses if a record is no
+ * longer as that write left it, or if something newer hangs on what would go. An undo is
+ * a write like any other, so it can be undone too.
+ */
+export function undoChange(
+  ports: UndoPorts,
+  input: UndoChange,
+  sender: Sender,
+): Promise<RequestResult> {
+  const { changeLog } = ports;
+  const request = { operation: 'undo_change', input, sender };
+  return answerRequest(ports, request, async (make) => {
+    const found = await changeLog.findChange(input.changeId);
+    if (!found) return [{ reply: refuse('change_not_found') }];
+    // A change from before write IDs stands alone.
+    const changes: RecordedChange[] =
+      found.writeId === null ? [found] : await changeLog.findWrite(found.writeId);
+    if (changes.some(({ undoneAt }) => undoneAt)) return [{ reply: refuse('already_undone') }];
+
+    const titleIds = [...new Set(changes.flatMap(titleIdOf))];
+    const entries = (await ports.library.findEntries(titleIds)).flatMap((entry) => entry ?? []);
+    const ruleIds = changes.filter(({ entity }) => entity === 'taste_rule').map(recordIdOf);
+    const rules = await Promise.all(ruleIds.map((id) => ports.taste.findTasteRule(id)));
+    const current = new Map(
+      [
+        ...entries.flatMap(recordsOf),
+        ...rules.flatMap((record) => (record ? [{ entity: 'taste_rule', record } as const] : [])),
+      ].map((each) => [each.record.id, each]),
+    );
+
+    const obstacles = obstaclesTo(changes, entries, current);
+    const [first] = obstacles;
+    if (first) {
+      const records = obstacles.flatMap(({ now }) => now ?? []);
+      const blockedBy = await changeBehind(first, changeLog);
+      return [{ reply: refuse('newer_change', records, blockedBy) }];
+    }
+
+    // Parents were written before their children, or after them if they were deleted.
+    const reversed = changes.toReversed().map((change): Change => {
+      const { before, after } = reversalOf(change, current.get(recordIdOf(change)) ?? null);
+      return { ...make.change(change.entity, null, null), before, after } as Change;
+    });
+    const records = reversed.flatMap((change) => recordIn(change, 'after') ?? []);
+    const undoes = changes.map(({ id }) => id);
+    return [{ reply: accept('saved', records), write: { changes: reversed, undoes } }];
+  });
+}
