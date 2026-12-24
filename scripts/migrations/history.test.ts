@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -85,7 +84,7 @@ function clone(...options: string[]): string {
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'counterfoil-history-'));
   upstream = join(folder, 'upstream');
-  execFileSync('git', ['init', '--quiet', '--initial-branch=main', upstream]);
+  git(folder, 'init', '--quiet', '--initial-branch=main', upstream);
   commit({ 'README.md': 'Example' });
 });
 
