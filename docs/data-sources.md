@@ -79,6 +79,8 @@ standard SPARQL and was also tried on the new backend, but check the endpoint be
 
 `CONTACT_URL=<address> pnpm catalogue:live` asks both real services a few questions, without
 the cache, and reports what is missing from the answers. It is not part of `pnpm check`.
+The `Catalogues` workflow runs it every Monday, and can be started by hand. GitHub emails
+whoever last changed its schedule when it fails, and no pull request waits for it.
 
 ## TVmaze
 
