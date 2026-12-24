@@ -1,14 +1,26 @@
 import { Hono } from 'hono';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
+import type { SignInPorts } from '#application/sign-in/ports.ts';
 import { createApi, type LogEntry } from './api.ts';
 import { readJsonBody } from './json-body.ts';
+
+const signedIn = { Origin: 'https://stubs.example', Cookie: '__Host-session=example' };
 
 function exampleApi() {
   const logs: LogEntry[] = [];
   let time = 1000;
   const api = createApi({
-    isConfigured: true,
+    instance: {
+      publicOrigin: 'https://stubs.example',
+      // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
+      signIn: {
+        secrets: { hash: async (token: string) => token },
+        store: { findSession: async () => ({ id: 'session-1', updatedAt: new Date(0) }) },
+        now: () => new Date(0),
+      } as unknown as SignInPorts,
+      allowAttempt: async () => true,
+    },
     log: (entry) => logs.push(entry),
     now: () => {
       time += 5;
@@ -53,7 +65,7 @@ test('answers a bug with a plain error, and logs only its code', async () => {
     throw new Error('private details');
   });
 
-  const response = await api.request('/api/titles/private-title');
+  const response = await api.request('/api/titles/private-title', { headers: signedIn });
 
   expect(response.status).toBe(500);
   expect(await response.text()).not.toContain('private');
@@ -85,11 +97,12 @@ test.for([
 
     const declared = await api.request('/api/echo', {
       method: 'POST',
-      headers: { 'Content-Length': String(size) },
+      headers: { ...signedIn, 'Content-Length': String(size) },
       body,
     });
     const streamed = await api.request('/api/echo', {
       method: 'POST',
+      headers: signedIn,
       body: new Blob([body]).stream(),
       duplex: 'half',
     } as RequestInit);

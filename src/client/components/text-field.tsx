@@ -7,7 +7,10 @@ type TextFieldProps = {
   description?: string;
   /** What is wrong and how to fix it. */
   error?: string | undefined;
-  type?: 'text' | 'search' | 'url';
+  /** 'password' hides what is typed, for any secret. */
+  type?: 'text' | 'search' | 'url' | 'password';
+  autoComplete?: 'off';
+  required?: boolean;
   value?: string;
   onValueChange?: (value: string) => void;
 };
@@ -18,6 +21,8 @@ export function TextField({
   description,
   error,
   type = 'text',
+  autoComplete,
+  required = false,
   value,
   onValueChange,
 }: TextFieldProps) {
@@ -27,6 +32,8 @@ export function TextField({
       <Field.Control
         className={styles.control}
         type={type}
+        autoComplete={autoComplete}
+        required={required}
         {...(value === undefined ? {} : { value })}
         {...(onValueChange ? { onValueChange } : {})}
       />

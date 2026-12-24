@@ -1,0 +1,344 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import type { Authenticator } from './authenticator.ts';
+import {
+  cookieFrom,
+  createInstance,
+  errorCode,
+  type Instance,
+  newDevice,
+  openDatabase,
+  setupToken,
+} from './instance.ts';
+
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+
+let database: Awaited<ReturnType<typeof openDatabase>>;
+let instance: Instance;
+let device: Authenticator;
+
+beforeAll(async () => {
+  database = await openDatabase();
+}, 30_000);
+
+afterAll(() => database.close());
+
+beforeEach(async () => {
+  await database.empty();
+  instance = createInstance(database.d1);
+  device = newDevice();
+  await instance.setUp(device);
+});
+
+const ask = () => instance.askFor('/api/auth/sign-in/options');
+const answerWith = (proof: unknown) =>
+  instance.send('POST', '/api/auth/sign-in', { body: { proof } });
+const statusWith = async (cookie: string) =>
+  (await instance.send('GET', '/api/sessions', { cookie })).status;
+const count = (table: string) =>
+  database.d1.prepare(`SELECT count(*) AS n FROM ${table}`).first<number>('n');
+
+test('asking to sign in names no passkeys and requires user verification', async () => {
+  const options = await ask();
+
+  expect(options).toMatchObject({ rpId: 'stubs.example', userVerification: 'required' });
+  expect(options).not.toHaveProperty('allowCredentials');
+});
+
+test('a challenge works once, and not again with a new signature', async () => {
+  const asked = await ask();
+  const proof = device.prove(asked);
+
+  expect((await answerWith(proof)).status).toBe(204);
+
+  expect(await errorCode(await answerWith(proof))).toBe('passkey_refused');
+  expect(await errorCode(await answerWith(device.prove(asked)))).toBe('passkey_refused');
+});
+
+test('of simultaneous answers to one challenge, one wins', async () => {
+  const asked = await ask();
+  // Each is properly signed with a counter that moves on, so only the challenge is shared.
+  const proofs = Array.from({ length: 10 }, () => device.prove(asked));
+
+  const responses = await Promise.all(proofs.map(answerWith));
+
+  expect(responses.map(({ status }) => status).toSorted()).toEqual([204, ...Array(9).fill(403)]);
+  expect(await count('sessions')).toBe(1);
+});
+
+test.for([
+  [5 * MINUTE - 1, 204],
+  [5 * MINUTE, 403],
+] as const)('a challenge answered after %i ms gets %i', async ([wait, status]) => {
+  const asked = await ask();
+  instance.pass(wait);
+
+  expect((await answerWith(device.prove(asked))).status).toBe(status);
+});
+
+test('expired challenges are cleared away', async () => {
+  await ask();
+  instance.pass(5 * MINUTE);
+  await ask();
+
+  expect(await count('auth_challenges')).toBe(1);
+});
+
+const { privateKey: otherKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+
+test.for([
+  ['another origin', { origin: 'https://evil.example' }],
+  ['the same host over HTTP', { origin: 'http://stubs.example' }],
+  ['another relying party', { rpId: 'example' }],
+  ['no user verification', { isVerified: false }],
+  ['a challenge never given', { challenge: 'bm90LWdpdmVu' }],
+  ['the wrong type', { type: 'webauthn.create' }],
+  ['a frame on another site', { crossOrigin: true }],
+  ['another key', { key: otherKey }],
+] as const)('refuses an answer with %s', async ([, wrong]) => {
+  const response = await answerWith(device.prove(await ask(), wrong));
+
+  expect(await errorCode(response)).toBe('passkey_refused');
+  expect(response.headers.get('Set-Cookie')).toBeNull();
+  expect(await count('sessions')).toBe(0);
+});
+
+test('a new passkey is checked as strictly', async () => {
+  await database.empty();
+  const wrongs = [
+    { origin: 'https://evil.example' },
+    { rpId: 'example' },
+    { isVerified: false },
+    { challenge: 'bm90LWdpdmVu' },
+    { type: 'webauthn.get' },
+    { crossOrigin: true },
+  ];
+  for (const wrong of wrongs) {
+    const body = { token: setupToken };
+    const asked = await instance.askFor('/api/auth/setup/options', { body });
+    const response = await instance.send('POST', '/api/auth/setup', {
+      body: { ...body, name: 'Phone', answer: newDevice().make(asked, wrong) },
+    });
+    expect(await errorCode(response), JSON.stringify(wrong)).toBe('setup_refused');
+  }
+  expect(await count('passkeys')).toBe(0);
+});
+
+test('an unknown passkey is refused just as a known one that fails', async () => {
+  const unknown = await answerWith(newDevice().prove(await ask()));
+  const failed = await answerWith(device.prove(await ask(), { key: otherKey }));
+
+  expect(unknown.status).toBe(failed.status);
+  expect([...unknown.headers]).toEqual([...failed.headers]);
+  expect(await unknown.text()).toBe(await failed.text());
+});
+
+test('a counter that does not move on is refused, unless the device never counts', async () => {
+  expect((await answerWith(device.prove(await ask(), { counter: 0 }))).status).toBe(204);
+  expect((await answerWith(device.prove(await ask(), { counter: 0 }))).status).toBe(204);
+  expect((await answerWith(device.prove(await ask(), { counter: 8 }))).status).toBe(204);
+  expect((await answerWith(device.prove(await ask(), { counter: 8 }))).status).toBe(403);
+  expect((await answerWith(device.prove(await ask(), { counter: 0 }))).status).toBe(403);
+  expect((await answerWith(device.prove(await ask(), { counter: 9 }))).status).toBe(204);
+});
+
+test('of simultaneous answers with one counter, one wins', async () => {
+  const proofs = [];
+  for (let place = 0; place < 5; place += 1) {
+    proofs.push(device.prove(await ask(), { counter: 3 }));
+  }
+
+  const responses = await Promise.all(proofs.map(answerWith));
+
+  expect(responses.map(({ status }) => status).toSorted()).toEqual([204, 403, 403, 403, 403]);
+});
+
+test('a challenge is good only for what it was made for', async () => {
+  const cookie = await instance.signIn(device);
+  const forSignIn = await ask();
+  const forDeletion = await instance.askFor('/api/passkeys/deletion-options', { cookie });
+
+  const signIn = await answerWith(device.prove(forDeletion));
+  const deletion = await instance.send('DELETE', '/api/passkeys/any', {
+    cookie,
+    body: { proof: device.prove(forSignIn) },
+  });
+
+  expect(await errorCode(signIn)).toBe('passkey_refused');
+  expect(await errorCode(deletion)).toBe('passkey_refused');
+});
+
+test('the cookie has every attribute it should, and the database only the hash of its token', async () => {
+  const response = await answerWith(device.prove(await ask()));
+
+  const [cookie = '', ...attributes] = (response.headers.get('Set-Cookie') ?? '').split('; ');
+  expect(cookie).toMatch(/^__Host-session=[\w-]{43}$/);
+  expect(attributes.toSorted()).toEqual([
+    'HttpOnly',
+    `Max-Age=${(30 * DAY) / 1000}`,
+    'Path=/',
+    'SameSite=Lax',
+    'Secure',
+  ]);
+  const { results } = await database.d1.prepare('SELECT * FROM sessions').all();
+  expect(JSON.stringify(results)).not.toContain(cookie.split('=')[1]);
+});
+
+test('only http://localhost gets the plain cookie that Safari needs there', async () => {
+  const origin = 'http://localhost:5173';
+  await database.empty();
+  const local = createInstance(database.d1, { origin });
+  const localDevice = newDevice();
+  const body = { token: setupToken };
+  const site = { origin, rpId: 'localhost' };
+  const asked = await local.askFor('/api/auth/setup/options', { body });
+  await local.send('POST', '/api/auth/setup', {
+    body: { ...body, name: 'Laptop', answer: localDevice.make(asked, site) },
+  });
+  const proof = localDevice.prove(await local.askFor('/api/auth/sign-in/options'), site);
+  const response = await local.send('POST', '/api/auth/sign-in', { body: { proof } });
+
+  expect(response.headers.get('Set-Cookie')).toMatch(
+    /^session=[\w-]{43}; Max-Age=2592000; Path=\/; HttpOnly; SameSite=Lax$/,
+  );
+  // A real instance takes no notice of that name.
+  expect(await statusWith(cookieFrom(response))).toBe(401);
+});
+
+test('a session left alone ends after 30 days', async () => {
+  const cookie = await instance.signIn(device);
+
+  instance.pass(30 * DAY);
+
+  expect(await statusWith(cookie)).toBe(401);
+});
+
+test('a session in use is renewed once a day, and ends at 90 days all the same', async () => {
+  const cookie = await instance.signIn(device);
+  const expiry = () =>
+    database.d1.prepare('SELECT expires_at FROM sessions').first<number>('expires_at');
+  const start = instance.now();
+  const use = () => instance.send('GET', '/api/sessions', { cookie });
+
+  instance.pass(DAY - 1);
+  expect((await use()).headers.get('Set-Cookie')).toBeNull();
+  expect(await expiry()).toBe(start + 30 * DAY);
+
+  instance.pass(1);
+  expect((await use()).headers.get('Set-Cookie')).toContain(`${cookie}; Max-Age=2592000`);
+  expect(await expiry()).toBe(start + 31 * DAY);
+
+  for (let day = 20; day <= 80; day += 20) {
+    instance.pass(20 * DAY - (day === 20 ? DAY : 0));
+    expect((await use()).status).toBe(200);
+  }
+  expect(await expiry()).toBe(start + 90 * DAY);
+
+  instance.pass(10 * DAY - 1);
+  expect((await use()).status).toBe(200);
+  instance.pass(1);
+  expect((await use()).status).toBe(401);
+});
+
+test('signing out ends the session itself, not only the cookie', async () => {
+  const cookie = await instance.signIn(device);
+  // Also due for renewal, whose cookie must not outlive the sign-out.
+  instance.pass(2 * DAY);
+
+  const response = await instance.send('POST', '/api/sign-out', { cookie });
+
+  expect(response.status).toBe(204);
+  expect(response.headers.getSetCookie().at(-1)).toMatch(/^__Host-session=; Max-Age=0;.*Secure/);
+  expect(await statusWith(cookie)).toBe(401);
+});
+
+test('a made-up session is refused just as no session is', async () => {
+  const none = await instance.send('GET', '/api/sessions');
+  const invented = await instance.send('GET', '/api/sessions', {
+    cookie: '__Host-session=made-up',
+  });
+
+  expect(none.status).toBe(401);
+  expect([...invented.headers]).toEqual([...none.headers]);
+  expect(await invented.text()).toBe(await none.text());
+});
+
+test('everything under /api is private unless it is for signing in, even what does not exist', async () => {
+  for (const path of ['/api', '/api/missing', '/api/passkeys', '/api/auth', '/api//auth/sign-in']) {
+    expect((await instance.send('GET', path)).status, path).toBe(401);
+  }
+  expect((await instance.send('GET', '/api/auth/missing')).status).toBe(404);
+});
+
+test.for([
+  ['another site', 'https://evil.example'],
+  ['a page that hides its origin', 'null'],
+  ['a subdomain', 'https://a.stubs.example'],
+  ['nowhere', ''],
+] as const)('a write from %s is refused', async ([, origin]) => {
+  const cookie = await instance.signIn(device);
+
+  for (const [method, path] of [
+    ['POST', '/api/sign-out'],
+    ['DELETE', '/api/sessions/any'],
+    ['POST', '/api/auth/sign-in/options'],
+  ] as const) {
+    const response = await instance.send(method, path, {
+      cookie,
+      headers: { Origin: origin },
+    });
+    expect(await errorCode(response)).toBe('wrong_origin');
+  }
+  expect(await statusWith(cookie)).toBe(200);
+});
+
+test('attempts are counted by network, and refused before anything is looked up', async () => {
+  instance.limitWith(async () => false);
+  const headers = { 'CF-Connecting-IP': '2001:db8:1:2:3:4:5:6' };
+
+  const response = await instance.send('POST', '/api/auth/sign-in/options', { headers });
+
+  expect(response.status).toBe(429);
+  expect(await errorCode(response)).toBe('too_many_attempts');
+  expect(instance.attempts.at(-1)).toBe('sign-in 2001:db8:1:2');
+  expect(await count('auth_challenges')).toBe(0);
+});
+
+test('signing in stops if attempts cannot be counted, and an open session goes on', async () => {
+  const cookie = await instance.signIn(device);
+  instance.limitWith(() => Promise.reject(new Error('private details')));
+
+  const response = await instance.send('POST', '/api/auth/sign-in/options');
+
+  expect(response.status).toBe(500);
+  expect(await response.text()).not.toContain('private');
+  expect(await statusWith(cookie)).toBe(200);
+});
+
+test('the log holds nothing that identifies or lets anyone in', async () => {
+  const cookie = await instance.signIn(device);
+  await answerWith(newDevice().prove(await ask()));
+  await instance.send('DELETE', '/api/sessions/private-id', {
+    cookie,
+    headers: { 'CF-Connecting-IP': '192.0.2.1' },
+  });
+
+  const names = new Set(instance.logs.flatMap((entry) => Object.keys(entry)));
+  expect([...names].toSorted()).toEqual([
+    'durationMs',
+    'errorCode',
+    'requestId',
+    'route',
+    'status',
+  ]);
+  expect(new Set(instance.logs.map(({ route }) => route))).toEqual(
+    new Set([
+      '/api/auth/setup/options',
+      '/api/auth/setup',
+      '/api/auth/sign-in/options',
+      '/api/auth/sign-in',
+      '/api/sessions/:id',
+    ]),
+  );
+});

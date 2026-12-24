@@ -35,6 +35,15 @@
       "migrations_dir": "migrations"
     }
   ],
+  "ratelimits": [
+    {
+      "name": "AUTH_LIMITER",
+      // Shared by every Worker of the account that uses the same number.
+      "namespace_id": "7106",
+      // Signing in takes two requests.
+      "simple": { "limit": 20, "period": 60 }
+    }
+  ],
   "observability": {
     "redact_query_string": true,
     // Invocation logs hold addresses and headers, which must never be logged (SPEC.md 14.2).

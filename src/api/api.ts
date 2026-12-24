@@ -2,6 +2,11 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
 import type { ErrorCode } from '#application/error.ts';
+import type { SignInPorts } from '#application/sign-in/ports.ts';
+import { limitAttempts, requireOwnOrigin, requireSession } from './auth/guards.ts';
+import { ownerRoutes } from './auth/owner-routes.ts';
+import { publicAuthRoutes } from './auth/public-routes.ts';
+import { createSessionCookie } from './auth/session-cookie.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
 import { securityHeaders } from './security-headers.ts';
 
@@ -16,20 +21,29 @@ export type LogEntry = {
   errorCode?: ErrorCode;
 };
 
+/** What a correctly configured instance brings. */
+type Instance = {
+  publicOrigin: string;
+  signIn: SignInPorts;
+  /** Whether one more sign-in attempt is allowed for this key. */
+  allowAttempt: (key: string) => Promise<boolean>;
+};
+
 type ApiOptions = {
-  isConfigured: boolean;
+  /** Undefined if the configuration is not valid, and then every request is refused. */
+  instance: Instance | undefined;
   log: (entry: LogEntry) => void;
   now: () => number;
   newRequestId: () => string;
 };
 
-export function createApi({ isConfigured, log, now, newRequestId }: ApiOptions) {
+export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
   const api = new Hono<ApiEnvironment>();
 
   api.use(async (context, next) => {
     const startedAt = now();
     await next();
-    const route = matchedRoutes(context).findLast(({ path }) => path !== '/*')?.path;
+    const route = matchedRoutes(context).findLast(({ path }) => !path.endsWith('/*'))?.path;
     const errorCode = context.get('errorCode');
     log({
       requestId: newRequestId(),
@@ -52,11 +66,25 @@ export function createApi({ isConfigured, log, now, newRequestId }: ApiOptions) 
   });
 
   api.use((context, next) =>
-    isConfigured ? next() : Promise.resolve(failure(context, 'misconfigured')),
+    instance ? next() : Promise.resolve(failure(context, 'misconfigured')),
   );
   api.use(
     bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (context) => failure(context, 'too_large') }),
   );
+
+  if (instance) {
+    const { publicOrigin, signIn, allowAttempt } = instance;
+    const cookie = createSessionCookie(publicOrigin);
+    const needsSession = requireSession(signIn, cookie);
+    api.use('/api/*', requireOwnOrigin(publicOrigin));
+    api.use('/api/auth/*', limitAttempts(allowAttempt));
+    // Every other route is private unless named here, so that forgetting to protect one is not possible.
+    api.use('/api/*', (context, next) =>
+      context.req.path.startsWith('/api/auth/') ? next() : needsSession(context, next),
+    );
+    api.route('/api/auth', publicAuthRoutes(signIn, cookie));
+    api.route('/api', ownerRoutes(signIn, cookie));
+  }
 
   api.get('/healthz', (context) => context.json({ status: 'ok' }));
 

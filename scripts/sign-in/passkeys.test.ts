@@ -1,0 +1,169 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import type { Authenticator } from './authenticator.ts';
+import { createInstance, errorCode, type Instance, newDevice, openDatabase } from './instance.ts';
+
+let database: Awaited<ReturnType<typeof openDatabase>>;
+let instance: Instance;
+let phone: Authenticator;
+let cookie: string;
+
+beforeAll(async () => {
+  database = await openDatabase();
+}, 30_000);
+
+afterAll(() => database.close());
+
+beforeEach(async () => {
+  await database.empty();
+  instance = createInstance(database.d1);
+  phone = newDevice();
+  await instance.setUp(phone, 'Phone');
+  cookie = await instance.signIn(phone);
+});
+
+async function add(device: Authenticator, name: string, as = cookie) {
+  const asked = await instance.askFor('/api/passkeys/options', { cookie: as });
+  return instance.send('POST', '/api/passkeys', {
+    cookie: as,
+    body: { name, answer: device.make(asked) },
+  });
+}
+
+type Listed = { id: string; name: string; lastUsedAt: string | null };
+
+async function list(): Promise<Listed[]> {
+  const response = await instance.send('GET', '/api/passkeys', { cookie });
+  return ((await response.json()) as { passkeys: Listed[] }).passkeys;
+}
+
+const idOf = async (name: string) => (await list()).find((each) => each.name === name)?.id ?? '';
+
+async function remove(id: string, confirmWith = phone, as = cookie) {
+  const asked = await instance.askFor('/api/passkeys/deletion-options', { cookie: as });
+  return instance.send('DELETE', `/api/passkeys/${id}`, {
+    cookie: as,
+    body: { proof: confirmWith.prove(asked) },
+  });
+}
+
+test('another passkey can be added while signed in, and signs in too', async () => {
+  const laptop = newDevice();
+
+  expect((await add(laptop, 'Laptop')).status).toBe(204);
+
+  expect(await instance.signIn(laptop)).not.toBe('');
+  const passkeys = await list();
+  expect(passkeys.map(({ name }) => name).toSorted()).toEqual(['Laptop', 'Phone']);
+  expect(Object.keys(passkeys[0] ?? {}).toSorted()).toEqual([
+    'createdAt',
+    'id',
+    'lastUsedAt',
+    'name',
+  ]);
+});
+
+test('a passkey cannot be added twice, or in the name of another session', async () => {
+  expect(await errorCode(await add(phone, 'Again'))).toBe('passkey_refused');
+
+  const other = await instance.signIn(phone);
+  const asked = await instance.askFor('/api/passkeys/options', { cookie: other });
+  const response = await instance.send('POST', '/api/passkeys', {
+    cookie,
+    body: { name: 'Swapped', answer: newDevice().make(asked) },
+  });
+  expect(await errorCode(response)).toBe('passkey_refused');
+  expect(await list()).toHaveLength(1);
+});
+
+test('a name that is empty or a field that is unknown is refused', async () => {
+  const asked = await instance.askFor('/api/passkeys/options', { cookie });
+  const answer = newDevice().make(asked);
+  for (const body of [{ name: ' ', answer }, { name: 'Laptop', answer, extra: 1 }, { answer }]) {
+    const response = await instance.send('POST', '/api/passkeys', { cookie, body });
+    expect(await errorCode(response)).toBe('invalid_input');
+  }
+});
+
+test('deleting a passkey needs a fresh check, and ends its sessions', async () => {
+  const laptop = newDevice();
+  await add(laptop, 'Laptop');
+  const laptopCookie = await instance.signIn(laptop);
+  const id = await idOf('Laptop');
+
+  const unconfirmed = await instance.send('DELETE', `/api/passkeys/${id}`, { cookie, body: {} });
+  expect(await errorCode(unconfirmed)).toBe('invalid_input');
+  expect(await errorCode(await remove(id, newDevice()))).toBe('passkey_refused');
+  expect(await list()).toHaveLength(2);
+
+  expect((await remove(id)).status).toBe(204);
+
+  expect((await list()).map(({ name }) => name)).toEqual(['Phone']);
+  const after = await instance.send('GET', '/api/passkeys', { cookie: laptopCookie });
+  expect(after.status).toBe(401);
+  const asked = await instance.askFor('/api/auth/sign-in/options');
+  const signIn = await instance.send('POST', '/api/auth/sign-in', {
+    body: { proof: laptop.prove(asked) },
+  });
+  expect(await errorCode(signIn)).toBe('passkey_refused');
+});
+
+test('a check asked for in one session does not confirm in another', async () => {
+  await add(newDevice(), 'Laptop');
+  const other = await instance.signIn(phone);
+  const asked = await instance.askFor('/api/passkeys/deletion-options', { cookie: other });
+
+  const response = await instance.send('DELETE', `/api/passkeys/${await idOf('Laptop')}`, {
+    cookie,
+    body: { proof: phone.prove(asked) },
+  });
+
+  expect(await errorCode(response)).toBe('passkey_refused');
+});
+
+test('the last passkey stays, even when two are deleted at once', async () => {
+  expect(await errorCode(await remove(await idOf('Phone')))).toBe('last_passkey');
+  expect(await errorCode(await remove('unknown'))).toBe('not_found');
+
+  const laptop = newDevice();
+  await add(laptop, 'Laptop');
+  const laptopCookie = await instance.signIn(laptop);
+  const [phoneId, laptopId] = [await idOf('Phone'), await idOf('Laptop')];
+  const responses = await Promise.all([
+    remove(laptopId, phone, cookie),
+    remove(phoneId, laptop, laptopCookie),
+  ]);
+
+  expect(responses.filter(({ status }) => status === 204)).toHaveLength(1);
+  const left = await database.d1.prepare('SELECT count(*) AS n FROM passkeys').first<number>('n');
+  expect(left).toBe(1);
+});
+
+test('sessions can be listed and revoked', async () => {
+  const other = await instance.signIn(phone);
+  const read = async () => {
+    const response = await instance.send('GET', '/api/sessions', { cookie });
+    return (
+      (await response.json()) as {
+        sessions: { id: string; isCurrent: boolean }[];
+      }
+    ).sessions;
+  };
+  const sessions = await read();
+  expect(sessions.map(({ isCurrent }) => isCurrent).toSorted()).toEqual([false, true]);
+  const otherId = sessions.find(({ isCurrent }) => !isCurrent)?.id;
+
+  const revoked = await instance.send('DELETE', `/api/sessions/${otherId}`, { cookie });
+  const again = await instance.send('DELETE', `/api/sessions/${otherId}`, { cookie });
+
+  expect([revoked.status, again.status]).toEqual([204, 404]);
+  expect(await read()).toHaveLength(1);
+  expect((await instance.send('GET', '/api/sessions', { cookie: other })).status).toBe(401);
+});
+
+test('nothing about signing in reaches the audit trail', async () => {
+  await add(newDevice(), 'Laptop');
+  await remove(await idOf('Laptop'));
+
+  const changes = await database.d1.prepare('SELECT count(*) AS n FROM changes').first<number>('n');
+  expect(changes).toBe(0);
+});

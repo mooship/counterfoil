@@ -15,7 +15,7 @@ const environmentSchema = z.object({
   SETUP_TOKEN: z.string().min(32),
 });
 
-type Configuration = {
+export type Configuration = {
   instanceName: string;
   publicOrigin: string;
   contactUrl: string;

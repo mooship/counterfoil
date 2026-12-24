@@ -248,7 +248,7 @@ People rarely remember dates, so a viewing stores a date and a precision: `day`,
 
 ### 4.5 Tables
 
-All primary keys are UUIDv7 strings, except in tables that only link or are looked up by a key of their own. All tables carry `created_at` and `updated_at`, except that rows that never change have no `updated_at`: links, external IDs, changes and idempotency keys.
+All primary keys are UUIDv7 strings, except in tables that only link or are looked up by a key of their own. All tables carry `created_at` and `updated_at`, except that rows that never change have no `updated_at`: links, external IDs, changes, idempotency keys, sign-in challenges and setup reopenings.
 
 | Table | Key columns |
 |---|---|
@@ -263,7 +263,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `taste_rules` | `kind` (`avoid`, `prefer`), `text`, `active` |
 | `changes` | `actor` (`owner`, `assistant`), `client_name`, `operation`, `entity`, `entity_id`, `before`, `after`, `undone_at`, `write_id`; append-only |
 | `idempotency_keys` | `key`, `request_hash`, `response`, `expires_at` |
-| `passkeys`, `sessions`, `auth_challenges` | See section 7 |
+| `passkeys`, `sessions`, `auth_challenges`, `setup_reopenings` | See section 7 |
 
 Rules:
 
@@ -414,11 +414,12 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - Passkeys only, with user verification required.
 - **First run:** opening `/setup` with `SETUP_TOKEN` enrols the first passkey. Once one exists, setup closes.
 - **More devices:** add further passkeys from Settings while signed in.
-- **Recovery:** the owner rotates `SETUP_TOKEN` with Wrangler and runs a documented command to reopen setup for 15 minutes. Control of the Cloudflare account is the root of trust.
+- **Recovery:** the owner rotates `SETUP_TOKEN` with Wrangler and runs a documented command to reopen setup for 15 minutes ([docs/recovering-access.md](docs/recovering-access.md)). Control of the Cloudflare account is the root of trust.
 - Challenges are single use, expire after five minutes and live in D1, because KV is eventually consistent.
 - Sessions use a random token stored only as a hash. The cookie is `__Host-`, `Secure`, `HttpOnly` and `SameSite=Lax`. `Strict` would drop it when Claude sends the owner to `/authorize`.
 - Sessions last 30 days, renewed on use, 90 days at most. Settings lists and revokes them.
-- Deleting a passkey, exporting everything or deleting all data requires a fresh passkey check.
+- Deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Deleting a passkey also ends its sessions, and the last passkey cannot be deleted.
+- On `http://localhost` only, the cookie is called `session` and is not `Secure`, because Safari refuses a `__Host-` cookie there.
 
 ### 7.2 OAuth for MCP
 

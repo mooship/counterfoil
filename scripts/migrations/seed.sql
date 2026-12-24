@@ -29,3 +29,11 @@ INSERT INTO changes (id, actor, client_name, operation, entity, entity_id, befor
 	('change-1', 'assistant', 'Example', 'create', 'stub', 'stub-film', NULL, '{"rating":9}', NULL, 1, 'write-1'),
 	('change-2', 'owner', NULL, 'update', 'stub', 'stub-film', '{"rating":9}', '{"rating":8}', 3, 2, NULL);
 INSERT INTO idempotency_keys (key, request_hash, response, expires_at, created_at) VALUES ('key-1', 'hash', '{}', 10, 1);
+INSERT INTO passkeys (id, name, credential_id, public_key, counter, transports, setup_token_hash, last_used_at, created_at, updated_at) VALUES
+	('passkey-1', 'Example phone', 'credential-1', 'key-1', 4, '["internal"]', 'setup-hash-1', 6, 1, 6),
+	('passkey-2', 'Example laptop', 'credential-2', 'key-2', 0, '[]', NULL, NULL, 2, 2);
+INSERT INTO sessions (id, token_hash, passkey_id, expires_at, created_at, updated_at) VALUES ('session-1', 'token-hash-1', 'passkey-1', 20, 6, 7);
+INSERT INTO auth_challenges (challenge, purpose, session_id, expires_at, created_at) VALUES
+	('challenge-1', 'sign_in', NULL, 9, 8),
+	('challenge-2', 'delete_passkey', 'session-1', 9, 8);
+INSERT INTO setup_reopenings (id, created_at) VALUES ('reopened', 5);
