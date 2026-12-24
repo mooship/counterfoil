@@ -1,7 +1,7 @@
 # The owner is asked to review every outside contribution.
 * @mooship
 
-# Guardrails (SPEC.md 18.4). Only the owner merges changes to these.
+# Guardrails (SPEC.md 18.4). Changes to these need a second review.
 **/.claude/ @mooship
 /.github/ @mooship
 AGENTS.md @mooship

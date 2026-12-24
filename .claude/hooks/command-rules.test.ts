@@ -12,7 +12,10 @@ test.for([
   'gh pr view 3 --repo=mooship/counterfoil',
   'gh pr view \\\n  3 -R mooship/counterfoil',
   'gh pr view https://github.com/mooship/counterfoil/pull/3',
-  'gh pr merge 3 -R mooship/counterfoil --squash --match-head-commit abc',
+  'gh pr merge 3 -R mooship/counterfoil --squash --match-head-commit 0123456789abcdef0123456789abcdef01234567',
+  'gh pr merge 3 -R mooship/counterfoil --squash --match-head-commit=0123456789abcdef0123456789abcdef01234567',
+  'pnpm check && gh pr merge 3 --match-head-commit "0123456789abcdef0123456789abcdef01234567" -R mooship/counterfoil',
+  'gh pr merge --help',
   'gh repo view mooship/counterfoil',
   'gh variable list -R mooship/counterfoil',
   'gh api repos/mooship/counterfoil/rulesets',
@@ -190,8 +193,24 @@ test.for([
   'wrangler kv key delete x --remote',
   'wrangler d1 migrations apply DB --remote',
   'wrangler d1 execute DB --remote --command "delete from stubs"',
-])('leaves production to the release workflow: %j', (command) => {
-  expect(commandProblem(command)).toContain('Only the release workflow');
+])('leaves production to the deployment workflow: %j', (command) => {
+  expect(commandProblem(command)).toContain('Only the deployment workflow');
+});
+
+test.for([
+  'gh pr merge 3 -R mooship/counterfoil --squash',
+  'gh pr merge 3 -R mooship/counterfoil --squash --match-head-commit',
+  'gh pr merge 3 -R mooship/counterfoil --match-head-commit --squash',
+  'gh pr merge 3 -R mooship/counterfoil --squash --match-head-commit=',
+  'gh pr merge 3 -R mooship/counterfoil --squash --match-head-commit 0123456',
+  'gh pr merge 3 -R mooship/counterfoil --squash --match-head-commit=0123456789abcdef0123456789abcdef012345670',
+  'gh pr merge 3 -R mooship/counterfoil --match-head-commit 0123456789abcdef0123456789abcdef01234567 --match-head-commit abc',
+  'gh pr merge 3 -R mooship/counterfoil --squash --body "--match-head-commit 0123456789abcdef0123456789abcdef01234567"',
+  'gh pr -R mooship/counterfoil merge 3 --squash',
+  'pnpm check && gh pr merge 3 -R mooship/counterfoil --squash',
+  'git fetch; gh pr merge 3 -R mooship/counterfoil --auto --squash',
+])('merges only the exact commit that was checked: %j', (command) => {
+  expect(commandProblem(command)).toContain('--match-head-commit and the full commit hash');
 });
 
 test('merges only through the command that checks the commit', () => {
