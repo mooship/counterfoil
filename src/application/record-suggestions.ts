@@ -24,19 +24,28 @@ function stubOf({ stub }: LibraryEntry): LibraryRecord[] {
   return stub ? [{ entity: 'stub', record: stub }] : [];
 }
 
+/** What the owner last answered, if that says not to suggest the title, or that they know it. */
+function saidOf({ suggestions }: LibraryEntry) {
+  const answer = latestAnswer(suggestions);
+  return answer && answer.outcome !== 'accepted' ? [shown(answer)] : [];
+}
+
 /** Why the title is not to be suggested without saying so, with what shows it. */
 function refusalFor(entry: LibraryEntry) {
   const { isSeen, isDismissed } = historyOf(entry);
   if (!isSeen && !isDismissed) return null;
-  const answer = latestAnswer(entry.suggestions);
-  const said = answer && answer.outcome !== 'accepted' ? [shown(answer)] : [];
-  return refuse(isDismissed ? 'dismissed_before' : 'seen_before', [...said, ...stubOf(entry)]);
+  const code = isDismissed ? 'dismissed_before' : 'seen_before';
+  return refuse(code, [...saidOf(entry), ...stubOf(entry)]);
+}
+
+/** The suggestion that stands, with what the owner said before and did since. */
+function recordsFor(entry: LibraryEntry, suggestion: Suggestion): LibraryRecord[] {
+  return [shown(suggestion), ...saidOf(entry), ...stubOf(entry)];
 }
 
 function unchanged(entry: LibraryEntry, { suggestion, write }: Open, { reason }: Item) {
-  const notSaved = suggestion.reason === reason ? [] : (['reason'] as const);
-  const records = [shown(suggestion), ...stubOf(entry)];
-  return { reply: accept('unchanged', records, [...notSaved]), write };
+  const notSaved: 'reason'[] = suggestion.reason === reason ? [] : ['reason'];
+  return { reply: accept('unchanged', recordsFor(entry, suggestion), notSaved), write };
 }
 
 function added(entry: LibraryEntry, { titleId, reason }: Item, { at, newId, change }: Making) {
@@ -50,8 +59,8 @@ function added(entry: LibraryEntry, { titleId, reason }: Item, { at, newId, chan
     outcomeReason: null,
   };
   const write: Write = { changes: [change('suggestion', null, suggestion)] };
-  const records = [shown(suggestion), ...stubOf(entry)];
-  return { open: { suggestion, write }, planned: { reply: accept('saved', records), write } };
+  const planned = { reply: accept('saved', recordsFor(entry, suggestion)), write };
+  return { open: { suggestion, write }, planned };
 }
 
 /**

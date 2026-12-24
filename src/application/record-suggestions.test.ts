@@ -69,7 +69,11 @@ test('what was turned down is refused, with what the owner said', async () => {
 test('it is suggested again only when asked despite that, and the old answer stays', async () => {
   await answered('dismissed', 'Too long');
 
-  expect(codesIn(await suggest({ despiteHistory: true }))).toEqual(['saved']);
+  const saved = acceptedIn(await suggest({ despiteHistory: true }));
+  // Whoever suggests it, or finds it suggested already, is told what was said before.
+  const told = [{ outcome: 'open' }, { outcome: 'dismissed', outcomeReason: 'Too long' }];
+  expect(saved.records).toMatchObject(told.map((record) => ({ record })));
+  expect(acceptedIn(await suggest()).records).toMatchObject(told.map((record) => ({ record })));
 
   expect((await library.entry(titleId))?.suggestions).toMatchObject([
     { outcome: 'dismissed', outcomeReason: 'Too long' },

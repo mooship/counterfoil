@@ -282,6 +282,17 @@ Rules:
 - FTS query input is escaped and never passed through as raw syntax.
 - Migrations are forward-only and reviewed as SQL. D1's own export refuses a database with FTS5 tables, so the JSON export (15.4) is the supported way to move or restore a library.
 
+### 4.6 Suggestions and taste
+
+- A title has one open suggestion. Suggesting it again leaves that one as it is and names the new reason as not saved.
+- A title is **seen** if it has a viewing, a stub other than `want`, or a suggestion last answered `already_seen`. It is **dismissed** if the suggestion answered last was dismissed. It can be both, and more.
+- What was seen or dismissed is refused with what the owner did, and suggested only if the caller says to despite that. A title on the watchlist may be suggested.
+- An answer is replaced only if the caller says to, as when the owner changes their mind. A reason may be added to an answer that has none.
+- Accepting a suggestion puts the title on the watchlist if it has no stub, and leaves a stub that is there as it is. `already_seen` and `dismissed` change no stub and log no viewing.
+- The taste profile takes ratings of 8 and above as liked and 4 and below as disliked. It gives at most 25 of each, 25 drops, 25 dated viewings, 50 active rules and 25 dismissals, each with the number there are, and cuts a reaction at 1,000 characters.
+- A title is checked by ID, or by name and year. A name is matched only if one title of that kind has that year and no other is within a year of it, has no year, or is a series that ran then. Otherwise the answer is that it is ambiguous or unknown.
+- The reason for a suggestion, and for the answer to it, is at most 1,000 characters, so that a batch of replies stays small.
+
 ---
 
 ## 5. MCP server
