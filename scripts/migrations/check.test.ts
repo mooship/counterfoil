@@ -1,11 +1,14 @@
 import { cpSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
-import { openLocalDatabases } from '../local-d1.ts';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { type LocalDatabase, openLocalDatabases } from '../local-d1.ts';
 import { checkMigrations, readMigrationSet, upgradeProblems } from './check.ts';
 import { findDestructiveSql } from './destructive-sql.ts';
 import { lossProblems } from './library.ts';
+
+// The tests of the whole check start a runtime of their own, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
 
 const current = readMigrationSet('.');
 const none = { migrations: new Map<string, string>(), seed: '' };
@@ -13,15 +16,29 @@ const none = { migrations: new Map<string, string>(), seed: '' };
 /** Everything the migrations have made, as SQLite now has it, because later ones alter it. */
 let statements: string[] = [];
 
+// Starting the runtime is slow, so the tests share one and each upgrade takes an unused database.
+const names = Array.from({ length: 30 }, (_, index) => `LIBRARY_${index}`);
+let runtime: Awaited<ReturnType<typeof openLocalDatabases>>;
+let used = 0;
+
+function emptyDatabase(): LocalDatabase {
+  const database = runtime.databases[names[used] ?? ''];
+  if (!database) throw new Error('These tests need more databases than there are names');
+  used += 1;
+  return database;
+}
+
 beforeAll(async () => {
-  const { databases, close } = await openLocalDatabases(['LIBRARY']);
-  await databases.LIBRARY.migrate(current.migrations);
-  const { results } = await databases.LIBRARY.d1
+  runtime = await openLocalDatabases(names);
+  const library = emptyDatabase();
+  await library.migrate(current.migrations);
+  const { results } = await library.d1
     .prepare('SELECT sql FROM sqlite_master WHERE sql IS NOT NULL')
     .all<{ sql: string }>();
   statements = results.map(({ sql }) => sql);
-  await close();
 }, 30_000);
+
+afterAll(() => runtime.close());
 
 /**
  * The way to rebuild a table on D1, which cannot switch foreign keys off. The
@@ -53,20 +70,17 @@ function rebuild(table: string, { withTriggers = true } = {}): string {
 
 /** Gives a seeded library one more migration. */
 async function upgradeWith(sql: string) {
-  const { databases, close } = await openLocalDatabases(['LIBRARY']);
-  const { d1 } = databases.LIBRARY;
-  try {
-    const problems = await upgradeProblems(
-      databases.LIBRARY,
-      current,
-      new Map([...current.migrations, ['9999_next.sql', sql]]),
-      findDestructiveSql(sql),
-    ).catch((error: Error) => [error.message]);
-    const viewings = await d1.prepare('SELECT count(*) AS n FROM viewings').first<number>('n');
-    return { problems, viewings };
-  } finally {
-    await close();
-  }
+  const library = emptyDatabase();
+  const problems = await upgradeProblems(
+    library,
+    current,
+    new Map([...current.migrations, ['9999_next.sql', sql]]),
+    findDestructiveSql(sql),
+  ).catch((error: Error) => [error.message]);
+  const viewings = await library.d1
+    .prepare('SELECT count(*) AS n FROM viewings')
+    .first<number>('n');
+  return { problems, viewings };
 }
 
 test.for(['titles', 'stubs', 'viewings', 'tags', 'stub_tags', 'changes'])(
@@ -214,9 +228,12 @@ afterEach(() => rmSync(repository, { recursive: true }));
 const addMigration = (sql: string) =>
   writeFileSync(join(repository, 'migrations/9999_next.sql'), sql);
 
-test('passes whether or not main has these migrations yet', async () => {
-  // With nothing on main, whatever these migrations drop on purpose is reported again.
+test('passes when main has none of these migrations yet', async () => {
+  // Whatever these migrations drop on purpose is reported again.
   expect((await checkMigrations(repository, none)).problems).toEqual([]);
+});
+
+test('passes when main has all of these migrations', async () => {
   expect(await checkMigrations(repository, current)).toEqual({ problems: [], destructive: [] });
 });
 
