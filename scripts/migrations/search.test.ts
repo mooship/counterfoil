@@ -180,6 +180,16 @@ test('forgets the old words when a row is replaced', async () => {
   await expect(run(replace(viewing('v', 'r', 'Moved')))).rejects.toThrow('cannot move');
 });
 
+test('finds a stub by what was written before it', async () => {
+  await run(
+    'PRAGMA defer_foreign_keys = ON',
+    ...[title('a', 'One'), tag('t', 'cosy'), link('s', 't'), viewing('v', 's', 'Noisy')],
+    stub('s', 'a'),
+  );
+
+  expect(await search('cosy AND noisy')).toEqual(['a']);
+});
+
 test('a write that fails leaves the index as it was', async () => {
   await run(title('a', 'Lighthouse'));
 

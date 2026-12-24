@@ -11,6 +11,8 @@ export type DestructiveSql = {
     | 'update';
   /** The table that loses something, or the trigger or view that is dropped, in lower case. */
   name: string;
+  /** The column, in lower case, if that is all that is dropped. */
+  column?: string;
   statement: string;
 };
 
@@ -69,8 +71,12 @@ function destructionIn(
       if (words[1] === 'VIEW') return found('drop view', 2);
       if (words[1] !== 'TABLE') return null;
       return found(tablesNamed.has(tableAt(statement, 2).name) ? 'rebuild table' : 'drop table', 2);
-    case 'ALTER':
-      return words[tableAt(statement, 2).next] === 'DROP' ? found('drop column', 2) : null;
+    case 'ALTER': {
+      const { next } = tableAt(statement, 2);
+      if (words[next] !== 'DROP') return null;
+      const column = statement.tokens[words[next + 1] === 'COLUMN' ? next + 2 : next + 1];
+      return { ...found('drop column', 2), column: bareName(column) };
+    }
     case 'DELETE':
     // Replacing a row deletes the one it conflicts with.
     case 'REPLACE':
@@ -87,25 +93,23 @@ function destructionIn(
   }
 }
 
-function writesRows({ tokens }: Statement): boolean {
-  const words = tokens.map(keyword);
-  return /^(INSERT|REPLACE|UPDATE|DELETE)$/.test(words[verbOf(words)] ?? '');
-}
+/** The search index is made from other tables, so nothing is lost when a trigger rewrites it. */
+const searchTables: readonly string[] = ['title_search', 'title_search_rows'];
 
 /**
  * Finds SQL that can lose or rewrite what is stored, or that drops a trigger or
- * view. It prefers a false alarm to a miss: what a new trigger does counts
- * whenever anything is written after it, whether or not that would fire it.
+ * view. It prefers a false alarm to a miss: what a new trigger does counts at
+ * once, because a write in any later migration could fire it.
  */
 export function findDestructiveSql(sql: string): DestructiveSql[] {
   const statements = statementsIn(sql);
   const tablesNamed = new Set(statements.map(tableNamedBy));
-  const lastWrite = statements.findLastIndex(writesRows);
-  return statements
-    .flatMap((statement, index) => [
-      statement,
-      ...(index < lastWrite ? triggerBody(statement) : []),
-    ])
-    .map((statement) => destructionIn(statement, tablesNamed))
-    .filter((found) => found !== null);
+  const destruction = (found: readonly Statement[]) =>
+    found
+      .map((statement) => destructionIn(statement, tablesNamed))
+      .filter((destructive) => destructive !== null);
+  return statements.flatMap((statement) => [
+    ...destruction([statement]),
+    ...destruction(triggerBody(statement)).filter(({ name }) => !searchTables.includes(name)),
+  ]);
 }

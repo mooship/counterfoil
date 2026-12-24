@@ -223,6 +223,27 @@ test('a title or stub cannot change kind under its viewings', async () => {
   await moveTo(await insertTitle());
 });
 
+test('a viewing written before its stub still needs the right season', async () => {
+  const series = await insertTitle({ kind: 'series' });
+  const stub = newId();
+
+  await expect(
+    d1.batch([
+      d1.prepare('PRAGMA defer_foreign_keys = ON'),
+      d1
+        .prepare(
+          "INSERT INTO viewings (id, stub_id, date_precision, completed, created_at, updated_at) VALUES (?, ?, 'unknown', 1, 1, 1)",
+        )
+        .bind(newId(), stub),
+      d1
+        .prepare(
+          "INSERT INTO stubs (id, title_id, status, created_at, updated_at) VALUES (?, ?, 'want', 1, 1)",
+        )
+        .bind(stub, series),
+    ]),
+  ).rejects.toThrow('a series viewing needs a season number');
+});
+
 test('nothing that other rows depend on can be deleted', async () => {
   const title_id = await insertTitle();
   const stub_id = await insertStub({ title_id });

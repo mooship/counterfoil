@@ -108,6 +108,21 @@ test('deleting from one table does not excuse losing rows from another', async (
   });
 });
 
+test('a rebuild that leaves out a column is caught, unless the column is dropped by name', async () => {
+  const [columns] = /(?<=INSERT INTO stubs )\([^)]+\)/.exec(current.seed) ?? [''];
+  const kept = columns.replace(' where_watched,', '');
+  const without = rebuild('stubs')
+    .replace('\t`where_watched` text,\n', '')
+    .replace('INSERT INTO stubs SELECT *', `INSERT INTO stubs ${kept} SELECT ${kept.slice(1, -1)}`);
+
+  expect(await upgradeWith(without)).toMatchObject({
+    problems: [expect.stringContaining('stubs has lost its column where_watched')],
+  });
+  expect(await upgradeWith('ALTER TABLE stubs DROP COLUMN where_watched;')).toMatchObject({
+    problems: [],
+  });
+});
+
 test('a rebuild that blanks a column is caught', async () => {
   const blanked = rebuild('titles').replace(
     'SELECT * FROM held',

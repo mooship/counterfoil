@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { findDestructiveSql } from './destructive-sql.ts';
 
@@ -64,8 +65,7 @@ test('finds what follows a trigger', () => {
     DELETE FROM b;
   END;`;
 
-  expect(kindsIn(trigger)).toEqual([]);
-  expect(kindsIn(`${trigger} DROP TABLE a;`)).toEqual(['drop table']);
+  expect(kindsIn(`${trigger} DROP TABLE a;`)).toEqual(['update', 'delete', 'drop table']);
 });
 
 test.for([
@@ -76,7 +76,7 @@ test.for([
   'CREATE TABLE "drop table" ([delete;] text, `update` text);',
   'CREATE TABLE a (b text REFERENCES c(d) ON DELETE CASCADE ON UPDATE CASCADE);',
   'CREATE TABLE a (updated_at integer, deleted integer);',
-  'CREATE TRIGGER t AFTER DELETE ON a BEGIN DELETE FROM b; UPDATE c SET d = 1; END;',
+  'CREATE TRIGGER t AFTER DELETE ON a BEGIN INSERT INTO b VALUES (1); DELETE FROM title_search; END;',
   'ALTER TABLE a ADD COLUMN "drop" text;',
   'ALTER TABLE "drop" ADD COLUMN b text;',
   'ALTER TABLE a RENAME COLUMN b TO c;',
@@ -89,17 +89,27 @@ test.for([
   expect(findDestructiveSql(sql)).toEqual([]);
 });
 
-const trigger = `CREATE TRIGGER t AFTER INSERT ON a WHEN NEW.begin > 1 BEGIN
-  DELETE FROM viewings;
-  UPDATE stubs SET rating = 1;
-END;`;
+test('finds what a new trigger does to rows, because a later migration could fire it', () => {
+  const trigger = `CREATE TRIGGER t AFTER INSERT ON a WHEN NEW.begin > 1 BEGIN
+    DELETE FROM viewings;
+    UPDATE title_search SET names = '';
+    UPDATE stubs SET rating = CASE WHEN 1 THEN 2 END;
+  END;`;
 
-test('finds what a new trigger does to rows when a later write could fire it', () => {
-  expect(findDestructiveSql(`${trigger} INSERT INTO a VALUES (2);`)).toEqual([
+  expect(findDestructiveSql(trigger)).toEqual([
     { kind: 'delete', name: 'viewings', statement: 'DELETE FROM viewings' },
-    { kind: 'update', name: 'stubs', statement: 'UPDATE stubs SET rating = 1' },
+    {
+      kind: 'update',
+      name: 'stubs',
+      statement: 'UPDATE stubs SET rating = CASE WHEN 1 THEN 2 END',
+    },
   ]);
-  expect(findDestructiveSql(`INSERT INTO a VALUES (2); ${trigger}`)).toEqual([]);
+});
+
+test('the triggers that keep the search index in step are no finding', () => {
+  const sql = readFileSync('migrations/0001_search_and_triggers.sql', 'utf8');
+
+  expect(findDestructiveSql(sql)).toEqual([]);
 });
 
 test.for([

@@ -57,9 +57,10 @@ CREATE TRIGGER titles_search_delete AFTER DELETE ON titles BEGIN
 	DELETE FROM title_search_rows WHERE title_id = OLD.id;
 END;
 
+-- With foreign keys deferred, a stub's viewings and tags may be there before it is.
 CREATE TRIGGER stubs_search_insert AFTER INSERT ON stubs BEGIN
-	UPDATE title_search SET reactions = (
-		SELECT reactions FROM title_search_text WHERE row_number = title_search.rowid
+	UPDATE title_search SET (reactions, tags) = (
+		SELECT reactions, tags FROM title_search_text WHERE row_number = title_search.rowid
 	)
 	WHERE rowid = (SELECT row_number FROM title_search_rows WHERE title_id = NEW.title_id);
 END;
@@ -205,6 +206,15 @@ CREATE TRIGGER titles_season_update AFTER UPDATE OF kind ON titles
 WHEN EXISTS (
 	SELECT 1 FROM viewings JOIN stubs ON stubs.id = viewings.stub_id
 	WHERE stubs.title_id = NEW.id AND (viewings.season_number IS NULL) <> (NEW.kind = 'film')
+)
+BEGIN
+	SELECT RAISE(ABORT, 'a series viewing needs a season number, and a film viewing has none');
+END;
+
+CREATE TRIGGER stubs_season_insert AFTER INSERT ON stubs
+WHEN EXISTS (
+	SELECT 1 FROM viewings JOIN titles ON titles.id = NEW.title_id
+	WHERE viewings.stub_id = NEW.id AND (viewings.season_number IS NULL) <> (titles.kind = 'film')
 )
 BEGIN
 	SELECT RAISE(ABORT, 'a series viewing needs a season number, and a film viewing has none');

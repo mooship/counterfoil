@@ -45,6 +45,23 @@ function declares(
   return destructive.some((found) => found.kind === kind && found.name === name.toLowerCase());
 }
 
+/** Those that are gone without an ALTER TABLE ... DROP COLUMN to say so. */
+function columnsLost(
+  table: string,
+  before: readonly Row[],
+  after: readonly Row[],
+  destructive: readonly DestructiveSql[],
+): string[] {
+  const [remaining] = after;
+  if (!remaining) return [];
+  const declared = destructive
+    .filter(({ kind, name }) => kind === 'drop column' && name === table.toLowerCase())
+    .map(({ column }) => column);
+  return Object.keys(before[0] ?? {}).filter(
+    (column) => !(column in remaining || declared.includes(column.toLowerCase())),
+  );
+}
+
 /**
  * Rows may be dropped, deleted or rewritten only by a migration that says so of
  * their table. Whether it should is for the review that destructive SQL gets.
@@ -63,6 +80,8 @@ export function lossProblems(
       }
       continue;
     }
+    const lost = columnsLost(table, rows, remaining, destructive);
+    problems.push(...lost.map((column) => `${table} has lost its column ${column}.`));
     if (declares(destructive, 'delete', table)) continue;
     if (remaining.length < rows.length) {
       problems.push(`${table} had ${rows.length} rows and now has ${remaining.length}.`);
