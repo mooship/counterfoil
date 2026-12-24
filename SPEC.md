@@ -453,9 +453,16 @@ Avoid: poster-wall grids imitating streaming services, film-reel and clapperboar
 | `accent` | `#1F4FD8` | `#8FB0FF` | Actions, focus, selection |
 | `danger` | `#B3261E` | `#FF9A90` | Destructive actions, errors |
 
-Stub stock, the same in both themes and always carrying `#14211D` text:
+Stub stock keeps the same six hues in both themes, a little deeper and greyer in the dark one, and always carries `#14211D` text (`onCategory`):
 
-`category1 #F4A6B7`, `category2 #9ED8B4`, `category3 #9CC9EE`, `category4 #F6C65B`, `category5 #F59B78`, `category6 #C6B4EC`, with `onCategory #14211D` for text
+| Token | Light | Dark |
+|---|---|---|
+| `category1` | `#F4A6B7` | `#E2A2AF` |
+| `category2` | `#9ED8B4` | `#93C3A5` |
+| `category3` | `#9CC9EE` | `#92B7D6` |
+| `category4` | `#F6C65B` | `#DDB45C` |
+| `category5` | `#F59B78` | `#EA9F83` |
+| `category6` | `#C6B4EC` | `#BAABDB` |
 
 Measured contrast: text tokens are at least 5.7:1 on both backgrounds, `line` at least 3.4:1, and stub text at least 7.7:1. A unit test must keep checking every permitted pairing.
 

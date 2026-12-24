@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import '../design/global.css.ts';
 import { Stub } from './stub.tsx';
@@ -80,6 +80,71 @@ test('is perforated on both sides of the tear', async () => {
     expect(getComputedStyle(half).maskImage).toContain('radial-gradient');
   }
 });
+
+/** The runs of backdrop showing down one column of pixels, as [first row, row after the last]. */
+function holesDown(pixels: ImageData, x: number): [number, number][] {
+  const holes: [number, number][] = [];
+  let start: number | undefined;
+  for (let y = 0; y <= pixels.height; y += 1) {
+    // The backdrop is black, and no stock is that dark.
+    const through = y < pixels.height && (pixels.data[(y * pixels.width + x) * 4] ?? 0) < 64;
+    if (through) start ??= y;
+    else if (start !== undefined) {
+      holes.push([start, y]);
+      start = undefined;
+    }
+  }
+  return holes;
+}
+
+function spread(values: number[]): number {
+  return Math.max(...values) - Math.min(...values);
+}
+
+/** Draws the element and reads it back, one pixel for each CSS pixel. */
+async function pixelsOf(element: Element): Promise<ImageData> {
+  const png = await page.screenshot({ element, save: false });
+  const image = new Image();
+  image.src = `data:image/png;base64,${png}`;
+  await image.decode();
+  const { width, height } = element.getBoundingClientRect();
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('There is no canvas to read from');
+  context.drawImage(image, 0, 0, width, height);
+  return context.getImageData(0, 0, width, height);
+}
+
+test.for([140, 150, 157, 200, 203])(
+  'spaces whole holes evenly down a ticket %ipx tall, on both sides of the tear',
+  async (height) => {
+    await page.viewport(400, 600);
+    const screen = await render(
+      <div style={{ width: '300px', height: `${height}px`, background: 'black' }}>
+        {/* One short word, which fits on a line in any fallback font. */}
+        <Stub {...lampRoom} name="Silt" />
+      </div>,
+    );
+    const backdrop = screen.container.firstElementChild;
+    if (!backdrop) throw new Error('The stub has no backdrop');
+    const pixels = await pixelsOf(backdrop);
+    const tear = endOf(screen.container).getBoundingClientRect().left;
+    const along = tear - backdrop.getBoundingClientRect().left;
+
+    const ticket = holesDown(pixels, along - 2);
+    const end = holesDown(pixels, along + 1);
+
+    expect(end).toEqual(ticket);
+    expect(ticket.length).toBeGreaterThan(height / 20);
+    const first = ticket[0]?.[0] ?? 0;
+    const last = ticket.at(-1)?.[1] ?? height;
+    expect(first).toBeGreaterThan(0);
+    expect(spread([first, height - last])).toBeLessThanOrEqual(1);
+    expect(spread(ticket.map(([from, to]) => to - from))).toBeLessThanOrEqual(1);
+    const pitches = ticket.slice(1).map(([from], index) => from - (ticket[index]?.[0] ?? 0));
+    expect(spread(pitches)).toBeLessThanOrEqual(1);
+  },
+);
 
 test('tears once, in under 400ms, and leaves nothing behind', async () => {
   await preferReducedMotion('no-preference');
