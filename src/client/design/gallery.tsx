@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { StubColour } from '#domain/stub-colour.ts';
 import { Button } from '../components/button.tsx';
+import { Choice } from '../components/choice.tsx';
 import { RatingInput } from '../components/rating-input.tsx';
 import { Sheet } from '../components/sheet.tsx';
 import { Stub } from '../components/stub.tsx';
@@ -48,6 +49,7 @@ export function Gallery() {
   const [torn, setTorn] = useState(false);
   const [rating, setRating] = useState<number | null>(8);
   const [unrated, setUnrated] = useState<number | null>(null);
+  const [access, setAccess] = useState('read');
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
@@ -121,6 +123,20 @@ export function Gallery() {
           name="unrated"
           value={unrated}
           onValueChange={setUnrated}
+        />
+        <Choice
+          label="What it may do"
+          name="access"
+          value={access}
+          onValueChange={setAccess}
+          options={[
+            {
+              value: 'write',
+              label: 'Read and change',
+              description: 'Everything in your library.',
+            },
+            { value: 'read', label: 'Read only' },
+          ]}
         />
       </section>
 

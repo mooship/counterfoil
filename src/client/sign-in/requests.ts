@@ -7,6 +7,8 @@ import {
   WebAuthnError,
 } from '@simplewebauthn/browser';
 
+import type { Access } from '#domain/access.ts';
+
 /** What the owner is told when something fails. The code is the server's, if it was the server that refused. */
 export type Failure = { message: string; code?: string };
 
@@ -66,6 +68,15 @@ export async function signIn(): Promise<void> {
   );
   const proof = await startAuthentication({ optionsJSON });
   await send('POST', '/api/auth/sign-in', { proof });
+}
+
+/** A passkey's answer for this one app and this much access. Nothing is granted by it alone. */
+export async function proveForApp(query: string, access: Access): Promise<object> {
+  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
+    '/api/connected-apps/connection-options',
+    { query, access },
+  );
+  return startAuthentication({ optionsJSON });
 }
 
 export async function signOut(): Promise<void> {

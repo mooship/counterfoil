@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './design/global.css.ts';
 import { App } from './app.tsx';
+import { readConsent } from './connect/consent.ts';
 import { isSignedIn } from './sign-in/requests.ts';
 
 const container = document.getElementById('root');
@@ -16,9 +17,20 @@ if (import.meta.env.DEV && location.pathname === '/design') {
     </StrictMode>,
   );
 } else {
+  const consent = readConsent(document);
   root.render(
     <StrictMode>
-      <App path={location.pathname} wasSignedIn={isSignedIn()} />
+      <App
+        path={location.pathname}
+        wasSignedIn={consent ? Promise.resolve(false) : isSignedIn()}
+        consentPage={
+          consent && {
+            consent,
+            query: location.search.slice(1),
+            reload: () => location.reload(),
+          }
+        }
+      />
     </StrictMode>,
   );
 }

@@ -48,6 +48,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `Button`      | `primary` once per screen, `quiet` for the rest, `danger` for deletion. Name the action: "Log viewing", not "Submit" |
 | `TextField`   | An error says what is wrong and how to fix it                                                                        |
 | `RatingInput` | One to ten, as a radio group                                                                                         |
+| `Choice`      | One of a few, each with words that say what it means                                                                 |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                     |
 
 - Behaviour comes from Base UI. Do not hand-build dialogs, menus, comboboxes or sheets.
