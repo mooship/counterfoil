@@ -132,6 +132,172 @@ test('no request of 25 items needs more than half of the queries allowed', async
   for (const each of Object.values(counts)) expect(each).toBeLessThanOrEqual(QUERY_LIMIT / 2);
 });
 
+/** 25 films, saved at once. */
+async function seedFilms(actor: Actor) {
+  const make = createExamples();
+  const titles = Array.from({ length: 25 }, (_, place) => make.title({ name: `Title ${place}` }));
+  await saveAll(
+    actor.ports.library,
+    titles.map((title) => make.creation({ title })),
+  );
+  return titles;
+}
+
+test('suggestions, rules, the profile and a check of 25 titles stay well within the queries', async () => {
+  const watched = watch(local.d1);
+  const actor = inD1(watched.d1);
+  const titles = await seedFilms(actor);
+  const titleIds = titles.map(({ id }) => id);
+  const counts: Record<string, number> = {};
+  const count = async <Result>(name: string, request: () => Promise<Result>) => {
+    actor.wait(1);
+    watched.ran.length = 0;
+    const result = await request();
+    counts[name] = watched.ran.length;
+    return result;
+  };
+  const sender = (key: string): Sender => ({
+    actor: 'assistant',
+    clientId: 'one',
+    clientName: 'Example',
+    key,
+  });
+  const codes = (result: RequestResult) => [...new Set(codesIn(result))];
+
+  const suggestions = titleIds.map((titleId) => ({ titleId, reason: 'Slow' }));
+  const suggested = await count('suggest', () => actor.suggest(suggestions, sender('one')));
+  expect(codes(suggested)).toEqual(['saved']);
+  const ids = titleIds.map((_, place) => acceptedIn(suggested, place).suggestion?.id ?? '');
+  const answer = (outcome: string, replace = false, reason?: string) =>
+    ids.map((suggestionId) => ({ suggestionId, outcome, replace, reason }));
+
+  const accepted = await count('accept', () => actor.resolve(answer('accepted'), sender('two')));
+  expect(codes(accepted)).toEqual(['saved']);
+  await actor.resolve(answer('dismissed', true));
+  const refused = await count('refused', () => actor.suggest(suggestions, sender('three')));
+  expect(codes(refused)).toEqual(['dismissed_before']);
+  const [change] = (await actor.ports.changeLog.listChanges({}, { limit: 1 })).items;
+  const undone = await count('undo', () => actor.undo(change?.id ?? '', sender('four')));
+  expect(codes(undone)).toEqual(['saved']);
+
+  const { save } = actor.ports.library;
+  actor.ports.library.save = async (...writes) => {
+    actor.ports.library.save = save;
+    const rival = inD1(local.d1);
+    rival.wait(1000);
+    await rival.resolve(answer('already_seen', true));
+    return save(...writes);
+  };
+  const lost = await count('lost race', () =>
+    actor.resolve(answer('dismissed', true, 'Too long'), sender('five')),
+  );
+  expect(codes(lost)).toEqual(['conflict']);
+
+  const added = await count('rule', () =>
+    actor.rule({ kind: 'avoid', text: 'nothing loud' }, sender('six')),
+  );
+  const { rule } = acceptedIn(added);
+  await count('rule edit', () => actor.rule({ id: rule?.id, active: false }, sender('seven')));
+  await count('profile', () => actor.profile());
+  // IDs, names that the index holds, and one that it cannot.
+  const asked = titles.map(({ id, name }, place) =>
+    place % 2 === 0 ? { titleId: id } : { name: place === 1 ? '+' : name, year: 2019 },
+  );
+  const checked = await count('check', () => actor.check(asked));
+  expect(checked).toHaveLength(25);
+
+  expect(counts).toEqual({
+    suggest: 10,
+    accept: 14,
+    refused: 7,
+    undo: 13,
+    'lost race': 16,
+    rule: 7,
+    'rule edit': 7,
+    profile: 12,
+    check: 10,
+  });
+  for (const each of Object.values(counts)) expect(each).toBeLessThanOrEqual(QUERY_LIMIT / 2);
+});
+
+test.each(['東', '"'])(
+  'the largest suggestions, profile and check, all %s, stay below 1 MB',
+  async (letter) => {
+    const watched = watch(local.d1);
+    const actor = inD1(watched.d1);
+    const make = createExamples();
+    const long = (length: number) => letter.repeat(length);
+    const several = (count: number, length: number) =>
+      Array.from({ length: count }, (_, place) => `${place}`.padEnd(length, letter));
+    /** Every list of the profile is full, and every title can be asked for by one name. */
+    const seeded = Array.from({ length: 50 }, (_, place) => {
+      const title = make.title({ name: long(500), originalLanguage: long(100) });
+      const stub = make.stub(title, {
+        status: 'dropped',
+        rating: place < 25 ? 10 : 1,
+        reaction: long(4000),
+        whereWatched: long(200),
+        tags: several(20, 100),
+      });
+      const viewings = [make.viewing(stub, '2024-05-06', { reaction: long(4000) })];
+      const said = { outcome: 'dismissed', outcomeReason: long(1000), reason: long(1000) } as const;
+      return { title, stub, viewings, suggestions: [make.suggestion(title, said)] };
+    });
+    // In parts, as one value of a save holds less than all of them.
+    for (let from = 0; from < seeded.length; from += 10) {
+      await saveAll(actor.ports.library, seeded.slice(from, from + 10).map(make.creation));
+    }
+    await saveAll(actor.ports.library, [
+      make.creation({
+        tasteRules: Array.from({ length: 51 }, () => make.tasteRule({ text: long(1000) })),
+      }),
+    ]);
+    const titleIds = seeded.slice(0, 25).map(({ title }) => title.id);
+    const sizes: Record<string, number> = {};
+    const measure = <Result>(name: string, result: Result) => {
+      sizes[name] = Math.max(sizes[name] ?? 0, bytesIn(JSON.stringify(result)));
+      return result;
+    };
+    const sender = (key: string): Sender => ({
+      actor: 'owner',
+      clientId: null,
+      clientName: null,
+      key,
+    });
+    const items = (fields: object) => titleIds.map((titleId) => ({ titleId, ...fields }));
+    const reason = long(1000);
+
+    measure('profile', await actor.profile());
+    measure('check', await actor.check(Array(25).fill({ name: long(500), year: 2019 })));
+    measure('refused', await actor.suggest(items({ reason }), sender('one')));
+    const suggested = measure(
+      'suggest',
+      await actor.suggest(items({ reason, despiteHistory: true }), sender('two')),
+    );
+    const answers = titleIds.map((_, place) => ({
+      suggestionId: acceptedIn(suggested, place).suggestion?.id,
+      outcome: 'accepted',
+      reason,
+    }));
+    measure('resolve', await actor.resolve(answers, sender('three')));
+    measure(
+      'already resolved',
+      await actor.resolve(
+        answers.map((answer) => ({ ...answer, outcome: 'dismissed' })),
+        sender('four'),
+      ),
+    );
+    const [change] = (await actor.ports.changeLog.listChanges({}, { limit: 1 })).items;
+    actor.wait(1);
+    measure('undo', await actor.undo(change?.id ?? '', sender('five')));
+
+    const values = watched.ran.flatMap(({ values: bound }) => bound.map(bytesIn));
+    expect(Math.max(...values)).toBeLessThanOrEqual(LARGEST_VALUE);
+    expect(Object.keys(sizes)).toHaveLength(7);
+    for (const size of Object.values(sizes)) expect(size).toBeLessThanOrEqual(1_000_000);
+  },
+);
+
 /**
  * https://developers.cloudflare.com/d1/platform/limits/, read when it was last updated on
  * 23 December 2026. The local database allows more, so sizes are measured here.
@@ -326,6 +492,24 @@ const stubItem = fc.record({
   tags: maybe(fc.option(fc.subarray(['cosy', 'rainy', 'snug']))),
   seen: rarely(fc.integer({ min: 1, max: 4 })),
 });
+const suggestionItem = fc.record({
+  title: small,
+  reason: fc.constantFrom('Slow', 'Quiet'),
+  despiteHistory: flag,
+});
+const answerItem = fc.record({
+  which: small,
+  outcome: fc.constantFrom('accepted', 'dismissed', 'already_seen'),
+  reason: maybe(fc.constantFrom('Too long', 'Too loud')),
+  replace: flag,
+});
+const ruleChange = fc.record({
+  /** Left out, a rule is added. */
+  which: maybe(small),
+  kind: fc.constantFrom('avoid', 'prefer'),
+  text: fc.constantFrom('no talking animals', 'nothing loud'),
+  active: flag,
+});
 const step = fc.record({
   /** A clock that stands still between two requests must not matter. */
   waits: flag,
@@ -342,8 +526,15 @@ const step = fc.record({
     },
     fc.record({ removeViewing: small }),
     fc.record({ correctKind: small }),
-    fc.record({ suggest: small }),
-    fc.record({ addRule: fc.constantFrom('no talking animals', 'nothing loud') }),
+    {
+      weight: 2,
+      arbitrary: fc.record({ suggest: fc.array(suggestionItem, { minLength: 1, maxLength: 4 }) }),
+    },
+    {
+      weight: 2,
+      arbitrary: fc.record({ resolve: fc.array(answerItem, { minLength: 1, maxLength: 4 }) }),
+    },
+    fc.record({ rule: ruleChange }),
     { weight: 3, arbitrary: fc.record({ undo: small }) },
   ),
 });
@@ -404,20 +595,19 @@ async function requestFor(actor: Actor, { does, key }: Step, changes: readonly R
     ...new Set(changes.filter(({ entity }) => entity === 'title').map(recordIdOf)),
   ]);
   const entries = found.flatMap((entry) => entry ?? []);
-  const made = {
-    id: actor.ports.newId(),
-    createdAt: actor.ports.now(),
-    updatedAt: actor.ports.now(),
-  };
   if ('kind' in does)
     return () => actor.add({ ...does, name: 'Lantern Bay', isDifferent: true }, sender);
   if ('undo' in does) {
     const change = pick(changes, does.undo);
     return change && (() => actor.undo(change.id, sender));
   }
-  if ('addRule' in does) {
-    const rule = { ...made, kind: 'avoid', text: does.addRule, active: true } as const;
-    return () => writeOther(actor, [{ entity: 'taste_rule', before: null, after: rule }]);
+  if ('rule' in does) {
+    const { which, ...fields } = does.rule;
+    const rules = [
+      ...new Set(changes.filter(({ entity }) => entity === 'taste_rule').map(recordIdOf)),
+    ];
+    const id = which === undefined ? undefined : pick(rules, which);
+    return () => actor.rule({ ...fields, ...(id && { id }) }, sender);
   }
   if (entries.length === 0) return;
   if ('log' in does) {
@@ -454,9 +644,19 @@ async function requestFor(actor: Actor, { does, key }: Step, changes: readonly R
     return viewing && (() => actor.remove({ viewingId: viewing.id }, sender));
   }
   if ('suggest' in does) {
-    const titleId = pick(entries, does.suggest)?.title.id;
-    const suggestion = { ...made, titleId, reason: 'Slow', outcome: 'open', outcomeReason: null };
-    return () => writeOther(actor, [{ entity: 'suggestion', before: null, after: suggestion }]);
+    const suggestions = does.suggest.map(({ title, ...item }) => ({
+      ...item,
+      titleId: pick(entries, title)?.title.id,
+    }));
+    return () => actor.suggest(suggestions, sender);
+  }
+  if ('resolve' in does) {
+    const made = entries.flatMap(({ suggestions }) => suggestions);
+    const answers = does.resolve.flatMap(({ which, ...answer }) => {
+      const suggestion = pick(made, which);
+      return suggestion ? [{ ...answer, suggestionId: suggestion.id }] : [];
+    });
+    return answers.length > 0 ? () => actor.resolve(answers, sender) : undefined;
   }
   const entry = pick(entries, does.correctKind);
   if (!entry) return;
@@ -538,7 +738,8 @@ async function thereAndBack(actor: Actor, steps: readonly Step[], outcomes: Set<
 
 const everyOutcome = [
   ...['saved', 'already_logged', 'key_reused', 'conflict', 'newer_change'],
-  ...['already_undone', 'season_not_allowed', 'status_needed'],
+  ...['already_undone', 'season_not_allowed', 'status_needed', 'unchanged'],
+  ...['dismissed_before', 'seen_before', 'already_resolved'],
 ];
 
 test('undoing every write, from the last to the first, goes back through every state', async () => {
