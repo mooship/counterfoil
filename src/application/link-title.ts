@@ -1,4 +1,5 @@
 import type { Actor } from '#domain/change.ts';
+import type { LibraryRecord } from '#domain/library-record.ts';
 import { MAX_NAMES_IN_SET } from '#domain/record.ts';
 import { MAX_ALTERNATIVE_NAMES, MAX_EXTERNAL_IDS, type Title, titleSchema } from '#domain/title.ts';
 import { askCatalogue, type CatalogueAnswer } from './ask-catalogue.ts';
@@ -16,18 +17,14 @@ export type LinkRequest = {
   clientName: string | null;
 };
 
-type LinkResult =
+export type LinkResult =
   | { ok: true; title: Title }
   | {
       ok: false;
-      problem:
-        | 'no_title'
-        | 'no_record'
-        | 'already_linked'
-        | 'kind_differs'
-        | 'imdb_differs'
-        | 'conflict';
+      problem: 'no_title' | 'no_record' | 'already_linked' | 'kind_differs' | 'imdb_differs';
     }
+  /** The title changed while the catalogue was asked. This is what there is of it now. */
+  | { ok: false; problem: 'conflict'; current: LibraryRecord[] }
   /** Another title has one of the record's IDs, so this one is probably already there. */
   | { ok: false; problem: 'held_by_another'; titleId: string }
   | Extract<CatalogueAnswer<never>, { ok: false }>;
@@ -137,6 +134,8 @@ export async function linkTitle(
       ],
     },
   ]);
-  const isSaved = saved.outcome === 'done' && saved.results.every((result) => result.saved);
-  return isSaved ? { ok: true, title: after } : { ok: false, problem: 'conflict' };
+  if (saved.outcome !== 'done') throw new Error('Only a request with a key is ever repeated');
+  const current = saved.results.flatMap((result) => (result.saved ? [] : result.current));
+  const isSaved = saved.results.every((result) => result.saved);
+  return isSaved ? { ok: true, title: after } : { ok: false, problem: 'conflict', current };
 }

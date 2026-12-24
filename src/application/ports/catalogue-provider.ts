@@ -1,8 +1,5 @@
-import type { Title, TitleKind } from '#domain/title.ts';
-
-export type ProviderId = 'tvmaze' | 'wikidata';
-
-type CatalogueQuery = { text: string; kind?: TitleKind | undefined };
+import type { CatalogueQuery, ProviderId } from '#domain/catalogue.ts';
+import type { Title } from '#domain/title.ts';
 
 /** Enough to tell one match from another. Its text has been cleaned by the provider. */
 export type CatalogueCandidate = Pick<

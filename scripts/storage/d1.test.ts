@@ -2,7 +2,7 @@ import { inspect } from 'node:util';
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { Write } from '#application/ports/library.ts';
-import type { Cursor } from '#application/ports/page.ts';
+import type { Cursor } from '#domain/page.ts';
 import { readLibrary } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
 import { createD1Storage, openD1Storage, type Storage } from './storage-under-test.ts';

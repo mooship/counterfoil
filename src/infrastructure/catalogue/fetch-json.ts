@@ -2,8 +2,8 @@ import type { z } from 'zod';
 import {
   CatalogueError,
   type CatalogueFailureReason,
-  type ProviderId,
 } from '#application/ports/catalogue-provider.ts';
+import type { ProviderId } from '#domain/catalogue.ts';
 
 export type Clock = {
   now(): number;

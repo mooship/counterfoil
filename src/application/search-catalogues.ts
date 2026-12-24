@@ -1,3 +1,4 @@
+import type { ProviderId } from '#domain/catalogue.ts';
 import { type ExternalId, externalIdKey } from '#domain/title.ts';
 import { askCatalogue } from './ask-catalogue.ts';
 import { type Credit, combinedSource, creditsOf, PRECEDENCE } from './credits.ts';
@@ -6,7 +7,6 @@ import type {
   CatalogueCandidate,
   CatalogueFailureReason,
   CatalogueProvider,
-  ProviderId,
 } from './ports/catalogue-provider.ts';
 
 /** One film or series, as one catalogue or several know it. */

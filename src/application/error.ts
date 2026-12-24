@@ -11,6 +11,7 @@ export const errorMessages = {
   last_passkey: 'This is the only passkey. Add another before deleting it.',
   too_many_attempts: 'There have been too many attempts. Wait a minute, then try again.',
   not_found: 'There is nothing at this address.',
+  key_reused: 'This key came with another request before, so nothing was written.',
   too_large: 'The request is too large.',
   misconfigured:
     'This instance is not configured correctly. Its owner can check the configuration.',

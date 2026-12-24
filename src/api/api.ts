@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
-import type { ErrorCode } from '#application/error.ts';
 import type { SignInPorts } from '#application/sign-in/ports.ts';
 import { limitAttempts, requireOwnOrigin, requireSession } from './auth/guards.ts';
 import { ownerRoutes } from './auth/owner-routes.ts';
 import { publicAuthRoutes } from './auth/public-routes.ts';
 import { createSessionCookie } from './auth/session-cookie.ts';
-import { type ApiEnvironment, failure } from './failure.ts';
+import { type ApiEnvironment, failure, type LoggedCode } from './failure.ts';
+import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { securityHeaders } from './security-headers.ts';
 
 const MAX_BODY_BYTES = 100 * 1024;
@@ -18,13 +18,14 @@ export type LogEntry = {
   route: string;
   status: number;
   durationMs: number;
-  errorCode?: ErrorCode;
+  errorCode?: LoggedCode;
 };
 
 /** What a correctly configured instance brings. */
 type Instance = {
   publicOrigin: string;
   signIn: SignInPorts;
+  library: LibraryPorts;
   /** Whether one more sign-in attempt is allowed for this key. */
   allowAttempt: (key: string) => Promise<boolean>;
 };
@@ -73,7 +74,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
   );
 
   if (instance) {
-    const { publicOrigin, signIn, allowAttempt } = instance;
+    const { publicOrigin, signIn, library, allowAttempt } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(signIn, cookie);
     api.use('/api/*', requireOwnOrigin(publicOrigin));
@@ -84,6 +85,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     );
     api.route('/api/auth', publicAuthRoutes(signIn, cookie));
     api.route('/api', ownerRoutes(signIn, cookie));
+    api.route('/api', libraryRoutes(library));
   }
 
   api.get('/healthz', (context) => context.json({ status: 'ok' }));

@@ -1,5 +1,4 @@
-/** Where a page ended: what its last item was sorted by, then its ID to settle a tie. */
-export type Cursor = { sortedBy: string | number | null; id: string };
+import { type Cursor, MAX_PAGE_SIZE } from '#domain/page.ts';
 
 export type PageRequest = { limit: number; after?: Cursor | undefined };
 
@@ -8,8 +7,6 @@ export type Page<Item> = {
   /** Null on the last page. */
   next: Cursor | null;
 };
-
-export const MAX_PAGE_SIZE = 100;
 
 export function pageSize({ limit }: PageRequest): number {
   return Math.min(Math.max(Math.trunc(limit), 1), MAX_PAGE_SIZE);

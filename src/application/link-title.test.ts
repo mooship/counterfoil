@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest';
+import type { Change } from '#domain/change.ts';
 import type { Title } from '#domain/title.ts';
 import { createInMemoryCatalogue } from './in-memory/catalogue.ts';
 import { createInMemoryStorage } from './in-memory/storage.ts';
 import { type LinkRequest, linkTitle } from './link-title.ts';
 import type { CatalogueTitle } from './ports/catalogue-provider.ts';
+import type { Library } from './ports/library.ts';
 
 const then = new Date('2030-01-01T00:00:00Z');
 const now = new Date('2030-02-01T00:00:00Z');
@@ -212,12 +214,21 @@ describe('linking is refused', () => {
   test('if the title changed in the meantime', async () => {
     const { add, deps, stored } = await setUp();
     const title = await add();
-    const library = {
+    const changed = { ...title, name: 'The Paper Lantern', updatedAt: now };
+    const change = { actor: 'owner', clientName: null, operation: 'example', createdAt: now };
+    const library: Library = {
       ...deps.library,
-      save: async () => ({
-        outcome: 'done' as const,
-        results: [{ saved: false as const, current: [] }],
-      }),
+      async save(writes) {
+        const rival = {
+          ...change,
+          id: deps.newId(),
+          entity: 'title',
+          before: title,
+          after: changed,
+        };
+        await deps.library.save([{ changes: [rival as Change] }]);
+        return deps.library.save(writes);
+      },
     };
 
     const result = await linkTitle(
@@ -226,8 +237,9 @@ describe('linking is refused', () => {
       signal,
     );
 
-    expect(result).toEqual({ ok: false, problem: 'conflict' });
-    expect(await stored(title.id)).toEqual(title);
+    const current = [{ entity: 'title', record: changed }];
+    expect(result).toEqual({ ok: false, problem: 'conflict', current });
+    expect(await stored(title.id)).toEqual(changed);
   });
 });
 

@@ -1,5 +1,5 @@
+import type { ProviderId } from '#domain/catalogue.ts';
 import type { Title } from '#domain/title.ts';
-import type { ProviderId } from './ports/catalogue-provider.ts';
 
 /** What a screen needs to credit a catalogue and link to it. */
 export type Credit = {

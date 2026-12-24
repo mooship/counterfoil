@@ -1,9 +1,10 @@
 import type { ChangeEntity } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
+import type { Cursor } from '#domain/page.ts';
 import { seasonFitsKind } from '#domain/viewing.ts';
 import type { RecordedChange } from '../ports/change-log.ts';
 import type { KeyedRequest, LibraryEntry } from '../ports/library.ts';
-import { type Cursor, type Page, type PageRequest, pageSize, toPage } from '../ports/page.ts';
+import { type Page, type PageRequest, pageSize, toPage } from '../ports/page.ts';
 import type { Contested } from '../writes.ts';
 
 type RecordOf<Entity extends ChangeEntity> = Extract<LibraryRecord, { entity: Entity }>['record'];

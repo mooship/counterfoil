@@ -1,0 +1,504 @@
+import { beforeEach, describe, expect, test } from 'vitest';
+import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
+import { acceptedIn, createTestLibrary } from '#application/in-memory/use-cases.ts';
+import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
+import type { SignInPorts } from '#application/sign-in/ports.ts';
+import { createApi, type LogEntry } from '../api.ts';
+
+const publicOrigin = 'https://stubs.example';
+const nobody = '01a2a558-f400-7001-8000-ffffffffffff';
+
+const record: CatalogueTitle = {
+  externalId: 'Q900001',
+  kind: 'film',
+  name: 'Lantern Bay',
+  originalName: null,
+  alternativeNames: [],
+  year: 1987,
+  endYear: null,
+  runtimeMinutes: 91,
+  originalLanguage: 'en',
+  overview: null,
+  imageRef: null,
+  seasons: [],
+  genres: ['drama'],
+  externalIds: [{ provider: 'wikidata', externalId: 'Q900001' }],
+  source: 'wikidata',
+  sourceLicence: 'CC0-1.0',
+};
+
+type Reply = {
+  error?: { code: string; titleId?: string };
+  isRepeat?: boolean;
+  // biome-ignore lint/suspicious/noExplicitAny: a test says itself what it expects to find.
+  items?: any[];
+  next?: string | null;
+} & Record<string, unknown>;
+
+type Sent = { body?: unknown; headers?: Record<string, string | undefined> };
+
+function createExample() {
+  const owned = createTestLibrary();
+  const logs: LogEntry[] = [];
+  let keys = 0;
+  const api = createApi({
+    instance: {
+      publicOrigin,
+      library: {
+        ...owned.ports,
+        catalogues: {
+          wikidata: createInMemoryCatalogue([record]),
+          tvmaze: createInMemoryCatalogue([], { id: 'tvmaze', isDown: true }),
+        },
+      },
+      // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
+      signIn: {
+        secrets: { hash: async (token: string) => token },
+        store: { findSession: async () => ({ id: 'session-1', updatedAt: new Date(0) }) },
+        now: () => new Date(0),
+      } as unknown as SignInPorts,
+      allowAttempt: async () => true,
+    },
+    log: (entry) => logs.push(entry),
+    now: () => 0,
+    newRequestId: () => 'request-1',
+  });
+
+  /** As the app sends it when signed in, but for the headers given. Undefined leaves one out. */
+  async function send(route: string, { body, headers }: Sent = {}) {
+    const [method = '', path = ''] = route.split(' ');
+    keys += 1;
+    const all = {
+      Cookie: '__Host-session=example',
+      ...(method !== 'GET' && {
+        Origin: publicOrigin,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': `key ${keys}`,
+      }),
+      ...headers,
+    };
+    const response = await api.request(path, {
+      method,
+      headers: Object.entries(all).flatMap(([name, value]): [string, string][] =>
+        value === undefined ? [] : [[name, value]],
+      ),
+      ...(body !== undefined && { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    const reply = (text.startsWith('{') ? JSON.parse(text) : {}) as Reply;
+    return { status: response.status, headers: response.headers, text, reply };
+  }
+  return { ...owned, api, logs, send };
+}
+
+let example: ReturnType<typeof createExample>;
+let titleId: string;
+/** What the library starts with: a film seen once, a suggestion of it, and a taste rule. */
+let known: { viewingId: string; suggestionId: string; changeId: string };
+
+beforeEach(async () => {
+  example = createExample();
+  titleId = (await example.addTitle()).id;
+  example.wait(1);
+  const suggested = await example.suggest([{ titleId, reason: 'It is set by the sea.' }]);
+  example.wait(1);
+  await example.log([{ titleId, watchedOn: '2026-12-01', datePrecision: 'day', rating: 8 }]);
+  const entry = await example.entry(titleId);
+  const [change] = await example.changes();
+  example.wait(1);
+  await example.rule({ kind: 'avoid', text: 'no prequels' });
+  example.wait(1);
+  known = {
+    viewingId: entry?.viewings[0]?.id ?? '',
+    suggestionId: acceptedIn(suggested).suggestion?.id ?? '',
+    changeId: change?.id ?? '',
+  };
+});
+
+/** A body that each route with one accepts, and whether the route needs a key. */
+const bodies: Record<string, { body: () => object; keyed: boolean }> = {
+  'POST /api/catalogue/search': { body: () => ({ text: 'lantern' }), keyed: false },
+  'POST /api/stubs/search': { body: () => ({ text: 'paper' }), keyed: false },
+  'PATCH /api/stubs': { body: () => ({ stubs: [{ titleId, rating: 9 }] }), keyed: true },
+  'POST /api/titles': { body: () => ({ kind: 'film', name: 'Lantern Bay' }), keyed: true },
+  'POST /api/titles/link': {
+    body: () => ({ titleId, provider: 'wikidata', externalId: 'Q900001' }),
+    keyed: false,
+  },
+  'POST /api/viewings': { body: () => ({ viewings: [{ titleId }] }), keyed: true },
+  'DELETE /api/viewings': { body: () => ({ viewingId: known.viewingId }), keyed: true },
+  'PATCH /api/suggestions': {
+    body: () => ({ suggestions: [{ suggestionId: known.suggestionId, outcome: 'accepted' }] }),
+    keyed: true,
+  },
+  'POST /api/taste-rules': { body: () => ({ kind: 'prefer', text: 'heists' }), keyed: true },
+  'POST /api/changes/undo': { body: () => ({ changeId: known.changeId }), keyed: true },
+};
+
+const lists = [
+  'GET /api/viewings',
+  'GET /api/suggestions/open',
+  'GET /api/taste-rules',
+  'GET /api/changes',
+];
+const reads = [...lists, 'GET /api/taste-profile', 'GET /api/titles/:id'];
+/** Tested with signing in, in scripts/sign-in. */
+const signInRoutes = /^\/api\/(auth|passkeys|sessions|sign-out)(\/|$)/;
+
+const routesOf = ({ api }: ReturnType<typeof createExample>) => [
+  ...new Set(
+    api.routes
+      .filter(({ path }) => !path.endsWith('/*'))
+      .map(({ method, path }) => `${method} ${path}`),
+  ),
+];
+
+describe('every route', () => {
+  test('under /api needs a session unless it is for signing in, and every write this origin', async () => {
+    const routes = routesOf(example).filter((route) => route !== 'GET /healthz');
+    expect(routes.length).toBeGreaterThan(Object.keys(bodies).length);
+    for (const route of routes) {
+      const [method = '', path = ''] = route.split(' ');
+      expect(path).toMatch(/^\/api\//);
+      const address = path.replace(/:\w+/g, nobody);
+      const methods = method === 'ALL' ? ['GET', 'POST'] : [method];
+      for (const each of methods) {
+        const anonymous = await example.send(`${each} ${address}`, {
+          headers: { Cookie: undefined },
+        });
+        if (!path.startsWith('/api/auth/')) {
+          expect([route, anonymous.status]).toEqual([route, 401]);
+          expect(anonymous.reply.error?.code).toBe('not_signed_in');
+        }
+        if (each === 'GET') continue;
+        for (const Origin of ['https://elsewhere.example', 'null', undefined]) {
+          const { status, reply } = await example.send(`${each} ${address}`, {
+            headers: { Origin },
+          });
+          expect([route, status, reply.error?.code]).toEqual([route, 403, 'wrong_origin']);
+        }
+      }
+    }
+  });
+
+  test('about the library is tested here', () => {
+    const own = routesOf(example).filter(
+      (route) => route !== 'GET /healthz' && !signInRoutes.test(route.split(' ')[1] ?? ''),
+    );
+    expect(own.sort()).toEqual([...Object.keys(bodies), ...reads].sort());
+  });
+});
+
+describe.each(Object.entries(bodies))('%s', (route, { body, keyed }) => {
+  test('does what it is asked, and its answer is never stored', async () => {
+    const { status, headers, reply } = await example.send(route, { body: body() });
+
+    expect([status, reply.error]).toEqual([200, undefined]);
+    expect(headers.get('Cache-Control')).toBe('no-store');
+    expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
+  test.each([
+    ['an unknown field', () => ({ body: { ...body(), extra: 1 } })],
+    ['no fields', () => ({ body: {} })],
+    ['a list', () => ({ body: [body()] })],
+    ['broken JSON', () => ({ body: '{"' })],
+    ['no body', () => ({})],
+    ['a form', () => ({ body: body(), headers: { 'Content-Type': 'text/plain' } })],
+  ])('refuses %s and writes nothing', async (name, sent) => {
+    // Every filter of a list may be left out.
+    if (name === 'no fields' && route === 'POST /api/stubs/search') return;
+    const before = await example.changes();
+
+    const { status, reply } = await example.send(route, sent());
+
+    expect([status, reply.error?.code]).toEqual([400, 'invalid_input']);
+    expect(await example.changes()).toEqual(before);
+  });
+
+  test('refuses a body that is too large', async () => {
+    const { status, reply } = await example.send(route, {
+      body: { ...body(), text: 'x'.repeat(100 * 1024) },
+    });
+
+    expect([status, reply.error?.code]).toEqual([413, 'too_large']);
+  });
+
+  test.runIf(keyed)('needs a key, and does a request that is sent again once', async () => {
+    const send = (key: string | undefined, sent = body()) =>
+      example.send(route, { body: sent, headers: { 'Idempotency-Key': key } });
+
+    expect((await send(undefined)).status).toBe(400);
+    expect((await send('x'.repeat(201))).status).toBe(400);
+    const sent = body();
+    const first = await send('one', sent);
+    const written = await example.changes();
+    const second = await send('one', sent);
+
+    expect(second.status).toBe(200);
+    expect(second.reply).toEqual({ ...first.reply, isRepeat: true });
+    expect(await example.changes()).toEqual(written);
+    const other = await example.send('POST /api/titles', {
+      body: { kind: 'series', name: 'Another' },
+      headers: { 'Idempotency-Key': 'one' },
+    });
+    expect([other.status, other.reply.error?.code]).toEqual([409, 'key_reused']);
+  });
+});
+
+describe('lists', () => {
+  test.each(lists)(
+    '%s gives pages that follow each other, and refuses what it does not know',
+    async (route) => {
+      await example.addTitle({ name: 'Second' }).then(async ({ id }) => {
+        await example.log([{ titleId: id, watchedOn: '2026-11-01', datePrecision: 'day' }]);
+        await example.suggest([{ titleId: id, reason: 'Why not.', despiteHistory: true }]);
+        await example.rule({ kind: 'prefer', text: 'heists' });
+      });
+
+      const first = await example.send(`${route}?limit=1`);
+      expect(first.reply.items).toHaveLength(1);
+      const after = encodeURIComponent(first.reply.next ?? '');
+      const second = await example.send(`${route}?limit=1&after=${after}`);
+      const all = await example.send(route);
+
+      expect(all.reply.items?.slice(0, 2)).toEqual([
+        ...(first.reply.items ?? []),
+        ...(second.reply.items ?? []),
+      ]);
+      expect(all.reply.next).toBeNull();
+      for (const query of ['limit=101', 'after=x', 'limit=1&limit=2', 'search=private']) {
+        const { status, reply } = await example.send(`${route}?${query}`);
+        expect([query, status, reply.error?.code]).toEqual([query, 400, 'invalid_input']);
+      }
+    },
+  );
+
+  test('stubs are filtered and paged by a body, which keeps the search out of the address', async () => {
+    const { id } = await example.addTitle({ name: 'Paper Harbour', kind: 'series' });
+    await example.update([{ titleId: id, status: 'want', tags: ['cosy'] }]);
+    const search = (body: object) => example.send('POST /api/stubs/search', { body });
+    const namesIn = ({ items }: Reply) => items?.map(({ title }) => title.name);
+
+    const first = (await search({ text: 'pap', limit: 1 })).reply;
+    expect(namesIn(first)).toEqual(['The Paper Lighthouse']);
+    const second = (await search({ text: 'pap', limit: 1, after: first.next })).reply;
+    expect(namesIn(second)).toEqual(['Paper Harbour']);
+    expect(second.next).toBeNull();
+    expect(namesIn((await search({ statuses: ['want'], tag: 'cosy' })).reply)).toEqual([
+      'Paper Harbour',
+    ]);
+    expect(namesIn((await search({ minRating: 8 })).reply)).toEqual(['The Paper Lighthouse']);
+    expect((await search({ limit: 101 })).status).toBe(400);
+    expect(JSON.stringify(example.logs)).not.toMatch(/pap|cosy/i);
+  });
+
+  test('taste rules that are not active are listed apart', async () => {
+    const { rule } = acceptedIn(await example.rule({ kind: 'avoid', text: 'gore', active: false }));
+
+    const { reply } = await example.send('GET /api/taste-rules?active=false');
+
+    expect(reply.items).toEqual([expect.objectContaining({ id: rule?.id, active: false })]);
+  });
+});
+
+describe('reading', () => {
+  test('a title comes with all there is about it, and its credits', async () => {
+    await example.send('POST /api/titles/link', {
+      body: { titleId, provider: 'wikidata', externalId: 'Q900001' },
+    });
+
+    const { status, reply } = await example.send(`GET /api/titles/${titleId}`);
+
+    expect(status).toBe(200);
+    expect(reply).toMatchObject({
+      title: { id: titleId, source: 'wikidata' },
+      stub: { titleId, rating: 8 },
+      viewings: [{ id: known.viewingId }],
+      suggestions: [{ id: known.suggestionId }],
+      credits: [{ name: 'Wikidata', url: 'https://www.wikidata.org/wiki/Q900001' }],
+    });
+  });
+
+  test.for([nobody, 'private-title'])('there is no title %s', async (id) => {
+    const { status, reply } = await example.send(`GET /api/titles/${id}`);
+
+    expect([status, reply.error?.code]).toEqual([404, 'not_found']);
+    expect(JSON.stringify(example.logs)).not.toContain(id);
+  });
+
+  test('the taste profile has the rules and what is liked', async () => {
+    const { status, reply } = await example.send('GET /api/taste-profile');
+
+    expect(status).toBe(200);
+    expect(reply).toMatchObject({
+      liked: { total: 1 },
+      rules: { items: [{ text: 'no prequels' }] },
+    });
+  });
+
+  test('a catalogue search names the one that is down, and what the library has', async () => {
+    await example.send('POST /api/titles/link', {
+      body: { titleId, provider: 'wikidata', externalId: 'Q900001' },
+    });
+
+    const { status, reply } = await example.send('POST /api/catalogue/search', {
+      body: { text: 'lantern' },
+    });
+
+    expect(status).toBe(200);
+    expect(reply).toMatchObject({
+      matches: [{ name: 'Lantern Bay', held: { titleId, status: 'watched' } }],
+      failures: [{ provider: 'tvmaze', reason: 'unavailable' }],
+    });
+    expect(JSON.stringify(example.logs)).not.toMatch(/lantern/i);
+  });
+});
+
+describe('writing', () => {
+  test('is recorded as done by the owner', async () => {
+    await example.send('PATCH /api/stubs', { body: { stubs: [{ titleId, rating: 9 }] } });
+    await example.send('POST /api/titles/link', {
+      body: { titleId, provider: 'wikidata', externalId: 'Q900001' },
+    });
+
+    const [linked, updated] = await example.changes();
+    for (const change of [linked, updated]) {
+      expect(change).toMatchObject({ actor: 'owner', clientName: null });
+    }
+  });
+
+  test('a key of the owner is not the same key of a connected app', async () => {
+    const stubs = [{ titleId, rating: 9 }];
+    const app = { actor: 'assistant', clientId: 'app', clientName: 'App', key: 'one' } as const;
+    await example.update([{ titleId, rating: 2 }], app);
+
+    const { status, reply } = await example.send('PATCH /api/stubs', {
+      body: { stubs },
+      headers: { 'Idempotency-Key': 'one' },
+    });
+
+    expect([status, reply.isRepeat]).toEqual([200, false]);
+    expect((await example.entry(titleId))?.stub?.rating).toBe(9);
+  });
+
+  test('a conflict answers with the record as it is now', async () => {
+    const seen = await example.entry(titleId).then((entry) => entry?.stub);
+    await example.update([{ titleId, rating: 3 }]);
+    const { stub } = (await example.entry(titleId)) ?? {};
+
+    const { status, reply } = await example.send('PATCH /api/stubs', {
+      body: { stubs: [{ titleId, seen: { id: seen?.id, version: seen?.version }, rating: 9 }] },
+    });
+
+    expect(status).toBe(409);
+    expect(reply.items).toEqual([
+      {
+        ok: false,
+        code: 'conflict',
+        message: 'The library has changed, so nothing was written.',
+        current: [{ entity: 'stub', record: JSON.parse(JSON.stringify(stub)) }],
+        blockedBy: null,
+      },
+    ]);
+    expect(example.logs.at(-1)).toMatchObject({ status: 409, errorCode: 'conflict' });
+  });
+
+  test('a batch says what became of each item, in order', async () => {
+    const { status, reply } = await example.send('POST /api/viewings', {
+      body: {
+        viewings: [
+          { titleId },
+          { titleId: nobody },
+          { titleId, seasonNumber: 1 },
+          { titleId, watchedOn: '2026-12-25', datePrecision: 'day' },
+        ],
+      },
+    });
+
+    expect(status).toBe(207);
+    expect(reply.items?.map((item) => item.code ?? item.outcome)).toEqual([
+      'saved',
+      'title_not_found',
+      'season_not_allowed',
+      'date_in_future',
+    ]);
+    expect(example.logs.at(-1)).not.toHaveProperty('errorCode');
+  });
+
+  test('a batch holds at most 25 items', async () => {
+    const viewings = Array(26).fill({ titleId });
+
+    const { status } = await example.send('POST /api/viewings', { body: { viewings } });
+
+    expect(status).toBe(400);
+  });
+
+  test.for([
+    ['POST /api/viewings', () => ({ viewings: [{ titleId: nobody }] }), 404, 'title_not_found'],
+    [
+      'POST /api/viewings',
+      () => ({ viewings: [{ titleId, watchedOn: '2026-12-25', datePrecision: 'day' }] }),
+      422,
+      'date_in_future',
+    ],
+    ['DELETE /api/viewings', () => ({ viewingId: nobody }), 404, 'viewing_not_found'],
+    [
+      'POST /api/titles',
+      () => ({ kind: 'film', name: 'the paper lighthouse' }),
+      409,
+      'title_exists',
+    ],
+    ['POST /api/changes/undo', () => ({ changeId: nobody }), 404, 'change_not_found'],
+  ] as const)(
+    '%s with one item answers with its status: %i',
+    async ([route, body, status, code]) => {
+      const sent = await example.send(route, { body: body() });
+
+      expect([sent.status, sent.reply.items?.[0]?.code]).toEqual([status, code]);
+      expect(sent.reply.items?.[0]?.message).toEqual(expect.any(String));
+    },
+  );
+
+  test('what was just saved can be undone by its write ID', async () => {
+    const before = await example.entry(titleId);
+    const saved = await example.send('POST /api/viewings', { body: { viewings: [{ titleId }] } });
+
+    const { status } = await example.send('POST /api/changes/undo', {
+      body: { writeId: saved.reply.items?.[0]?.writeId },
+    });
+
+    expect(status).toBe(200);
+    expect((await example.entry(titleId))?.viewings).toEqual(before?.viewings);
+  });
+
+  test('linking says what is in the way', async () => {
+    const link = (body: object) =>
+      example.send('POST /api/titles/link', {
+        body: { titleId, provider: 'wikidata', externalId: 'Q900001', ...body },
+      });
+
+    const missing = await link({ externalId: 'Q900009' });
+    expect([missing.status, missing.reply.error?.code]).toEqual([404, 'no_record']);
+    const down = await link({ provider: 'tvmaze', externalId: '1' });
+    expect([down.status, down.reply.error]).toEqual([
+      502,
+      {
+        code: 'provider_failed',
+        message: 'The catalogue did not answer. Try again in a few minutes.',
+        provider: 'tvmaze',
+        reason: 'unavailable',
+      },
+    ]);
+    await link({});
+    const { id: other } = await example.addTitle({ name: 'Another' });
+    const held = await link({ titleId: other });
+    expect([held.status, held.reply.error?.code, held.reply.error?.titleId]).toEqual([
+      409,
+      'held_by_another',
+      titleId,
+    ]);
+    expect(example.logs.at(-1)).toMatchObject({ errorCode: 'held_by_another' });
+    expect((await link({ provider: 'tmdb' })).status).toBe(400);
+  });
+});

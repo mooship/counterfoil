@@ -1,0 +1,32 @@
+import { hc } from 'hono/client';
+import type { Api, ApiError } from '#api/client-type.ts';
+import { unanswered } from './unanswered.ts';
+
+type Unanswered = { code: keyof typeof unanswered; message: string };
+type ErrorOf<Body> = Body extends { error: infer Known } ? Known : never;
+
+export type Answer<Body> =
+  | { ok: true; value: Exclude<Body, { error: unknown }> }
+  | { ok: false; error: ErrorOf<Body> | ApiError | Unanswered };
+
+/** Every request there is about the library, to be sent through `ask`. */
+export const api = hc<Api>('/api');
+
+const failed = (code: keyof typeof unanswered) =>
+  ({ ok: false, error: { code, message: unanswered[code] } }) as const;
+
+/**
+ * Waits for an answer and never throws. A write that was refused is an answer too: its
+ * items say what became of them, with the records as they are now.
+ */
+export async function ask<Reply extends { json(): Promise<unknown> }>(
+  request: Promise<Reply>,
+): Promise<Answer<Awaited<ReturnType<Reply['json']>>>> {
+  const response = await request.catch(() => null);
+  if (!response) return failed('unreachable');
+  // Something in front of the server may answer for it, with a page of its own.
+  const body = await response.json().catch(() => null);
+  if (typeof body !== 'object' || body === null) return failed('bad_answer');
+  const answer = 'error' in body ? { ok: false, error: body.error } : { ok: true, value: body };
+  return answer as Answer<Awaited<ReturnType<Reply['json']>>>;
+}

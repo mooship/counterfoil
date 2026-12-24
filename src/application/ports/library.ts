@@ -1,9 +1,9 @@
 import type { Change } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
-import type { Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
+import type { StubFilter } from '#domain/stub-filter.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
-import type { ExternalId, Title, TitleKind } from '#domain/title.ts';
+import type { ExternalId, Title } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { Page, PageRequest } from './page.ts';
 
@@ -13,24 +13,6 @@ export type LibraryEntry = {
   stub: Stub | null;
   viewings: Viewing[];
   suggestions: Suggestion[];
-};
-
-export type StubFilter = {
-  /**
-   * Words to find in names, reactions and tags, the last of which may be unfinished.
-   * Blank text filters nothing, and text with no letters or digits finds nothing.
-   */
-  text?: string | undefined;
-  statuses?: readonly Status[] | undefined;
-  kind?: TitleKind | undefined;
-  minRating?: number | undefined;
-  maxRating?: number | undefined;
-  genre?: string | undefined;
-  tag?: string | undefined;
-  language?: string | undefined;
-  /** Finds stubs with a dated viewing between these days, which are included. */
-  watchedFrom?: string | undefined;
-  watchedTo?: string | undefined;
 };
 
 export type ListedStub = { title: Title; stub: Stub; lastWatchedOn: string | null };

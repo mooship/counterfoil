@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { createInMemoryStorage } from '#application/in-memory/storage.ts';
 import type { KeyedRequest, SaveResult } from '#application/ports/library.ts';
 import { MAX_NAME_MATCHES } from '#application/ports/library.ts';
-import { MAX_PAGE_SIZE, type Page, type PageRequest } from '#application/ports/page.ts';
+import type { Page, PageRequest } from '#application/ports/page.ts';
+import { MAX_PAGE_SIZE } from '#domain/page.ts';
 import { idSchema } from '#domain/record.ts';
 import { createExamples, saveAll } from './examples.ts';
 import {

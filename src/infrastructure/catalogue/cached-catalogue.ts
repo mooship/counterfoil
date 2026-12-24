@@ -4,8 +4,8 @@ import type {
   CatalogueCandidate,
   CatalogueProvider,
   CatalogueTitle,
-  ProviderId,
 } from '#application/ports/catalogue-provider.ts';
+import type { ProviderId } from '#domain/catalogue.ts';
 import { titleSchema } from '#domain/title.ts';
 import { isTvmazeImage } from './tvmaze-image.ts';
 

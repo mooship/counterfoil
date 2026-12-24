@@ -1,10 +1,11 @@
 import { and, desc, eq, gte, inArray, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import type { Library, ListedStub, StubFilter } from '#application/ports/library.ts';
+import type { Library, ListedStub } from '#application/ports/library.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import { wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
+import type { StubFilter } from '#domain/stub-filter.ts';
 import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
 import { stubColumns, titleColumns, valuesOf } from './columns.ts';

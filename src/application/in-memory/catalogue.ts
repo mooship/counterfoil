@@ -1,9 +1,9 @@
+import type { ProviderId } from '#domain/catalogue.ts';
 import { nameKey } from '#domain/search-text.ts';
 import {
   CatalogueError,
   type CatalogueProvider,
   type CatalogueTitle,
-  type ProviderId,
 } from '../ports/catalogue-provider.ts';
 
 /** What tests of the use cases look titles up in. It keeps the same contract as the real ones. */

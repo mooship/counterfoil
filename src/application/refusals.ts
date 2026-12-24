@@ -1,4 +1,5 @@
 import type { RefusalCode } from '#domain/item-reply.ts';
+import type { LinkResult } from './link-title.ts';
 
 /**
  * What each refusal means and what to do next, shared by the API and MCP. Like the
@@ -79,4 +80,18 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     nextStep:
       'Undo the newer change first, or answer the open suggestion that is in the way, if that is what the owner wants.',
   },
+};
+
+export type LinkProblem = Extract<LinkResult, { ok: false }>['problem'];
+
+/** Why a title was not linked to a catalogue record. */
+export const linkProblems: Record<LinkProblem, string> = {
+  no_title: 'No title in the library has this ID.',
+  no_record: 'The catalogue has no film or series with this ID.',
+  already_linked: 'This title is linked to another record of this catalogue already.',
+  kind_differs: 'One of the two is a film and the other a series.',
+  imdb_differs: 'The two have different IMDb IDs, so they are not the same title.',
+  held_by_another: 'Another title in the library is this one already.',
+  conflict: 'The title has changed, so nothing was written.',
+  provider_failed: 'The catalogue did not answer. Try again in a few minutes.',
 };

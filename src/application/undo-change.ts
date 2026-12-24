@@ -1,6 +1,7 @@
 import { type Change, recordIdOf } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
-import type { UndoChange } from '#domain/undo-change.ts';
+import { MAX_PAGE_SIZE } from '#domain/page.ts';
+import type { Undo } from '#domain/undo-change.ts';
 import { seasonFitsKind } from '#domain/viewing.ts';
 import { activeRules } from './active-rules.ts';
 import {
@@ -14,7 +15,6 @@ import {
 import { canonicalJson } from './canonical-json.ts';
 import type { ChangeLog, RecordedChange } from './ports/change-log.ts';
 import type { LibraryEntry } from './ports/library.ts';
-import { MAX_PAGE_SIZE } from './ports/page.ts';
 import type { Taste } from './ports/taste.ts';
 import { recordIn } from './writes.ts';
 
@@ -135,24 +135,28 @@ function reversalOf({ before }: Change, now: LibraryRecord | null) {
   return { before: now?.record ?? null, after };
 }
 
+/** Every change of the write that is to be undone. */
+async function changesOf(input: Undo, changeLog: ChangeLog): Promise<RecordedChange[]> {
+  if ('writeId' in input) return changeLog.findWrite(input.writeId);
+  const found = await changeLog.findChange(input.changeId);
+  if (!found) return [];
+  // A change from before write IDs stands alone.
+  return found.writeId === null ? [found] : changeLog.findWrite(found.writeId);
+}
+
 /**
  * Puts back what one write changed, all of it or nothing. It refuses if a record is no
  * longer as that write left it, or if something newer hangs on what would go. An undo is
  * a write like any other, so it can be undone too.
  */
-export function undoChange(
-  ports: UndoPorts,
-  input: UndoChange,
-  sender: Sender,
-): Promise<RequestResult> {
+export function undoChange(ports: UndoPorts, input: Undo, sender: Sender): Promise<RequestResult> {
   const { changeLog } = ports;
   const request = { operation: 'undo_change', input, sender };
   return answerRequest(ports, request, async (make) => {
-    const found = await changeLog.findChange(input.changeId);
+    const changes = await changesOf(input, changeLog);
+    const found =
+      'changeId' in input ? changes.find(({ id }) => id === input.changeId) : changes[0];
     if (!found) return [{ reply: refuse('change_not_found') }];
-    // A change from before write IDs stands alone.
-    const changes: RecordedChange[] =
-      found.writeId === null ? [found] : await changeLog.findWrite(found.writeId);
 
     const titleIds = [...new Set(changes.flatMap(titleIdOf))];
     const entries = (await ports.library.findEntries(titleIds)).flatMap((entry) => entry ?? []);

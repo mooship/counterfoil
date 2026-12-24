@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageInAddressSchema } from './page.ts';
 import { recordSchema, textSchema } from './record.ts';
 
 export const tasteRuleKindSchema = z.enum(['avoid', 'prefer']);
@@ -13,3 +14,11 @@ export const tasteRuleSchema = recordSchema.extend({
   active: z.boolean(),
 });
 export type TasteRule = z.infer<typeof tasteRuleSchema>;
+
+/** In an address, where true and false are text. */
+export const tasteRulesInAddressSchema = pageInAddressSchema.extend({
+  active: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((text) => text === 'true'),
+});

@@ -41,6 +41,17 @@ const made = () => ({
   updatedAt: library.ports.now(),
 });
 
+test('a write is undone by its own ID too, and an ID that no write has is refused', async () => {
+  const before = await library.entry(titleId);
+  const { writeId } = acceptedIn(await library.log([{ titleId, rating: 8 }]));
+
+  expect(codesIn(await library.undoWrite(writeId))).toEqual(['saved']);
+
+  expect(await library.entry(titleId)).toEqual(before);
+  expect(codesIn(await library.undoWrite(writeId))).toEqual(['already_undone']);
+  expect(codesIn(await library.undoWrite(titleId))).toEqual(['change_not_found']);
+});
+
 test('one change undoes all that was written with it, and is recorded itself', async () => {
   await library.update([{ titleId, status: 'want', tags: ['cosy'] }]);
   const before = await library.entry(titleId);
