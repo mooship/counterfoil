@@ -132,6 +132,45 @@ export function createInstance(d1: D1Database, options: { token?: string; origin
 
 export type Instance = ReturnType<typeof createInstance>;
 
+/**
+ * Puts a passkey and a session for it straight into the database, for tests that are
+ * about what comes after. Returns the cookie of the session.
+ */
+export async function seedPasskey(
+  d1: D1Database,
+  device: Authenticator,
+  { name, now }: { name: string; now: number },
+) {
+  const challenge = 'AAAA';
+  const ceremony = createPasskeyCeremony({ instanceName: 'Stubs', publicOrigin });
+  const passkey = await ceremony.checkNew(device.make({ challenge }), challenge);
+  if (!passkey) throw new Error('The device made no good passkey');
+  const secrets = createSecrets(setupToken);
+  const token = secrets.newToken();
+  await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO passkeys (id, name, credential_id, public_key, counter, transports, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 0, '[]', ?, ?)`,
+      )
+      .bind(`passkey ${name}`, name, passkey.credentialId, passkey.publicKey, now, now),
+    d1
+      .prepare(
+        `INSERT INTO sessions (id, token_hash, passkey_id, expires_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        `session ${name}`,
+        await secrets.hash(token),
+        `passkey ${name}`,
+        now + 24 * 60 * 60 * 1000,
+        now,
+        now,
+      ),
+  ]);
+  return { id: `passkey ${name}`, cookie: `__Host-session=${token}` };
+}
+
 export function cookieFrom(response: Response): string {
   return response.headers.get('Set-Cookie')?.split(';')[0] ?? '';
 }

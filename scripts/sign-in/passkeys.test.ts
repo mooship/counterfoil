@@ -1,8 +1,15 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
 import { watch } from '../storage/watched-d1.ts';
 import type { Authenticator } from './authenticator.ts';
-import { createInstance, errorCode, type Instance, newDevice, openDatabase } from './instance.ts';
+import {
+  createInstance,
+  errorCode,
+  type Instance,
+  newDevice,
+  openDatabase,
+  seedPasskey,
+} from './instance.ts';
 
 let database: Awaited<ReturnType<typeof openDatabase>>;
 let instance: Instance;
@@ -19,9 +26,11 @@ beforeEach(async () => {
   await database.empty();
   instance = createInstance(database.d1);
   phone = newDevice();
-  await instance.setUp(phone, 'Phone');
-  cookie = await instance.signIn(phone);
+  ({ cookie } = await seed(phone, 'Phone'));
 });
+
+const seed = (device: Authenticator, name: string) =>
+  seedPasskey(database.d1, device, { name, now: instance.now() });
 
 const add = (device: Authenticator, name: string) =>
   instance.addPasskey(cookie, phone, device, name);
@@ -67,9 +76,12 @@ test('another passkey can be added while signed in, and signs in too', async () 
   ]);
 });
 
-test('a passkey cannot be added twice, or in the name of another session', async () => {
+test('a passkey cannot be added twice', async () => {
   expect(await errorCode(await add(phone, 'Again'))).toBe('passkey_refused');
+  expect(await list()).toHaveLength(1);
+});
 
+test('a passkey asked for in one session cannot be added in another', async () => {
   const other = await instance.signIn(phone);
   const asked = await askToAdd(other);
   const response = await instance.send('POST', '/api/passkeys', {
@@ -91,9 +103,7 @@ test('a name that is empty or a field that is unknown is refused', async () => {
 
 test('deleting a passkey needs a fresh check, and ends its sessions', async () => {
   const laptop = newDevice();
-  await add(laptop, 'Laptop');
-  const laptopCookie = await instance.signIn(laptop);
-  const id = await idOf('Laptop');
+  const { id, cookie: laptopCookie } = await seed(laptop, 'Laptop');
 
   const unconfirmed = await instance.send('DELETE', `/api/passkeys/${id}`, { cookie, body: {} });
   expect(await errorCode(unconfirmed)).toBe('invalid_input');
@@ -113,11 +123,10 @@ test('deleting a passkey needs a fresh check, and ends its sessions', async () =
 });
 
 test('a check asked for in one session does not confirm in another', async () => {
-  await add(newDevice(), 'Laptop');
-  const other = await instance.signIn(phone);
+  const { id, cookie: other } = await seed(newDevice(), 'Laptop');
   const asked = await instance.askFor('/api/passkeys/deletion-options', { cookie: other });
 
-  const response = await instance.send('DELETE', `/api/passkeys/${await idOf('Laptop')}`, {
+  const response = await instance.send('DELETE', `/api/passkeys/${id}`, {
     cookie,
     body: { proof: phone.prove(asked) },
   });
@@ -125,17 +134,18 @@ test('a check asked for in one session does not confirm in another', async () =>
   expect(await errorCode(response)).toBe('passkey_refused');
 });
 
-test('the last passkey stays, even when two are deleted at once', async () => {
-  expect(await errorCode(await remove(await idOf('Phone')))).toBe('last_passkey');
+test('the last passkey stays', async () => {
+  expect(await errorCode(await remove('passkey Phone'))).toBe('last_passkey');
   expect(await errorCode(await remove('unknown'))).toBe('not_found');
+});
 
+test('one passkey stays, even when the last two are deleted at once', async () => {
   const laptop = newDevice();
-  await add(laptop, 'Laptop');
-  const laptopCookie = await instance.signIn(laptop);
-  const [phoneId, laptopId] = [await idOf('Phone'), await idOf('Laptop')];
+  const { id, cookie: laptopCookie } = await seed(laptop, 'Laptop');
+
   const responses = await Promise.all([
-    remove(laptopId, phone, cookie),
-    remove(phoneId, laptop, laptopCookie),
+    remove(id, phone, cookie),
+    remove('passkey Phone', laptop, laptopCookie),
   ]);
 
   expect(responses.filter(({ status }) => status === 204)).toHaveLength(1);
@@ -201,7 +211,7 @@ test('a borrowed session cannot add a passkey without the owner', async () => {
 test('a session that has expired is not listed', async () => {
   await instance.signIn(phone);
   await database.d1
-    .prepare('UPDATE sessions SET expires_at = ? WHERE id = (SELECT max(id) FROM sessions)')
+    .prepare("UPDATE sessions SET expires_at = ? WHERE id <> 'session Phone'")
     .bind(instance.now())
     .run();
 
@@ -210,46 +220,51 @@ test('a session that has expired is not listed', async () => {
   expect(((await response.json()) as { sessions: unknown[] }).sessions).toHaveLength(1);
 });
 
-test.for([
+describe.for([
   ['is revoked', 'DELETE FROM sessions'],
   ['expires', 'UPDATE sessions SET expires_at = 1'],
-] as const)(
-  'nothing more is done for a session that %s while it is being served',
-  async ([, end]) => {
-    await add(newDevice(), 'Laptop');
-    const laptopId = await idOf('Laptop');
-    const names = async () => {
-      const { results } = await database.d1.prepare('SELECT name FROM passkeys ORDER BY id').all();
-      return results.map((row) => row['name']);
-    };
+] as const)('for a session that %s while it is being served', ([, end]) => {
+  let laptopId: string;
+  let sendLate: Instance['send'];
+
+  beforeEach(async () => {
+    ({ id: laptopId } = await seed(newDevice(), 'Laptop'));
     const watched = watch(database.d1);
-    const on = createInstance(watched.d1);
-    // The first batch records the use of a challenge, which is after the session was looked up.
-    const endFirst = () =>
+    sendLate = (...request) => {
+      // The first batch records the use of a challenge, which is after the session was looked up.
       watched.interruptNextBatch(async () => {
         await database.d1.prepare(end).run();
       });
+      return createInstance(watched.d1).send(...request);
+    };
+  });
 
-    const asked = await askToAdd(cookie);
-    endFirst();
-    const added = await on.send('POST', '/api/passkeys', {
+  const count = () => database.d1.prepare('SELECT count(*) AS n FROM passkeys').first<number>('n');
+
+  test('no passkey is added', async () => {
+    const answer = newDevice().make(await askToAdd(cookie));
+
+    const response = await sendLate('POST', '/api/passkeys', {
       cookie,
-      body: { name: 'Too late', answer: newDevice().make(asked) },
+      body: { name: 'Too late', answer },
     });
-    expect(added.status).toBe(403);
 
-    cookie = await instance.signIn(phone);
-    const proof = phone.prove(await instance.askFor('/api/passkeys/deletion-options', { cookie }));
-    endFirst();
-    const deleted = await on.send('DELETE', `/api/passkeys/${laptopId}`, {
+    expect(await errorCode(response)).toBe('passkey_refused');
+    expect(await count()).toBe(2);
+  });
+
+  test('no passkey is deleted', async () => {
+    const asked = await instance.askFor('/api/passkeys/deletion-options', { cookie });
+
+    const response = await sendLate('DELETE', `/api/passkeys/${laptopId}`, {
       cookie,
-      body: { proof },
+      body: { proof: phone.prove(asked) },
     });
-    expect(await errorCode(deleted)).toBe('not_signed_in');
 
-    expect(await names()).toEqual(['Phone', 'Laptop']);
-  },
-);
+    expect(await errorCode(response)).toBe('not_signed_in');
+    expect(await count()).toBe(2);
+  });
+});
 
 test('a session that has ended can neither end another nor be renewed', async () => {
   await instance.signIn(phone);
@@ -270,9 +285,9 @@ test('a session that has ended can neither end another nor be renewed', async ()
 });
 
 test('a passkey can be deleted from its own session, which ends', async () => {
-  await add(newDevice(), 'Laptop');
+  await seed(newDevice(), 'Laptop');
 
-  expect((await remove(await idOf('Phone'))).status).toBe(204);
+  expect((await remove('passkey Phone')).status).toBe(204);
 
   expect((await instance.send('GET', '/api/passkeys', { cookie })).status).toBe(401);
 });
