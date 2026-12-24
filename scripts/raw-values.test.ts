@@ -44,7 +44,10 @@ test.for([
 
 test('only themes and media queries contain raw colours, sizes and durations', () => {
   const files = globSync('src/client/**/*.{ts,tsx}').filter(
-    (file) => !/\/design\/(themes\/|media\.ts)|\.test\.tsx?$/.test(file),
+    (file) =>
+      !file.startsWith('src/client/design/themes/') &&
+      file !== 'src/client/design/media.ts' &&
+      !/\.test\.tsx?$/.test(file),
   );
   const offenders = files.flatMap((file) =>
     rawValuesIn(readFileSync(file, 'utf8')).map((line) => `${file}: ${line.trim()}`),
