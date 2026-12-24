@@ -317,3 +317,71 @@ export const titleSearchRows = sqliteTable(
   },
   (table) => [uniqueIndex('title_search_rows_title_id').on(table.titleId)],
 );
+
+/*
+ * Signing in. None of these tables ever reaches `changes`, an export or a backup.
+ */
+
+export const passkeys = sqliteTable(
+  'passkeys',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    credentialId: text('credential_id').notNull(),
+    /** Base64url, because D1 has no one way to return a blob. */
+    publicKey: text('public_key').notNull(),
+    counter: integer('counter').notNull(),
+    transports: text('transports', { mode: 'json' }).$type<string[]>().notNull(),
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex('passkeys_credential_id').on(table.credentialId),
+    check('passkeys_counter', wholeNumber(table.counter, sql`>= 0`)),
+    check('passkeys_transports', sql`json_valid(${table.transports})`),
+  ],
+);
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: id(),
+    tokenHash: text('token_hash').notNull(),
+    passkeyId: text('passkey_id')
+      .notNull()
+      .references(() => passkeys.id),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex('sessions_token_hash').on(table.tokenHash),
+    index('sessions_passkey_id').on(table.passkeyId),
+  ],
+);
+
+/** Only those answered with a good passkey, kept until they would have expired. */
+export const usedChallenges = sqliteTable(
+  'used_challenges',
+  {
+    challenge: text('challenge').primaryKey(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index('used_challenges_expires_at').on(table.expiresAt)],
+);
+
+/** Kept for good, so that a token works once, whatever becomes of the passkey it enrolled. */
+export const usedSetupTokens = sqliteTable('used_setup_tokens', {
+  tokenHash: text('token_hash').primaryKey(),
+  createdAt: createdAt(),
+});
+
+/** One row at most, which the owner writes by hand to recover access (docs/recovering-access.md). */
+export const setupReopenings = sqliteTable(
+  'setup_reopenings',
+  { id: id(), createdAt: createdAt() },
+  (table) => [
+    check('setup_reopenings_id', oneOf(table.id, ['reopened'])),
+    check('setup_reopenings_created_at', wholeNumber(table.createdAt, sql`>= 0`)),
+  ],
+);

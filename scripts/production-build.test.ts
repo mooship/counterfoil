@@ -1,16 +1,18 @@
 import { execFileSync } from 'node:child_process';
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { type Browser, chromium, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createTestHarness, experimental_readRawConfig, type TestHarness } from 'wrangler';
 import { securityHeaders } from '#api/security-headers.ts';
+import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
 
 const vars = {
   INSTANCE_NAME: 'Stubs',
   PUBLIC_ORIGIN: 'https://stubs.example',
   CONTACT_URL: 'https://stubs.example/contact',
   WEB_ANALYTICS: 'off',
-  SETUP_TOKEN: 'an-invented-token-of-32-characters',
+  SETUP_TOKEN: 'an+invented+setup+token+for+the+tests+00001=',
 };
 
 let folder: string;
@@ -32,10 +34,15 @@ async function serve(name: string, vars: Record<string, string>): Promise<TestHa
       ...rawConfig,
       main: resolve('src/worker.ts'),
       assets: { ...rawConfig.assets, directory: resolve(folder, 'client') },
+      d1_databases: rawConfig.d1_databases?.map((database) => ({
+        ...database,
+        migrations_dir: resolve('migrations'),
+      })),
     }),
   );
   const harness = createTestHarness({ workers: [{ configPath, vars }] });
   await harness.listen();
+  await harness.getWorker().applyD1Migrations('DB');
   return harness;
 }
 
@@ -91,9 +98,18 @@ test('loads fonts from this site only', () => {
   expect(css.join('')).not.toMatch(/url\(["']?(https?:)?\/\//);
 });
 
+test.for(['/api', '/api/missing', '/api/passkeys'])(
+  '%s is private, and does not say whether it exists',
+  async (path) => {
+    const response = await server.fetch(path);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ error: { code: 'not_signed_in' } });
+  },
+);
+
 test.for([
-  '/api',
-  '/api/missing',
+  '/api/auth/missing',
   '/mcp',
   '/mcp/x',
   '/authorize',
@@ -169,4 +185,94 @@ test('an invalid configuration refuses every request to the Worker without revea
   await expect.poll(() => JSON.stringify(misconfigured.getLogs())).toContain('PUBLIC_ORIGIN');
   expect(JSON.stringify(misconfigured.getLogs())).not.toContain('private-value');
   await misconfigured.close();
+});
+
+test('the setup page is never stored, or changed on its way', async () => {
+  const { headers } = await server.fetch('/setup');
+
+  expect(headers.get('Cache-Control')).toBe('no-store, no-transform');
+});
+
+test('sign-in attempts are limited', async () => {
+  const limit = 20;
+  const attempt = async () => {
+    const response = await server.fetch('/api/auth/missing', {
+      method: 'POST',
+      headers: { Origin: vars.PUBLIC_ORIGIN },
+    });
+    return response.status;
+  };
+
+  const statuses = [];
+  // One more than two minutes allow, in case a new minute starts on the way.
+  while (statuses.length <= 2 * limit) statuses.push(await attempt());
+
+  // The tests above may have used up a few.
+  expect(statuses.slice(0, limit / 2)).toEqual(Array(limit / 2).fill(404));
+  expect(statuses).toContain(429);
+});
+
+describe('in a browser', () => {
+  let signInServer: TestHarness;
+  let browser: Browser;
+
+  beforeAll(async () => {
+    signInServer = await serve('sign-in', vars);
+    browser = await chromium.launch();
+  }, 30_000);
+
+  afterAll(async () => {
+    await browser.close();
+    await signInServer.close();
+  });
+
+  async function fillInSetup(page: Page, name: string) {
+    await page.goto(`${vars.PUBLIC_ORIGIN}/setup`);
+    await page.getByLabel('Setup token').fill(vars.SETUP_TOKEN);
+    await page.getByLabel('Name for this passkey').fill(name);
+    await page.getByRole('button', { name: 'Add passkey' }).click();
+  }
+
+  test('the owner adds the first passkey, signs in, stays signed in and signs out', async () => {
+    const { page, addresses, problems } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+    await addVirtualAuthenticator(page);
+
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign out' }).waitFor();
+
+    expect(await page.context().cookies()).toEqual([
+      expect.objectContaining({
+        name: '__Host-session',
+        domain: 'stubs.example',
+        path: '/',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Lax',
+      }),
+    ]);
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).waitFor();
+
+    expect(await page.context().cookies()).toEqual([]);
+    expect(addresses.join(' ')).not.toContain(vars.SETUP_TOKEN);
+    await expect.poll(() => JSON.stringify(signInServer.getLogs())).toContain('/api/sign-out');
+    expect(JSON.stringify(signInServer.getLogs())).not.toMatch(
+      /invented\+setup\+token|stubs\.example/,
+    );
+    // Asking whether anyone is signed in is answered with 401, which Chromium reports as an error.
+    expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
+  }, 30_000);
+
+  test('setup is closed to the next browser, even with the token', async () => {
+    const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+
+    await fillInSetup(page, 'Another phone');
+
+    await page.getByText('Setup is closed, or the token is not right.').waitFor();
+  });
 });
