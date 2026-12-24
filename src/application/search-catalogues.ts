@@ -1,6 +1,7 @@
 import { type ExternalId, externalIdKey } from '#domain/title.ts';
 import { askCatalogue } from './ask-catalogue.ts';
 import { type Credit, combinedSource, creditsOf, PRECEDENCE } from './credits.ts';
+import { imdbIdsDisagree } from './imdb-disagreement.ts';
 import type {
   CatalogueCandidate,
   CatalogueFailureReason,
@@ -39,8 +40,9 @@ function sharesId(one: CatalogueCandidate, other: CatalogueCandidate, onlyTheirO
 
 /**
  * Records are one title only if they are of one kind and share an external ID, never
- * because their names agree. Those that name one another's own ID are joined first,
- * and only then those that share a third one, such as IMDb's.
+ * because their names agree, and never if their IMDb IDs disagree. A record that holds
+ * the other's own ID is joined first, and only then one that shares a third, such as
+ * IMDb's.
  */
 function grouped(found: readonly Found[]): Group[] {
   const groups: Group[] = [];
@@ -51,7 +53,11 @@ function grouped(found: readonly Found[]): Group[] {
         const group = groups.find(
           (members) =>
             members[0].record.kind === each.record.kind &&
-            !members.some(({ record }) => record.source === provider) &&
+            !members.some(
+              ({ record }) =>
+                record.source === provider ||
+                imdbIdsDisagree(record.externalIds, each.record.externalIds),
+            ) &&
             members.some(({ record }) => sharesId(record, each.record, onlyTheirOwn)),
         );
         group?.push(each);

@@ -127,7 +127,8 @@ describe('linking a manual title', () => {
   });
 
   test('never changes what the owner typed', async () => {
-    const { add, link } = await setUp();
+    const ids = [...record.externalIds, { provider: 'tvmaze', externalId: '900001' }];
+    const { add, link } = await setUp({ records: [{ ...record, externalIds: ids }] });
     const typed = {
       name: 'My lighthouse film',
       originalName: 'Mine',
@@ -138,7 +139,8 @@ describe('linking a manual title', () => {
       overview: 'The one with the lamp.',
       imageRef: 'mine/1',
       genres: ['rainy day'],
-      externalIds: [{ provider: 'imdb', externalId: 'tt0000009' }],
+      // Not IMDb's: a record that disagrees about that one is refused.
+      externalIds: [{ provider: 'tvmaze', externalId: '9' }],
     };
     const title = await add({ ...typed, alternativeNames: ['The lamp one'] });
 
@@ -150,7 +152,8 @@ describe('linking a manual title', () => {
         ...typed,
         alternativeNames: ['The lamp one', 'The Paper Lighthouse', 'Kami no Tōdai', 'Paper Light'],
         externalIds: [
-          { provider: 'imdb', externalId: 'tt0000009' },
+          { provider: 'imdb', externalId: 'tt9900001' },
+          { provider: 'tvmaze', externalId: '9' },
           { provider: 'wikidata', externalId: 'Q900001' },
         ],
       },
@@ -387,4 +390,17 @@ test('takes no more genres than a title can hold', async () => {
   await link({ titleId: title.id });
 
   expect((await stored(title.id))?.genres).toEqual(genres.slice(0, 20));
+});
+
+test.each([
+  ['the ID was not yet there', []],
+  ['the title already held the ID', [{ provider: 'wikidata', externalId: 'Q900001' }]],
+])('refuses a record with another IMDb ID, when %s', async (_case, held) => {
+  const { add, link, stored } = await setUp();
+  const title = await add({
+    externalIds: [{ provider: 'imdb', externalId: 'tt9900002' }, ...held],
+  });
+
+  expect(await link({ titleId: title.id })).toEqual({ ok: false, problem: 'imdb_differs' });
+  expect(await stored(title.id)).toEqual(title);
 });

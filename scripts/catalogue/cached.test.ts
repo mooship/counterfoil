@@ -113,10 +113,11 @@ test('never answers one question with the answer to another', async () => {
 
 test('keeps providers apart in one cache', async () => {
   const { catalogue, cache } = setUp();
-  await catalogue.search({ text: 'lighthouse' }, signal);
+  // An empty answer would pass any check made on reading, so only the key can tell.
   const wikidata = withCache(createInMemoryCatalogue([], { id: 'wikidata' }), cache);
 
   expect(await wikidata.search({ text: 'lighthouse' }, signal)).toEqual([]);
+  expect(await catalogue.search({ text: 'lighthouse' }, signal)).toHaveLength(1);
 });
 
 test('puts no search text in a key', async () => {

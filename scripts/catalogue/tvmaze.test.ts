@@ -182,6 +182,21 @@ describe('a series from TVmaze', () => {
     expect(title?.overview).toMatch(/^Ignore this a/);
   });
 
+  test.each([
+    ['Ann&#39;s caf&eacute; &#x2014; &ldquo;open&rdquo;&hellip;', "Ann's café — “open”…"],
+    ['2 &lt; 3 &gt; 1', '2 < 3 > 1'],
+    // Read once: what was written as an entity stays one.
+    ['&amp;lt;b&amp;gt; &amp;#39;', '&lt;b&gt; &#39;'],
+    // Nothing that is decoded is left as markup, or as a character that cannot be seen.
+    ['a &lt;script&gt;b&lt;/script&gt; &#60;!-- c --&#x3E; d', 'a b d'],
+    ['a&#x202E;b&#8203;c&#0;d', 'abc d'],
+    ['&unknown; &#1114112; &#x;', '&unknown; &#1114112; &#x;'],
+  ])('reads the entities in a summary: %s', async (summary, overview) => {
+    const { title } = await lookUp({ ...full, summary });
+
+    expect(title?.overview).toBe(overview);
+  });
+
   test('is left out of a search when it has no name', async () => {
     const fake = createFakeTvmaze([{ ...full, id: 900004, name: 'Lighthouse' }, full]);
     const nameless = async (url: string, init: RequestInit) => {

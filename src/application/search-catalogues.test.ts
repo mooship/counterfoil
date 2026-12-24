@@ -63,6 +63,19 @@ describe('merging', () => {
     ).toEqual(['Q1+7']);
   });
 
+  test('never joins records whose IMDb IDs disagree, though one names the other', async () => {
+    const one = { imdb: 'tt9900001' };
+    const two = { imdb: 'tt9900002' };
+
+    expect(
+      await recordsOf(
+        // Q1 has the wrong TVmaze ID: show 5 is Q2.
+        [record('wikidata', 'Q1', {}, { ...one, tvmaze: '5' }), record('wikidata', 'Q2', {}, two)],
+        [record('tvmaze', '5', {}, two)],
+      ),
+    ).toEqual(['Q1', 'Q2+5']);
+  });
+
   test('keeps two titles with the same name and year apart', async () => {
     const values = { year: 2004, originalLanguage: 'en', genres: ['comedy'] };
 

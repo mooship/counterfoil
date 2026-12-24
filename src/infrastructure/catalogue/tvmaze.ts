@@ -66,18 +66,56 @@ function yearOf(text: string | null | undefined): number | null {
 const countOf = (value: number | null | undefined) =>
   value && Number.isInteger(value) && value > 0 ? value : null;
 
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  apos: "'",
+  gt: '>',
+  lt: '<',
+  quot: '"',
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  agrave: 'à',
+  aacute: 'á',
+  auml: 'ä',
+  ccedil: 'ç',
+  egrave: 'è',
+  eacute: 'é',
+  iacute: 'í',
+  ntilde: 'ñ',
+  oacute: 'ó',
+  ouml: 'ö',
+  uacute: 'ú',
+  uuml: 'ü',
+};
+
+/** Reads each entity once, and leaves as written what it does not know. */
+function decoded(text: string): string {
+  return text.replace(/&(#\d{1,7}|#x[\da-f]{1,6}|[a-z]{2,6});/gi, (entity, name: string) => {
+    if (!name.startsWith('#')) {
+      return Object.hasOwn(NAMED_ENTITIES, name) ? (NAMED_ENTITIES[name] ?? entity) : entity;
+    }
+    // `Number` reads `0x2014` as hexadecimal.
+    const digits = name.slice(1);
+    const point = Number(/^x/i.test(digits) ? `0${digits}` : digits);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : entity;
+  });
+}
+
 /** TVmaze writes summaries in HTML. What is left is plain text in one paragraph. */
 function overviewOf(summary: string | null | undefined): string | null {
   // Cut before anything is done to it, as `cleanText` does.
   const spaced = (summary ?? '')
     .slice(0, MAX_OVERVIEW_LENGTH * 2)
-    .replace(/<\/p>|<br\s*\/?>/gi, ' ')
-    // Only the entities that cannot turn into a tag. `&amp;` is last, so that none is read twice.
-    .replace(/&(?:quot|#34);/g, '"')
-    .replace(/&(?:apos|#39);/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&');
-  return cleanText(spaced, MAX_OVERVIEW_LENGTH) || null;
+    .replace(/<\/p>|<br\s*\/?>/gi, ' ');
+  // Decoded before cleaning, never after, so that what an entity spells out is cleaned
+  // too: no tag and no hidden character comes of it.
+  return cleanText(decoded(spaced), MAX_OVERVIEW_LENGTH) || null;
 }
 
 /** In lower case and without hyphens, as Wikidata names its genres. */

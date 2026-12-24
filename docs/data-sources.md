@@ -140,8 +140,10 @@ A search asks both at once. If one fails, the other's results are still given, a
 names the one that failed.
 
 Records are one title only if they are of one kind and share an external ID, never because
-their names agree. Records that name each other's own ID are joined first, then those that
-share an IMDb ID.
+their names agree, and never if both have IMDb IDs and none in common. A record that holds
+the other's own ID is joined first, then one that shares an IMDb ID. Where one catalogue's
+IMDb ID is stale, the two records are shown separately, and linking the second to a title
+that has the first's IMDb ID is refused (`imdb_differs`).
 
 | Field                            | In a search                              |
 | -------------------------------- | ---------------------------------------- |

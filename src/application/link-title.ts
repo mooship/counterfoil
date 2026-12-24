@@ -2,6 +2,7 @@ import type { Actor } from '#domain/change.ts';
 import { type Title, titleSchema } from '#domain/title.ts';
 import { askCatalogue, type CatalogueAnswer } from './ask-catalogue.ts';
 import { combinedSource, sourcesOf } from './credits.ts';
+import { imdbIdsDisagree } from './imdb-disagreement.ts';
 import type { CatalogueProvider, CatalogueTitle } from './ports/catalogue-provider.ts';
 import type { Library } from './ports/library.ts';
 import type { NewId } from './ports/new-id.ts';
@@ -18,7 +19,13 @@ type LinkResult =
   | { ok: true; title: Title }
   | {
       ok: false;
-      problem: 'no_title' | 'no_record' | 'already_linked' | 'kind_differs' | 'conflict';
+      problem:
+        | 'no_title'
+        | 'no_record'
+        | 'already_linked'
+        | 'kind_differs'
+        | 'imdb_differs'
+        | 'conflict';
     }
   /** Another title has one of the record's IDs, so this one is probably already there. */
   | { ok: false; problem: 'held_by_another'; titleId: string }
@@ -99,6 +106,9 @@ export async function linkTitle(
   if (!record) return { ok: false, problem: 'no_record' };
   // A wrong match, and viewings would no longer fit a title of the other kind.
   if (record.kind !== title.kind) return { ok: false, problem: 'kind_differs' };
+  if (imdbIdsDisagree(title.externalIds, record.externalIds)) {
+    return { ok: false, problem: 'imdb_differs' };
+  }
 
   const holders = await library.findEntriesByExternalId(record.externalIds);
   const holder = holders.find((found) => found && found.title.id !== title.id);
