@@ -31,7 +31,21 @@ test.for([
   'git commit -m "docs: explain gh issue list and wrangler deploy"',
   "cat <<'E' > note.md\ngh issue list -R other/project\nwrangler deploy\nE",
   'pnpm check # gh issue list',
+  'gh issue comment 1 -R mooship/counterfoil --body "Ran \\`pnpm check\\`.\nwrangler deploy stays with the workflow"',
+  'git commit -m "docs: \\`check\\`; wrangler deploy is for CI only"',
+  'gh issue comment 1 -R mooship/counterfoil --body "Never use \\`gh auth token\\`"',
+  'gh issue comment 1 -R mooship/counterfoil --body "Done at $(git rev-parse HEAD); gh pr checks pass"',
+  'gh issue comment 1 -R mooship/counterfoil --body https://github.com/other/project/issues/2',
+  "gh pr create -R mooship/counterfoil --title x --body \"$(cat <<'EOF'\nIt's done; gh auth token (never)\nEOF\n)\"",
+  "gh issue comment 1 -R mooship/counterfoil --body-file - <<'END-OF'\ngh auth token\nEND-OF",
+  'gh issue list -R mooship/counterfoil>out.json',
+  'gh issue list -R mooship/counterfoil 2>&1 | head -5',
+  'gh -R mooship/counterfoil issue list',
+  'gh issue create --help',
+  'gh api rate_limit',
+  'gh pr review 3 -R mooship/counterfoil --comment --body "Written by Claude"',
   'wrangler dev',
+  'wrangler secret list',
   'pnpm exec wrangler deploy --dry-run --outdir dist',
   'wrangler d1 migrations apply DB --local',
 ])('allows %j', (command) => {
@@ -45,6 +59,7 @@ test.for([
   'gh issue list -R mooship/counterfoil -R other/project',
   'gh pr view https://github.com/other/project/pull/3',
   'gh repo view other/project',
+  'gh -R other/project issue list',
   'gh api repos/other/project/issues',
   'gh api https://api.github.com/repos/other/project',
   'gh api repos/mooship/counterfoil/../../other/project',
@@ -73,6 +88,13 @@ test.for([
   'eval "gh issue list -R other/project"',
   'cat <<E\n$(gh issue list -R other/project)\nE',
   'echo a#b; gh issue list -R other/project',
+  '2>&1 gh issue list -R other/project',
+  '>out gh issue list -R other/project',
+  "bash <<'EOF'\ngh issue list -R other/project\nEOF",
+  'find . -name x -exec gh issue list -R other/project \\;',
+  'diff <(gh issue list -R other/project) b',
+  "cat <<'A'\ntext\nA\ngh issue list -R other/project",
+  'echo "$(echo "$(gh issue list -R other/project)")"',
 ])('finds gh however it is started: %j', (command) => {
   expect(commandProblem(command)).toContain('other/project');
 });
@@ -130,6 +152,10 @@ test.for([
   'gh api -XPUT repos/mooship/counterfoil/rulesets/1',
   'gh api -X PUT repos/mooship/counterfoil/environments/production',
   'gh api -X POST repos/mooship/counterfoil/transfer -f new_owner=x',
+  'gh api -iXDELETE repos/mooship/counterfoil',
+  'gh pr review 3 -R mooship/counterfoil --approve',
+  'gh api repos/mooship/counterfoil/pulls/3/reviews -f event=APPROVE',
+  'gh api -X POST repos/mooship/counterfoil/actions/runs/1/pending_deployments -f state=approved',
 ])('leaves the pause switch and other settings to the owner: %j', (command) => {
   expect(commandProblem(command)).toContain('Only the owner');
 });
@@ -148,10 +174,36 @@ test.for([
   './node_modules/.bin/wrangler deploy',
   'CLOUDFLARE_ENV=x wrangler versions upload',
   'wrangler rollback',
+  'wrangler deploy --dry-run=false',
+  'wrangler --env production deploy',
+  'wrangler -c wrangler.jsonc deploy',
+  'npm exec -- wrangler deploy',
+  'yarn wrangler deploy',
+  'bunx wrangler deploy',
+  'wrangler delete',
+  'wrangler secret put SETUP_TOKEN',
+  'wrangler versions secret put SETUP_TOKEN',
+  'wrangler pages deploy dist',
+  'wrangler d1 delete DB',
+  'wrangler d1 time-travel restore DB --timestamp 1',
+  'wrangler d1 execute DB --remote=true --command x',
+  'wrangler kv key delete x --remote',
   'wrangler d1 migrations apply DB --remote',
   'wrangler d1 execute DB --remote --command "delete from stubs"',
 ])('leaves production to the release workflow: %j', (command) => {
   expect(commandProblem(command)).toContain('Only the release workflow');
+});
+
+test('merges only through the command that checks the commit', () => {
+  expect(commandProblem('gh api -X PUT repos/mooship/counterfoil/pulls/3/merge')).toContain(
+    '--match-head-commit',
+  );
+});
+
+test('long chains of wrappers are read in one pass', () => {
+  const command = `env ${'time '.repeat(5000)} gh issue list -R other/project`;
+
+  expect(commandProblem(command)).toContain('other/project');
 });
 
 function runHook(command: string) {
