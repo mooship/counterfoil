@@ -1,0 +1,44 @@
+import { z } from 'zod';
+import { ratingSchema } from './rating.ts';
+import type { TitleKind } from './title.ts';
+import { knownPartOf, viewingDateSchema } from './viewing-date.ts';
+
+const UNDATED_REPEAT_WINDOW_MS = 10 * 60 * 1000;
+
+export const viewingSchema = z
+  .object({
+    /** Null for films. Season 0 holds specials. */
+    seasonNumber: z.int().min(0).nullable(),
+    completed: z.boolean(),
+    rating: ratingSchema,
+    reaction: z.string().trim().min(1).max(4000).nullable(),
+  })
+  .and(viewingDateSchema);
+type Viewing = z.infer<typeof viewingSchema>;
+type Occasion = Pick<Viewing, 'seasonNumber' | 'watchedOn' | 'datePrecision'>;
+
+export function seasonFitsKind(kind: TitleKind, seasonNumber: number | null): boolean {
+  return (kind === 'series') === (seasonNumber !== null);
+}
+
+/**
+ * Finds the viewing that a new one repeats, among the viewings of the same title.
+ * Nobody finishes the same thing twice in a day, but `isRewatch` settles any vaguer date.
+ */
+export function findRepeat<T extends Occasion & { createdAt: Date }>(
+  viewing: Occasion & { isRewatch?: boolean | undefined },
+  logged: readonly T[],
+  now: Date,
+): T | null {
+  if (viewing.isRewatch && viewing.datePrecision !== 'day') return null;
+
+  const repeated = logged.find(
+    (existing) =>
+      existing.seasonNumber === viewing.seasonNumber &&
+      existing.datePrecision === viewing.datePrecision &&
+      knownPartOf(existing) === knownPartOf(viewing) &&
+      (viewing.datePrecision !== 'unknown' ||
+        now.getTime() - existing.createdAt.getTime() <= UNDATED_REPEAT_WINDOW_MS),
+  );
+  return repeated ?? null;
+}
