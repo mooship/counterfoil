@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "outDir": "./node_modules/.cache/tsc/node"
+  },
+  "include": ["*.config.ts", "scripts"]
+}

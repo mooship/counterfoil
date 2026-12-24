@@ -24,3 +24,4 @@ CLAUDE.local.md
 .claude/worktrees/
 .DS_Store
 *.log
+.vitest/

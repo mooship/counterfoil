@@ -1,0 +1,404 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": ["**", "!SPEC.md", "!pnpm-lock.yaml"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "linter": {
+    "domains": {
+      "react": "recommended",
+      "test": "recommended",
+      "project": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "style": {
+        "noDefaultExport": "error",
+        "noNonNullAssertion": "error",
+        "useImportType": "error",
+        "noCommonJs": "error"
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noConsole": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/domain/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../**",
+                      "!zod",
+                      "#domain",
+                      "#domain/**",
+                      "**/application",
+                      "**/application/**",
+                      "#application",
+                      "#application/**",
+                      "**/infrastructure",
+                      "**/infrastructure/**",
+                      "#infrastructure",
+                      "#infrastructure/**",
+                      "**/api",
+                      "**/api/**",
+                      "#api",
+                      "#api/**",
+                      "**/mcp",
+                      "**/mcp/**",
+                      "#mcp",
+                      "#mcp/**",
+                      "**/client",
+                      "**/client/**",
+                      "#client",
+                      "#client/**",
+                      "!#domain/**",
+                      "#*/**/../**",
+                      "#*/../**",
+                      "**/worker",
+                      "**/worker.*",
+                      "**/scripts/**",
+                      "**/node_modules/**"
+                    ],
+                    "message": "The domain layer may import only Zod and itself (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/application/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**",
+                      "!../**",
+                      "**/domain",
+                      "**/domain/**",
+                      "#domain",
+                      "#domain/**",
+                      "#application",
+                      "#application/**",
+                      "**/infrastructure",
+                      "**/infrastructure/**",
+                      "#infrastructure",
+                      "#infrastructure/**",
+                      "**/api",
+                      "**/api/**",
+                      "#api",
+                      "#api/**",
+                      "**/mcp",
+                      "**/mcp/**",
+                      "#mcp",
+                      "#mcp/**",
+                      "**/client",
+                      "**/client/**",
+                      "#client",
+                      "#client/**",
+                      "!#application/**",
+                      "!#domain/**",
+                      "#*/**/../**",
+                      "#*/../**",
+                      "**/worker",
+                      "**/worker.*",
+                      "**/scripts/**",
+                      "**/node_modules/**"
+                    ],
+                    "message": "The application layer may import only the domain (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/infrastructure/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "hono",
+                      "hono/**",
+                      "@hono/*",
+                      "@modelcontextprotocol/*",
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "**/domain",
+                      "**/domain/**",
+                      "#domain",
+                      "#domain/**",
+                      "**/application",
+                      "**/application/**",
+                      "#application",
+                      "#application/**",
+                      "#infrastructure",
+                      "#infrastructure/**",
+                      "**/api",
+                      "**/api/**",
+                      "#api",
+                      "#api/**",
+                      "**/mcp",
+                      "**/mcp/**",
+                      "#mcp",
+                      "#mcp/**",
+                      "**/client",
+                      "**/client/**",
+                      "#client",
+                      "#client/**",
+                      "!#infrastructure/**",
+                      "!#application/**",
+                      "!#domain/**",
+                      "#*/**/../**",
+                      "#*/../**",
+                      "**/worker",
+                      "**/worker.*",
+                      "**/scripts/**",
+                      "**/node_modules/**"
+                    ],
+                    "message": "Infrastructure may import only the application and domain layers (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/api/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "drizzle-orm",
+                      "drizzle-orm/**",
+                      "@modelcontextprotocol/*",
+                      "cloudflare:*",
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "**/domain",
+                      "**/domain/**",
+                      "#domain",
+                      "#domain/**",
+                      "**/application",
+                      "**/application/**",
+                      "#application",
+                      "#application/**",
+                      "**/infrastructure",
+                      "**/infrastructure/**",
+                      "#infrastructure",
+                      "#infrastructure/**",
+                      "#api",
+                      "#api/**",
+                      "**/mcp",
+                      "**/mcp/**",
+                      "#mcp",
+                      "#mcp/**",
+                      "**/client",
+                      "**/client/**",
+                      "#client",
+                      "#client/**",
+                      "!#api/**",
+                      "!#application/**",
+                      "!#domain/**",
+                      "#*/**/../**",
+                      "#*/../**",
+                      "**/worker",
+                      "**/worker.*",
+                      "**/scripts/**",
+                      "**/node_modules/**"
+                    ],
+                    "message": "The API may import only the application and domain layers (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/mcp/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "drizzle-orm",
+                      "drizzle-orm/**",
+                      "hono",
+                      "hono/**",
+                      "@hono/*",
+                      "cloudflare:*",
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "**/domain",
+                      "**/domain/**",
+                      "#domain",
+                      "#domain/**",
+                      "**/application",
+                      "**/application/**",
+                      "#application",
+                      "#application/**",
+                      "**/infrastructure",
+                      "**/infrastructure/**",
+                      "#infrastructure",
+                      "#infrastructure/**",
+                      "**/api",
+                      "**/api/**",
+                      "#api",
+                      "#api/**",
+                      "#mcp",
+                      "#mcp/**",
+                      "**/client",
+                      "**/client/**",
+                      "#client",
+                      "#client/**",
+                      "!#mcp/**",
+                      "!#application/**",
+                      "!#domain/**",
+                      "#*/**/../**",
+                      "#*/../**",
+                      "**/worker",
+                      "**/worker.*",
+                      "**/scripts/**",
+                      "**/node_modules/**"
+                    ],
+                    "message": "The MCP server may import only the application and domain layers (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/client/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "drizzle-orm",
+                      "drizzle-orm/**",
+                      "@hono/*",
+                      "@modelcontextprotocol/*",
+                      "cloudflare:*",
+                      "node:*",
+                      "**/domain",
+                      "**/domain/**",
+                      "#domain",
+                      "#domain/**",
+                      "**/application",
+                      "**/application/**",
+                      "#application",
+                      "#application/**",
+                      "**/infrastructure",
+                      "**/infrastructure/**",
+                      "#infrastructure",
+                      "#infrastructure/**",
+                      "**/api",
+                      "**/api/**",
+                      "#api",
+                      "#api/**",
+                      "**/mcp",
+                      "**/mcp/**",
+                      "#mcp",
+                      "#mcp/**",
+                      "#client",
+                      "#client/**",
+                      "!#client/**",
+                      "!#domain/**",
+                      "!#api/client-type.ts",
+                      "#*/**/../**",
+                      "#*/../**",
+                      "**/worker",
+                      "**/worker.*",
+                      "**/scripts/**",
+                      "**/node_modules/**"
+                    ],
+                    "message": "The client may import only the domain and the API client type (SPEC.md 3.1)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["*.config.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    }
+  ]
+}

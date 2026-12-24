@@ -1,0 +1,19 @@
+pre-commit:
+  commands:
+    biome:
+      glob: "*.{ts,tsx,js,json,jsonc,css,html}"
+      run: pnpm exec biome check --write --no-errors-on-unmatched {staged_files}
+      stage_fixed: true
+
+commit-msg:
+  commands:
+    conventional:
+      run: node scripts/commit-msg-hook.ts {1}
+
+pre-push:
+  parallel: true
+  commands:
+    types:
+      run: pnpm run check:types
+    tests:
+      run: pnpm exec vitest run --changed origin/main

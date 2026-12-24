@@ -1,0 +1,10 @@
+# New versions wait three days, so a compromised release has time to be noticed.
+minimumReleaseAge: 4320
+minimumReleaseAgeStrict: true
+savePrefix: ""
+engineStrict: true
+strictDepBuilds: true
+
+# Install scripts stay blocked. Lefthook installs its hooks from our own prepare script.
+allowBuilds:
+  lefthook: false
