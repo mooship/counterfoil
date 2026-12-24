@@ -18,6 +18,8 @@ Every `gh` command names the repository with `-R mooship/counterfoil`.
 
 ## Build
 
+Decide first who builds it, and on which model, by "Subagents" in `AGENTS.md`. A builder follows this section and the first two steps of "Prove", then reports back. Check its evidence yourself before opening the pull request.
+
 1. Branch from an up-to-date `main`, named after the issue: `w05-d1-schema`.
 2. Write a failing test for each acceptance criterion, then the simplest code that passes.
 3. If the spec is silent, choose the simplest reversible option and record it on the pull request. Write an ADR if it would be costly to undo.
@@ -29,12 +31,12 @@ Every `gh` command names the repository with `-R mooship/counterfoil`.
 1. Run `pnpm check`.
 2. Exercise each acceptance criterion for real, including one likely failure.
 3. Open the pull request with `Closes #n`, and a table giving each criterion, what was done, what was seen, and pass, fail or not checked. Never report a pass that was not observed.
-4. Run `code-reviewer`. Add `ui-reviewer` for anything visible, and `security-reviewer` for auth, OAuth, MCP writes, migrations, deletion or deployment. Give them the issue, spec sections and commit range, not your reasoning.
+4. Run `code-reviewer`. Add `ui-reviewer` for anything visible, and `security-reviewer` for auth, OAuth, MCP writes, migrations, deletion or deployment. Give them the issue, spec sections and commit range.
 5. Fix or answer each finding on the pull request.
 
 ## Merge
 
-1. If the change touches a guardrail (see `AGENTS.md`), label it `needs-owner` and leave it open. Do the same if it needs a decision listed under "Ask first" there and the owner has not made it.
+1. If the change touches a guardrail (see `AGENTS.md`), label it `needs-owner` and leave it open until that exact commit is cleared. Leave it open too if it needs a decision listed under "Ask first" there and the owner has not made it.
 2. Otherwise check `AGENT_PAUSED` again, wait for every check to pass, and squash with the exact commit: `gh pr merge <n> -R mooship/counterfoil --squash --match-head-commit <sha>`.
 3. Read the pull request back to confirm that it merged. Remove `in-progress`, and delete the branch or worktree.
 
