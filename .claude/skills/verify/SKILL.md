@@ -39,4 +39,12 @@ Make a table for the pull request: criterion, what was done, what was seen, and 
 - Every bug found gets a regression test that fails first.
 - What only the owner can check goes to a `needs-owner` issue.
 
-On production, only read: `/healthz`, the page and its headers. Never write to the owner's library.
+## On production
+
+Only read, and never write to the owner's library. The deployment has already checked `/healthz`, the page and its headers, the OAuth metadata and the 401 from `/mcp`, and its log says so. Then:
+
+1. Open the app at the hostname in SPEC.md 17.2, signed out, at both sizes. Look at the screenshots and the console.
+2. Ask `/api/stubs` without a cookie, and `/mcp` without a token. Both answer 401.
+3. Look at what the merge changed, as far as a stranger can see it. What needs the owner's passkey or phone goes to a `needs-owner` issue.
+
+Keep addresses, IDs and screenshots of the library out of issues and pull requests.

@@ -9,7 +9,8 @@ permissions: {}
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  # Never on main, where a run may be in the middle of a deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -90,3 +91,79 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
+
+  # Puts the merged commit live, database changes included, once everything above has passed on
+  # it. docs/deploying.md says what each failure means. A pull request may run a changed copy of
+  # this file, so what keeps it out is the environment, which only main can use.
+  deploy:
+    name: Deploy
+    needs: [check, workflows, secrets]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: production
+    # One at a time, and never stopped part-way. Of those that wait only the latest is kept,
+    # which is enough, because each is compared with what is live.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read # to see whether the issue about a rollback has been closed
+    outputs:
+      title: ${{ steps.deploy.outputs.title }}
+      body: ${{ steps.deploy.outputs.body }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to compare with the live commit, however old it is
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No cache here, because other jobs could have put something in it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # The only step that sees a secret. It hands them to nothing but Wrangler.
+      - name: Deploy
+        id: deploy
+        run: node scripts/deploy-production.ts
+        env:
+          AGENT_PAUSED: ${{ vars.AGENT_PAUSED }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          OAUTH_KV_ID: ${{ secrets.OAUTH_KV_ID }}
+          BACKUPS_KV_ID: ${{ secrets.BACKUPS_KV_ID }}
+          SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
+          TIME_ZONE: ${{ secrets.TIME_ZONE }}
+          # GitHub prints these three as they are, unless the owner makes them secrets.
+          PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN || vars.PUBLIC_ORIGIN }}
+          INSTANCE_NAME: ${{ secrets.INSTANCE_NAME || vars.INSTANCE_NAME }}
+          CONTACT_URL: ${{ secrets.CONTACT_URL || vars.CONTACT_URL }}
+          WEB_ANALYTICS: ${{ vars.WEB_ANALYTICS }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  report:
+    name: Report
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.outputs.title != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # to open the issue; this job has no secrets and checks out no code
+    steps:
+      - name: Open an issue about the failed deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ needs.deploy.outputs.title }}
+          BODY: ${{ needs.deploy.outputs.body }}
+        run: |
+          open=$(gh api --paginate "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D" --jq '.[].title')
+          if grep -Fxq "$TITLE" <<< "$open"; then
+            echo "There is an open issue about it already."
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --label bug --label infra
+          fi

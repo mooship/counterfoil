@@ -2,7 +2,7 @@ import { Stopped } from './stopped.ts';
 
 export type Issue = { title: string; body: string };
 
-export const failureTitle = (commit: string) => `Deployment of ${commit.slice(0, 7)} failed`;
+const failureTitle = (commit: string) => `Deployment of ${commit.slice(0, 7)} failed`;
 
 const footer = '\n\n---\n\nWritten by the deployment workflow.';
 

@@ -32,7 +32,7 @@ export const environment = {
   GITHUB_TOKEN: 'invented-github-token',
 };
 
-export const bookmark = '00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683';
+const bookmark = '00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683';
 
 type Version = { id: string; number: number; message: string | undefined; secrets: string[] };
 const uuidFor = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;

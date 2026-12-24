@@ -8,7 +8,7 @@ const pattern = /^commit ([0-9a-f]{40}) settings ([0-9a-f]{12})$/;
 
 export const messageFor = ({ commit, settings }: Origin) => `commit ${commit} settings ${settings}`;
 
-export function originIn(message: string | undefined): Origin | undefined {
+function originIn(message: string | undefined): Origin | undefined {
   const [, commit, settings] = pattern.exec(message ?? '') ?? [];
   return commit && settings ? { commit, settings } : undefined;
 }

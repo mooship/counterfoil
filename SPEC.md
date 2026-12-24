@@ -951,6 +951,10 @@ Limits as read on 24 December 2026: 100,000 requests a day, 10ms of CPU time per
 
 - A failed step stops the deployment, and the old Worker keeps serving.
 - Deployments run one at a time. One in progress is never cancelled.
+- Each is compared with the commit that is live, never with the commit before it. So a deployment that failed or was skipped is caught up by the next, and an older commit never replaces a newer one.
+- The backup goes to a private KV namespace that the Worker cannot reach, and holds no passkeys, sessions, connected apps or idempotency keys. It is loaded into an empty local database and compared. The new migrations are tried on that copy, and the live commit's own tests run on the new schema, before anything in production changes.
+- After a rollback, nothing that holds the commit that failed goes live until its issue is closed.
+- The setup token goes from GitHub to the Worker only when the Worker is first made. After that, the one in Cloudflare counts.
 - Changes that cannot affect the running app, such as documentation, do not deploy.
 - **Rolling back restores the code, not the database.** Every migration must therefore work with the code of the previous deployment. Dropping or renaming a column or table takes two merges: the first stops using it, and the second removes it once the first is confirmed live in production.
 - The first production deployment waits until `main` requires its checks.
