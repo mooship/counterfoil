@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
-import type { SignInPorts } from '#application/sign-in/ports.ts';
+import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createApi, type LogEntry } from './api.ts';
 import { readJsonBody } from './json-body.ts';
 
@@ -12,14 +12,18 @@ function exampleApi() {
   let time = 1000;
   const api = createApi({
     instance: {
+      instanceName: 'Stubs',
       publicOrigin: 'https://stubs.example',
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
-      signIn: {
+      ports: {
         secrets: { hash: async (token: string) => token },
         store: { findSession: async () => ({ id: 'session-1', updatedAt: new Date(0) }) },
         now: () => new Date(0),
-      } as unknown as SignInPorts,
+      } as unknown as ConnectPorts,
+      oauth: { answer: async () => new Response(null) },
+      loadPage: async () => '',
       allowAttempt: async () => true,
+      allowMcpRequest: async () => true,
     },
     log: (entry) => logs.push(entry),
     now: () => {
@@ -41,7 +45,6 @@ test('logs each request by its route', async () => {
 
 test('logs a route that answers every method', async () => {
   const { api, logs } = exampleApi();
-  api.all('/mcp', (context) => context.body(null));
 
   await api.request('/mcp', { method: 'POST' });
 

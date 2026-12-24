@@ -52,6 +52,7 @@ export const plain: Theme = {
   },
   size: {
     target: '48px',
+    mark: '1.75rem',
     border: '2px',
     focus: '4px',
     sheet: '36rem',

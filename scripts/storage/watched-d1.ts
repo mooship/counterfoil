@@ -52,7 +52,8 @@ export function watch(d1: D1Database) {
   return {
     d1: watched,
     ran,
-    failWith(error: Error) {
+    /** Every statement from now on fails, until this is undone with `undefined`. */
+    failWith(error: Error | undefined) {
       failure = error;
     },
     interruptNextBatch(interrupt: () => Promise<void>) {

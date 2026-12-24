@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { callMcp, registeredApp } from '../connect/app.ts';
 import type { Authenticator } from './authenticator.ts';
 import {
   createInstance,
@@ -63,14 +64,32 @@ test('the documented statement reopens setup, and can be run twice', async () =>
 test('the documented statements sign one lost device out and keep the others', async () => {
   const lost = newDevice();
   const kept = newDevice();
+  vi.useFakeTimers({ toFake: ['Date'], now: instance.now() });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const { cookie: lostCookie } = await seed(lost, 'Lost phone');
   const { cookie: keptCookie } = await seed(kept, 'Kept laptop');
-  const [list = '', ...deletions] = documentedSql('One device is lost');
-  expect(deletions).toHaveLength(2);
+  const connect = async (name: string, redirect?: string) =>
+    (await registeredApp(instance, { client_name: name }, redirect)).connect(lostCookie, lost);
+  const local = await connect('Local tool', 'http://localhost:3118/callback');
+  const numbered = await connect('Another local tool', 'http://127.0.0.1/callback');
+  const remote = await connect('Remote assistant');
+  const wanted = await connect('Kept assistant');
+  const [
+    list = '',
+    endSessions = '',
+    deletePasskey = '',
+    endLocal = '',
+    listApps = '',
+    endApp = '',
+    ...others
+  ] = documentedSql('One device is lost');
+  expect(others).toEqual([]);
 
   const { results } = await database.d1.prepare(list).all<{ id: string; name: string }>();
   expect(results.map(({ name }) => name)).toEqual(['Kept laptop', 'Lost phone']);
-  for (const sql of deletions) {
+  for (const sql of [endSessions, deletePasskey]) {
     expect(sql).toContain("'PASTE-THE-ID'");
     await database.d1
       .prepare(
@@ -79,20 +98,45 @@ test('the documented statements sign one lost device out and keep the others', a
       .run();
   }
 
+  await database.d1.prepare(endLocal).run();
+  const { results: apps } = await database.d1
+    .prepare(listApps)
+    .all<{ id: string; client_name: string }>();
+  expect(apps.map(({ client_name }) => client_name)).toEqual([
+    'Remote assistant',
+    'Kept assistant',
+  ]);
+  expect(endApp).toContain("'PASTE-THE-ID'");
+  await database.d1.prepare(endApp.replace('PASTE-THE-ID', apps[0]?.id ?? '')).run();
+  const appStatuses = [local, numbered, remote, wanted].map(
+    async ({ access_token }) => (await callMcp(instance, access_token)).status,
+  );
+  expect(await Promise.all(appStatuses)).toEqual([401, 401, 401, 200]);
+
   expect(await statusWith(lostCookie)).toBe(401);
   expect(await statusWith(keptCookie)).toBe(200);
   expect(await errorCode(await trySigningIn(lost))).toBe('passkey_refused');
 });
 
 test('the documented statements evict everyone, and only the new token enrols again', async () => {
+  // The OAuth library reads the clock itself.
+  vi.useFakeTimers({ toFake: ['Date'], now: instance.now() });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const intruder = newDevice();
   const owner = newDevice();
   await instance.setUp(intruder);
   const cookie = await instance.signIn(intruder);
+  const app = await registeredApp(instance);
+  const { access_token, refresh_token } = await app.connect(cookie, intruder);
+  expect((await callMcp(instance, access_token)).status).toBe(200);
 
   for (const sql of documentedSql('Someone else got in')) await database.d1.prepare(sql).run();
 
   expect(await statusWith(cookie)).toBe(401);
+  expect((await callMcp(instance, access_token)).status).toBe(401);
+  expect((await app.refresh(refresh_token)).status).toBe(400);
   expect(await errorCode(await trySigningIn(intruder))).toBe('passkey_refused');
   await expect(instance.setUp(intruder)).rejects.toThrow('403');
   const rotated = createInstance(database.d1, { token: rotatedToken });
