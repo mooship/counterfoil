@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import type { StubColour } from '#domain/stub-colour.ts';
+import { Button } from '../components/button.tsx';
+import { RatingInput } from '../components/rating-input.tsx';
+import { Sheet } from '../components/sheet.tsx';
+import { Stub } from '../components/stub.tsx';
+import { TextField } from '../components/text-field.tsx';
+import * as styles from './gallery.css.ts';
+
+const colours = [1, 2, 3, 4, 5, 6] as const satisfies StubColour[];
+
+// Invented titles. No real catalogue data belongs in the repository.
+const samples = [
+  { name: 'Silt', details: 'Series, 2023', status: 'Watching', rating: 8, torn: false },
+  {
+    name: 'Nobody Took the Harbour',
+    details: 'Film, 1998',
+    status: 'Watched',
+    rating: 10,
+    torn: true,
+  },
+  { name: 'The Lamp Room', details: 'Film, 2011', status: 'Up next', torn: false },
+  {
+    name: 'Counterclock',
+    details: 'Series, 2019 to 2024',
+    status: 'Dropped',
+    rating: 4,
+    torn: true,
+  },
+  {
+    name: 'The Extremely Long and Winding Account of a Lighthouse Keeper',
+    details: 'Film, 1974',
+    status: 'Paused',
+    torn: false,
+  },
+  { name: 'Vuurtoring', details: 'Series, 2026', status: 'Watched', rating: 7, torn: true },
+];
+
+const themes = ['System', 'Light', 'Dark', 'Plain'];
+
+function chooseTheme(theme: string) {
+  if (theme === 'System') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme.toLowerCase());
+}
+
+/** Every component in every state, for development and visual tests only. */
+export function Gallery() {
+  const [torn, setTorn] = useState(false);
+  const [rating, setRating] = useState<number | null>(8);
+  const [unrated, setUnrated] = useState<number | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  return (
+    <main className={styles.page}>
+      <h1 className={styles.heading}>Design</h1>
+
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Theme</h2>
+        <div className={styles.row}>
+          {themes.map((theme) => (
+            <Button key={theme} kind="quiet" onClick={() => chooseTheme(theme)}>
+              {theme}
+            </Button>
+          ))}
+        </div>
+      </section>
+
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Stubs</h2>
+        <div className={styles.stubs}>
+          {samples.map(({ rating: value, ...sample }, index) => (
+            <Stub
+              key={sample.name}
+              {...sample}
+              colour={colours[index % colours.length] ?? 1}
+              rating={value ? { value, label: `Rated ${value} out of 10` } : undefined}
+              headingLevel={3}
+            />
+          ))}
+        </div>
+      </section>
+
+      <section className={styles.narrow}>
+        <h2 className={styles.heading}>Prominent stub, and the tear</h2>
+        <Stub
+          name="The Lamp Room"
+          details="Film, 2011"
+          status={torn ? 'Watched' : 'Up next'}
+          colour={4}
+          torn={torn}
+          headingLevel={3}
+          prominent
+        />
+        <div className={styles.row}>
+          <Button onClick={() => setTorn(!torn)}>{torn ? 'Mend' : 'Mark as watched'}</Button>
+        </div>
+      </section>
+
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Buttons</h2>
+        <div className={styles.row}>
+          <Button>Log viewing</Button>
+          <Button kind="quiet">Add to Up next</Button>
+          <Button kind="danger">Delete everything</Button>
+          <Button pending>Saving</Button>
+        </div>
+      </section>
+
+      <section className={styles.narrow}>
+        <h2 className={styles.heading}>Fields</h2>
+        <TextField label="Title" name="title" />
+        <TextField
+          label="Where I watched"
+          name="where"
+          description="A service, a cinema or a sofa."
+        />
+        <TextField label="Year" name="year" value="19980" error="Enter a year with four digits." />
+        <RatingInput label="Rating" name="rating" value={rating} onValueChange={setRating} />
+        <RatingInput
+          label="Not rated yet"
+          name="unrated"
+          value={unrated}
+          onValueChange={setUnrated}
+        />
+      </section>
+
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Sheet</h2>
+        <div className={styles.row}>
+          <Button onClick={() => setSheetOpen(true)}>Open sheet</Button>
+        </div>
+        <Sheet
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          title="Log a viewing"
+          closeLabel="Close"
+        >
+          <RatingInput
+            label="Rating"
+            name="sheet-rating"
+            value={rating}
+            onValueChange={setRating}
+          />
+          <TextField label="Reaction" name="reaction" description="Why it worked, or did not." />
+          <Button>Log viewing</Button>
+        </Sheet>
+      </section>
+    </main>
+  );
+}

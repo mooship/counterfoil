@@ -32,20 +32,26 @@
     "test:install": "playwright install --only-shell chromium"
   },
   "dependencies": {
+    "@base-ui/react": "1.10.0",
+    "@fontsource-variable/archivo": "5.3.1",
+    "@vanilla-extract/css": "1.21.3",
+    "@vanilla-extract/recipes": "0.5.7",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@babel/core": "8.1.9",
+    "@babel/core": "7.29.21",
     "@biomejs/biome": "2.6.11",
     "@rolldown/plugin-babel": "0.3.2",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@vanilla-extract/vite-plugin": "5.2.6",
     "@vitejs/plugin-react": "6.3.1",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-istanbul": "5.1.2",
+    "axe-core": "4.14.0",
     "babel-plugin-react-compiler": "1.0.0",
     "fast-check": "5.0.1",
     "knip": "6.57.0",

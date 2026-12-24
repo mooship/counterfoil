@@ -10,6 +10,8 @@ React Compiler 1.0 removes most manual memoisation. It is available as a Babel p
 
 Use the stable Babel version, through `reactCompilerPreset`, on the whole client. A component that cannot be compiled stops the build.
 
+Stay on Babel 7 until the compiler supports Babel 8. The compiler is built on Babel 7's types, and under Babel 8 it rejects every component that gives a prop a default value. `scripts/react-compiler.test.ts` fails if that returns.
+
 ## Consequences
 
 - `useMemo`, `useCallback` and `memo` need a measurement to justify them.
