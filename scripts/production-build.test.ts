@@ -361,12 +361,13 @@ describe('the checks after a release, on the app with the settings that a releas
   const origin = secrets.PUBLIC_ORIGIN;
   let released: BuildOutputWorker;
   let live: BuiltServer;
-  const look = (at: BuiltServer, scripts: readonly string[] = []) =>
+  const look = (at: BuiltServer, scripts: readonly string[] = [], webAnalytics?: boolean) =>
     siteProblems(
       (url, init) =>
         at.fetch(url.slice(origin.length), init as object) as unknown as Promise<Response>,
       origin,
       scripts,
+      webAnalytics,
     );
 
   beforeAll(async () => {
@@ -384,6 +385,37 @@ describe('the checks after a release, on the app with the settings that a releas
 
     expect(await look(live, scripts)).toEqual([]);
     expect(await look(live, ['/assets/index-2.js'])).toEqual(['/ is still another version']);
+  });
+
+  test('know the policy of the pages with analytics on and off, if they are told which', async () => {
+    const lacking = ['/ lacks Content-Security-Policy'];
+    expect(await look(live, [], true)).toEqual([]);
+    expect(await look(live, [], false)).toEqual(lacking);
+    expect(await look(server, [], false)).toEqual([]);
+    expect(await look(server, [], true)).toEqual(lacking);
+    // As after going back, when either could be right.
+    expect(await look(live)).toEqual([]);
+    expect(await look(server)).toEqual([]);
+  });
+
+  test.for([
+    ['/', "script-src 'self' https://elsewhere.example"],
+    ['/mcp', "script-src 'self' https://static.cloudflareinsights.com"],
+  ] as const)('find a policy at %s that allows %s', async ([path, allowed]) => {
+    const strict = securityHeaders['Content-Security-Policy'];
+    const problems = await siteProblems(
+      async (url, init) => {
+        const answer = await live.fetch(url.slice(origin.length), init as object);
+        const headers = new Headers([...answer.headers]);
+        if (url === `${origin}${path}`) {
+          headers.set('Content-Security-Policy', strict.replace("script-src 'self'", allowed));
+        }
+        return new Response(await answer.text(), { status: answer.status, headers });
+      },
+      origin,
+      [],
+    );
+    expect(problems).toEqual([`${path} lacks Content-Security-Policy`]);
   });
 
   test('find an app that has lost its setup token', async () => {

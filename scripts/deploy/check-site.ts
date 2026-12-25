@@ -1,4 +1,4 @@
-import { securityHeaders } from '#api/security-headers.ts';
+import { pagePolicy, securityHeaders } from '#api/security-headers.ts';
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -10,12 +10,15 @@ type Look = {
   path: string;
   status: number;
   cookie?: string;
+  /** The content policies that it may have. Without them, only the strict one. */
+  policies?: readonly string[];
   /** What is wrong with an answer that has the right status. */
   check: (response: Response, text: string) => string | false;
 };
 
 async function problemsAt(fetch: Fetch, origin: string, look: Look): Promise<string[]> {
-  const { path, status, cookie, check } = look;
+  const { 'Content-Security-Policy': strict, ...others } = securityHeaders;
+  const { path, status, cookie, policies = [strict], check } = look;
   try {
     const response = await fetch(`${origin}${path}`, {
       redirect: 'manual',
@@ -31,8 +34,10 @@ async function problemsAt(fetch: Fetch, origin: string, look: Look): Promise<str
       return [`${path} answers ${response.status} and not ${status}`];
     }
     const problem = check(response, text);
-    const headers = Object.entries(securityHeaders);
-    const wrong = headers.filter(([name, value]) => response.headers.get(name) !== value);
+    const headers = Object.entries({ 'Content-Security-Policy': policies, ...others });
+    const wrong = headers.filter(
+      ([name, allowed]) => ![allowed].flat().includes(response.headers.get(name) ?? ''),
+    );
     return [
       ...(problem ? [`${path} ${problem}`] : []),
       ...(wrong.length > 0 ? [`${path} lacks ${wrong.map(([name]) => name).join(', ')}`] : []),
@@ -49,12 +54,14 @@ function holds(text: string, name: string, value: string): string | false {
 
 /**
  * Looks at a running instance from outside, and only reads. `scripts` are those of the
- * page that should be live. The answers never hold an address, because they are printed.
+ * page that should be live, and `webAnalytics` is what it was built with. That is not known of a
+ * version that this run did not make, whose page may have the policy for either. The answers never hold an address, because they are printed.
  */
 export async function siteProblems(
   fetch: Fetch,
   origin: string,
   scripts: readonly string[],
+  webAnalytics?: boolean,
 ): Promise<string[]> {
   const metadata = '/.well-known/oauth-protected-resource/mcp';
   const looks: Look[] = [
@@ -70,6 +77,7 @@ export async function siteProblems(
     {
       path: '/',
       status: 200,
+      policies: (webAnalytics === undefined ? [true, false] : [webAnalytics]).map(pagePolicy),
       check: (_, text) => {
         if (!text.includes('<div id="root">')) return 'is not the app';
         const live = scriptsIn(text);

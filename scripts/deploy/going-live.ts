@@ -99,7 +99,12 @@ export async function goLive(
   }
 
   const look = () =>
-    siteProblems(world.fetch, settings.PUBLIC_ORIGIN, scriptsIn(builtPage(folder)));
+    siteProblems(
+      world.fetch,
+      settings.PUBLIC_ORIGIN,
+      scriptsIn(builtPage(folder)),
+      settings.WEB_ANALYTICS === 'on',
+    );
   const problems = await waitForSite(look, world, isNewAddress ? limits.newSite : limits.site);
   if (problems.length > 0) return giveUp(job, commit, problems, fallback);
   say(`${short(commit)} is live, and every check passes.`);

@@ -112,7 +112,7 @@ The old version is back, and an issue says which checks failed. The database is 
 
 A version comes back with the setup token that it had. If that is not the one of today, the issue says so: [change it again](recovering-access.md#changing-the-setup-token) if you had changed it.
 
-While that issue is open, no commit that holds the one that failed goes live, and each run says so. Merge a fix whose description says `Closes #` and the number of the issue, which lets that merge through. If the fault was not in the code, close the issue and re-run the latest run.
+While that issue is open, no commit that holds the one that failed goes live, and each run says so. Merge a fix whose description says `Closes #` and the number of the issue, which lets that merge through. There is one exception: if only a setting had changed, and not the commit, the next run tries it again even while the issue is open. If the fault was not in the code, close the issue and re-run the latest run.
 
 Going back changes only the code. The hostname, the schedule and what is logged stay as the new version set them.
 

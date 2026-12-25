@@ -16,6 +16,7 @@ import {
   getWorkerConfigPath,
   writeRootConfig,
 } from '@cloudflare/build-output-utils';
+import { pagePolicy } from '#api/security-headers.ts';
 import configuration from '../../cloudflare.config.ts';
 import type { LocalDatabase } from '../local-d1.ts';
 import { git, readMigrations } from '../migrations/history.ts';
@@ -53,7 +54,11 @@ const page = (commit: string) =>
   `<div id="root"></div><script type="module" src="/assets/${commit}.js"></script>`;
 
 /** What a build leaves behind, from the real configuration, for a Worker that does nothing. */
-async function writeBuild(folder: string, analytics: string | undefined, headers: boolean) {
+async function writeBuild(
+  folder: string,
+  analytics: string | undefined,
+  policy: string | undefined,
+) {
   const { entrypoint: _, ...worker } = configuration.worker;
   await cleanBuildOutputDir(folder);
   await writeRootConfig({ root: folder, buildContext: { isPreview: false, mode: 'production' } });
@@ -62,7 +67,10 @@ async function writeBuild(folder: string, analytics: string | undefined, headers
   writeFileSync(join(getWorkerBundleDir(folder), 'index.js'), 'export default {};');
   const commit = git(folder, 'rev-parse', 'HEAD').trim();
   writeFileSync(join(getWorkerAssetsDir(folder), 'index.html'), page(commit));
-  if (headers) cpSync('public/_headers', join(getWorkerAssetsDir(folder), '_headers'));
+  if (policy) {
+    const headers = readFileSync('public/_headers', 'utf8').replace(pagePolicy(false), policy);
+    writeFileSync(join(getWorkerAssetsDir(folder), '_headers'), headers);
+  }
   const env = {
     ...worker.env,
     ...(analytics && { WEB_ANALYTICS: { type: 'text', value: analytics } }),
@@ -118,6 +126,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     /** The build pays no attention to the setting that it is given. */
     buildIgnoresAnalytics: false,
     buildLosesHeaders: false,
+    /** The pages get the policy that belongs to the other setting. */
+    buildMistakesPolicy: false,
   });
   let time = Date.UTC(2026, 11, 24, 10);
   /** What Cloudflare finishes only later, by itself. */
@@ -146,7 +156,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
   async function build(cwd: string, analytics: string | undefined) {
     pass(faults.minutesOfBuild * 60_000);
     const seen = faults.buildIgnoresAnalytics ? 'on' : analytics;
-    await writeBuild(cwd, seen, !faults.buildLosesHeaders);
+    const policy = pagePolicy((seen === 'on') !== faults.buildMistakesPolicy);
+    await writeBuild(cwd, seen, faults.buildLosesHeaders ? undefined : policy);
   }
 
   function imitateDeploy(args: readonly string[], cwd: string): void {

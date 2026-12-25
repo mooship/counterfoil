@@ -8,7 +8,7 @@ import { openRehearsal, type Rehearsal, schedules, secrets } from './rehearsal.t
 // takes a second or two each time, so the other rehearsals imitate it.
 vi.setConfig({ testTimeout: 60_000 });
 
-const names = Array.from({ length: 18 }, (_, index) => `PRODUCTION_${index}`);
+const names = Array.from({ length: 24 }, (_, index) => `PRODUCTION_${index}`);
 let databases: Awaited<ReturnType<typeof openLocalDatabases>>;
 let world: Rehearsal;
 beforeAll(async () => {
@@ -36,7 +36,7 @@ const next = (text = 'next') => world.commit({ 'src/worker.ts': `export default 
 const made = () =>
   world.requests.filter((one) => /^(POST|PUT) .*\/(d1\/database|namespaces)$/.test(one));
 const uploads = () =>
-  world.requests.filter((one) => /^(PUT|POST) .*excludeScript|\/versions\?/.test(one));
+  world.requests.filter((one) => /^(PUT|POST) .*(excludeScript|\/versions\?)/.test(one));
 
 test('a first deployment makes the tables, sends the setup token and takes the hostname', async () => {
   expect(await world.deploy()).toEqual({ ok: true });
@@ -146,6 +146,37 @@ test('so is one that was uploaded without the headers of its pages', async () =>
   expect(issue?.body).toContain('/ lacks Content-Security-Policy');
   expect(world.liveVersion()).toBe(live);
 });
+
+test('with analytics on, the pages keep their own policy, and going back to them works', async () => {
+  const settings = { WEB_ANALYTICS: 'on' };
+  await world.deploy();
+  expect(await world.deploy(settings)).toEqual({ ok: true });
+  const live = world.liveVersion();
+  expect(world.versions.at(-1)?.upload.assets?.config?._headers).toContain('cloudflareinsights');
+  expect(await world.deploy(settings)).toEqual({ ok: true });
+
+  // Built with the other setting than the one that the owner has chosen since.
+  world.faults.brokenCommits.add(next());
+  const { issue } = await world.deploy();
+  expect(world.liveVersion()).toBe(live);
+  expect(issue?.body).toContain('is live again');
+  expect(issue?.body).not.toContain('It fails too');
+});
+
+test.for(['on', 'off'])(
+  'pages with the policy of the other setting than %s are rolled back',
+  async (WEB_ANALYTICS) => {
+    await world.deploy();
+    const live = world.liveVersion();
+    next();
+    world.faults.buildMistakesPolicy = true;
+
+    const { issue } = await world.deploy({ WEB_ANALYTICS });
+
+    expect(issue?.body).toContain('/ lacks Content-Security-Policy');
+    expect(world.liveVersion()).toBe(live);
+  },
+);
 
 test('going back past a changed token is refused once, then done, and the owner is told', async () => {
   await world.deploy();
