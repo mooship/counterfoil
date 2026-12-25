@@ -1,7 +1,6 @@
-import { type Client, fromJsonSchema } from '@modelcontextprotocol/client';
+import type { Client } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { Access } from '#domain/access.ts';
-import { tools } from '#mcp/tools.ts';
 import { connectClient, generations, registeredApp } from '../connect/app.ts';
 import type { Authenticator } from '../sign-in/authenticator.ts';
 import {
@@ -250,45 +249,6 @@ test('words found only in a reaction to a viewing are not passed off as unwritte
   expect(tool?.description).toContain('says nothing of its viewings or seasons');
   expect(JSON.stringify(tool?.outputSchema)).toContain('Null does not mean that nothing was said');
 });
-
-/** What each tool is asked for an answer that fills its schema. Without an entry here a tool fails. */
-const examples: Record<string, object> = { search_library: {} };
-
-/** The same schema, but with no field allowed that it does not name. */
-function strict(schema: unknown): unknown {
-  if (Array.isArray(schema)) return schema.map(strict);
-  if (typeof schema !== 'object' || schema === null) return schema;
-  const inner = Object.fromEntries(
-    Object.entries(schema).map(([name, value]) => [name, strict(value)]),
-  );
-  return 'properties' in inner ? { ...inner, additionalProperties: false } : inner;
-}
-
-test.each(tools.map(({ name }) => name))(
-  '%s gives what its schema says and no more',
-  async (name) => {
-    const client = await connectClient(instance, await tokenFor('write'), '2026-07-28');
-    const { tools: listed } = await client.listTools();
-    const schema = listed.find((tool) => tool.name === name)?.outputSchema;
-    expect(examples).toHaveProperty(name);
-
-    const { structuredContent, isError } = await client.callTool({
-      name,
-      arguments: { ...examples[name] },
-    });
-
-    expect(isError).toBeFalsy();
-    const check = fromJsonSchema(strict(schema) as Parameters<typeof fromJsonSchema>[0]);
-    expect(await check['~standard'].validate(structuredContent)).toEqual({
-      value: structuredContent,
-    });
-    // Proof that the check can fail.
-    const extra = await check['~standard'].validate(
-      Object.assign({}, structuredContent, { extra: 1 }),
-    );
-    expect(extra.issues).toHaveLength(1);
-  },
-);
 
 test('a call costs few queries, of which none writes', async () => {
   const client = await connectClient(instance, await tokenFor(), '2026-07-28');

@@ -17,6 +17,7 @@ import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { createMcp } from '#mcp/answer.ts';
+import type { McpPorts } from '#mcp/tool.ts';
 import { createMemoryKv } from '../connect/memory-kv.ts';
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
@@ -73,7 +74,7 @@ export function createInstance(
   const now = () => new Date(time);
   const { kv, writes, keys } = createMemoryKv(() => time);
   const apps = createD1ConnectedAppStore(d1);
-  const library: LibraryPorts = {
+  const library: LibraryPorts & McpPorts = {
     library: createD1Library(d1, newId),
     changeLog: createD1ChangeLog(d1),
     taste: createD1Taste(d1),

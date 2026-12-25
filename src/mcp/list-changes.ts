@@ -1,0 +1,112 @@
+import { z } from 'zod';
+import { cut } from '#application/cut-text.ts';
+import { listChanges } from '#application/list-changes.ts';
+import { actorSchema, type Change } from '#domain/change.ts';
+import { cursorText, pageFields } from '#domain/page.ts';
+import { titleRefFields } from './fields.ts';
+import { moreText, nextSchema } from './page.ts';
+import { dataText, defineTool, withinSize } from './tool.ts';
+
+const PAGE_SIZE = 20;
+
+const input = z.strictObject({
+  limit: pageFields.limit.unwrap().max(PAGE_SIZE).default(PAGE_SIZE),
+  after: pageFields.after.describe('For the next page: `next` from the last answer, unchanged.'),
+});
+
+const value = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+
+const output = z.object({
+  items: z.array(
+    z.object({
+      changeId: z.string(),
+      writeId: z.string().nullable().describe('Shared by the changes of one write.'),
+      actor: actorSchema,
+      clientName: z.string().nullable().describe('The app that wrote it, as it names itself.'),
+      operation: z.string(),
+      entity: z.enum(['title', 'stub', 'viewing', 'suggestion', 'taste_rule']),
+      action: z.enum(['created', 'changed', 'deleted']),
+      createdAt: z.iso.datetime(),
+      undoneAt: z.iso.datetime().nullable(),
+      title: z.object(titleRefFields).nullable(),
+      fields: z
+        .array(z.object({ name: z.string(), before: value, after: value, isCut: z.boolean() }))
+        .describe('What differs. Long texts are cut.'),
+    }),
+  ),
+  next: nextSchema,
+});
+
+/** Kept by the server, long, or of no use for seeing what a write did. */
+const LEFT_OUT = new Set([
+  ...['id', 'createdAt', 'updatedAt', 'version', 'titleId', 'stubId', 'colour'],
+  ...['overview', 'alternativeNames', 'imageRef', 'externalIds'],
+  ...['source', 'sourceLicence', 'refreshedAt'],
+]);
+
+/** A value of a record, as one that is short and flat. */
+function flat(found: unknown): { value: z.infer<typeof value>; isCut: boolean } {
+  if (typeof found === 'number' || typeof found === 'boolean') {
+    return { value: found, isCut: false };
+  }
+  const text = Array.isArray(found) ? found.join(', ') : typeof found === 'string' ? found : null;
+  const { text: kept, isCut } = cut(text === '' ? null : text);
+  return { value: kept, isCut };
+}
+
+function fieldsOf({ before, after }: Change) {
+  const old: Record<string, unknown> = { ...before };
+  const now: Record<string, unknown> = { ...after };
+  return Object.keys({ ...old, ...now })
+    .filter((name) => !LEFT_OUT.has(name))
+    .filter((name) => JSON.stringify(old[name] ?? null) !== JSON.stringify(now[name] ?? null))
+    .map((name) => {
+      const was = flat(old[name]);
+      const is = flat(now[name]);
+      return { name, before: was.value, after: is.value, isCut: was.isCut || is.isCut };
+    })
+    .filter((field) => field.before !== null || field.after !== null);
+}
+
+function actionOf({ before, after }: Change): 'created' | 'changed' | 'deleted' {
+  if (before === null) return 'created';
+  return after === null ? 'deleted' : 'changed';
+}
+
+function shown(change: Awaited<ReturnType<typeof listChanges>>['items'][number]) {
+  const { id: changeId, writeId, actor, clientName, operation, entity, title } = change;
+  return {
+    ...{ changeId, writeId, actor, clientName, operation, entity },
+    action: actionOf(change),
+    createdAt: change.createdAt.toISOString(),
+    undoneAt: change.undoneAt?.toISOString() ?? null,
+    title,
+    fields: fieldsOf(change),
+  };
+}
+
+export const listChangesTool = defineTool({
+  name: 'list_changes',
+  title: 'List recent changes',
+  description: [
+    'Lists recent writes to the library, newest first: who made each, to what, and what differs. Use it to review what was done, or to find a change that was a mistake.',
+    'It is not a viewing history: use search_library or get_stub for what the owner watched and thought.',
+  ].join('\n'),
+  scope: 'library:read',
+  input,
+  output,
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  async run(ports, asked) {
+    const page = await withinSize(asked.limit, async (limit) => {
+      const { items, next } = await listChanges(ports, { ...asked, limit });
+      return { items: items.map(shown), next: cursorText(next) };
+    });
+    const heading = `Changes: ${page.items.length}.${moreText(page.next)}`;
+    return { ok: true, structured: page, text: dataText(heading, page.items) };
+  },
+});

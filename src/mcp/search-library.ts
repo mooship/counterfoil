@@ -6,7 +6,7 @@ import { listStubsSchema } from '#domain/stub-filter.ts';
 import { PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { titleSchema } from '#domain/title.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
-import { dataText, defineTool } from './tool.ts';
+import { dataText, defineTool, withinSize } from './tool.ts';
 
 /**
  * Fewer than the app may ask for, as a model reads all of them. With every text as long as it
@@ -100,7 +100,9 @@ export const searchLibraryTool = defineTool({
     openWorldHint: false,
   },
   async run(ports, asked) {
-    const found = await searchLibrary(ports, asked);
+    const found = await withinSize(asked.limit, (limit) =>
+      searchLibrary(ports, { ...asked, limit }),
+    );
     const { items } = found;
     const next = cursorText(found.next);
     return { ok: true, structured: { items, next }, text: textOf(items, next) };
