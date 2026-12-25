@@ -239,5 +239,10 @@ The FAQ also says that the beacon needs the `Referer` header, and every page of 
 with `Referrer-Policy: no-referrer`. So after the first deployment with analytics on, check that
 visits are counted at all.
 
-Not yet seen, because it takes a deployment: whether Cloudflare adds the script to responses
-that come through a Worker, and whether the script runs under `require-trusted-types-for`.
+Seen on 25 December 2026, on a domain with automatic setup: Cloudflare adds the script to the
+app's screens and to `/privacy`, also with `WEB_ANALYTICS=off`. The policy blocked it, so nothing
+was sent, but each page logged an error. So with `off` these pages say `no-transform`. Such a page
+is not compressed either, so files under `/assets` do not say it.
+
+Not yet seen, because it takes a deployment with analytics on: whether the script runs under
+`require-trusted-types-for`.

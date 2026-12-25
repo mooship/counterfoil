@@ -304,6 +304,33 @@ describe.for([
     },
   );
 
+  test.for(['/', '/titles/example', '/elsewhere', '/privacy'])(
+    'Cloudflare may add its script to %s only if the policy lets it run',
+    async (path) => {
+      const mayNotChange = setting === 'off' ? ', no-transform' : '';
+      expect((await ask(path)).headers.get('Cache-Control')).toBe(
+        `public, max-age=0, must-revalidate${mayNotChange}`,
+      );
+    },
+  );
+
+  // Told not to change them, Cloudflare would send them without compression.
+  test('scripts and styles may be compressed on their way', async () => {
+    const names = [
+      ...(await (await ask('/')).text()).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g),
+    ];
+    expect(names.length).toBeGreaterThan(1);
+    for (const [, name = ''] of names) {
+      expect((await built.fetch(name)).headers.get('Cache-Control')).toBe(
+        'public, max-age=0, must-revalidate',
+      );
+    }
+  });
+
+  test('the setup page is never stored, or changed on its way', async () => {
+    expect((await ask('/setup')).headers.get('Cache-Control')).toBe('no-store, no-transform');
+  });
+
   test('the privacy page says what the screens are allowed', async () => {
     const response = await ask('/privacy');
 
@@ -379,12 +406,6 @@ test('an invalid configuration refuses every request to the Worker without revea
   await expect.poll(() => JSON.stringify(misconfigured.getLogs())).toContain('PUBLIC_ORIGIN');
   expect(JSON.stringify(misconfigured.getLogs())).not.toContain('private-value');
   await misconfigured.close();
-});
-
-test('the setup page is never stored, or changed on its way', async () => {
-  const { headers } = await server.fetch('/setup');
-
-  expect(headers.get('Cache-Control')).toBe('no-store, no-transform');
 });
 
 test('sign-in attempts are limited', async () => {

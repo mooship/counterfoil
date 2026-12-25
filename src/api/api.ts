@@ -22,7 +22,7 @@ import { imageRoutes } from './image/routes.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { renderPrivacyPage } from './privacy/page.ts';
 import { privacyWording } from './privacy/wording.ts';
-import { pagePolicy, securityHeaders } from './security-headers.ts';
+import { pagePolicy, securityHeaders, UNCHANGED } from './security-headers.ts';
 import { type SettingsPorts, settingsRoutes } from './settings/routes.ts';
 
 const MAX_BODY_BYTES = 100 * 1024;
@@ -149,7 +149,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
       const page = await renderPrivacyPage(await loadPage(), wording, contactUrl);
       return context.html(page, 200, {
         'Content-Security-Policy': pagePolicy(webAnalytics),
-        'Cache-Control': 'public, max-age=0, must-revalidate',
+        'Cache-Control': `public, max-age=0, must-revalidate${webAnalytics ? '' : `, ${UNCHANGED}`}`,
       });
     });
   }
