@@ -1,8 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { Miniflare } from 'miniflare';
+import { build, type Rolldown } from 'vite';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { createTestHarness, type TestHarness } from 'wrangler';
 import { createInMemoryCatalogueCache } from '#application/in-memory/catalogue-cache.ts';
 import { createEdgeCache } from '#infrastructure/catalogue/edge-cache.ts';
 import { catalogueCacheContract } from './cache-contract.ts';
@@ -58,15 +56,19 @@ describe('over the Workers Cache API', () => {
 });
 
 describe('in the local Workers runtime', () => {
-  let folder: string;
-  let server: TestHarness;
+  let runtime: Miniflare;
 
   beforeAll(async () => {
-    folder = mkdtempSync(join(tmpdir(), 'counterfoil-cache-'));
-    const adapter = resolve('src/infrastructure/catalogue/edge-cache.ts');
-    writeFileSync(
-      join(folder, 'worker.js'),
-      `import { createEdgeCache } from ${JSON.stringify(adapter)};
+    const [bundle] = (await build({
+      configFile: false,
+      logLevel: 'error',
+      build: {
+        write: false,
+        lib: { entry: 'src/infrastructure/catalogue/edge-cache.ts', formats: ['es'] },
+      },
+    })) as Rolldown.RolldownOutput[];
+    const adapter = bundle?.output[0].code ?? '';
+    const worker = `import { createEdgeCache } from './adapter.js';
       const cache = createEdgeCache(() => caches.open('catalogue'), '${origin}');
       export default {
         async fetch(request) {
@@ -74,30 +76,35 @@ describe('in the local Workers runtime', () => {
           if (request.method === 'PUT') await cache.write(key, await request.json(), 60);
           return Response.json({ value: (await cache.read(key)) ?? 'nothing' });
         },
-      };`,
-    );
-    const configPath = join(folder, 'wrangler.json');
-    writeFileSync(
-      configPath,
-      JSON.stringify({
-        name: 'catalogue-cache',
-        main: 'worker.js',
-        compatibility_date: '2026-12-16',
-        send_metrics: false,
-      }),
-    );
-    server = createTestHarness({ workers: [{ configPath }] });
-    await server.listen();
+      };`;
+    runtime = new Miniflare({
+      cf: false,
+      enableDevRegistry: false,
+      logRequests: false,
+      workers: [
+        {
+          config: {
+            name: 'catalogue-cache',
+            compatibilityDate: '2026-12-16',
+            manifest: {
+              mainModule: 'worker.js',
+              modules: {
+                'worker.js': { type: 'esm', contents: worker },
+                'adapter.js': { type: 'esm', contents: adapter },
+              },
+            },
+          },
+        },
+      ],
+    });
+    await runtime.ready;
   }, 30_000);
 
-  afterAll(async () => {
-    await server.close();
-    rmSync(folder, { recursive: true });
-  });
+  afterAll(() => runtime.dispose());
 
   test('keeps an entry from one request to the next', async () => {
     const ask = async (key: string, init?: { method: string; body: string }) =>
-      (await server.fetch(`/${key}`, init)).json();
+      (await runtime.dispatchFetch(`http://localhost/${key}`, init)).json();
 
     expect(await ask('kept')).toEqual({ value: 'nothing' });
     await ask('kept', { method: 'PUT', body: '[{"name":"Lighthouse Lane"}]' });
