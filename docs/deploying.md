@@ -12,7 +12,9 @@ Three words come up below:
 
 ## The first deployment
 
-1. Do everything in the [setup issue](https://github.com/mooship/counterfoil/issues/62). It fills in the `production` environment in GitHub. Until then, every run says that there is nowhere to deploy to, and is green.
+1. Do everything in the [setup issue](https://github.com/mooship/counterfoil/issues/62). It fills in the `production` environment in GitHub. Until then, every run says that there is nowhere to deploy to, and is green. Two things in it must be in place before the first run:
+   - The `production` environment allows only the `main` branch. This keeps a pull request away from its values.
+   - The branch rules of `main` require the checks to pass before anything is merged, because every merge goes live.
 2. Set `TIME_ZONE` to yours, such as `Europe/London`. It decides what day it is. With `UTC`, an owner further east would have today's date refused for part of the day.
 3. Look at your hostname once more. It must be one that nothing uses yet. The run refuses a hostname that already answers to something else.
 4. In **Actions** → **CI**, open the latest run on `main` and choose **Re-run all jobs**.
@@ -36,7 +38,7 @@ The values in the `production` environment are given to one step only. That step
 
 ## When a run fails
 
-Read the end of the **Deploy** job, and find the words here. Nothing up to step 4 above can have changed your app or your data. A run that failed can always be run again: **Re-run failed jobs**. Re-run the latest one, unless this page says otherwise. An older one takes the place of a newer one that is waiting.
+Read the end of the **Deploy** job, and find the words here. An issue tells you as well. If the site was rolled back, it is about that commit. Otherwise it is called "main is not deployed". There is only one of those at a time, and it closes by itself when a later run works. Nothing up to step 4 above can have changed your app or your data. A run that failed can always be run again: **Re-run failed jobs**. Re-run the latest one, unless this page says otherwise. An older one takes the place of a newer one that is waiting.
 
 ### Work is paused
 
@@ -110,7 +112,7 @@ pnpm exec wrangler deployments list --name counterfoil
 pnpm exec wrangler rollback <version ID> --name counterfoil
 ```
 
-This changes the code and not the database. The next run opens an issue about the version you left, and waits for you to close it.
+This changes the code and not the database. A version also brings back the secrets that it had, so an older one can bring back a setup token that you have changed since. If so, [change it again](recovering-access.md#changing-the-setup-token). The next run opens an issue about the version you left, and waits for you to close it. If the one you went back to fails the checks too, the issue says so.
 
 ### Take the database back to a bookmark
 

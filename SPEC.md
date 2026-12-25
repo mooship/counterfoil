@@ -960,7 +960,7 @@ Limits as read on 24 December 2026: 100,000 requests a day, 10ms of CPU time per
 3. The new Worker goes live.
 4. The `verify` skill's production checks run. They cover `/healthz`, a read that needs the database, OAuth metadata, and a correct 401 from `/mcp`. A failure rolls back the code to the last version that passed them, and opens an issue.
 
-- A failed step stops the deployment, and the old Worker keeps serving.
+- A failed step stops the deployment, and the old Worker keeps serving. Whenever a run on `main` fails or is cut off, one open issue says so.
 - Deployments run one at a time. One in progress is never cancelled.
 - Each is compared with the commit that is live, never with the commit before it. So a deployment that failed or was skipped is caught up by the next, and an older commit never replaces a newer one.
 - The backup goes to a private KV namespace that the Worker cannot reach, and holds no passkeys, sessions, connected apps or idempotency keys. It is loaded into an empty local database and compared. The new migrations are tried on that copy, and the live commit's own tests run on the new schema, before anything in production changes.

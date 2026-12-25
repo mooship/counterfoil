@@ -18,6 +18,8 @@ Merging deploys. Never deploy, migrate, roll back or change a secret yourself: o
 
 ## When it is red
 
+An issue called "main is not deployed" says so too, and closes by itself when a later run works.
+
 1. Stop merging anything that deploys. A broken `main` comes before other work.
 2. Find the message in `docs/deploying.md`, and do what it says if it is yours to do.
 3. **Nothing went live, or the run was cut off:** re-run it only if the cause was outside the code. Otherwise merge a fix.
