@@ -100,5 +100,9 @@ export default defineConfig({
   // For a test, which builds and shows only what is wrong.
   logLevel: (process.env['BUILD_LOG_LEVEL'] as LogLevel | undefined) ?? 'info',
   // A deployment would upload the Worker's source map along with it.
-  environments: { worker: { build: { sourcemap: false } } },
+  environments: {
+    worker: { build: { sourcemap: false } },
+    // For browsers from before 2024, which without it only fetch a file or two a moment later.
+    client: { build: { modulePreload: { polyfill: false } } },
+  },
 });
