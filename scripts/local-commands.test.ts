@@ -16,13 +16,12 @@ const databaseId = configuration.worker.env.DB.id ?? '';
 
 test('no script can reach a Cloudflare account, even with a flag left out', () => {
   // These win over a login on this computer, over any .env file and over Cloudflare's address.
-  expect(cf).toMatch(
-    / CLOUDFLARE_API_TOKEN=none CLOUDFLARE_API_BASE_URL=http:\/\/127\.0\.0\.1:9 cf$/,
-  );
+  const noAccount = 'CLOUDFLARE_API_TOKEN=none CLOUDFLARE_API_BASE_URL=http://127.0.0.1:9';
+  expect(cf?.endsWith(` ${noAccount} cf`)).toBe(true);
 
   expect(scripts['dev']).toContain('pnpm cf dev');
   for (const [name, command] of Object.entries(scripts)) {
-    const rest = command.replaceAll('pnpm cf ', '');
+    const rest = command.replaceAll('pnpm cf ', '').replaceAll(`${noAccount} vite `, '');
     expect(rest, `${name} runs one of them by itself`).not.toMatch(
       /\b(cf|cloudflare|wrangler|vite)\b/,
     );
@@ -31,7 +30,9 @@ test('no script can reach a Cloudflare account, even with a flag left out', () =
 
 test('the database that is made ready is the one that the Worker opens', () => {
   expect(databaseId).not.toBe('');
-  expect(scripts['dev']).toContain(`d1 migrations apply ${databaseId} --local`);
+  for (const name of ['dev', 'preview']) {
+    expect(scripts[name]).toContain(`d1 migrations apply ${databaseId} --local`);
+  }
 });
 
 test('cf applies the migrations just as the tests do', async () => {
