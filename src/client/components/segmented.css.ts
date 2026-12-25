@@ -12,23 +12,24 @@ export const label = style({ fontWeight: font.weightStrong });
 export const options = style({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: space.xxs,
-  padding: space.xxs,
+  // No room inside the frame, so that it stands as tall as the buttons beside it.
   borderWidth: size.border,
   borderStyle: 'solid',
   borderColor: color.line,
-  borderRadius: `calc(${radius.control} + ${space.xxs})`,
+  borderRadius: radius.control,
   backgroundColor: color.surface,
 });
 
 export const option = style({
+  // Fills the frame where large text makes the choices stack.
+  flex: '1 0 auto',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
   minHeight: size.target,
   minWidth: size.tab,
   paddingInline: space.sm,
-  borderRadius: radius.control,
+  borderRadius: `calc(${radius.control} - ${size.border})`,
   fontSize: text.sm,
   fontWeight: font.weightStrong,
   overflowWrap: 'anywhere',
@@ -37,6 +38,8 @@ export const option = style({
   touchAction: 'manipulation',
   selectors: {
     '&[data-checked]': { color: color.onAccent, backgroundColor: color.accent },
+    // Inside the frame, or the ring would cover the choice beside it.
+    '&:focus-visible': { outlineOffset: `calc(-2 * ${size.focus})` },
   },
   '@media': {
     [media.forcedColors]: {

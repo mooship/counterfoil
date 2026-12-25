@@ -22,8 +22,10 @@ export const edge = style({
 
 export const face = style({
   display: 'flex',
+  // In large text the rating goes under the words, and leaves them the whole line.
+  flexWrap: 'wrap',
   alignItems: 'center',
-  gap: space.sm,
+  columnGap: space.sm,
   minWidth: 0,
   paddingBlock: space.xs,
   paddingInline: space.sm,
@@ -37,7 +39,7 @@ export const face = style({
 
 /** On a phone the name has a line, and the rest the next. Where there is room, each has a column. */
 export const words = style({
-  flex: 1,
+  flex: `1 1 calc(${size.tab} * 2)`,
   minWidth: 0,
   display: 'flex',
   flexWrap: 'wrap',
@@ -68,7 +70,9 @@ export const status = style({ fontSize: text.sm, fontWeight: font.weightStrong }
 /** Kept in place when there is none, so that ratings stand in one column. */
 export const rating = style({
   flexShrink: 0,
-  minWidth: size.target,
+  // Room for "10/10", so that one long rating does not push its row's columns out of line.
+  minWidth: `calc(${text.xl} * 2.25)`,
+  marginInlineStart: 'auto',
   textAlign: 'end',
   fontSize: text.xl,
   fontWeight: font.weightDisplay,

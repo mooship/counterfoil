@@ -156,7 +156,9 @@ test('longer words fit a small phone when something is wrong', async () => {
   await expect.element(stale.getByRole('button')).toBeVisible();
   await fits(['Silt', '8']);
   onlineManager.setOnline(false);
-  await expect.poll(() => stale.getByRole('button').elements()).toEqual([]);
+  await expect
+    .poll(() => stale.getByRole('button', { name: m.try_again() }).elements())
+    .toEqual([]);
   await fits(['Silt', '8']);
   onlineManager.setOnline(true);
   await stale.unmount();

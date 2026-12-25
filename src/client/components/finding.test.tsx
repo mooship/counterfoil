@@ -183,3 +183,55 @@ test.for([320, 1280])('a row with a long unbroken word fits %ipx of large text',
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   document.documentElement.style.fontSize = '';
 });
+
+/** How many lines a piece of text is drawn on. */
+function linesOf(element: Element): number {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+}
+
+test('in large text on a small phone, a row gives its name the room that a rating would take', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
+  const screen = await render(
+    // As wide as the frame leaves a screen's content on such a phone.
+    <div style={{ width: 288 }}>
+      <StubRow
+        name="Vuurtoring"
+        details="Series, 2026"
+        status="Watching"
+        colour={3}
+        headingLevel={2}
+      />
+    </div>,
+  );
+  await document.fonts.load('800 32px "Archivo Variable"');
+  await document.fonts.ready;
+
+  expect(linesOf(screen.getByRole('heading').element())).toBe(1);
+  document.documentElement.style.fontSize = '';
+});
+
+test('segments that have to stack fill their frame', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '300%';
+  const screen = await render(
+    <Segmented
+      label="Layout"
+      name="layout"
+      options={[
+        { value: 'grid', label: 'Stubs' },
+        { value: 'list', label: 'List' },
+      ]}
+      value="grid"
+      onValueChange={() => {}}
+    />,
+  );
+  const [first, second] = screen.getByRole('radio').elements() as HTMLElement[];
+  expect(second?.offsetTop).toBeGreaterThan(first?.offsetTop ?? 0);
+
+  const frame = screen.getByRole('radiogroup').element();
+  expect([first?.offsetWidth, second?.offsetWidth]).toEqual([frame.clientWidth, frame.clientWidth]);
+  document.documentElement.style.fontSize = '';
+});
