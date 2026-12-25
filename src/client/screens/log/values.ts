@@ -3,6 +3,7 @@ import { todayIn, yesterdayIn } from '#domain/day.ts';
 import type { Status } from '#domain/status.ts';
 import { type StubColour, stubColourFor } from '#domain/stub-colour.ts';
 import type { TitleKind } from '#domain/title.ts';
+import type { About } from '../../offline/change.ts';
 import type { CatalogueMatch, TitleEntry } from '../../server/queries.ts';
 import { detailsOf } from '../stub-face.ts';
 
@@ -22,6 +23,8 @@ export type Chosen =
     }
   | { source: 'catalogue'; match: CatalogueMatch }
   | { source: 'hand'; kind: TitleKind; name: string; year: string };
+
+export type NewTitle = Exclude<Chosen, { source: 'library' }>;
 
 export type DateChoice = 'today' | 'yesterday' | 'pick' | 'unknown' | 'kept';
 
@@ -46,13 +49,13 @@ export const blank: Values = {
   finished: true,
 };
 
-export function libraryTitle({
-  title,
-  stub,
-}: {
+/** As much as the form needs of a title that has an ID. */
+export type Known = {
   title: Pick<TitleEntry['title'], 'id' | 'kind' | 'name' | 'year' | 'endYear'>;
   stub: TitleEntry['stub'];
-}): Chosen {
+};
+
+export function libraryTitle({ title, stub }: Known): Chosen {
   const { id, kind, name, year, endYear } = title;
   return {
     source: 'library',
@@ -141,16 +144,30 @@ export function typedOver(from: Values, typed: Values, fresh: Values): Values {
   return { ...fresh, ...Object.fromEntries(changed), ...(isDated && { date, picked }) };
 }
 
+/** Whether the same fields have become something else. */
+export const isOver = (before: object, now: object) =>
+  JSON.stringify(Object.entries(before).sort()) !== JSON.stringify(Object.entries(now).sort());
+
 export const nameOf = (chosen: Chosen) =>
   chosen.source === 'catalogue' ? chosen.match.name : chosen.name.trim();
 
 export const kindOf = (chosen: Chosen) =>
   chosen.source === 'catalogue' ? chosen.match.kind : chosen.kind;
 
+/** As a change names it. One that is not in the library has no ID until it is being added. */
+export function aboutOf(chosen: Chosen): About {
+  const { kind, year, endYear } =
+    chosen.source === 'catalogue'
+      ? chosen.match
+      : chosen.source === 'library'
+        ? chosen
+        : { kind: chosen.kind, year: Number(chosen.year) || null, endYear: null };
+  const titleId = chosen.source === 'library' ? chosen.titleId : '';
+  return { titleId, name: nameOf(chosen), kind, year, endYear };
+}
+
 export function detailsOfChosen(chosen: Chosen): string {
-  if (chosen.source === 'catalogue') return detailsOf(chosen.match);
-  if (chosen.source === 'library') return detailsOf(chosen);
-  return detailsOf({ kind: chosen.kind, year: Number(chosen.year) || null, endYear: null });
+  return detailsOf(aboutOf(chosen));
 }
 
 /** A problem that the owner can put right before anything is sent. */

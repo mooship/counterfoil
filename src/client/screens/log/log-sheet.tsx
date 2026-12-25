@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { todayIn } from '#domain/day.ts';
 import type { Status } from '#domain/status.ts';
@@ -9,30 +9,42 @@ import { Segmented } from '../../components/segmented.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSaved } from '../../frame/page-context.ts';
 import { formatNumber } from '../../i18n/locale.ts';
+import { type Change, changeOf, isOnlyHere } from '../../offline/change.ts';
+import { entryOf, type ShownEntry, useEntry, withPending } from '../../offline/pending.ts';
+import { queueNow } from '../../offline/queue.ts';
+import {
+  correct as correctWaiting,
+  submit as send,
+  stubIn,
+  titleIn,
+  undo,
+} from '../../offline/send.ts';
+import { refusalOf } from '../../offline/words.ts';
 import { m } from '../../paraglide/messages.js';
-import { api } from '../../server/api.ts';
-import { type TitleEntry, titleQuery } from '../../server/queries.ts';
+import { type ListedStub, stubsQuery, titleQuery } from '../../server/queries.ts';
 import { preferencesQuery } from '../../server/settings.ts';
-import { isUndecided, refreshLibrary, useWrite } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
-import { Problem, Waiting } from '../../states/states.tsx';
+import { Problem, useIsOnline, Waiting } from '../../states/states.tsx';
 import { nextSeason } from '../title-data.ts';
+import { type Side, sameFields, Versions } from '../versions.tsx';
 import { ByHand, Question, Ticket, ViewingFields } from './fields.tsx';
 import * as styles from './log.css.ts';
-import { addTitle, type NewTitle, refused } from './save.ts';
 import { TitleSearch } from './title-search.tsx';
 import { useGuard } from './use-guard.ts';
 import {
+  aboutOf,
   blank,
   type Chosen,
   changesTo,
   dateOf,
   detailsOfChosen,
+  isOver,
   kindOf,
   libraryTitle,
   type Missing,
   matchTitle,
   missingIn,
+  type NewTitle,
   nameOf,
   typedOver,
   type Values,
@@ -78,18 +90,42 @@ export function LogSheet({ request, ...props }: Props & { request: LogRequest | 
   return request ? <Opened key={request.number} request={request} {...props} /> : null;
 }
 
+/** What is known here of a title whose own page was never loaded on this device. */
+function useListedEntry(titleId: string, isWanted: boolean) {
+  const client = useQueryClient();
+  if (!isWanted) return undefined;
+  const items = client.getQueryData(stubsQuery.queryKey)?.pages.flatMap((page) => page.items);
+  const listed: ListedStub | undefined = items?.find(({ title }) => title.id === titleId);
+  const about = listed
+    ? { ...listed.title, titleId }
+    : queueNow().find((change) => change.about.titleId === titleId)?.about;
+  if (!about) return undefined;
+  const { name, kind, year, endYear } = about;
+  const entry = entryOf({ titleId, name, kind, year, endYear }, listed?.stub);
+  return withPending(entry, queueNow());
+}
+
+/** Of the device, for while the one of the library cannot be read. */
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** A title that is known already is read first, as the form starts from what is there. */
 function Opened({ request, ...props }: Props & { request: LogRequest }) {
   const titleId = request.mode === 'add' ? '' : request.titleId;
-  const entry = useQuery({ ...titleQuery(titleId), enabled: props.sheet.open && titleId !== '' });
+  const isOnline = useIsOnline();
+  const known = useEntry(titleId, props.sheet.open);
+  const listed = useListedEntry(titleId, titleId !== '' && !isOnline && !known.data);
+  // One that is to be corrected has to be there.
+  const isKnown =
+    request.mode !== 'edit' || listed?.viewings.some(({ id }) => id === request.viewingId);
+  const entry = known.data ?? (isKnown ? listed : undefined);
   // Which day it is goes by it, and a viewing to correct is shown by that day.
   const preferences = useQuery({ ...preferencesQuery, enabled: props.sheet.open });
-  const zone = preferences.data?.timeZone;
+  const zone = preferences.data?.timeZone ?? (isOnline ? undefined : deviceZone());
 
-  const isUnread = request.mode !== 'add' && !entry.data;
+  const isUnread = request.mode !== 'add' && !entry;
   const isUndated = request.mode === 'edit' && !zone;
   if (isUnread || isUndated) {
-    const error = entry.error ?? (isUndated ? preferences.error : null);
+    const error = known.error ?? (isUndated ? preferences.error : null);
     return (
       <Sheet {...props.sheet} title={headingOf(request)} closeLabel={m.close()}>
         {error ? (
@@ -97,7 +133,7 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
             message={error.message}
             action={m.try_again()}
             onAction={() => {
-              entry.refetch();
+              known.refetch();
               preferences.refetch();
             }}
           />
@@ -107,39 +143,20 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
       </Sheet>
     );
   }
-  return <Form request={request} start={entry.data} zone={zone} {...props} />;
+  return <Form request={request} start={entry} zone={zone} {...props} />;
 }
 
 const headingOf = ({ mode }: LogRequest) =>
   ({ add: m.add_heading, log: m.log_heading, edit: m.edit_heading })[mode]();
 
 /** The stub as it was when its values were read, which a change elsewhere must not get past. */
-const seenIn = (entry: TitleEntry | undefined) =>
+const seenIn = (entry: ShownEntry | undefined) =>
   entry?.stub && { id: entry.stub.id, version: entry.stub.version, rating: entry.stub.rating };
 
 /** Said when the title could not be added, because the library seems to have it. */
 type Clash = { titleId: string; isDifferent: boolean };
 
 type Added = { titleId: string; name: string; writeId: string | null };
-
-type Viewings = Parameters<typeof api.viewings.$post>[0]['json'];
-
-/** A viewing that was sent and not answered, so that the server may or may not have it. */
-type Sent = {
-  stamp: string;
-  values: Values;
-  json: Viewings;
-  /** Filled in once it is known to have been saved. */
-  saved?: Saving;
-};
-
-type Saving = {
-  viewingId: string;
-  stub: { id: string; version: number; status: Status; rating: number | null };
-  writeId: string | null;
-};
-
-const stampOf = (titleId: string, values: Values) => JSON.stringify([titleId, values]);
 
 /** The first field as it is read, and of a set of choices the one that is made. */
 function firstField(root: HTMLElement | null): HTMLElement | null {
@@ -156,7 +173,7 @@ function Form({
   onSaved,
   onUndone,
   returnFocus,
-}: Props & { request: LogRequest; start: TitleEntry | undefined; zone: string | undefined }) {
+}: Props & { request: LogRequest; start: ShownEntry | undefined; zone: string | undefined }) {
   const viewing =
     request.mode === 'edit'
       ? start?.viewings.find(({ id }) => id === request.viewingId)
@@ -174,83 +191,35 @@ function Form({
   const [isDifferent, setIsDifferent] = useState(false);
   /** The title that was added on the way, for as long as nothing is logged of it. */
   const [added, setAdded] = useState<Added>();
-  /** A viewing as it was first sent, to be sent again as it was until it is answered. */
-  const sent = useRef<Sent>(null);
+  /** What was changed elsewhere of the very fields that were changed here. */
+  const [other, setOther] = useState<{ mine: Side; theirs: Side; fresh: Values }>();
   const body = useRef<HTMLDivElement>(null);
   const wantsFocus = useRef(false);
   const lastFocus = useRef<HTMLElement>(null);
   const client = useQueryClient();
-  const write = useWrite();
-  const writeBack = useWrite();
   const say = useSaved();
   const { failure, isPending, attempt, clear } = useAttempt();
 
   const titleId = chosen?.source === 'library' ? chosen.titleId : '';
-  const entry = useQuery({ ...titleQuery(titleId), enabled: sheet.open && titleId !== '' }).data;
+  const entry = useEntry(titleId, sheet.open).data;
   const isDirty =
     JSON.stringify(values) !== JSON.stringify(initial) ||
     (request.mode === 'add' && (chosen !== null || text.trim() !== ''));
 
-  const logViewing = (json: Viewings) =>
-    write(json, (header) => api.viewings.$post({ json, header }));
-
-  /** What became of a viewing that was not answered, by sending it again as it was. */
-  async function findOut(first: Sent) {
-    if (first.saved) return { saved: first.saved };
-    const answer = await logViewing(first.json);
-    if (!answer.ok) return { error: answer.error };
-    const [item] = answer.value.items;
-    const viewing = item?.records.find((each) => each.entity === 'viewing')?.record;
-    const stub = item?.records.find((each) => each.entity === 'stub')?.record;
-    if (!item || !viewing || !stub) throw new Error('A logged viewing comes back');
-    first.saved = { viewingId: viewing.id, stub, writeId: item.writeId };
-    return { saved: first.saved };
-  }
-
-  const undo = (writeId: string) => {
-    const json = { writeId };
-    return writeBack(json, (header) => api.changes.undo.$post({ json, header }));
-  };
-
-  function undoTitle({ writeId, name }: Added) {
+  function undoTitle({ writeId, titleId, name }: Added) {
     // None for a repeat of a write that had already been taken back.
     if (writeId === null) return;
-    undo(writeId).then((answer) => {
-      if (!answer.ok) say({ message: m.added_only({ name }), writeIds: [writeId] });
+    const about = { titleId, name, kind: 'film' as const, year: null, endYear: null };
+    undo(client, writeId, about).then((answer) => {
+      if (answer.state === 'refused') say({ message: m.added_only({ name }), writeIds: [writeId] });
     });
-  }
-
-  /**
-   * The form is left, or turned to another title, with a viewing sent. It is never sent again
-   * from here, as that would save what is being thrown away if the first never arrived. A
-   * title that was added on the way is taken back by its own undo only, which the server
-   * refuses where there is a viewing of it.
-   */
-  async function abandon(first: Sent, name: string, title: Added | undefined, maybe: string) {
-    const addedBy = title?.writeId ?? null;
-    if (first.saved) {
-      const writeIds = [first.saved.writeId, addedBy].filter((id) => typeof id === 'string');
-      return say({ message: m.said_logged({ name }), writeIds });
-    }
-    const answer = addedBy === null ? undefined : await undo(addedBy);
-    if (answer?.ok) return say({ message: m.nothing_saved({ name }), writeIds: [] });
-    // What could not be asked can be tried again, and what was refused cannot.
-    const isUnasked = answer !== undefined && isUndecided(answer.error);
-    say({ message: maybe, writeIds: isUnasked && addedBy !== null ? [addedBy] : [] });
-    // So that where the owner is told to look shows what is there now.
-    await refreshLibrary(client);
   }
 
   function takeBack() {
     // What is on its way says for itself how it ends.
     if (isPending) return;
-    const first = sent.current;
-    sent.current = null;
     setAdded(undefined);
-    if (first && chosen) {
-      const name = nameOf(chosen);
-      void abandon(first, name, added, m.maybe_logged({ name }));
-    } else if (added) undoTitle(added);
+    if (added) undoTitle(added);
   }
 
   const guard = useGuard(sheet, isDirty, takeBack);
@@ -258,6 +227,7 @@ function Form({
   const set = (change: Partial<Values>) => {
     setValues((now) => ({ ...now, ...change }));
     setMissing(undefined);
+    setOther(undefined);
   };
 
   function choose(next: Chosen | null) {
@@ -278,41 +248,34 @@ function Form({
     firstField(node)?.focus({ preventScroll: true });
   }
 
-  async function add(title: NewTitle, different: boolean): Promise<Added> {
-    const answer = await addTitle(write, title, different);
-    if (!answer.ok) {
-      const { error } = answer;
-      const there =
-        'current' in error ? error.current.find((each) => each.entity === 'title') : null;
-      if (there) {
-        setClash({
-          titleId: there.record.id,
-          isDifferent: (error as { code: string }).code === 'title_exists',
-        });
-      }
-      throw refused(error);
+  /** The change that puts a title into the library, which those after it name it by. */
+  function addingOf(title: NewTitle, different: boolean): Change {
+    const isDifferent = different && { isDifferent: true };
+    const about = aboutOf(title);
+    if (title.source === 'catalogue') {
+      const { kind, records } = title.match;
+      return changeOf('match', about, { kind, records, ...isDifferent });
     }
-    const made = answer.value.records.find((each) => each.entity === 'title');
-    if (!made) throw new Error('An added title comes back');
-    const now = { titleId: made.record.id, name: nameOf(title), writeId: answer.value.writeId };
-    setAdded(now);
-    // From here on it is the library's, so that trying again does not add it twice.
-    setChosen(libraryTitle({ title: made.record, stub: null }));
-    return now;
+    const { kind, name, year } = about;
+    return changeOf('add', about, { kind, name, ...(year !== null && { year }), ...isDifferent });
   }
 
-  const timeZone = async () => (await client.ensureQueryData(preferencesQuery)).timeZone;
+  const timeZone = async () => {
+    const known = zone ?? client.getQueryData(preferencesQuery.queryKey)?.timeZone;
+    if (known) return known;
+    if (!onlineManager.isOnline()) return deviceZone();
+    return (await client.fetchQuery(preferencesQuery)).timeZone;
+  };
 
   function finish(
-    logged: Omit<Logged, 'name' | 'details' | 'colour' | 'wasWatched'>,
+    logged: Pick<Logged, 'what' | 'titleId' | 'status' | 'rating'>,
     message: string,
-    writes: (string | null)[],
+    writes: (string | null | undefined)[],
     title: Chosen,
-    before: Added | undefined = added,
   ) {
-    const writeIds = [...writes, before?.writeId].filter((id) => typeof id === 'string');
-    sent.current = null;
-    say({ message, writeIds, ...(onUndone && { onUndone }) });
+    const writeIds = writes.filter((id) => typeof id === 'string');
+    const about = { ...aboutOf(title), titleId: logged.titleId };
+    say({ message, writeIds, about, ...(onUndone && { onUndone }) });
     setAdded(undefined);
     guard.leave();
     onSaved?.({
@@ -329,153 +292,151 @@ function Form({
     const fresh = await client.fetchQuery({ ...titleQuery(titleId), staleTime: 0 });
     setSeen(seenIn(fresh));
     const there = fresh.viewings.find((each) => each.id === viewing?.id);
-    if (!there) return;
-    const next = valuesOf(there, await timeZone());
+    if (!there || !viewing) return;
+    const zoneNow = await timeZone();
+    const next = valuesOf(there, zoneNow);
+    const mine = changesTo(initial, values, zoneNow);
+    const theirs = sameFields(mine, there);
+    // Where only one side changed something, there is nothing to choose.
+    if (isOver(sameFields(mine, viewing), theirs)) setOther({ mine, theirs, fresh: next });
     setValues((typed) => typedOver(initial, typed, next));
     setInitial(next);
   }
 
-  async function refuse(error: unknown): Promise<never> {
-    if ((error as { code: string }).code === 'conflict') await reread();
-    throw refused(error);
+  /** A viewing that is still on this device alone is put right there, and not corrected after. */
+  const waiting = () =>
+    request.mode === 'edit'
+      ? queueNow().find(({ id, kind }) => id === request.viewingId && kind === 'log')
+      : undefined;
+
+  async function refuse(error: { code: string; message: string }): Promise<never> {
+    if (error.code === 'conflict') await reread();
+    throw refusalOf(error);
   }
 
   async function correct(title: Chosen, viewingId: string) {
-    const zoneNow = await timeZone();
-    const changes = changesTo(initial, values, zoneNow);
+    const changes = changesTo(initial, values, await timeZone());
     if (Object.keys(changes).length === 0 || !seen) return guard.leave();
-    const json = { viewingId, seen: { id: seen.id, version: seen.version }, ...changes };
-    const answer = await write(json, (header) => api.viewings.$patch({ json, header }));
-    if (!answer.ok) return refuse(answer.error);
-    const stub = answer.value.records.find((each) => each.entity === 'stub')?.record;
-    const name = nameOf(title);
+    const about = aboutOf(title);
+    const { name } = about;
+    const unsent = waiting();
+    if (unsent && isOnlyHere(unsent)) {
+      await correctWaiting(client, unsent.id, (change) => {
+        if (change.kind !== 'log') return change;
+        const viewings = change.body.viewings.map((item) => ({ ...item, ...changes }));
+        return { ...change, body: { viewings } };
+      });
+      say({ message: m.said_edited({ name }), writeIds: [] });
+      return guard.leave();
+    }
+    const change = changeOf('edit', about, {
+      viewingId,
+      seen: { id: seen.id, version: seen.version },
+      ...changes,
+    });
+    const answer = await send(client, [change]);
+    if (answer.state === 'refused') return refuse(answer.error);
+    const stub = answer.state === 'done' ? stubIn(answer.replies[0] ?? {}) : entry?.stub;
     const rating = stub?.rating ?? null;
     // A film's rating can follow the viewing's, and nothing is changed without saying.
     const message =
-      kindOf(title) !== 'film' || rating === seen.rating
-        ? m.said_edited({ name })
-        : rating === null
-          ? m.said_edited_unrated({ name })
-          : m.said_edited_rated({ name, rating: formatNumber(rating) });
+      answer.state === 'waiting'
+        ? m.waiting_edited({ name })
+        : about.kind !== 'film' || rating === seen.rating
+          ? m.said_edited({ name })
+          : rating === null
+            ? m.said_edited_unrated({ name })
+            : m.said_edited_rated({ name, rating: formatNumber(rating) });
     finish(
       { what: 'edited', titleId, status: stub?.status ?? 'watched', rating },
       message,
-      [answer.value.writeId],
+      [answer.state === 'done' ? answer.replies[0]?.writeId : change.id],
       title,
     );
   }
 
-  /**
-   * The form has changed since a viewing was sent and not answered. If that one was saved,
-   * what has changed is a correction of it, and never a second viewing.
-   */
-  async function settle(title: Chosen, first: Sent): Promise<boolean> {
-    const { saved, error } = await findOut(first);
-    if (!saved) {
-      if (isUndecided(error)) throw refused(error);
-      sent.current = null;
-      return false;
-    }
-    const name = nameOf(title);
-    const writes = [saved.writeId];
-    let { stub } = saved;
-    let message = m.saved_without_change({ name });
-    // Not watched after all is nothing that a correction can say.
-    if (values.watched === 'yes') {
-      const changes = changesTo(first.values, values, await timeZone());
-      const seenNow = { id: stub.id, version: stub.version };
-      const json = { viewingId: saved.viewingId, seen: seenNow, ...changes };
-      const answer =
-        Object.keys(changes).length > 0
-          ? await write(json, (header) => api.viewings.$patch({ json, header }))
-          : undefined;
-      if (answer && !answer.ok) {
-        if (isUndecided(answer.error)) throw refused(answer.error);
-      } else {
-        message = m.said_logged({ name });
-        if (answer) {
-          writes.unshift(answer.value.writeId);
-          stub = answer.value.records.find((each) => each.entity === 'stub')?.record ?? stub;
-        }
-      }
-    }
-    const { status, rating } = stub;
-    finish({ what: 'logged', titleId, status, rating }, message, writes, title);
-    return true;
-  }
+  /** Pressed before it had arrived. A title that is being added has nothing to be read. */
+  const readEntry = async (title: Chosen) =>
+    title.source === 'library' && !added && onlineManager.isOnline()
+      ? client.fetchQuery(titleQuery(title.titleId))
+      : undefined;
 
-  async function log(title: Chosen, id: string, before: Added | undefined) {
+  /** The viewing as it is to be logged, or null for a title that is only wanted. */
+  async function viewingToLog(title: Chosen) {
     let { season } = values;
     if (kindOf(title) === 'series' && season === null) {
-      // A title that was only just added has no seasons to go by.
-      const known = before ? undefined : await client.ensureQueryData(titleQuery(id));
+      const known = entry ?? (await readEntry(title));
       season = known ? nextSeason(known.seasons, known.viewings) : 1;
       // Held, so that what is on screen is what was sent.
       set({ season });
     }
-    const now = { ...values, season };
-    const stamp = stampOf(id, now);
-    if (sent.current?.stamp !== stamp) {
-      const reaction = values.reaction.trim();
-      const viewing = {
-        titleId: id,
-        ...(season !== null && { seasonNumber: season }),
-        ...dateOf(values, await timeZone()),
-        ...(values.rating !== null && { rating: values.rating }),
-        ...(reaction !== '' && { reaction }),
-      };
-      sent.current = { stamp, values: now, json: { viewings: [viewing] } };
-    }
-    const answer = await logViewing(sent.current.json);
-    if (!answer.ok) {
-      if (!isUndecided(answer.error)) sent.current = null;
-      throw refused(answer.error);
-    }
-    sent.current = null;
-    const [item] = answer.value.items;
-    if (!item) throw new Error('A viewing has one reply');
-    const stub = item.records.find((each) => each.entity === 'stub')?.record;
-    const name = nameOf(title);
-    const message =
-      item.outcome !== 'already_logged'
-        ? m.said_logged({ name })
-        : item.notSaved.length > 0
-          ? m.said_logged_partly({ name })
-          : m.said_logged_before({ name });
-    const status = stub?.status ?? 'watched';
-    finish(
-      { what: 'logged', titleId: id, status, rating: stub?.rating ?? null },
-      message,
-      [item.writeId],
-      title,
-      before,
-    );
+    const reaction = values.reaction.trim();
+    return {
+      ...(season !== null && { seasonNumber: season }),
+      ...dateOf(values, await timeZone()),
+      ...(values.rating !== null && { rating: values.rating }),
+      ...(reaction !== '' && { reaction }),
+    };
   }
 
   async function save(title: Chosen, different: boolean) {
-    const first = sent.current;
-    if (first && title.source === 'library') {
-      const isChanged = first.saved || first.stamp !== stampOf(title.titleId, values);
-      if (isChanged && (await settle(title, first))) return;
-    }
-    const before = title.source === 'library' ? added : await add(title, different);
-    const id = title.source === 'library' ? title.titleId : (before as Added).titleId;
+    if (request.mode === 'edit') return correct(title, request.viewingId);
+    const about = aboutOf(title);
+    const { name } = about;
+    const adding = title.source === 'library' ? undefined : addingOf(title, different);
+    const id = adding?.id ?? about.titleId;
+    const ofTitle = { ...about, titleId: id };
+    const isWanted = values.watched === 'no';
+    const change = isWanted
+      ? // Offered only for a title without a stub, and one made elsewhere since is left alone.
+        changeOf('want', ofTitle, { stubs: [{ titleId: id, status: 'want', seen: null }] })
+      : changeOf('log', ofTitle, {
+          viewings: [{ titleId: id, ...(await viewingToLog(title)) }],
+        });
 
-    if (values.watched === 'no') {
-      const json = { stubs: [{ titleId: id, status: 'want' as const }] };
-      const answer = await write(json, (header) => api.stubs.$patch({ json, header }));
-      if (!answer.ok) throw refused(answer.error);
-      const [item] = answer.value.items;
+    const answer = await send(client, adding ? [adding, change] : [change]);
+    const what = isWanted ? 'wanted' : 'logged';
+    if (answer.state === 'waiting') {
+      const status = isWanted ? 'want' : kindOf(title) === 'film' ? 'watched' : 'watching';
       return finish(
-        { what: 'wanted', titleId: id, status: 'want', rating: null },
-        m.said_wanted({ name: nameOf(title) }),
-        [item?.writeId ?? null],
+        { what, titleId: id, status, rating: values.rating },
+        isWanted ? m.waiting_wanted({ name }) : m.waiting_logged({ name }),
+        [change.id, adding?.id ?? added?.writeId],
         title,
-        before,
       );
     }
-    if (request.mode === 'edit') return correct(title, request.viewingId);
-    await log(title, id, before);
+    const replies = [...answer.replies];
+    const addition = adding && replies.shift();
+    const made = addition && titleIn(addition);
+    if (answer.state === 'refused') {
+      if (made) {
+        setAdded({ titleId: made.id, name, writeId: addition.writeId });
+        // From here on it is the library's, so that trying again does not add it twice.
+        setChosen(libraryTitle({ title: made, stub: null }));
+      } else if (adding) {
+        const there = titleIn({ records: answer.error.current ?? [] });
+        const isDifferent = answer.error.code === 'title_exists';
+        if (there) setClash({ titleId: there.id, isDifferent });
+      }
+      throw refusalOf(answer.error);
+    }
+    const [reply] = replies;
+    if (!reply) throw new Error('A change has one reply');
+    const stub = stubIn(reply);
+    const status = stub?.status ?? (isWanted ? 'want' : 'watched');
+    const message = isWanted
+      ? m.said_wanted({ name })
+      : reply.outcome !== 'already_logged'
+        ? m.said_logged({ name })
+        : reply.notSaved.length > 0
+          ? m.said_logged_partly({ name })
+          : m.said_logged_before({ name });
+    finish(
+      { what, titleId: made?.id ?? id, status, rating: isWanted ? null : (stub?.rating ?? null) },
+      message,
+      [reply.writeId, addition ? addition.writeId : added?.writeId],
+      title,
+    );
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -494,31 +455,29 @@ function Form({
       );
       return;
     }
-    const first = sent.current;
-    // Not watched after all, so the viewing that was not answered is not sent to find out.
-    // Here and not in `save`, whose transition would keep the form open over its own closing.
-    if (first && !first.saved && values.watched === 'no') {
-      sent.current = null;
-      setAdded(undefined);
-      guard.leave();
-      const name = nameOf(chosen);
-      void abandon(first, name, added, m.maybe_logged_unwanted({ name }));
-      return;
-    }
+    setOther(undefined);
     attempt(() => save(chosen, isDifferent));
   }
 
   function remove() {
     if (request.mode !== 'edit' || !seen || !chosen) return;
     attempt(async () => {
-      const json = { viewingId: request.viewingId, seen: { id: seen.id, version: seen.version } };
-      const answer = await write(json, (header) => api.viewings.$delete({ json, header }));
-      if (!answer.ok) return refuse(answer.error);
-      const status = entry?.stub?.status ?? 'watched';
+      const about = aboutOf(chosen);
+      const { name } = about;
+      const change = changeOf('delete', about, {
+        viewingId: request.viewingId,
+        seen: { id: seen.id, version: seen.version },
+      });
+      const unsent = waiting();
+      const isHere = unsent !== undefined && isOnlyHere(unsent);
+      const answer = await (isHere ? undo(client, unsent.id) : send(client, [change]));
+      if (answer.state === 'refused') return refuse(answer.error);
+      const isWaiting = answer.state === 'waiting';
+      const undoes = isWaiting ? change.id : answer.replies[0]?.writeId;
       finish(
-        { what: 'deleted', titleId, status, rating: seen.rating },
-        m.said_deleted({ name: nameOf(chosen) }),
-        [answer.value.writeId],
+        { what: 'deleted', titleId, status: entry?.stub?.status ?? 'watched', rating: seen.rating },
+        isWaiting ? m.waiting_deleted({ name }) : m.said_deleted({ name }),
+        [isHere ? null : undoes],
         chosen,
       );
     });
@@ -634,6 +593,21 @@ function Form({
             {failure && added && <p>{m.added_only({ name: added.name })}</p>}
             {failure?.message}
           </div>
+          {failure && other && (
+            <>
+              <Versions mine={other.mine} theirs={other.theirs} />
+              <Button
+                kind="quiet"
+                onClick={() => {
+                  set(other.fresh);
+                  clear();
+                  firstField(body.current)?.focus();
+                }}
+              >
+                {m.keep_library()}
+              </Button>
+            </>
+          )}
           {clash && (
             <div className={styles.choices}>
               <Button

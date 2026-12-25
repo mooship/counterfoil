@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { type ReactNode, useDeferredValue, useId } from 'react';
+import { useDeferredValue, useId } from 'react';
 import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { Button } from '../../components/button.tsx';
@@ -7,6 +7,8 @@ import { StubRow } from '../../components/stub-row.tsx';
 import { TextField } from '../../components/text-field.tsx';
 import { visuallyHidden } from '../../design/visually-hidden.css.ts';
 import { useSettled } from '../../frame/use-settled.ts';
+import { entryOf, withPending } from '../../offline/pending.ts';
+import { useQueue } from '../../offline/queue.ts';
 import { m } from '../../paraglide/messages.js';
 import { searchStubs, unite } from '../../search/search-stubs.ts';
 import {
@@ -19,12 +21,24 @@ import {
 import { useIsOnline } from '../../states/states.tsx';
 import { detailsOf, ratingOf, statuses } from '../stub-face.ts';
 import * as styles from './log.css.ts';
+import { Match } from './match.tsx';
+import type { Known } from './values.ts';
 
 /** How long typing has to pause before the server and the catalogues are asked. */
 const ASK_AFTER = 350;
 /** More would push the catalogues' answers out of reach. */
 const MOST_HELD = 5;
 const MOST_FOUND = 8;
+
+/** What was typed offline, which is not in the library yet and can be logged again. */
+function useAdding(words: string): Known[] {
+  const queue = useQueue();
+  if (words === '') return [];
+  return queue
+    .filter(({ kind }) => kind === 'add' || kind === 'match')
+    .filter(({ about }) => about.name.toLowerCase().includes(words.toLowerCase()))
+    .map(({ about }) => withPending(entryOf(about), queue));
+}
 
 /**
  * The library's own titles come first and at once, from what is on the device. The server
@@ -45,10 +59,14 @@ function useMatches(text: string) {
     isSettled && !found.isPlaceholderData
       ? (found.data?.pages.flatMap((page) => page.items) ?? [])
       : [];
-  const held =
+  const adding = useAdding(words);
+  const held: Known[] =
     words === ''
       ? []
-      : searchStubs(unite<ListedStub>(loaded, fromServer), { text: words }).slice(0, MOST_HELD);
+      : [...adding, ...searchStubs(unite<ListedStub>(loaded, fromServer), { text: words })].slice(
+          0,
+          MOST_HELD,
+        );
 
   return {
     words,
@@ -69,7 +87,7 @@ export function TitleSearch({
 }: {
   text: string;
   onText: (text: string) => void;
-  onHeld: (item: ListedStub) => void;
+  onHeld: (item: Known) => void;
   onMatch: (match: CatalogueMatch) => void;
   onHand: () => void;
 }) {
@@ -128,9 +146,9 @@ export function TitleSearch({
                   isNarrow
                   name={item.title.name}
                   details={detailsOf(item.title)}
-                  status={statuses[item.stub.status]()}
-                  rating={item.stub.rating ? ratingOf(item.stub.rating) : undefined}
-                  colour={item.stub.colour ?? stubColourFor(item.title.id)}
+                  status={item.stub ? statuses[item.stub.status]() : m.status_none()}
+                  rating={item.stub?.rating ? ratingOf(item.stub.rating) : undefined}
+                  colour={item.stub?.colour ?? stubColourFor(item.title.id)}
                   headingLevel={3}
                   link={({ className, ...named }) => (
                     <button
@@ -179,21 +197,5 @@ export function TitleSearch({
         {words ? m.add_by_hand_named({ name: words }) : m.add_by_hand()}
       </Button>
     </div>
-  );
-}
-
-function Match({ match, onPress }: { match: CatalogueMatch; onPress: () => void }): ReactNode {
-  const { name, originalName, held } = match;
-  return (
-    <li>
-      <button type="button" className={styles.match} onClick={onPress}>
-        <span className={styles.matchName}>{name}</span>
-        <span className={styles.details}>
-          <span>{detailsOf(match)}</span>
-          {originalName && originalName !== name && <span>{originalName}</span>}
-          {held && <span>{m.in_your_library()}</span>}
-        </span>
-      </button>
-    </li>
   );
 }
