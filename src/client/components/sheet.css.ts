@@ -1,8 +1,9 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
+import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, motion, shadow, size, space, text } = tokens;
+const { color, motion, shadow, size, space } = tokens;
 
 // Above whatever of the page is stuck to its edges, such as the bar of tabs.
 const ABOVE_PAGE = 2;
@@ -13,8 +14,11 @@ export const backdrop = style({
   inset: 0,
   backgroundColor: color.scrim,
   transitionProperty: 'opacity',
-  transitionDuration: motion.fast,
-  selectors: { '&[data-starting-style], &[data-ending-style]': { opacity: 0 } },
+  transitionDuration: motion.slow,
+  selectors: {
+    '&[data-starting-style], &[data-ending-style]': { opacity: 0 },
+    '&[data-ending-style]': { transitionDuration: motion.fast },
+  },
 });
 
 export const sheet = style({
@@ -41,10 +45,12 @@ export const sheet = style({
   containerType: 'inline-size',
   boxShadow: shadow.raised,
   transitionProperty: 'transform, opacity',
-  transitionDuration: motion.fast,
+  // It has all of its own height to come up, and leaves at once.
+  transitionDuration: motion.slow,
   transitionTimingFunction: motion.ease,
   selectors: {
     '&[data-starting-style], &[data-ending-style]': { transform: 'translateY(100%)' },
+    '&[data-ending-style]': { transitionDuration: motion.fast },
   },
   '@media': {
     [media.wide]: {
@@ -52,6 +58,7 @@ export const sheet = style({
       margin: 'auto',
       width: size.sheet,
       height: 'fit-content',
+      transitionDuration: motion.fast,
       selectors: {
         '&[data-starting-style], &[data-ending-style]': { transform: 'none', opacity: 0 },
       },
@@ -64,23 +71,31 @@ export const header = style({
   position: 'sticky',
   top: 0,
   zIndex: 1,
-  paddingTop: space.lg,
-  paddingBottom: space.xs,
+  paddingTop: space.md,
+  paddingBottom: space.sm,
+  // From side to side, so that what scrolls is cut off at an edge that can be seen.
+  marginInline: `calc(-1 * ${space.lg})`,
+  paddingInline: space.lg,
+  borderBottom: `${size.border} solid ${color.divider}`,
   backgroundColor: color.surface,
   display: 'flex',
   flexWrap: 'wrap',
-  alignItems: 'center',
+  alignItems: 'start',
   justifyContent: 'space-between',
   gap: space.md,
   // With very large text it would take much of the sheet, and cover the field in focus.
   '@container': { [media.cramped]: { position: 'static' } },
 });
 
+/** Breaks beside the way out, which goes under it only where there is no room for a word. */
 export const title = style({
+  ...sectionHeading,
+  flex: `1 1 calc(${size.tab} * 2)`,
   minWidth: 0,
   overflowWrap: 'anywhere',
-  fontSize: `min(${text.xl}, ${size.headline})`,
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
+  // In the middle of the button while it is one line.
+  paddingBlock: space.xs,
 });
+
+/** A blank ticket has the colour of the sheet, and would not be seen on it. */
+globalStyle(`${sheet} [data-blank] > div`, { backgroundColor: color.bg });
