@@ -106,6 +106,8 @@ export function createInstance(
   const api = createApi({
     instance: {
       instanceName: 'Stubs',
+      contactUrl: 'https://stubs.example/contact',
+      webAnalytics: false,
       publicOrigin: origin,
       library,
       settings: { ...library, jobs: createD1JobStore(d1) },

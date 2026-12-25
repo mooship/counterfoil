@@ -56,9 +56,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                       |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
 | `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
-| `Segmented`   | One of two or three short choices, side by side                                                                       |
 | `CheckGroup`  | Any number of a few short choices                                                                                     |
-| `SelectField` | One of many, in the device's own list                                                                                 |
 | `Chips`       | What is narrowing a list, each part of which can be taken away                                                        |
 
 - Dialogs, menus, comboboxes and sheets get their behaviour from Base UI. Do not hand-build them. Buttons, fields, check boxes and radio buttons are the browser's own, restyled: they cost nothing to fetch, and the first load has a budget.

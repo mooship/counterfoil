@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Breakable } from '../../components/breakable.tsx';
 import { Button } from '../../components/button.tsx';
 import { SelectField } from '../../components/select-field.tsx';
@@ -17,20 +17,14 @@ import { nameToday, zoneHere, zonesWith } from './time-zones.ts';
 /** As a person would write it. The names themselves are the same in every language. */
 const spoken = (zone: string) => zone.replaceAll('_', ' ');
 
-/** Apart from the rest of the page, which works without it. */
-export function TimeZone() {
+/** What is under the heading of the section, apart from the rest of the page, which works without it. */
+export function TimeZone({ onReplaced }: { onReplaced: () => void }) {
   const { data, isError, error, refetch } = useQuery(preferencesQuery);
-  const heading = useRef<HTMLHeadingElement>(null);
 
   return (
-    <section className={styles.section}>
-      <h2 className={styles.heading} ref={heading} tabIndex={-1}>
-        {m.time_zone_heading()}
-      </h2>
+    <>
       <p>{m.time_zone_description()}</p>
-      {data && (
-        <Chosen zone={nameToday(data.timeZone)} onReplaced={() => heading.current?.focus()} />
-      )}
+      {data && <Chosen zone={nameToday(data.timeZone)} onReplaced={onReplaced} />}
       {!data && !isError && <Waiting />}
       {!data && isError && (
         <div className={styles.answer}>
@@ -38,7 +32,8 @@ export function TimeZone() {
           <Button
             kind="quiet"
             onClick={() => {
-              heading.current?.focus();
+              // This button goes while it is asked for again, as one gone by being pressed does.
+              onReplaced();
               refetch();
             }}
           >
@@ -46,7 +41,7 @@ export function TimeZone() {
           </Button>
         </div>
       )}
-    </section>
+    </>
   );
 }
 

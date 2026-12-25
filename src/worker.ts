@@ -71,7 +71,7 @@ function createLibraryPorts({ publicOrigin, contactUrl, timeZone }: Configuratio
 }
 
 function createInstance(configuration: Configuration) {
-  const { instanceName, publicOrigin, redirectUris } = configuration;
+  const { instanceName, publicOrigin, redirectUris, contactUrl, webAnalytics } = configuration;
   const now = () => new Date();
   const apps = createD1ConnectedAppStore(env.DB);
   const library = createLibraryPorts(configuration);
@@ -87,6 +87,8 @@ function createInstance(configuration: Configuration) {
   return {
     instanceName,
     publicOrigin,
+    contactUrl,
+    webAnalytics,
     oauth,
     loadPage: async () => (await env.ASSETS.fetch(`${publicOrigin}/`)).text(),
     ports: {

@@ -19,3 +19,18 @@ export const securityHeaders = {
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
 } as const;
+
+/** Where Cloudflare Web Analytics gets its script. See docs/data-sources.md. */
+const ANALYTICS_SCRIPT_HOST = 'https://static.cloudflareinsights.com';
+
+/**
+ * The policy of the pages that may carry analytics: the app's screens, written by the build,
+ * and /privacy, never /authorize, /setup or /api. The script that Cloudflare injects reports to this site's
+ * own /cdn-cgi/rum, which `connect-src 'self'` already allows.
+ */
+export function pagePolicy(webAnalytics: boolean): string {
+  const policy = securityHeaders['Content-Security-Policy'];
+  return webAnalytics
+    ? policy.replace("script-src 'self'", `script-src 'self' ${ANALYTICS_SCRIPT_HOST}`)
+    : policy;
+}
