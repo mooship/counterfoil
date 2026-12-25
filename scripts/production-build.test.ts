@@ -635,6 +635,9 @@ describe('in a browser', () => {
       await page.getByRole('link', { name: 'Stubs' }).click();
       await page.getByRole('heading', { name: 'Stubs', level: 1 }).waitFor();
       await page.getByRole('link', { name }).click();
+      // The page that was left stays until the new one is ready, and a series has its own
+      // button to edit a viewing, which would be pressed in its place.
+      await page.getByRole('heading', { name, level: 1 }).waitFor();
     }
 
     await addByHand('The Paper Lighthouse', 'Film');
