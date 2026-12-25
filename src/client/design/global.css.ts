@@ -37,5 +37,9 @@ globalStyle(':focus-visible', {
   outlineOffset: tokens.size.focus,
 });
 
-// Focus that was moved for someone who pressed, until a key is used (arrival-focus.ts).
-globalStyle(':root [data-quiet]:focus-visible', { outline: 'none', boxShadow: 'none' });
+// No ring after a press (frame/pointer.ts), save on what is typed in or chosen from a list. The
+// second is for choices, which are ringed round their label. The mark on the open title's stub is no ring.
+globalStyle(
+  ':root[data-pointer] :focus-visible:not(textarea, select, input:not([type="checkbox"], [type="radio"]), article [aria-current="page"]), :root[data-pointer] label:has(:focus-visible)',
+  { outline: 'none', boxShadow: 'none' },
+);

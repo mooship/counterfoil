@@ -1,11 +1,14 @@
 import { createMemoryHistory } from '@tanstack/react-router';
-import { afterEach, expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import { RowLinkWords, Rows, rowLink } from '../components/rows.tsx';
+import { Segmented } from '../components/segmented.tsx';
+import { TextField } from '../components/text-field.tsx';
 import '../design/global.css.ts';
 import { createQueryClient } from '../server/queries.ts';
+import './pointer.ts';
 import { createAppRouter } from './routes.tsx';
 
 afterEach(() => {
@@ -68,30 +71,80 @@ test('by keyboard, going back gives the link focus and its ring', async () => {
   expect(ring(link.element())).toBe('solid');
 });
 
-// Such as Safari before 18.4, which takes no notice of `focusVisible`.
-test('where the browser takes no notice, a press still leaves no ring', async () => {
-  const focus = HTMLElement.prototype.focus;
-  vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
-    focus.call(this, { preventScroll: true });
-  });
-  const { screen, history, link, heading } = await openSettings();
-
-  await press(link);
+// Chromium does focus a pressed link, and then would not ring what is focused after it.
+test('after a press the ring is ready, and comes out with a key but not a modifier', async () => {
+  const { history, link, heading } = await openSettings();
+  await link.click();
   await expect.element(heading('Taste rules')).toHaveFocus();
   history.back();
-
   await expect.element(link).toHaveFocus();
+
+  expect(link.element().matches(':focus-visible')).toBe(true);
+  expect(ring(link.element())).toBe('none');
+  await userEvent.keyboard('{Shift}{Control}{Alt}{Meta}');
   expect(ring(link.element())).toBe('none');
   await userEvent.keyboard('{ArrowDown}');
   expect(ring(link.element())).toBe('solid');
+});
 
-  // And the next time round, focus that moves on takes the quiet with it.
+// As when the window is left, and come back to.
+test('focus that leaves and returns after a press is still not ringed', async () => {
+  const { history, link, heading } = await openSettings();
   await press(link);
   await expect.element(heading('Taste rules')).toHaveFocus();
   history.back();
   await expect.element(link).toHaveFocus();
-  (screen.getByRole('link', { name: /^Passkeys/ }).element() as HTMLElement).focus();
-  expect(link.element().hasAttribute('data-quiet')).toBe(false);
+  const element = link.element() as HTMLElement;
+
+  element.blur();
+  element.focus({ focusVisible: true });
+
+  expect(ring(element)).toBe('none');
+});
+
+test('in forced colours, too, a press leaves no ring and a key brings it', async () => {
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'forced-colors', value: 'active' }],
+  });
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+  });
+  const { history, link, heading } = await openSettings();
+  await press(link);
+  await expect.element(heading('Taste rules')).toHaveFocus();
+  history.back();
+  await expect.element(link).toHaveFocus();
+
+  expect(ring(link.element())).toBe('none');
+  await userEvent.keyboard('{ArrowDown}');
+  expect(ring(link.element())).toBe('solid');
+});
+
+test('what is typed in keeps its ring after a press', async () => {
+  const screen = await render(<TextField label="Note" name="note" />);
+  const field = screen.getByRole('textbox', { name: 'Note' });
+
+  await field.click();
+
+  expect(ring(field.element())).toBe('solid');
+});
+
+test('a choice that is focused after a press is not ringed round', async () => {
+  const screen = await render(
+    <Segmented
+      label="Layout"
+      name="layout"
+      options={[{ value: 'grid', label: 'Stubs' }]}
+      value="grid"
+      onValueChange={() => {}}
+    />,
+  );
+  await screen.getByText('Layout').click();
+  const radio = screen.getByRole('radio', { name: 'Stubs' }).element() as HTMLInputElement;
+
+  radio.focus({ focusVisible: true });
+
+  expect(ring(radio.closest('label') as Element)).toBe('none');
 });
 
 test.for([
@@ -134,4 +187,34 @@ test('the only row has all four corners, and its ring inside them', async () => 
   expect(Number.parseFloat(look.outlineOffset)).toBe(-Number.parseFloat(look.outlineWidth));
   expect(look.borderTopLeftRadius).not.toBe('0px');
   expect(look.borderBottomRightRadius).not.toBe('0px');
+});
+
+test('at 200% on a phone, the row that the keyboard is on stays clear of the tabs', async () => {
+  await page.viewport(430, 932);
+  document.documentElement.style.fontSize = '200%';
+  onTestFinished(() => {
+    document.documentElement.style.fontSize = '';
+    window.scrollTo(0, 0);
+  });
+  const { screen, link } = await openSettings();
+  await document.fonts.ready;
+  const bar = screen.getByRole('navigation').element();
+  (link.element() as HTMLElement).focus();
+
+  for (const name of [/^Activity/, /^Claude and/, /^Passkeys/, /^About/, /^Privacy/]) {
+    await userEvent.tab();
+    const row = screen.getByRole('link', { name }).element();
+    expect(document.activeElement).toBe(row);
+    await expect
+      .poll(() => row.getBoundingClientRect().bottom - bar.getBoundingClientRect().top)
+      .toBeLessThanOrEqual(0);
+  }
+
+  // A tab is reached without the page being moved to get at it. The current one, whose code is
+  // already here, so that nothing else can move the page.
+  const place = window.scrollY;
+  (
+    screen.getByRole('navigation').getByRole('link', { name: 'Settings' }).element() as HTMLElement
+  ).focus();
+  expect(window.scrollY).toBe(place);
 });

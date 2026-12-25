@@ -913,6 +913,10 @@ test('the row of the open title is marked, and the whole row is the link', async
   const [over, under] = [link.element(), row].map((each) => each.getBoundingClientRect());
   expect([over?.width, over?.height]).toEqual([under?.width, under?.height]);
   expect(getComputedStyle(link.element()).outlineStyle).toBe('solid');
+  // The mark is no ring of focus, and stays where one comes after a press.
+  (link.element() as HTMLElement).blur();
+  (link.element() as HTMLElement).focus({ focusVisible: true });
+  expect(getComputedStyle(link.element()).outlineStyle).toBe('solid');
 });
 
 test('closing a title that no longer fits the filter leaves focus on the heading', async () => {
