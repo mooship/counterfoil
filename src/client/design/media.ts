@@ -9,6 +9,10 @@ export const media = {
   // Room for two panes of words, which larger text needs more of. In `em`, a query follows
   // the text size that is set in the browser.
   panes: '(min-width: 56.25em)',
+  // A container with room for ten targets side by side.
+  ten: '(min-width: 32rem)',
+  // A window with too little height for anything to stay put in it.
+  short: '(max-height: 25rem)',
   dark: '(prefers-color-scheme: dark)',
   forcedColors: '(forced-colors: active)',
   reducedMotion: '(prefers-reduced-motion: reduce)',

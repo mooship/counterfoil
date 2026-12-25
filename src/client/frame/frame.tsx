@@ -17,16 +17,18 @@ import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
-import { keepClearOfStrip } from './keep-clear.ts';
-import { ListTabContext, PageFrameContext, ShownPathContext } from './page-context.ts';
+import {
+  ListTabContext,
+  PageFrameContext,
+  type Saved,
+  SavedContext,
+  ShownPathContext,
+} from './page-context.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
-import { type Saved, SavedContext, SavedMessage } from './saved.tsx';
+import { SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
-import { useHasPanes } from './use-is-wide.ts';
-
-/** A failure here is met, and said, when the tab is opened. */
-const fetchCodeOf = (tab: Tab) => void tab.load?.().catch(() => {});
+import { useHasPanes } from './use-has-panes.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -41,16 +43,13 @@ export function Frame({
   entries: number;
   entranceRef: RefObject<boolean>;
 }) {
-  const pathname = useRouterState({ select: ({ location }) => location.pathname });
+  const router = useRouter();
   // Deferred, so that React renders a change of page as a transition. That is what
   // `<ViewTransition>` answers to, and the router's own store cannot be read in one.
-  // A page that is not a tab is what the router has matched.
-  const router = useRouter();
   const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
   // The path is that of the match, which comes after the address while code is being fetched.
   // Until then the page that was left stays, and nothing is taken for missing.
-  const deferredPathname = useDeferredValue(pathname);
-  const path = match?.pathname ?? deferredPathname;
+  const path = match?.pathname ?? router.state.location.pathname;
   const from = useDeferredValue(useRouterState({ select: ({ location }) => location.state.from }));
   const tab = tabs.find((each) => each.path === path);
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
@@ -76,7 +75,7 @@ export function Frame({
   return (
     <div className={styles.frame}>
       {/* What is at the foot of a phone, before the page so that it is soon got to. */}
-      <div ref={keepClearOfStrip} className={styles.foot}>
+      <div className={styles.foot}>
         <SavedMessage saved={saved} onDone={() => setSaved(null)} />
         <nav className={styles.nav} aria-label={m.tabs_label()}>
           <p className={styles.wordmark}>{m.app_name()}</p>
@@ -87,10 +86,17 @@ export function Frame({
                   to={each.path}
                   className={styles.tab}
                   activeOptions={{ exact: true }}
-                  // Its code is fetched once it is reached for, and not before.
-                  onPointerDown={() => fetchCodeOf(each)}
-                  onPointerEnter={() => fetchCodeOf(each)}
-                  onFocus={() => fetchCodeOf(each)}
+                  // What it opens with is fetched once it is reached for, and not before.
+                  onPointerDown={each.prepare}
+                  onPointerEnter={each.prepare}
+                  onFocus={each.prepare}
+                  onClick={(event) => {
+                    // Not `tab`, which stays the last one until the next has been drawn.
+                    if (router.latestLocation.pathname !== each.path || !each.again) return;
+                    // Or the link would go to where it is, and close what this opens.
+                    event.preventDefault();
+                    each.again();
+                  }}
                   // Marked, though not the page: what is open was opened from it, or is under it.
                   {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
                 >

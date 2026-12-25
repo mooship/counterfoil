@@ -178,6 +178,7 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
     keyed: true,
   },
   'POST /api/viewings': { body: () => ({ viewings: [{ titleId }] }), keyed: true },
+  'PATCH /api/viewings': { body: () => ({ viewingId: known.viewingId, rating: 2 }), keyed: true },
   'DELETE /api/viewings': { body: () => ({ viewingId: known.viewingId }), keyed: true },
   'PATCH /api/suggestions': {
     body: () => ({ suggestions: [{ suggestionId: known.suggestionId, outcome: 'accepted' }] }),
@@ -615,6 +616,7 @@ describe('writing', () => {
       'date_in_future',
     ],
     ['DELETE /api/viewings', () => ({ viewingId: nobody }), 404, 'viewing_not_found'],
+    ['PATCH /api/viewings', () => ({ viewingId: nobody, rating: 2 }), 404, 'viewing_not_found'],
     [
       'POST /api/titles',
       () => ({ kind: 'film', name: 'the paper lighthouse' }),

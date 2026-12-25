@@ -37,3 +37,24 @@ export function seasonRows<Season extends { number: number }>(
       };
     });
 }
+
+/**
+ * The season to choose beforehand: the first one out that no finished viewing is of. With all
+ * of them seen, the last; and with none known, the one after the last that was watched.
+ */
+export function nextSeason(
+  seasons: readonly { number: number; isDue?: boolean }[],
+  viewings: readonly { seasonNumber: number | null; completed: boolean }[],
+): number {
+  const watched = new Set(
+    viewings.filter(({ completed }) => completed).map(({ seasonNumber }) => seasonNumber),
+  );
+  const known = seasons.map(({ number }) => number).filter((number) => number > 0);
+  if (known.length === 0) return Math.max(0, ...[...watched].map((number) => number ?? 0)) + 1;
+  const out = seasons.filter(({ number, isDue }) => number > 0 && !isDue);
+  const next = out
+    .map(({ number }) => number)
+    .sort((one, other) => one - other)
+    .find((number) => !watched.has(number));
+  return next ?? Math.max(...(out.length > 0 ? out.map(({ number }) => number) : known));
+}
