@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import type {
-  CatalogueCandidate,
-  CatalogueProvider,
-  CatalogueTitle,
+import {
+  type CatalogueCandidate,
+  CatalogueError,
+  type CatalogueProvider,
+  type CatalogueTitle,
 } from '#application/ports/catalogue-provider.ts';
 import type { Season } from '#domain/season.ts';
 import { cleanText } from './clean-text.ts';
@@ -24,7 +25,9 @@ const MAX_SEARCH_LENGTH = 200;
 const MAX_NAME_LENGTH = 200;
 const MAX_GENRES = 20;
 const MAX_OVERVIEW_LENGTH = 5000;
-const MAX_SEASONS = 200;
+const MAX_SEASONS = 100;
+const FIRST_SEASON_DAY = '1900-01-01';
+const MAX_YEARS_AHEAD = 10;
 const ID = /^[1-9]\d{0,11}$/;
 const DAY = z.iso.date();
 
@@ -126,16 +129,25 @@ function genresOf(genres: readonly string[]): string[] {
   return [...new Set(cleaned.filter(Boolean))].sort();
 }
 
-function seasonsOf(seasons: readonly z.infer<typeof seasonSchema>[]): Season[] {
+function lastSeasonDay(now: number): string {
+  const day = new Date(now);
+  day.setUTCFullYear(day.getUTCFullYear() + MAX_YEARS_AHEAD);
+  return day.toISOString().slice(0, 10);
+}
+
+/** A date that cannot be right is left out, as a wrong one would decide what is new. */
+function seasonsOf(seasons: readonly z.infer<typeof seasonSchema>[], now: number): Season[] {
+  const last = lastSeasonDay(now);
   const byNumber = new Map<number, Season>();
   for (const season of seasons.slice(0, MAX_SEASONS)) {
     const number = countOf(season.number);
     if (number === null || byNumber.has(number)) continue;
+    const day = dayOf(season.premiereDate);
     byNumber.set(number, {
       number,
       name: cleanText(season.name ?? '', MAX_NAME_LENGTH) || null,
       episodeCount: countOf(season.episodeOrder),
-      premieredOn: dayOf(season.premiereDate) ?? null,
+      premieredOn: day && day >= FIRST_SEASON_DAY && day <= last ? day : null,
     });
   }
   return [...byNumber.values()].sort((one, other) => one.number - other.number);
@@ -208,6 +220,10 @@ export function createTvmazeCatalogue(options: {
         ...limitsFor(signal),
         nullIfNotFound: true,
       });
+      // Taken at its word, the record of another show would overwrite what is known of this one.
+      if (show && String(show.id) !== externalId) {
+        throw new CatalogueError('tvmaze', 'bad_response');
+      }
       const candidate = show && candidateOf(show);
       if (!candidate) return null;
       const image = show.image?.medium;
@@ -217,7 +233,7 @@ export function createTvmazeCatalogue(options: {
         runtimeMinutes: countOf(show.runtime) ?? countOf(show.averageRuntime),
         overview: overviewOf(show.summary),
         imageRef: image && isTvmazeImage(image) ? image : null,
-        seasons: seasonsOf(show._embedded.seasons),
+        seasons: seasonsOf(show._embedded.seasons, clock.now()),
       };
     },
   };
