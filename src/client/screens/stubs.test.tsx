@@ -233,7 +233,7 @@ test('every page is prepared for searching as it arrives, before anything is typ
   const { screen, queryClient } = await open();
   const loaded = () =>
     queryClient.getQueryData(stubsQuery.queryKey)?.pages.flatMap((each) => each.items) ?? [];
-  await expect.element(screen.getByText('The newest 3 titles')).toBeVisible();
+  await expect.element(screen.getByText('The newest 3 titles').first()).toBeVisible();
   await expect.poll(() => loaded().every(isPrepared)).toBe(true);
 
   await button(screen, 'Load more titles').click();
@@ -270,7 +270,7 @@ test('the sheet filters by status, kind, rating, genre and tag, as removable chi
   await userEvent.selectOptions(sheet.getByRole('combobox', { name: 'Lowest rating' }), '7');
   await userEvent.selectOptions(sheet.getByRole('combobox', { name: 'Genre' }), 'Drama');
   await userEvent.selectOptions(sheet.getByRole('combobox', { name: 'Tag' }), 'quiet');
-  await expect.element(sheet.getByRole('button', { name: 'Show 0 titles' })).toBeVisible();
+  await expect.element(sheet.getByRole('button', { name: 'Back to the list' })).toBeVisible();
   await userEvent.selectOptions(sheet.getByRole('combobox', { name: 'Tag' }), 'Any');
   await sheet.getByRole('button', { name: 'Show 1 title' }).click();
 
@@ -347,7 +347,7 @@ test('what a filter has ruled out does not come back while the server is asked',
   await expect.element(screen.getByText('Silt')).toBeVisible();
   await button(screen, 'Filters').click();
   await screen.getByRole('dialog').getByText('Paused', { exact: true }).click();
-  await screen.getByRole('button', { name: 'Show 0 titles' }).click();
+  await screen.getByRole('button', { name: 'Back to the list' }).click();
   await expect.element(screen.getByRole('heading', { name: 'Nothing fits' })).toBeVisible();
 
   await searchBox(screen).fill('silt');
@@ -356,19 +356,118 @@ test('what a filter has ruled out does not come back while the server is asked',
   expect(names()).toEqual([]);
 });
 
+const statuses = (screen: Screen) => [
+  ...screen.getByRole('main').element().querySelectorAll('[role=status]'),
+];
+const readOut = (screen: Screen, text: string) =>
+  statuses(screen).filter((status) => status.textContent === text);
+
+/** Said a pause after the server is asked, which is itself a pause after the last letter. */
+const toBeReadOut = (screen: Screen, text: string) =>
+  expect.poll(() => readOut(screen, text), { timeout: 3000 }).toHaveLength(1);
+
 test('the number that fit is read out once typing has paused', async () => {
   serve();
   const { screen } = await open();
   await expect.element(screen.getByText('Silt')).toBeVisible();
-  const status = () =>
-    screen.getByRole('main').element().querySelector('[role=status]:not(:empty)');
 
   await searchBox(screen).fill('lamp');
   await expect.element(screen.getByText('1 title found').first()).toBeVisible();
   // Not yet, while there may be more letters to come.
-  expect(status()).toBeNull();
+  expect(readOut(screen, '1 title found')).toEqual([]);
 
-  await expect.poll(() => status()?.textContent).toBe('1 title found');
+  await toBeReadOut(screen, '1 title found');
+});
+
+test('the number is read out again when a search is cleared, and only once', async () => {
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await searchBox(screen).fill('lamp');
+  await toBeReadOut(screen, '1 title found');
+
+  await searchBox(screen).fill('');
+  await toBeReadOut(screen, '5 titles');
+
+  // The number that is drawn is not read as well.
+  const drawn = screen.getByText('5 titles').elements();
+  expect(drawn.filter((element) => !element.closest('[aria-hidden]'))).toHaveLength(1);
+});
+
+test('that only part was searched is said in a place that was there before', async () => {
+  serve({ search: () => Promise.reject(new TypeError('Failed to fetch')) });
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  const before = statuses(screen);
+
+  await searchBox(screen).fill('lamp');
+
+  await expect.element(screen.getByText(/Only what is already/)).toBeVisible();
+  expect(before).toContain(
+    screen
+      .getByText(/Only what is already/)
+      .element()
+      .closest('[role]'),
+  );
+});
+
+test('what was there keeps its sections while there is nothing yet to show', async () => {
+  serve({ search: () => new Promise(() => {}) });
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  const before = names();
+
+  await searchBox(screen).fill('harbour');
+
+  await expect.element(screen.getByText('Searching.').first()).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Watching now' })).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Everything else' })).toBeVisible();
+  expect(names()).toEqual(before);
+});
+
+test('the sheet says in words that nothing fits', async () => {
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await button(screen, 'Filters').click();
+  const sheet = screen.getByRole('dialog');
+
+  await sheet.getByText('Paused', { exact: true }).click();
+
+  await expect.element(sheet.getByText('Nothing fits these filters.')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Back to the list' }).click();
+  await expect.element(screen.getByRole('heading', { name: 'Nothing fits' })).toBeVisible();
+});
+
+const boxOf = (element: Element) => element.getBoundingClientRect();
+const onOneLine = (...elements: Element[]) => {
+  const boxes = elements.map(boxOf);
+  return Math.max(...boxes.map(({ top }) => top)) < Math.min(...boxes.map(({ bottom }) => bottom));
+};
+
+test.for([320, 430])('the number stands on the line with Filters at %ipx', async (width) => {
+  await page.viewport(width, 800);
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+
+  const count = screen.getByText('5 titles').elements()[0] as Element;
+
+  expect(onOneLine(button(screen, 'Filters').element(), count)).toBe(true);
+});
+
+test('on a desktop the controls are one row, as wide as the stubs', async () => {
+  await page.viewport(1440, 900);
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  const box = searchBox(screen).element();
+  const layouts = screen.getByRole('radiogroup').element();
+  const list = document.querySelector('main ul') as Element;
+
+  expect(onOneLine(box, button(screen, 'Filters').element(), layouts)).toBe(true);
+  expect(Math.abs(boxOf(layouts).right - boxOf(list).right)).toBeLessThanOrEqual(8);
+  expect(Math.abs(boxOf(box).left - boxOf(list).left)).toBeLessThanOrEqual(8);
 });
 
 test.for([
@@ -424,7 +523,7 @@ test('a button loads the next page too, and keeps its focus to the end', async (
   holdTheEnd();
   serve({ items: many.slice(0, 5), size: 3 });
   const { screen } = await open();
-  await expect.element(screen.getByText('The newest 3 titles')).toBeVisible();
+  await expect.element(screen.getByText('The newest 3 titles').first()).toBeVisible();
 
   button(screen, 'Load more titles').element().focus();
   await userEvent.keyboard('{Enter}');
@@ -457,7 +556,7 @@ test('a search with more than a page loads the next of what it found', async () 
   holdTheEnd();
   serve({ items: many.slice(0, 5), size: 3 });
   const { screen } = await open();
-  await expect.element(screen.getByText('The newest 3 titles')).toBeVisible();
+  await expect.element(screen.getByText('The newest 3 titles').first()).toBeVisible();
 
   await searchBox(screen).fill('invented');
   await expect.element(screen.getByText('3 titles found so far').first()).toBeVisible();
@@ -587,7 +686,7 @@ test('a keyboard can search, choose a layout and open the filters', async () => 
   if (document.activeElement === searchBox(screen).element()) await userEvent.tab();
   await expect.element(button(screen, 'Filters')).toHaveFocus();
   await userEvent.tab();
-  await expect.element(screen.getByRole('radio', { name: 'Stubs' })).toHaveFocus();
+  await expect.element(screen.getByRole('radio', { name: 'Grid' })).toHaveFocus();
   await userEvent.keyboard('{ArrowRight}');
   await expect.element(screen.getByRole('radio', { name: 'List' })).toBeChecked();
   await userEvent.tab({ shift: true });

@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { Button } from '../components/button.tsx';
 import { Chips } from '../components/chips.tsx';
@@ -17,17 +18,18 @@ import { chipsOf, type Filters } from './filters.ts';
 import { keepLayout, type ListLayout, readLayout } from './list-layout.ts';
 import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
+import type { FilterSheet } from './stub-filters.tsx';
 import { StubList } from './stub-list.tsx';
 import * as styles from './stubs.css.ts';
 import { useSettled } from './use-settled.ts';
 
-// The sheet and its controls are not needed to show the library, so they follow it.
 const loadFilterSheet = () => import('./stub-filters.tsx');
-const FilterSheet = lazy(async () => ({ default: (await loadFilterSheet()).FilterSheet }));
 
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;
 const SAY_AFTER = 800;
+/** How long the filters may take to come before that is said. */
+const SLOW_AFTER = 500;
 
 const itemsOf = (data: { pages: { items: ListedStub[] }[] } | undefined): ListedStub[] => [
   // A page can repeat a stub of the one before, if the library changed between them.
@@ -52,6 +54,43 @@ const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
  */
 function usePrepared(data: Parameters<typeof itemsOf>[0]) {
   useEffect(() => prepareStubs(itemsOf(data)), [data]);
+}
+
+/**
+ * The sheet and its controls are not fetched until Filters is about to be used, so that they
+ * do not weigh on showing the library. A failure is kept here, or it would take the screen.
+ */
+function useFilterSheet(isOpen: boolean) {
+  const [loaded, setLoaded] = useState<{ Sheet: typeof FilterSheet }>();
+  const [hasFailed, setHasFailed] = useState(false);
+
+  function load() {
+    setHasFailed(false);
+    loadFilterSheet().then(
+      (module) => setLoaded({ Sheet: module.FilterSheet }),
+      () => setHasFailed(true),
+    );
+  }
+
+  // Asked for by the history too, which no press of the button goes with.
+  const isWanted = isOpen && !loaded;
+  const loadWanted = useEffectEvent(load);
+  useEffect(() => {
+    if (isWanted) loadWanted();
+  }, [isWanted]);
+
+  const waiting = isWanted && !hasFailed ? 'waiting' : '';
+  const isSlow = useSettled(waiting, SLOW_AFTER) === 'waiting' && waiting === 'waiting';
+
+  return {
+    Sheet: loaded?.Sheet,
+    /** Ahead of a press: on a pointer over the button, or focus on it. */
+    prepare: () => {
+      if (!loaded) load();
+    },
+    isSlow,
+    hasFailed: isWanted && hasFailed,
+  };
 }
 
 /**
@@ -91,9 +130,12 @@ function useFound(text: string, filters: Filters) {
   // Until there is something to show for what is typed now, what was there stays.
   const found = answer ?? local;
   const isBlank = found.length === 0 && isWaiting;
-  const [last, setLast] = useState(found);
-  if (!isBlank && !isSame(last, found)) setLast(found);
-  const items = isBlank ? last : found;
+  const [last, setLast] = useState({ items: found, isNarrowed: narrows(shown) });
+  if (!isBlank && (last.isNarrowed !== narrows(shown) || !isSame(last.items, found)))
+    setLast({ items: found, isNarrowed: narrows(shown) });
+  const { items, isNarrowed: isListNarrowed } = isBlank
+    ? last
+    : { items: found, isNarrowed: narrows(shown) };
 
   const watching = isWhole
     ? loaded.filter(({ stub }) => stub.status === 'watching')
@@ -108,6 +150,8 @@ function useFound(text: string, filters: Filters) {
     items,
     watching,
     isNarrowed: narrows(shown),
+    /** Whether what is listed is what was narrowed, which lags while there is nothing yet. */
+    isListNarrowed,
     isWaiting,
     /** The server could not be asked, so only what is on the device was searched. */
     isPartial: needsServer(shown) && (hasFailed || isPaused),
@@ -140,18 +184,10 @@ export function StubsScreen() {
           ? m.results_more({ count })
           : m.results_count({ count });
   // Read out once typing has paused, and not at every letter.
-  const said = useSettled(isNarrowed && found.isSettled ? countText : '', SAY_AFTER);
+  const said = useSettled(found.isSettled ? countText : '', SAY_AFTER);
   const chips = chipsOf(filters, setFilters);
 
-  const [hasSheet, setHasSheet] = useState(false);
-
-  useEffect(() => {
-    // Fetched ahead, so that losing the network does not matter. A failure is met on opening.
-    loadFilterSheet().then(
-      () => setHasSheet(true),
-      () => {},
-    );
-  }, []);
+  const filterSheet = useFilterSheet(sheet.open);
 
   function choose(chosen: ListLayout) {
     keepLayout(chosen);
@@ -174,7 +210,7 @@ export function StubsScreen() {
   }
 
   const watchingIds = new Set(watching.map(({ stub }) => stub.id));
-  const isSplit = !isNarrowed && watching.length > 0;
+  const isSplit = !found.isListNarrowed && watching.length > 0;
   const rest = isSplit ? items.filter(({ stub }) => !watchingIds.has(stub.id)) : items;
 
   return (
@@ -185,26 +221,37 @@ export function StubsScreen() {
           <TextField
             label={m.search_label()}
             labelHidden
-            placeholder={m.search_hint()}
+            placeholder={m.search_label()}
             name="search"
             type="search"
             autoComplete="off"
-            maxLength={200}
+            maxLength={MAX_SEARCH_LENGTH}
             value={text}
             onValueChange={setText}
           />
         </div>
-        <div className={styles.bar}>
-          <div ref={filtersButton}>
-            <Button kind="quiet" onClick={() => sheet.onOpenChange(true)}>
-              {chips.length === 0
-                ? m.filters_open()
-                : m.filters_open_count({ count: chips.length })}
-            </Button>
-          </div>
+        <div ref={filtersButton}>
+          <Button
+            kind="quiet"
+            onPointerEnter={filterSheet.prepare}
+            onFocus={filterSheet.prepare}
+            onClick={() => {
+              filterSheet.prepare();
+              sheet.onOpenChange(true);
+            }}
+          >
+            {chips.length === 0 ? m.filters_open() : m.filters_open_count({ count: chips.length })}
+          </Button>
+        </div>
+        {/* Drawn here, and read from the live region below, which says it once it has settled. */}
+        <p className={styles.count} aria-hidden="true">
+          {(count > 0 || isWaiting) && countText}
+        </p>
+        <div className={styles.layout}>
           <Segmented<ListLayout>
             label={m.layout_label()}
             labelHidden
+            compact
             name="layout"
             options={[
               { value: 'grid', label: m.layout_grid() },
@@ -215,6 +262,26 @@ export function StubsScreen() {
           />
         </div>
       </search>
+      <p role="status" className={visuallyHidden}>
+        {said}
+      </p>
+      <div className={filterSheet.isSlow || filterSheet.hasFailed ? styles.notice : visuallyHidden}>
+        <p role="status" className={styles.quiet}>
+          {filterSheet.isSlow && m.loading()}
+          {filterSheet.hasFailed && m.filters_failed()}
+        </p>
+        {filterSheet.hasFailed && (
+          <Button
+            kind="quiet"
+            onClick={(event) => {
+              focusPageHeading(event.currentTarget);
+              filterSheet.prepare();
+            }}
+          >
+            {m.try_again()}
+          </Button>
+        )}
+      </div>
       <Chips
         label={m.chips_label()}
         chips={chips}
@@ -223,28 +290,22 @@ export function StubsScreen() {
         onClear={() => setFilters({})}
         onEmptied={() => filtersButton.current?.querySelector('button')?.focus()}
       />
-      {(count > 0 || isWaiting) && <p className={styles.quiet}>{countText}</p>}
-      <p role="status" className={visuallyHidden}>
-        {said}
-      </p>
-      {found.isPartial && (
-        <div className={styles.partial}>
-          <p role="status" className={styles.quiet}>
-            {m.search_partial()}
-          </p>
-          {found.canRetry && (
-            <Button
-              kind="quiet"
-              onClick={(event) => {
-                focusPageHeading(event.currentTarget);
-                found.search.refetch();
-              }}
-            >
-              {m.try_again()}
-            </Button>
-          )}
-        </div>
-      )}
+      <div className={found.isPartial ? styles.notice : visuallyHidden}>
+        <p role="status" className={styles.quiet}>
+          {found.isPartial && m.search_partial()}
+        </p>
+        {found.isPartial && found.canRetry && (
+          <Button
+            kind="quiet"
+            onClick={(event) => {
+              focusPageHeading(event.currentTarget);
+              found.search.refetch();
+            }}
+          >
+            {m.try_again()}
+          </Button>
+        )}
+      </div>
       {isSplit ? (
         <>
           <section className={styles.section}>
@@ -281,16 +342,14 @@ export function StubsScreen() {
         hasFailed={paging?.isFetchNextPageError ?? false}
         onLoad={() => paging?.fetchNextPage({ cancelRefetch: false })}
       />
-      {(hasSheet || sheet.open) && (
-        <Suspense>
-          <FilterSheet
-            {...sheet}
-            filters={filters}
-            onChange={setFilters}
-            loaded={found.loaded}
-            count={isWaiting || hasMore || !isNarrowed ? undefined : count}
-          />
-        </Suspense>
+      {filterSheet.Sheet && (
+        <filterSheet.Sheet
+          {...sheet}
+          filters={filters}
+          onChange={setFilters}
+          loaded={found.loaded}
+          count={isWaiting || hasMore || !isNarrowed ? undefined : count}
+        />
       )}
     </>
   );

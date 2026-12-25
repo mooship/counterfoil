@@ -1,5 +1,3 @@
-import { Radio } from '@base-ui/react/radio';
-import { RadioGroup } from '@base-ui/react/radio-group';
 import { useId } from 'react';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as styles from './segmented.css.ts';
@@ -8,6 +6,8 @@ type SegmentedProps<Value extends string> = {
   label: string;
   /** Where the choices say enough by themselves, the label is only read out. */
   labelHidden?: boolean;
+  /** Narrower choices, for where they share a line with other controls. */
+  compact?: boolean;
   name: string;
   options: { value: Value; label: string }[];
   value: Value;
@@ -18,6 +18,7 @@ type SegmentedProps<Value extends string> = {
 export function Segmented<Value extends string>({
   label,
   labelHidden = false,
+  compact = false,
   name,
   options,
   value,
@@ -30,19 +31,21 @@ export function Segmented<Value extends string>({
       <p id={id} className={labelHidden ? visuallyHidden : styles.label}>
         {label}
       </p>
-      <RadioGroup
-        className={styles.options}
-        aria-labelledby={id}
-        name={name}
-        value={value}
-        onValueChange={(chosen) => onValueChange(chosen as Value)}
-      >
+      <div className={styles.options} role="radiogroup" aria-labelledby={id}>
         {options.map((option) => (
-          <Radio.Root key={option.value} className={styles.option} value={option.value}>
+          <label key={option.value} className={compact ? styles.narrow : styles.option}>
+            <input
+              type="radio"
+              className={styles.input}
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onValueChange(option.value)}
+            />
             {option.label}
-          </Radio.Root>
+          </label>
         ))}
-      </RadioGroup>
+      </div>
     </div>
   );
 }

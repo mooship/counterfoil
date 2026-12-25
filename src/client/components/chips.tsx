@@ -36,9 +36,11 @@ export function Chips({ label, chips, removeLabel, clearLabel, onClear, onEmptie
             className={styles.chip}
             onClick={(event) => remove(event.currentTarget, chip.onRemove)}
           >
-            <span className={visuallyHidden}>{removeLabel} </span>
-            {chip.label}
-            <span className={styles.cross} aria-hidden="true" />
+            <span className={styles.pill} data-pill>
+              <span className={visuallyHidden}>{removeLabel} </span>
+              {chip.label}
+              <span className={styles.cross} aria-hidden="true" />
+            </span>
           </button>
         </li>
       ))}

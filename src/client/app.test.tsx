@@ -313,7 +313,7 @@ test('the library shows its stubs, with status and rating in words', async () =>
   const { screen } = await open('/');
 
   await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
-  await expect.element(screen.getByText('2 titles')).toBeVisible();
+  await expect.element(screen.getByText('2 titles').first()).toBeVisible();
   await expect.element(screen.getByText('Watched', { exact: true })).toBeVisible();
   await expect.element(screen.getByText('Rated 8 out of 10')).toBeInTheDocument();
   await expect.element(screen.getByText('Film, 1998').first()).toBeVisible();
@@ -336,7 +336,9 @@ test('a library with more than a page says that it shows the newest', async () =
 
   const { screen } = await open('/');
 
-  await expect.element(screen.getByText('The newest 1 title', { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText('The newest 1 title', { exact: true }).first())
+    .toBeVisible();
 });
 
 test('an empty library offers only what works today, and says what is coming', async () => {

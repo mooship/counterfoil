@@ -12,6 +12,7 @@ type ButtonProps = {
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  onPointerEnter?: () => void;
 };
 
 export function Button({
@@ -22,6 +23,7 @@ export function Button({
   onClick,
   onFocus,
   onBlur,
+  onPointerEnter,
 }: ButtonProps) {
   return (
     <BaseButton
@@ -33,6 +35,7 @@ export function Button({
       onClick={onClick}
       onFocus={onFocus}
       onBlur={onBlur}
+      onPointerEnter={onPointerEnter}
     >
       {children}
     </BaseButton>

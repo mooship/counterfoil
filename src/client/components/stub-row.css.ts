@@ -48,6 +48,7 @@ export const words = style({
   '@media': {
     [media.wide]: {
       display: 'grid',
+      alignItems: 'center',
       gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr) minmax(0, 1fr)',
     },
   },

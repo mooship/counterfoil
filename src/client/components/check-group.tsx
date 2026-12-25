@@ -1,5 +1,3 @@
-import { Checkbox } from '@base-ui/react/checkbox';
-import { CheckboxGroup } from '@base-ui/react/checkbox-group';
 import { useId } from 'react';
 import * as styles from './check-group.css.ts';
 
@@ -24,32 +22,27 @@ export function CheckGroup<Value extends string>({
       <p id={id} className={styles.label}>
         {label}
       </p>
-      <CheckboxGroup
-        className={styles.options}
-        aria-labelledby={id}
-        value={[...value]}
-        onValueChange={(chosen) => onValueChange(chosen as Value[])}
-      >
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset's legend cannot be laid out. */}
+      <div className={styles.options} role="group" aria-labelledby={id}>
         {options.map((option) => (
-          <label
-            key={option.value}
-            className={styles.option}
-            htmlFor={`${id}-${option.value}-input`}
-          >
-            <Checkbox.Root
-              id={`${id}-${option.value}-input`}
+          <label key={option.value} className={styles.option}>
+            <input
+              type="checkbox"
               className={styles.box}
               name={option.value}
-              aria-labelledby={`${id}-${option.value}`}
-            >
-              <Checkbox.Indicator className={styles.tick} />
-            </Checkbox.Root>
-            <span id={`${id}-${option.value}`} className={styles.name}>
-              {option.label}
-            </span>
+              checked={value.includes(option.value)}
+              onChange={(event) =>
+                onValueChange(
+                  event.currentTarget.checked
+                    ? [...value, option.value]
+                    : value.filter((chosen) => chosen !== option.value),
+                )
+              }
+            />
+            <span className={styles.name}>{option.label}</span>
           </label>
         ))}
-      </CheckboxGroup>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,3 @@
-import { Radio } from '@base-ui/react/radio';
-import { RadioGroup } from '@base-ui/react/radio-group';
 import { useId } from 'react';
 import * as styles from './choice.css.ts';
 
@@ -30,30 +28,25 @@ export function Choice<Value extends string>({
       <p id={id} className={styles.label}>
         {label}
       </p>
-      <RadioGroup
+      <div
         className={styles.options}
+        role="radiogroup"
         aria-labelledby={id}
         aria-describedby={error && `${id}-error`}
         aria-invalid={error ? true : undefined}
-        name={name}
-        value={value}
-        onValueChange={(chosen) => chosen !== null && onValueChange(chosen)}
       >
         {options.map((option) => (
-          <label
-            key={option.value}
-            className={styles.option}
-            htmlFor={`${id}-${option.value}-input`}
-          >
-            <Radio.Root
-              id={`${id}-${option.value}-input`}
+          <label key={option.value} className={styles.option}>
+            <input
+              type="radio"
               className={styles.circle}
+              name={name}
               value={option.value}
+              checked={value === option.value}
+              onChange={() => onValueChange(option.value)}
               aria-labelledby={`${id}-${option.value}`}
               aria-describedby={option.description && `${id}-${option.value}-more`}
-            >
-              <Radio.Indicator className={styles.dot} />
-            </Radio.Root>
+            />
             <span className={styles.words}>
               <span id={`${id}-${option.value}`} className={styles.name}>
                 {option.label}
@@ -66,7 +59,7 @@ export function Choice<Value extends string>({
             </span>
           </label>
         ))}
-      </RadioGroup>
+      </div>
       {error && (
         <p id={`${id}-error`} className={styles.error}>
           {error}

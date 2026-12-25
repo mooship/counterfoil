@@ -21,6 +21,7 @@ export const options = style({
 });
 
 export const option = style({
+  position: 'relative',
   // Fills the frame where large text makes the choices stack.
   flex: '1 0 auto',
   display: 'flex',
@@ -37,14 +38,17 @@ export const option = style({
   userSelect: 'none',
   touchAction: 'manipulation',
   selectors: {
-    '&[data-checked]': { color: color.onAccent, backgroundColor: color.accent },
+    '&:has(:checked)': { color: color.onAccent, backgroundColor: color.accent },
     // Inside the frame, or the ring would cover the choice beside it.
-    '&:focus-visible': { outlineOffset: `calc(-2 * ${size.focus})` },
+    '&:has(:focus-visible)': {
+      outline: `${size.focus} solid ${color.accent}`,
+      outlineOffset: `calc(-2 * ${size.focus})`,
+    },
   },
   '@media': {
     [media.forcedColors]: {
       selectors: {
-        '&[data-checked]': {
+        '&:has(:checked)': {
           forcedColorAdjust: 'none',
           color: 'HighlightText',
           backgroundColor: 'Highlight',
@@ -52,4 +56,16 @@ export const option = style({
       },
     },
   },
+});
+
+export const narrow = style([option, { minWidth: size.target }]);
+
+/** Over its words, unseen, so that pressing them presses it. */
+export const input = style({
+  appearance: 'none',
+  position: 'absolute',
+  inset: 0,
+  margin: 0,
+  opacity: 0,
+  cursor: 'pointer',
 });

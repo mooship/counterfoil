@@ -7,7 +7,7 @@ export const field = style({ display: 'grid', gap: space.xxs });
 
 export const label = style({ fontWeight: font.weightStrong });
 
-export const control = style({
+const controlRule = {
   width: '100%',
   minHeight: size.target,
   paddingBlock: space.xs,
@@ -20,8 +20,48 @@ export const control = style({
   borderStyle: 'solid',
   borderColor: color.line,
   borderRadius: radius.control,
-  selectors: { '&[data-invalid]': { borderColor: color.danger } },
-});
+  selectors: {
+    '&[aria-invalid]': { borderColor: color.danger },
+    // The browser's own grey is too faint in the dark.
+    '&::placeholder': { color: color.muted, opacity: 1 },
+  },
+} as const;
+
+export const control = style(controlRule);
+
+/** Where a drawing lies over a field. */
+export const frame = style({ position: 'relative', display: 'grid' });
+
+const drawing = {
+  position: 'absolute',
+  top: '50%',
+  translate: '0 -50%',
+  width: size.mark,
+  height: size.mark,
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.5,
+  pointerEvents: 'none',
+} as const;
+
+export const magnifier = style({ ...drawing, insetInlineStart: space.sm, color: color.muted });
+
+export const search = style([
+  control,
+  { paddingInlineStart: `calc(${space.sm} + ${size.mark} + ${space.xs})` },
+]);
+
+export const arrow = style({ ...drawing, insetInlineEnd: space.sm });
+
+/** With an arrow of our own, as the device's sits on the border. */
+export const select = style([
+  control,
+  {
+    appearance: 'none',
+    paddingInlineEnd: `calc(${space.sm} + ${size.mark} + ${space.xs})`,
+    textOverflow: 'ellipsis',
+  },
+]);
 
 export const description = style({ fontSize: text.sm, color: color.muted });
 

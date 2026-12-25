@@ -25,7 +25,7 @@ export const option = style({
   cursor: 'pointer',
   touchAction: 'manipulation',
   selectors: {
-    '&:has([data-checked])': { borderColor: color.accent },
+    '&:has(:checked)': { borderColor: color.accent },
     '&:has(:focus-visible)': {
       outline: `${size.focus} solid ${color.accent}`,
       outlineOffset: size.focus,
@@ -34,37 +34,41 @@ export const option = style({
 });
 
 export const box = style({
+  appearance: 'none',
   display: 'grid',
   placeItems: 'center',
   flexShrink: 0,
+  margin: 0,
   width: size.mark,
   height: size.mark,
   borderWidth: size.border,
   borderStyle: 'solid',
   borderColor: color.line,
+  cursor: 'pointer',
   selectors: {
-    '&[data-checked]': { borderColor: color.accent, backgroundColor: color.accent },
+    '&:checked': { borderColor: color.accent, backgroundColor: color.accent },
+    // A tick drawn from two edges of a box, turned on its side.
+    '&:checked::after': {
+      content: "''",
+      width: '32%',
+      height: '62%',
+      borderStyle: 'solid',
+      borderColor: color.onAccent,
+      borderWidth: 0,
+      borderRightWidth: size.focus,
+      borderBottomWidth: size.focus,
+      transform: 'translateY(-10%) rotate(45deg)',
+    },
+    // The whole option shows it.
     '&:focus-visible': { outline: 'none' },
   },
   '@media': {
     [media.forcedColors]: {
-      selectors: { '&[data-checked]': { forcedColorAdjust: 'none', backgroundColor: 'Highlight' } },
+      selectors: {
+        '&:checked': { forcedColorAdjust: 'none', backgroundColor: 'Highlight' },
+        '&:checked::after': { borderColor: 'HighlightText' },
+      },
     },
-  },
-});
-
-/** A tick drawn from two edges of a box, turned on its side. */
-export const tick = style({
-  width: '32%',
-  height: '62%',
-  borderStyle: 'solid',
-  borderColor: color.onAccent,
-  borderWidth: 0,
-  borderRightWidth: size.focus,
-  borderBottomWidth: size.focus,
-  transform: 'translateY(-10%) rotate(45deg)',
-  '@media': {
-    [media.forcedColors]: { borderColor: 'HighlightText' },
   },
 });
 

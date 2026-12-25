@@ -7,7 +7,7 @@ export const chips = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  gap: space.xs,
+  columnGap: space.xs,
   margin: 0,
   padding: 0,
   listStyle: 'none',
@@ -31,9 +31,25 @@ const pressable = {
   touchAction: 'manipulation',
 } as const;
 
+/** As big as a finger needs, around something smaller to look at. */
 export const chip = style({
   ...pressable,
+  justifyContent: 'center',
+  padding: 0,
+  borderColor: 'transparent',
+  backgroundColor: 'transparent',
+});
+
+export const pill = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: space.xs,
+  paddingBlock: space.xxs,
+  paddingInline: space.sm,
+  borderWidth: size.border,
+  borderStyle: 'solid',
   borderColor: color.accent,
+  borderRadius: radius.control,
   backgroundColor: color.surface,
 });
 
@@ -41,6 +57,7 @@ export const chip = style({
 export const cross = style({
   fontSize: text.lg,
   fontWeight: font.weightBody,
+  lineHeight: 1,
   selectors: { '&::after': { content: "'\\00d7'" } },
 });
 

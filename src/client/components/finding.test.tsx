@@ -228,7 +228,11 @@ test('segments that have to stack fill their frame', async () => {
       onValueChange={() => {}}
     />,
   );
-  const [first, second] = screen.getByRole('radio').elements() as HTMLElement[];
+  // What is seen of each choice: the input lies over it.
+  const [first, second] = screen
+    .getByRole('radio')
+    .elements()
+    .map((radio) => radio.parentElement as HTMLElement);
   expect(second?.offsetTop).toBeGreaterThan(first?.offsetTop ?? 0);
 
   const frame = screen.getByRole('radiogroup').element();

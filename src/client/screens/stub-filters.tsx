@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { MAX_RATING, MIN_RATING } from '#domain/bounds.ts';
 import type { Status } from '#domain/status.ts';
 import type { TitleKind } from '#domain/title.ts';
 import { Button } from '../components/button.tsx';
@@ -6,6 +7,7 @@ import { CheckGroup } from '../components/check-group.tsx';
 import { Segmented } from '../components/segmented.tsx';
 import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
+import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import { type ListedStub, labelsQuery } from '../server/queries.ts';
@@ -14,7 +16,7 @@ import { statusWords } from './stub-words.ts';
 import * as styles from './stubs.css.ts';
 
 const statuses = Object.keys(statusWords) as Status[];
-const ratings = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const ratings = Array.from({ length: MAX_RATING - MIN_RATING + 1 }, (_, at) => MIN_RATING + at);
 
 export function FilterSheet({
   open,
@@ -124,9 +126,16 @@ export function FilterSheet({
         value={filters.tag ?? ''}
         onValueChange={(tag) => change({ tag: tag || undefined })}
       />
+      <p role="status" className={count === 0 ? undefined : visuallyHidden}>
+        {count === 0 && m.filters_nothing()}
+      </p>
       <div className={styles.sheetActions}>
         <Button onClick={() => onOpenChange(false)}>
-          {count === undefined ? m.filters_show() : m.filters_show_count({ count })}
+          {count === undefined
+            ? m.filters_show()
+            : count === 0
+              ? m.filters_back()
+              : m.filters_show_count({ count })}
         </Button>
         <Button kind="quiet" onClick={() => onChange({})}>
           {m.clear_all()}

@@ -1,4 +1,4 @@
-import { Field } from '@base-ui/react/field';
+import { type KeyboardEvent, useId } from 'react';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as styles from './text-field.css.ts';
 
@@ -20,6 +20,11 @@ type TextFieldProps = {
   onValueChange?: (value: string) => void;
 };
 
+/** A phone's keyboard stays over the answers until its field is left. */
+function leaveOnEnter(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
+}
+
 export function TextField({
   label,
   name,
@@ -34,25 +39,51 @@ export function TextField({
   maxLength,
   onValueChange,
 }: TextFieldProps) {
+  const id = useId();
+  const isSearch = type === 'search';
+  const describedBy = [description && `${id}-description`, error && `${id}-error`]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <Field.Root className={styles.field} name={name} invalid={error !== undefined}>
-      <Field.Label className={labelHidden ? visuallyHidden : styles.label}>{label}</Field.Label>
-      <Field.Control
-        className={styles.control}
-        type={type}
-        autoComplete={autoComplete}
-        required={required}
-        placeholder={placeholder}
-        maxLength={maxLength}
-        {...(value === undefined ? {} : { value })}
-        {...(onValueChange ? { onValueChange } : {})}
-      />
+    <div className={styles.field}>
+      <label htmlFor={id} className={labelHidden ? visuallyHidden : styles.label}>
+        {label}
+      </label>
+      <span className={styles.frame}>
+        {isSearch && (
+          <svg className={styles.magnifier} viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="6.5" cy="6.5" r="4.5" />
+            <path d="M10 10l4.5 4.5" />
+          </svg>
+        )}
+        <input
+          id={id}
+          name={name}
+          className={isSearch ? styles.search : styles.control}
+          type={type}
+          autoComplete={autoComplete}
+          required={required}
+          placeholder={placeholder}
+          maxLength={maxLength}
+          aria-invalid={error === undefined ? undefined : true}
+          aria-describedby={describedBy || undefined}
+          enterKeyHint={isSearch ? 'search' : undefined}
+          onKeyDown={isSearch ? leaveOnEnter : undefined}
+          {...(value === undefined ? {} : { value })}
+          onChange={(event) => onValueChange?.(event.currentTarget.value)}
+        />
+      </span>
       {description && (
-        <Field.Description className={styles.description}>{description}</Field.Description>
+        <p id={`${id}-description`} className={styles.description}>
+          {description}
+        </p>
       )}
-      <Field.Error className={styles.error} match={error !== undefined}>
-        {error}
-      </Field.Error>
-    </Field.Root>
+      {error && (
+        <p id={`${id}-error`} className={styles.error}>
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

@@ -87,7 +87,7 @@ function Ask({ consent, query }: ConsentPageProps<'ask'>) {
   function connect() {
     if (access === null) {
       setIsMissing(true);
-      choice.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+      choice.current?.querySelector('input')?.focus();
       return;
     }
     setPending(m.device_prompt());

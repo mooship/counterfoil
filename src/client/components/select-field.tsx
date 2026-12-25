@@ -1,4 +1,4 @@
-import { Field } from '@base-ui/react/field';
+import { useId } from 'react';
 import * as styles from './text-field.css.ts';
 
 type SelectFieldProps = {
@@ -11,21 +11,31 @@ type SelectFieldProps = {
 
 /** One of many, in the list that the device itself draws, which a phone does best. */
 export function SelectField({ label, name, options, value, onValueChange }: SelectFieldProps) {
+  const id = useId();
+
   return (
-    <Field.Root className={styles.field} name={name}>
-      <Field.Label className={styles.label}>{label}</Field.Label>
-      <Field.Control
-        className={styles.control}
-        render={<select />}
-        value={value}
-        onChange={(event) => onValueChange(event.currentTarget.value)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </Field.Control>
-    </Field.Root>
+    <div className={styles.field}>
+      <label htmlFor={id} className={styles.label}>
+        {label}
+      </label>
+      <span className={styles.frame}>
+        <select
+          id={id}
+          name={name}
+          className={styles.select}
+          value={value}
+          onChange={(event) => onValueChange(event.currentTarget.value)}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <svg className={styles.arrow} viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+      </span>
+    </div>
   );
 }

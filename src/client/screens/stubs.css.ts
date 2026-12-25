@@ -1,20 +1,31 @@
 import { style, styleVariants } from '@vanilla-extract/css';
+import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, size, space, text } = tokens;
 
-export const tools = style({ display: 'grid', gap: space.sm });
-
-export const bar = style({
+/** On a phone the search has a line, and the rest the next. Where there is room, one holds all. */
+export const tools = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: space.sm,
+  gap: space.xs,
 });
 
-/** A search field is no wider than it reads well. */
-export const search = style({ maxWidth: size.sheet });
+export const search = style({
+  flex: '1 1 100%',
+  '@media': { [media.wide]: { flex: `1 1 ${size.column}`, maxWidth: size.sheet } },
+});
+
+export const count = style({
+  flex: '1 1 0',
+  minWidth: 'min-content',
+  fontSize: text.sm,
+  color: color.muted,
+  fontVariantNumeric: 'tabular-nums',
+});
+
+export const layout = style({ marginInlineStart: 'auto' });
 
 export const quiet = style({
   fontSize: text.sm,
@@ -22,7 +33,8 @@ export const quiet = style({
   fontVariantNumeric: 'tabular-nums',
 });
 
-export const partial = style({
+/** Something that went wrong, or is slow, with what can be done about it. */
+export const notice = style({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
