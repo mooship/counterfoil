@@ -109,8 +109,8 @@ export function followTabs(onSent: () => void): () => void {
   return () => channel.close();
 }
 
-/** Signed out: nothing is left on the device, or here. */
+/** Signed out: nothing is left on the device, or here. Whether it keeps anything is tried anew. */
 export async function forgetDevice(): Promise<void> {
-  set({ queue: [], made: new Map() });
+  set({ queue: [], made: new Map(), isKept: true });
   await clearShelves();
 }
