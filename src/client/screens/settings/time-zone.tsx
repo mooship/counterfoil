@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { Breakable } from '../../components/breakable.tsx';
 import { Button } from '../../components/button.tsx';
 import { SelectField } from '../../components/select-field.tsx';
 import { Sheet } from '../../components/sheet.tsx';
@@ -75,7 +76,9 @@ function Chosen({ zone, onReplaced }: { zone: string; onReplaced: () => void }) 
 
   return (
     <>
-      <p className={styles.current}>{m.time_zone_now({ zone: spoken(zone) })}</p>
+      <p className={styles.current}>
+        <Breakable>{m.time_zone_now({ zone: spoken(zone) })}</Breakable>
+      </p>
       <p role="status" className={styles.news}>
         {news}
       </p>
@@ -97,7 +100,7 @@ function Chosen({ zone, onReplaced }: { zone: string; onReplaced: () => void }) 
               })
             }
           >
-            {m.time_zone_use({ zone: spoken(here) })}
+            <Breakable>{m.time_zone_use({ zone: spoken(here) })}</Breakable>
           </Button>
         )}
         <Button

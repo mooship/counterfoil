@@ -419,6 +419,49 @@ test('a long time zone stays inside its button on a small phone with large text'
   expect(words.getBoundingClientRect().right).toBeLessThanOrEqual(right);
 });
 
+/** The words of an element that are drawn on more than one line. */
+function brokenWords(element: Element): string[] {
+  const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const broken: string[] = [];
+  for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+    for (const word of (node.textContent ?? '').matchAll(/[^\s/_.:-]+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
+      if (lines.size > 1) broken.push(word[0]);
+    }
+  }
+  return broken;
+}
+
+test('a long time zone breaks between its parts on a small phone, not inside a word', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
+  serve({ timeZone: 'America/Argentina/Rio_Gallegos' });
+  const { screen } = await open('/settings');
+  const now = screen.getByText(/^Time zone now/);
+  await expect.element(now).toBeVisible();
+
+  expect(brokenWords(now.element())).toEqual([]);
+  expect(brokenWords(button(screen, /^Use this device/).element())).toEqual([]);
+});
+
+test('the address of the app breaks between its parts, not inside a word', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
+  serve();
+  const { screen } = await open('/settings/apps');
+  await expect.element(button(screen, 'Copy address')).toBeVisible();
+  const address = document.querySelector('code') as HTMLElement;
+
+  expect(address.textContent).toBe(`${location.origin}/mcp`);
+  expect(brokenWords(address)).toEqual([]);
+  for (const each of screen.getByText(/^Address:|claude\./).elements()) {
+    expect(brokenWords(each)).toEqual([]);
+  }
+});
+
 test('a time zone that was refused stays as it was, and it says why', async () => {
   const { instead } = serve();
   instead.set('PUT /api/preferences', () => Promise.reject(new TypeError('Failed to fetch')));
@@ -672,6 +715,10 @@ test('a write to many titles shows three, and the others when asked', async () =
   await expect.element(screen.getByText('Title 2', { exact: true })).toBeVisible();
   await expect.element(screen.getByText('Title 0', { exact: true })).not.toBeVisible();
 
+  // The button says to a screen reader how many it does not name.
+  await expect
+    .element(button(screen, /^Undo these changes to 5 titles: .*Title \d.* and 2 more$/))
+    .toBeVisible();
   await screen.getByText('2 more').click();
 
   await expect.element(screen.getByText('Title 0', { exact: true })).toBeVisible();

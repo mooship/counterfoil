@@ -2,7 +2,13 @@ import { useSuspenseInfiniteQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
-import { formatDateTime, formatLocalDate, formatTime, isolated } from '../../i18n/locale.ts';
+import {
+  formatDateTime,
+  formatLocalDate,
+  formatNumber,
+  formatTime,
+  isolated,
+} from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
 import { messageFor } from '../../server/refusals.ts';
@@ -171,7 +177,14 @@ function undoLabel(write: ListedWrite, parts: readonly Part[]): string {
     return m.undo_label({ what: isolated(first.name), did: told(write, first) });
   }
   const names = parts.slice(0, MOST_SHOWN).map(({ name }) => isolated(name));
-  return m.undo_many_label({ count: parts.length, names: names.join(', ') });
+  const said = names.join(', ');
+  const more = parts.length - names.length;
+  if (more === 0) return m.undo_many_label({ count: parts.length, names: said });
+  return m.undo_more_label({
+    count: formatNumber(parts.length),
+    names: said,
+    more: formatNumber(more),
+  });
 }
 
 const told = (write: ListedWrite, { did }: Part) =>

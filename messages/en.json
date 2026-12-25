@@ -338,6 +338,7 @@
       }
     }
   ],
+  "undo_more_label": "Undo these changes to {count} titles: {names} and {more} more",
   "undo_many_label": [
     {
       "declarations": [

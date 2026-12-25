@@ -33,11 +33,15 @@ afterEach(() => {
 function otherWords(): string[] {
   const found: string[] = [];
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  // Words that may break part way are several texts in one box, and are read as the one they are.
+  const read = new Set<Element>();
   while (texts.nextNode()) {
-    const text = texts.currentNode.textContent?.trim();
-    if (text && !text.startsWith('[') && texts.currentNode.parentElement?.checkVisibility()) {
-      found.push(text);
-    }
+    const box = texts.currentNode.parentElement;
+    if (!box || read.has(box)) continue;
+    const isBroken = box.querySelector(':scope > wbr') !== null;
+    if (isBroken) read.add(box);
+    const text = (isBroken ? box : texts.currentNode).textContent?.trim();
+    if (text && !text.startsWith('[') && box.checkVisibility()) found.push(text);
   }
   for (const labelled of document.querySelectorAll('[aria-label]')) {
     const label = labelled.getAttribute('aria-label') ?? '';

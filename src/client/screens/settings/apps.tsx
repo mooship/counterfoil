@@ -1,5 +1,6 @@
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Breakable } from '../../components/breakable.tsx';
 import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
@@ -69,7 +70,9 @@ function ConnectedApp({ app, onDisconnect }: { app: App; onDisconnect: () => Pro
         </Button>
       }
     >
-      <p>{m.app_address({ address: redirectHost })}</p>
+      <p>
+        <Breakable>{m.app_address({ address: redirectHost })}</Breakable>
+      </p>
       <Detail>{scopes.includes('library:write') ? m.app_writes() : m.app_reads()}</Detail>
       {connectedAt === null ? (
         <p>
@@ -116,7 +119,9 @@ function ConnectClaude() {
         <li>{m.apps_step_open()}</li>
         <li>
           {m.apps_step_add()}
-          <code className={styles.address}>{address}</code>
+          <code className={styles.address}>
+            <Breakable>{address}</Breakable>
+          </code>
           <div className={styles.beside}>
             <Button kind="quiet" onClick={copy}>
               {m.copy_address()}

@@ -328,6 +328,7 @@ test('signing out works even if the session has already ended', async () => {
   // What the page asks for has arrived, or its refusal would sign out before the button does.
   await expect.element(screen.getByText('Time zone now: Europe/London')).toBeVisible();
 
+  localStorage.setItem('layout', 'list');
   state.session = false;
   await screen.getByRole('button', { name: 'Sign out' }).click();
 
@@ -335,6 +336,8 @@ test('signing out works even if the session has already ended', async () => {
     .element(screen.getByRole('status'))
     .toHaveTextContent('Sign in with your passkey to open your library.');
   await expect.element(screen.getByRole('alert')).toBeEmptyDOMElement();
+  // The choice of grid or list goes with the rest of what the device held.
+  expect(localStorage.getItem('layout')).toBeNull();
 });
 
 test('the library shows its stubs, with status and rating in words', async () => {
