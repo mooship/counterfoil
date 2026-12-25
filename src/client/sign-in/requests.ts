@@ -107,6 +107,7 @@ export async function addPasskey(
 export async function removePasskey(id: string): Promise<void> {
   const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
     '/api/passkeys/deletion-options',
+    { id },
   );
   const proof = await startAuthentication({ optionsJSON });
   await send('DELETE', `/api/passkeys/${id}`, { proof });
