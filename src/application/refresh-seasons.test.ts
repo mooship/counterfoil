@@ -92,6 +92,7 @@ async function addSeries(count: number): Promise<string[]> {
           {
             id: library.newId(),
             actor: 'owner',
+            clientId: null,
             clientName: null,
             operation: 'link_title',
             createdAt: title.createdAt,

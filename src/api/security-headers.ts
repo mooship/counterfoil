@@ -34,3 +34,6 @@ export function pagePolicy(webAnalytics: boolean): string {
     ? policy.replace("script-src 'self'", `script-src 'self' ${ANALYTICS_SCRIPT_HOST}`)
     : policy;
 }
+
+/** In `Cache-Control`, it keeps Cloudflare from adding its script to a page, and from compressing it. */
+export const UNCHANGED = 'no-transform';

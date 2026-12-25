@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
-import { acceptedIn, createTestLibrary } from '#application/in-memory/use-cases.ts';
+import { acceptedIn, createTestLibrary, owner } from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
 import type { Change } from '#domain/change.ts';
@@ -45,6 +45,7 @@ function linkedToTvmaze(title: Title, id: string): Change {
   return {
     id,
     actor: 'owner',
+    clientId: null,
     clientName: null,
     operation: 'link_title',
     createdAt: title.createdAt,
@@ -178,6 +179,7 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
     keyed: true,
   },
   'POST /api/viewings': { body: () => ({ viewings: [{ titleId }] }), keyed: true },
+  'PATCH /api/viewings': { body: () => ({ viewingId: known.viewingId, rating: 2 }), keyed: true },
   'DELETE /api/viewings': { body: () => ({ viewingId: known.viewingId }), keyed: true },
   'PATCH /api/suggestions': {
     body: () => ({ suggestions: [{ suggestionId: known.suggestionId, outcome: 'accepted' }] }),
@@ -542,7 +544,7 @@ describe('writing', () => {
 
   test('a conflict answers with the record as it is now', async () => {
     const seen = await example.entry(titleId).then((entry) => entry?.stub);
-    await example.update([{ titleId, rating: 3 }]);
+    await example.update([{ titleId, rating: 3 }], owner);
     const { stub } = (await example.entry(titleId)) ?? {};
 
     const { status, reply } = await example.send('PATCH /api/stubs', {
@@ -615,6 +617,7 @@ describe('writing', () => {
       'date_in_future',
     ],
     ['DELETE /api/viewings', () => ({ viewingId: nobody }), 404, 'viewing_not_found'],
+    ['PATCH /api/viewings', () => ({ viewingId: nobody, rating: 2 }), 404, 'viewing_not_found'],
     [
       'POST /api/titles',
       () => ({ kind: 'film', name: 'the paper lighthouse' }),

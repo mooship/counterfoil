@@ -304,6 +304,33 @@ describe.for([
     },
   );
 
+  test.for(['/', '/titles/example', '/elsewhere', '/privacy'])(
+    'Cloudflare may add its script to %s only if the policy lets it run',
+    async (path) => {
+      const mayNotChange = setting === 'off' ? ', no-transform' : '';
+      expect((await ask(path)).headers.get('Cache-Control')).toBe(
+        `public, max-age=0, must-revalidate${mayNotChange}`,
+      );
+    },
+  );
+
+  // Told not to change them, Cloudflare would send them without compression.
+  test('scripts and styles may be compressed on their way', async () => {
+    const names = [
+      ...(await (await ask('/')).text()).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g),
+    ];
+    expect(names.length).toBeGreaterThan(1);
+    for (const [, name = ''] of names) {
+      expect((await built.fetch(name)).headers.get('Cache-Control')).toBe(
+        'public, max-age=0, must-revalidate',
+      );
+    }
+  });
+
+  test('the setup page is never stored, or changed on its way', async () => {
+    expect((await ask('/setup')).headers.get('Cache-Control')).toBe('no-store, no-transform');
+  });
+
   test('the privacy page says what the screens are allowed', async () => {
     const response = await ask('/privacy');
 
@@ -379,12 +406,6 @@ test('an invalid configuration refuses every request to the Worker without revea
   await expect.poll(() => JSON.stringify(misconfigured.getLogs())).toContain('PUBLIC_ORIGIN');
   expect(JSON.stringify(misconfigured.getLogs())).not.toContain('private-value');
   await misconfigured.close();
-});
-
-test('the setup page is never stored, or changed on its way', async () => {
-  const { headers } = await server.fetch('/setup');
-
-  expect(headers.get('Cache-Control')).toBe('no-store, no-transform');
 });
 
 test('sign-in attempts are limited', async () => {
@@ -595,8 +616,89 @@ describe('in a browser', () => {
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
     // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
     expect(
-      scripts.filter((path) => /^assets\/(up-next|add|settings)-[\w-]{8}\.js$/.test(path)),
+      scripts.filter((path) =>
+        /^assets\/(up-next|add|settings|log-sheet)-[\w-]{8}\.js$/.test(path),
+      ),
     ).toEqual([]);
+  }, 30_000);
+
+  test('the owner logs, corrects and undoes by hand, and a lost answer logs nothing twice', async () => {
+    const logServer = await serve(worker, vars);
+    onTestFinished(() => logServer.close());
+    const { page } = await openPage(browser, logServer, vars.PUBLIC_ORIGIN);
+    // The catalogues are other people's, and a test asks nothing of them.
+    await page.route('**/api/catalogue/search', (route) =>
+      route.fulfill({ json: { matches: [], failures: [] } }),
+    );
+    await addVirtualAuthenticator(page);
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const form = page.getByRole('dialog');
+    const said = page.getByRole('region', { name: 'Last change' });
+    const viewings = page.getByRole('region', { name: 'Viewings' }).getByRole('listitem');
+    // Never today, which a browser ahead of the instance's time zone may reach first.
+    const save = async () => {
+      await form.getByRole('button', { name: 'Log viewing' }).click();
+      await form.waitFor({ state: 'hidden' });
+    };
+    async function addByHand(name: string, kind: 'Film' | 'Series') {
+      await page.getByRole('link', { name: 'Add', exact: true }).click();
+      await form.waitFor();
+      await form.getByRole('textbox', { name: 'Title' }).fill(name);
+      await form.getByRole('button', { name: `Add “${name}” by hand` }).click();
+      await form.getByText(kind, { exact: true }).click();
+      await form.getByText('Yesterday', { exact: true }).click();
+    }
+
+    /** From the list, which what was just saved on another tab is no part of. */
+    async function openStub(name: string) {
+      await page.getByRole('link', { name: 'Stubs' }).click();
+      await page.getByRole('heading', { name: 'Stubs', level: 1 }).waitFor();
+      await page.getByRole('link', { name }).click();
+      // The page that was left stays until the new one is ready, and a series has its own
+      // button to edit a viewing, which would be pressed in its place.
+      await page.getByRole('heading', { name, level: 1 }).waitFor();
+    }
+
+    await addByHand('The Paper Lighthouse', 'Film');
+    await form.getByRole('radiogroup', { name: 'Rating' }).getByText('8').click();
+    await save();
+    await said.getByText('Logged a viewing of The Paper Lighthouse.').waitFor();
+
+    await addByHand('Lantern Bay', 'Series');
+    await save();
+    await openStub('Lantern Bay');
+    await viewings.getByText('Season 1').waitFor();
+
+    await openStub('The Paper Lighthouse');
+    await page.getByRole('button', { name: /Edit the viewing/ }).click();
+    await form.getByRole('radiogroup', { name: 'Rating' }).getByText('3').click();
+    await form.getByRole('button', { name: 'Save changes' }).click();
+    await viewings.getByText('Rated 3 out of 10').waitFor();
+    await said.getByRole('button', { name: 'Undo' }).click();
+    await viewings.getByText('Rated 8 out of 10').waitFor();
+
+    let isLost = false;
+    await page.route('**/api/viewings', async (route) => {
+      if (isLost) return route.fallback();
+      isLost = true;
+      // The server does it, and the answer never arrives.
+      const request = route.request();
+      await logServer.fetch('/api/viewings', {
+        method: 'POST',
+        headers: await request.allHeaders(),
+        body: request.postData() ?? '',
+      });
+      return route.abort();
+    });
+    await page.getByRole('button', { name: 'Log a viewing' }).click();
+    await form.getByText('Don’t remember').click();
+    await form.getByRole('button', { name: 'Log viewing' }).click();
+    await form.getByText('The server could not be reached.', { exact: false }).waitFor();
+    await save();
+    await viewings.nth(1).waitFor();
+    expect(await viewings.count()).toBe(2);
   }, 30_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.

@@ -66,6 +66,7 @@ export const light: Theme = {
     screen: '100dvh',
     column: '16rem',
     sheetHeight: '92dvh',
+    search: '30rem',
   },
   radius: { control: '8px' },
   shadow: { raised: '0 -4px 32px rgb(14 21 19 / 0.24)' },

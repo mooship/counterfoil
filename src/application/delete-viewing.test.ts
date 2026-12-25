@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+import { acceptedIn, codesIn, createTestLibrary, owner, refusedIn } from './in-memory/use-cases.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
 
@@ -39,7 +39,7 @@ test('a viewing that is not there is refused', async () => {
 
 test('a stale version is refused with the current stub', async () => {
   const { titleId, viewing, stub: old } = await logOne();
-  const { stub } = acceptedIn(await library.update([{ titleId, rating: 3 }]));
+  const { stub } = acceptedIn(await library.update([{ titleId, rating: 3 }], owner));
 
   const refused = refusedIn(
     await library.remove({ viewingId: viewing.id, seen: { id: old.id, version: 1 } }),
