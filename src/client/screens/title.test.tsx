@@ -534,13 +534,14 @@ test('what can be followed on the page is reached by keyboard, in order', async 
     .toHaveFocus();
 
   const reached: string[] = [];
-  for (let press = 0; press < 4; press += 1) {
+  for (let press = 0; press < 5; press += 1) {
     await userEvent.tab();
     reached.push(document.activeElement?.textContent ?? '');
   }
   expect(reached).toEqual([
     'Log a viewing',
     'EditEdit the viewing of 24 December 2026',
+    'EditEdit the viewing of 2024',
     'TVmaze',
     'CC BY-SA 4.0',
   ]);

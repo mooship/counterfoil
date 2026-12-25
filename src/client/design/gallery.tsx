@@ -220,7 +220,7 @@ export function Gallery() {
         <TextArea
           label="Something long"
           name="long"
-          value={'A long unbroken word: ' + 'lighthouse'.repeat(12)}
+          value={`A long unbroken word: ${'lighthouse'.repeat(12)}`}
           onValueChange={() => {}}
         />
         <TextField label="Date watched" name="watched" type="date" value="2026-03-01" />
