@@ -462,6 +462,44 @@ describe('in a browser', () => {
     },
   );
 
+  test('with analytics on, only /setup itself ever asks for the setup token', async () => {
+    const looser = await serve(
+      'browser-analytics',
+      { ...vars, WEB_ANALYTICS: 'on' },
+      'client-analytics',
+    );
+    onTestFinished(() => looser.close());
+    const { page } = await openPage(browser, looser, vars.PUBLIC_ORIGIN);
+    const signIn = page.getByRole('button', { name: 'Sign in' });
+    const token = page.getByLabel('Setup token');
+    const open = async (path: string) => {
+      const response = await page.goto(`${vars.PUBLIC_ORIGIN}${path}`);
+      await signIn.waitFor();
+      // Or there would be nothing to guard against.
+      expect(response?.headers()['content-security-policy']).toContain('cloudflareinsights');
+      expect(await token.count(), path).toBe(0);
+    };
+
+    for (const path of ['/setup/', '/setup/anything', '/SETUP', '/setup%20']) await open(path);
+    await addVirtualAuthenticator(page);
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await open('/settings');
+    await signIn.click();
+    const signOut = page.getByRole('button', { name: 'Sign out' });
+    await signOut.waitFor();
+    // As the router moves, without asking the server for a page or its policy. As text, because
+    // this runs in the page, and this file knows nothing of the DOM.
+    await page.evaluate(
+      "history.pushState({}, '', '/setup'); dispatchEvent(new PopStateEvent('popstate'))",
+    );
+    // So that the router is known to have moved before the field is looked for.
+    await signOut.waitFor({ state: 'hidden' });
+
+    expect(new URL(page.url()).pathname).toBe('/setup');
+    expect(await token.count()).toBe(0);
+  }, 30_000);
+
   test('a chosen theme holds on the privacy page too', async () => {
     const { page, problems } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
     await page.emulateMedia({ colorScheme: 'light' });

@@ -229,7 +229,9 @@ policy matches only that exact file, and Cloudflare may add a version after it.
 
 The app's screens are plain files, so the build writes their policy into `_headers` from
 `WEB_ANALYTICS` in its environment, and the Worker, which writes `/privacy`, is to be given the
-same value. `/authorize`, `/setup` and `/api` keep the strict policy. Any other address gets the
+same value: if the two differ, the page says one thing while the screens allow another. A
+deployment must give both the same value, which the deployment workflow is to check.
+`/authorize`, `/setup` and `/api` keep the strict policy. Any other address gets the
 app, with the screens' policy: Cloudflare applies `_headers` rules in the order of their paths,
 so a rule for `/` alone could not take away the policy of `/*`.
 

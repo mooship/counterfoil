@@ -26,7 +26,7 @@ const analytics = (isOn: boolean): PrivacySection => ({
   heading: 'Counting visits',
   paragraphs: [
     isOn
-      ? 'Cloudflare Web Analytics is on. Cloudflare may add its script to this page and to the owner’s own screens, to count visits and measure speed. Cloudflare says it uses no cookies and does not try to identify you. It says it collects the page’s path, where you came from, your country, browser, system and kind of device.'
+      ? 'Cloudflare Web Analytics is on. Cloudflare may add its script to the pages of this app, except those for setting it up and connecting an assistant, to count visits and measure speed. Cloudflare says it uses no cookies and does not try to identify you. It says it collects the page’s path, where you came from, your country, browser, system and kind of device.'
       : 'Cloudflare Web Analytics is off. These pages tell your browser not to run its script.',
   ],
 });
@@ -55,19 +55,19 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
       {
         heading: 'In your browser',
         paragraphs: [
-          'Signing in sets one cookie, which keeps you signed in. If you choose a light or dark look, your browser remembers it. Signing out removes both, but a chosen look stays if a sign-in simply runs out. While an app is being connected, the browser also holds that request.',
+          'Signing in sets one cookie, which keeps you signed in. If you choose a light or dark look, your browser remembers it. Signing out removes both, but a chosen look stays if a sign-in simply runs out. While an app is being connected, the browser also holds that request, until the tab is closed or you sign out.',
         ],
       },
       {
         heading: 'Assistants',
         paragraphs: [
-          'The owner can connect an assistant, such as Claude. It can search the library but not change it. What it finds, including ratings, reactions and where and when things were watched, goes to the assistant’s company, under its terms.',
+          'The owner can connect an assistant, such as Claude. It can search the library but not change it. What it finds, including ratings, reactions and where and when things were watched, goes to the assistant’s company, under its terms. When an app asks to connect, the server may read what that app publishes about itself.',
         ],
       },
       {
         heading: 'Looking up films and series',
         paragraphs: [
-          'The server, not your browser, asks Wikidata and TVmaze about films and series. They receive search words, catalogue numbers, requests for posters and the owner’s contact address. TVmaze is also asked about new seasons weekly, including for series already watched, though not dropped or ended ones, so it can tell which series are followed.',
+          'The server, not your browser, asks Wikidata and TVmaze about films and series. They receive search words, catalogue numbers, requests for posters and the owner’s contact address. TVmaze is also asked about new seasons weekly, less often or not at all for a series that has ended, and including series already watched, but not dropped ones. So it can tell which series are followed.',
         ],
       },
       {
