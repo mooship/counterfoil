@@ -557,7 +557,7 @@ test('after the last one, focus goes to the heading of the section', async () =>
 
 test('the row leaves at once, and comes back if it is refused', async () => {
   let answer = (_: Response) => {};
-  const { state } = serve();
+  const { state, sent } = serve();
   state.write = () =>
     new Promise<Response>((resolve) => {
       answer = resolve;
@@ -567,6 +567,7 @@ test('the row leaves at once, and comes back if it is refused', async () => {
   await press(screen, 'Lantern Bay', 'Add to Up next');
   await expect.element(screen.getByText('You liked slow films by the sea.')).not.toBeVisible();
 
+  await expect.poll(() => sent).toHaveLength(1);
   answer(refusal());
 
   await expect.element(screen.getByText('You liked slow films by the sea.')).toBeVisible();

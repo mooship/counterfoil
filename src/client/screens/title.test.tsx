@@ -684,6 +684,7 @@ test('the heading keeps focus when the answer comes after the page', async () =>
   const { promise, resolve } = Promise.withResolvers<Response>();
   serve([], () => promise);
   const { screen, history } = await open('/settings');
+  await expect.element(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
 
   history.push(`/titles/${id(1)}`);
   await expect.element(screen.getByRole('heading', { name: 'Title', level: 1 })).toHaveFocus();

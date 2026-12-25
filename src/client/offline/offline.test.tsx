@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
@@ -601,3 +601,143 @@ test.for(['fails', 'hangs'] as const)(
     expect(server.sent[1]).toEqual(server.sent[0]);
   },
 );
+
+test('a lost answer is asked for again after the app was closed, with the same key', async () => {
+  let isLost = true;
+  const server = serve({
+    write: () => {
+      if (isLost) throw new TypeError('The answer never came.');
+      return undefined;
+    },
+  });
+  const { screen } = await open(`/titles/${id(1)}`);
+  await button(screen, 'Log a viewing').click();
+  await screen.getByRole('dialog').getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(screen.getByText('1 change is waiting to be sent.')).toBeVisible();
+  await cleanup();
+  isLost = false;
+
+  await open();
+
+  await expect.poll(queued).toEqual([]);
+  expect(server.sent).toHaveLength(2);
+  expect(server.sent[1]).toEqual(server.sent[0]);
+});
+
+test('while another tab sends, this one does not, and it sends nothing that the other has', async () => {
+  const server = serve();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  const other = navigator.locks.request('counterfoil-changes', async () => {
+    held.resolve();
+    await promise;
+  });
+  await held.promise;
+  const first = await left('log', viewing);
+  const second = await left('edit', edit, {}, { ...lamp, titleId: id(2) });
+  await open();
+  await expect
+    .poll(async () => (await navigator.locks.query()).pending?.map(({ name }) => name))
+    .toContain('counterfoil-changes');
+  expect(server.sent).toEqual([]);
+
+  // The other tab is done with the first of them, and is then closed.
+  await amend<Change[]>('changes', 'queue', (all) => (all ?? []).filter((c) => c.id !== first.id));
+  resolve();
+  await other;
+
+  await expect.poll(queued).toEqual([]);
+  expect(server.sent.map(({ key }) => key)).toEqual([second.key]);
+});
+
+test('a viewing deleted offline is gone from the page, and is deleted once there is a connection', async () => {
+  const server = serve();
+  const { screen } = await open(`/titles/${id(1)}`);
+  await button(screen, /Edit the viewing/).click();
+  const dialog = screen.getByRole('dialog');
+  await expect.element(dialog.getByRole('button', { name: 'Delete viewing' })).toBeVisible();
+  goOffline();
+
+  await dialog.getByRole('button', { name: 'Delete viewing' }).click();
+
+  await expect
+    .element(screen.getByText('A viewing of The Lamp Room is waiting to be deleted.'))
+    .toBeVisible();
+  await expect.element(button(screen, /Edit the viewing/)).not.toBeInTheDocument();
+  expect(server.sent).toEqual([]);
+  comeBack();
+  await expect.poll(queued).toEqual([]);
+  expect(server.sent).toMatchObject([
+    { request: 'DELETE /api/viewings', body: { viewingId: id(201), seen: { version: 3 } } },
+  ]);
+});
+
+test('ending this session from its list warns of what was not sent too', async () => {
+  serve({ write: () => refusal('internal', 500) });
+  await left('log', viewing);
+  const { screen } = await open('/settings/passkeys');
+  await expect.element(screen.getByText('1 change is waiting to be sent.')).toBeVisible();
+
+  await button(screen, /^Sign out/)
+    .first()
+    .click();
+
+  const dialog = screen.getByRole('dialog');
+  await expect.element(dialog.getByText(/1 change on this device was not sent/)).toBeVisible();
+  expect(await queued()).toHaveLength(1);
+});
+
+describe('a title that was typed by hand', () => {
+  const found = {
+    ...{ kind: 'film', name: 'The Lamp Room', originalName: null, year: 2011, endYear: null },
+    ...{ originalLanguage: 'en', genres: [], credits: [], held: null, source: 'wikidata' },
+    ...{ sourceLicence: 'CC0-1.0', externalIds: [] },
+    records: [{ provider: 'wikidata', externalId: 'Q900002' }],
+  };
+
+  async function search(matches: object[] = [found], write = () => undefined as never) {
+    const server = serve({ write });
+    const answer = window.fetch;
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) =>
+      path === '/api/catalogue/search'
+        ? Promise.resolve(Response.json({ matches, failures: [] }))
+        : answer(path, init),
+    );
+    const { screen } = await open(`/titles/${id(1)}`);
+    await button(screen, 'Find it in the catalogues').click();
+    return { server, screen, dialog: screen.getByRole('dialog') };
+  }
+
+  test('is matched with one of the catalogues later, which can be undone', async () => {
+    const { server, screen, dialog } = await search();
+    await dialog.getByRole('button', { name: /^The Lamp Room/ }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(screen.getByText(/now has what the catalogues know/)).toBeVisible();
+    await expect.element(button(screen, 'Undo')).toBeVisible();
+    expect(server.sent).toEqual([
+      {
+        request: 'POST /api/titles/link',
+        key: expect.any(String),
+        body: { titleId: id(1), provider: 'wikidata', externalId: 'Q900002' },
+      },
+    ]);
+  });
+
+  test('is only offered what is of its kind and not in the library, or told there is none', async () => {
+    const series = { ...found, kind: 'series' };
+    const { dialog } = await search([series, { ...found, held: { titleId: id(9) } }]);
+
+    await expect.element(dialog.getByText(/have nothing of this kind/)).toBeVisible();
+    expect((await axe.run(document.body)).violations).toEqual([]);
+  });
+
+  test('says why it was refused, and lets another be chosen', async () => {
+    const refuse = (() => refusal('imdb_differs')) as never;
+    const { dialog } = await search([found], refuse);
+
+    await dialog.getByRole('button', { name: /^The Lamp Room/ }).click();
+
+    await expect.element(dialog.getByRole('alert')).toMatchTextContent(/their IMDb numbers differ/);
+  });
+});

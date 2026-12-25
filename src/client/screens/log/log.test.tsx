@@ -794,8 +794,8 @@ test('what was seen is what the form was opened with, and a conflict keeps what 
 
   await dialog.getByRole('button', { name: 'Save changes' }).click();
 
-  expect(sent[0]?.body).toMatchObject({ seen: { version: 3 } });
   await expect.element(dialog.getByRole('alert')).toMatchTextContent(/library has changed/);
+  expect(sent[0]?.body).toMatchObject({ seen: { version: 3 } });
   await expect
     .element(dialog.getByRole('textbox', { name: 'What you thought' }))
     .toHaveValue('Better than that.');
@@ -999,7 +999,8 @@ test('a title’s stub does not tear while the form is over it', async () => {
   await phone();
   const lantern = lamp();
   const { promise, resolve } = Promise.withResolvers<undefined>();
-  serve({
+  onTestFinished(() => resolve(undefined));
+  const { sent } = serve({
     entries: [lantern],
     write: () => {
       // Watched at the server, though the answer is still on its way.
@@ -1013,6 +1014,7 @@ test('a title’s stub does not tear while the form is over it', async () => {
   const dialog = screen.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await expect.element(dialog.getByText('Saving.')).toBeInTheDocument();
+  await expect.poll(() => sent).toHaveLength(1);
 
   await queryClient.invalidateQueries();
 
