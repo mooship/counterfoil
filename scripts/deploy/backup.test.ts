@@ -90,7 +90,7 @@ test('a backup in parts gives the same library back, search included', async () 
   const query = queryLocally(databases().LIBRARY.d1);
   const { storage, values } = createStorage();
   const lines = await readLibraryRows(query);
-  expect(lines).toHaveLength(3 + 1 + 1 + 1 + 2 + 2 + 2 + 451 + 902 + 1 + 2 + 2);
+  expect(lines).toHaveLength(3 + 1 + 1 + 1 + 1 + 2 + 2 + 2 + 451 + 902 + 1 + 2 + 2);
 
   const name = await writeBackup(storage, lines, about(1), 20_000);
   expect(values.size).toBeGreaterThan(5);
@@ -165,7 +165,7 @@ test('runs that failed cannot push out the backups from before a change', async 
 test('the owner restores a backup into a new database, and never into one in use', async () => {
   const source = openRehearsal(databases().IN_USE);
   await source.start();
-  source.commit({ 'migrations/0006_note.sql': 'ALTER TABLE tags ADD note text;' });
+  source.commit({ 'migrations/9001_note.sql': 'ALTER TABLE tags ADD note text;' });
   await source.deploy();
   const target = openRehearsal(databases().RESTORED);
   const printed: string[] = [];
@@ -190,9 +190,9 @@ test('the owner restores a backup into a new database, and never into one in use
   await restoreInto(target, name);
 
   expect(printed.at(-1)).toMatch(/^Restored \d+ rows/);
-  expect(await readLibraryRows(target.query)).toHaveLength(20);
+  expect(await readLibraryRows(target.query)).toHaveLength(21);
   // The tables are those of the moment of the backup, so the next deployment brings the rest.
-  expect(await target.query("SELECT * FROM d1_migrations WHERE name LIKE '0006%'")).toEqual([]);
+  expect(await target.query("SELECT * FROM d1_migrations WHERE name LIKE '9001%'")).toEqual([]);
   source.close();
   target.close();
 });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
+import { readMigrations } from '../migrations/history.ts';
 import { limits } from './limits.ts';
 import { environment, openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
 
@@ -12,7 +13,7 @@ const nothingFilledIn = Object.fromEntries(Object.keys(environment).map((name) =
 vi.setConfig({ testTimeout: 30_000 });
 
 // One for each test, opened together because that takes a second however many there are.
-const names = Array.from({ length: 60 }, (_, index) => `PRODUCTION_${index}`);
+const names = Array.from({ length: 70 }, (_, index) => `PRODUCTION_${index}`);
 let databases: Awaited<ReturnType<typeof openLocalDatabases>>;
 let world: Rehearsal;
 beforeAll(async () => {
@@ -79,7 +80,7 @@ test('the first deployment makes the database, and sets the setup token', async 
 
   expect(world.events).toEqual(['backup', 'migrate', 'go live']);
   expect(world.versions[0]?.secrets).toEqual(['SETUP_TOKEN']);
-  expect((await appliedNames()).at(-1)).toBe('0005_connected_apps.sql');
+  expect((await appliedNames()).at(-1)).toBe([...readMigrations('migrations').keys()].at(-1));
 });
 
 test('a first deployment whose address could not be set is finished by running it again', async () => {
@@ -112,20 +113,20 @@ test('without migrations there is no backup, and the token in Cloudflare is left
 test('several migrations wait for the live tests and one backup, and drop what is no longer used', async () => {
   await world.start();
   world.commit({
-    'migrations/0006_note.sql': addColumn,
-    'migrations/0007_drop.sql': 'ALTER TABLE stubs DROP COLUMN where_watched;',
+    'migrations/9001_note.sql': addColumn,
+    'migrations/9002_drop.sql': 'ALTER TABLE stubs DROP COLUMN where_watched;',
   });
 
   expect(await world.deploy()).toEqual({ ok: true });
 
   expect(world.events).toEqual([
-    'live tests with 0007_drop.sql',
+    'live tests with 9002_drop.sql',
     'part',
     'backup',
     'migrate',
     'go live',
   ]);
-  expect((await appliedNames()).slice(-2)).toEqual(['0006_note.sql', '0007_drop.sql']);
+  expect((await appliedNames()).slice(-2)).toEqual(['9001_note.sql', '9002_drop.sql']);
   expect(said()).toContain(
     'at bookmark 00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683',
   );
@@ -145,7 +146,7 @@ describe('nothing in production changes', () => {
 
   beforeEach(async () => {
     await world.start();
-    world.commit({ 'migrations/0006_note.sql': addColumn });
+    world.commit({ 'migrations/9001_note.sql': addColumn });
   });
 
   test('if the live version cannot work on the new schema', async () => {
@@ -175,13 +176,13 @@ describe('nothing in production changes', () => {
 
   test('if a migration fails on what is really in the library', async () => {
     world.commit({
-      'migrations/0007_unique.sql': 'CREATE UNIQUE INDEX one_source ON titles (source);',
+      'migrations/9002_unique.sql': 'CREATE UNIQUE INDEX one_source ON titles (source);',
     });
-    await stoppedBy('0007_unique.sql does not apply');
+    await stoppedBy('9002_unique.sql does not apply');
   });
 
   test('if a migration breaks something that the copy shows', async () => {
-    world.commit({ 'migrations/0007_quiet.sql': 'DROP TRIGGER tags_search_update;' });
+    world.commit({ 'migrations/9002_quiet.sql': 'DROP TRIGGER tags_search_update;' });
     await stoppedBy('The search index no longer follows tags');
   });
 
@@ -210,8 +211,8 @@ describe('nothing in production changes', () => {
 test('a migration that fails in production leaves the old version, and says which were applied', async () => {
   const live = await world.start();
   world.commit({
-    'migrations/0006_note.sql': addColumn,
-    'migrations/0007_app.sql':
+    'migrations/9001_note.sql': addColumn,
+    'migrations/9002_app.sql':
       'CREATE TABLE once (n integer CHECK (n = 0));\nINSERT INTO once SELECT count(*) FROM connected_apps;',
   });
 
@@ -219,7 +220,7 @@ test('a migration that fails in production leaves the old version, and says whic
   expect(await world.deploy()).toEqual({ ok: false });
 
   expect(said()).toContain(
-    'Applied: 0006_note.sql.\nFailed, and undone: 0007_app.sql.\nNot tried: none.',
+    'Applied: 9001_note.sql.\nFailed, and undone: 9002_app.sql.\nNot tried: none.',
   );
   expect(world.events.at(-1)).toBe('migrate');
   expect(world.liveCommit()).toBe(live);
@@ -234,6 +235,50 @@ test('a version that cannot be uploaded leaves the old one', async () => {
 
   expect(said()).toContain('The old version goes on serving.');
   expect(world.liveCommit()).toBe(live);
+});
+
+test('an upload that lands after Wrangler gave up is found, and undone', async () => {
+  const live = await world.start();
+  const late = world.commit({ 'src/worker.ts': 'export default { late: 1 };' });
+  world.faults.deployStopsAt = 'too late';
+
+  const { ok, issue } = await world.deploy();
+
+  expect(ok).toBe(false);
+  expect(world.versions).toHaveLength(2);
+  expect(issue?.title).toContain(late.slice(0, 7));
+  expect(world.liveCommit()).toBe(live);
+});
+
+test('another version that takes over after a rollback is not passed over', async () => {
+  await world.start();
+  const next = world.commit({ 'src/worker.ts': 'export default { broken: 1 };' });
+  world.faults.brokenCommits.add(next);
+  world.faults.takesOverAfterRollback = true;
+
+  const { issue } = await world.deploy();
+
+  expect(world.liveCommit()).toBe(next);
+  expect(issue?.body).toContain('is not live');
+});
+
+test('a backup is marked before anything is migrated, and not if nothing was', async () => {
+  await world.start();
+  const marked = () => [...world.kv.keys()].some((key) => key.endsWith('/changed'));
+  let before = false;
+  world.faults.duringMigration = () => {
+    before = marked();
+    throw new Error('Refused');
+  };
+  world.commit({ 'migrations/9001_note.sql': addColumn });
+
+  expect(await world.deploy()).toEqual({ ok: false });
+  expect(before).toBe(true);
+  expect(marked()).toBe(false);
+
+  world.faults.duringMigration = () => {};
+  expect(await world.deploy()).toEqual({ ok: true });
+  expect(marked()).toBe(true);
 });
 
 describe('a version that fails its checks', () => {
@@ -334,9 +379,28 @@ describe('a run that was cut off after going live', () => {
     const { ok, issue } = await world.deploy();
 
     expect(ok).toBe(false);
-    expect(issue).toBeDefined();
+    // The one that was left is what holds back the next, and the one that serves is broken.
+    expect(issue?.title).toContain(cut.slice(0, 7));
+    expect(issue?.body).toContain(`${old.slice(0, 7)} is live, and fails its checks too`);
+    expect(issue?.body).toContain('- /healthz answers 503 and not 200');
     expect(world.liveCommit()).toBe(old);
   });
+});
+
+test('going back never brings back a secret that was changed in the dashboard', async () => {
+  await world.start();
+  world.addVersion(undefined);
+  const changed = world.liveVersion();
+  const cut = world.commit({ 'src/worker.ts': 'export default { cut: 1 };' });
+  world.faults.killedAfterUpload = true;
+  await world.deploy();
+  expect(world.liveCommit()).toBe(cut);
+  world.faults.killedAfterUpload = false;
+  world.faults.brokenCommits.add(cut);
+
+  expect((await world.deploy()).ok).toBe(false);
+
+  expect(world.liveVersion()).toBe(changed);
 });
 
 test('a broken first deployment is said to be broken until a later commit works', async () => {
@@ -473,7 +537,7 @@ describe('merges that are close together', () => {
 
 test('no private value is printed, or handed to a program that has no need of it', async () => {
   await world.start();
-  world.commit({ 'migrations/0006_note.sql': addColumn });
+  world.commit({ 'migrations/9001_note.sql': addColumn });
   world.faults.deployStopsAt = 'hostname';
   const everything = Object.values(secrets);
   world.faults.wranglerSays = `Refused: ${everything.join(' ')} ${encodeURIComponent(secrets.CONTACT_URL)}`;

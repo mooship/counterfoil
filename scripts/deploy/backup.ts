@@ -10,6 +10,7 @@ export const backedUp = [
   'genres',
   'title_genres',
   'seasons',
+  'season_refreshes',
   'stubs',
   'viewings',
   'tags',
@@ -29,6 +30,8 @@ export const leftOut = [
   'connected_apps',
   'recent_registrations',
   'idempotency_keys',
+  // How far the last run of a job got. The next one begins again.
+  'scheduled_jobs',
   // The database makes these again by itself as titles are put back.
   'title_search_rows',
 ] as const;
@@ -234,9 +237,12 @@ export async function listBackups(storage: Storage): Promise<string[]> {
     .sort();
 }
 
-/** Says that the database was changed after this backup, so that it holds what may be gone. */
+/** Says that the database is changed after this backup, so that it holds what may be gone. */
 export const markChanged = (storage: Storage, name: string): Promise<void> =>
   storage.put(changedKey(name), 'yes');
+
+export const unmarkChanged = (storage: Storage, name: string): Promise<void> =>
+  storage.remove(changedKey(name));
 
 /**
  * Keeps the latest backups from before a change, and apart from those the latest of runs

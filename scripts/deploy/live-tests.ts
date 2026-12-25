@@ -6,8 +6,14 @@ import type { Run } from './commands.ts';
 import { limits } from './limits.ts';
 import { Stopped } from './stopped.ts';
 
-/** The folders whose tests use the app's own code on a migrated database. A test keeps this whole. */
-export const databaseTests = ['scripts/storage', 'scripts/sign-in', 'scripts/connect'];
+/** The tests that use the app's own code on a migrated database. A test keeps this whole. */
+export const databaseTests = [
+  'scripts/storage',
+  'scripts/sign-in',
+  'scripts/connect',
+  'scripts/mcp',
+  'scripts/scheduled-wiring.test.ts',
+];
 
 /**
  * Runs the live commit's own tests on the schema that the new migrations make. Its code

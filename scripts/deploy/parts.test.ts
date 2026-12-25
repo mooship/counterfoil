@@ -223,7 +223,7 @@ describe('the live version on the new schema', () => {
     const missed = files.filter(
       (file) =>
         usesDatabase.test(readFileSync(file, 'utf8')) &&
-        !databaseTests.some((folder) => file.startsWith(`${folder}/`)),
+        !databaseTests.some((path) => file === path || file.startsWith(`${path}/`)),
     );
     expect(missed).toEqual([]);
   });

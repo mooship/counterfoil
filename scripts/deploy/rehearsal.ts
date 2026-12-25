@@ -59,7 +59,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
   const faults = {
     storePart: (_key: string) => false,
     changeStored: (_key: string, value: string) => value,
-    deployStopsAt: undefined as 'upload' | 'hostname' | undefined,
+    deployStopsAt: undefined as 'upload' | 'too late' | 'hostname' | undefined,
     rollback: false,
     liveTests: true,
     brokenCommits: new Set<string>(),
@@ -71,8 +71,12 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     /** The run is stopped for good as soon as the new version is live. */
     killedAfterUpload: false,
     minutesOfLiveTests: 0,
+    takesOverAfterRollback: false,
+    duringMigration: () => {},
   };
   let time = Date.UTC(2026, 11, 24, 10);
+  /** What Cloudflare finishes only later, by itself. */
+  let later = () => {};
   const pass = (milliseconds: number) => {
     time += milliseconds;
   };
@@ -199,6 +203,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     if (args[0] === 'd1') {
       events.push('migrate');
       try {
+        faults.duringMigration();
         await migrate(readMigrations(config.d1_databases[0].migrations_dir));
         return { ok: true, output: '' };
       } catch (error) {
@@ -209,14 +214,23 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       events.push('roll back');
       const version = versionById(args[1] ?? '');
       if (faults.rollback || !version) return { ok: false, output: 'Not possible' };
+      const [left] = deployed;
       deployed.unshift(version.number);
+      if (faults.takesOverAfterRollback && left) later = () => deployed.unshift(left);
       return { ok: true, output: '' };
     }
     if (faults.deployStopsAt === 'upload') return { ok: false, output: faults.wranglerSays };
     const position = args.indexOf('--secrets-file');
     const given = position < 0 ? {} : JSON.parse(readFileSync(args[position + 1] ?? '', 'utf8'));
-    events.push('go live');
-    addVersion(args[args.indexOf('--message') + 1], Object.keys(given));
+    const upload = () => {
+      events.push('go live');
+      addVersion(args[args.indexOf('--message') + 1], Object.keys(given));
+    };
+    if (faults.deployStopsAt === 'too late') {
+      later = upload;
+      return { ok: false, output: 'It took too long.' };
+    }
+    upload();
     if (faults.deployStopsAt === 'hostname') return { ok: false, output: faults.wranglerSays };
     site.worker = config.name;
     if (faults.killedAfterUpload) throw new Error('GitHub has ended the job');
@@ -280,6 +294,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     deployAgain: (number: number) => deployed.unshift(number),
     checkOut: (one: string) => git(folder, 'checkout', '--quiet', one),
     liveCommit: () => commitOf(deployed[0]),
+    liveVersion: () => deployed[0],
     /** As a first deployment leaves it, with a library that has filled up since. */
     async start(): Promise<string> {
       await migrate(readMigrations(join(folder, 'migrations')));
@@ -301,7 +316,12 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
         repository: createRepository(folder),
         fetch: fetch as typeof globalThis.fetch,
         run,
-        wait: async (milliseconds) => pass(milliseconds),
+        wait: async (milliseconds) => {
+          pass(milliseconds);
+          const happens = later;
+          later = () => {};
+          happens();
+        },
         now: () => new Date(time),
         resolves: async () => site.resolves,
         print: (line) => printed.push(line),

@@ -13,6 +13,7 @@ import {
   readLibraryRows,
   removeOldBackups,
   tablesPresent,
+  unmarkChanged,
   writeBackup,
 } from './backup.ts';
 import { scriptsIn, siteProblems, waitForSite } from './check-site.ts';
@@ -28,7 +29,7 @@ import {
   readLiveVersion,
   servingVersion,
 } from './live-version.ts';
-import { isSame, readPassed, recordPassed } from './passed.ts';
+import { isSameCode, readPassed, recordPassed } from './passed.ts';
 import { decide } from './plan.ts';
 import { createRedactor } from './redact.ts';
 import type { Repository } from './repository.ts';
@@ -149,11 +150,13 @@ async function migrateProduction(
   requireTime(job);
   // Whoever has only this cannot use it without the owner's account.
   say(`The database just before the migrations is at bookmark ${await bookmark()}`);
+  // Before, because a run can be cut off in the middle of it.
+  await markChanged(storage, backup);
   const { ok, output } = await wrangler.migrate(migrations);
-  // If nobody can say what was applied, the backup counts as one that may be needed.
   const applied = await appliedMigrations(query).catch(() => undefined);
-  if (!applied || pending.some((name) => applied.includes(name))) {
-    await markChanged(storage, backup).catch(() => say('The backup could not be marked.'));
+  if (applied && !pending.some((name) => applied.includes(name))) {
+    // It holds nothing that is gone, and must not push out one that does.
+    await unmarkChanged(storage, backup).catch(() => say('The backup stays marked as needed.'));
   }
   if (!applied) {
     throw new Stopped(
@@ -172,6 +175,8 @@ async function migrateProduction(
 }
 
 const short = (commit: string) => commit.slice(0, 7);
+const listed = (problems: readonly string[]) =>
+  problems.map((problem) => `- ${problem}`).join('\n');
 
 /** Never throws, because what it returns goes into the issue. */
 async function rollBack(job: Job, from: string, to: LiveVersion): Promise<string> {
@@ -191,11 +196,16 @@ async function rollBack(job: Job, from: string, to: LiveVersion): Promise<string
   }
   const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, []);
   const problems = await waitForSite(look, world, limits.site);
+  // An upload that Wrangler had given up on could have landed since.
+  if ((await servingVersion(cloudflare, worker).catch(() => serving)) !== to.versionId) {
+    say('Another version has taken its place.');
+    return `**${short(to.commit)} is not live**, though it was for a moment. Another version took its place. This needs somebody now.`;
+  }
   const state = `${short(to.commit)} is live again. The database was not changed back.`;
   say(state);
   return problems.length === 0
     ? state
-    : `${state}\n\nIt fails too, so the cause may be outside the code:\n\n${problems.map((problem) => `- ${problem}`).join('\n')}`;
+    : `${state}\n\nIt fails too, so the cause may be outside the code:\n\n${listed(problems)}`;
 }
 
 /** Goes back if there is something to go back to. Either way it ends in an issue. */
@@ -236,8 +246,15 @@ async function goLive(
   if (!ok) {
     say(`Wrangler could not finish the deployment.\n${quote(output)}`);
     // The code goes live before its address is set, so a failure does not mean that nothing changed.
-    const serving = await servingVersion(cloudflare, worker).catch(() => 'unknown');
-    if (serving === live?.versionId) {
+    // What it had sent when it was stopped may also land a little later.
+    const isUnchanged = async () =>
+      (await servingVersion(cloudflare, worker).catch(() => 'unknown')) === live?.versionId;
+    let nothingChanged = await isUnchanged();
+    if (nothingChanged) {
+      await world.wait(60_000);
+      nothingChanged = await isUnchanged();
+    }
+    if (nothingChanged) {
       say(live ? 'The old version goes on serving.' : 'Nothing is live.');
       return { ok: false };
     }
@@ -326,11 +343,11 @@ type Serving = {
   rolledBack: string | undefined;
   /** What to go back to, which is only ever something that has passed its checks. */
   fallback: LiveVersion | undefined;
-  /** Whether what is live is known to fail its checks. */
-  isBroken: boolean;
+  /** What is known to be wrong with what is live. */
+  problems: readonly string[];
 };
 
-async function moveOn(job: Job, { live, rolledBack, fallback, isBroken }: Serving) {
+async function moveOn(job: Job, { live, rolledBack, fallback, problems: known }: Serving) {
   const { world, settings, say, quote, storage, commit, migrations } = job;
   const { action, reason, applied, pending, hostnameIsOurs } = await whatToDo(
     job,
@@ -340,16 +357,20 @@ async function moveOn(job: Job, { live, rolledBack, fallback, isBroken }: Servin
   say(`Live: ${live ? short(live.commit) : 'nothing yet'}. This commit: ${short(commit)}.`);
   say(reason);
 
-  if (action === 'skip') return { ok: !isBroken };
+  if (action === 'skip') return { ok: known.length === 0 };
   if (action === 'stop') return { ok: false };
   if (action === 'hold' && rolledBack) {
     // Opened again if it is missing, as after a rollback by hand.
     const problems = ['Somebody or something rolled it back, so it was not put live again'];
-    const state = `${live && short(live.commit)} is live.`;
+    const serving = live && short(live.commit);
+    const state =
+      known.length === 0
+        ? `${serving} is live.`
+        : `**${serving} is live, and fails its checks too:**\n\n${listed(known)}`;
     return { ok: false, issue: failureIssue({ commit: rolledBack, problems, state }) };
   }
   if (action === 'check') {
-    if (isBroken) return { ok: false };
+    if (known.length > 0) return { ok: false };
     const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, []);
     const problems = await waitForSite(look, world, limits.site);
     for (const problem of problems) say(`Failed: ${problem}.`);
@@ -393,13 +414,16 @@ async function moveOn(job: Job, { live, rolledBack, fallback, isBroken }: Servin
 async function work(job: Job): Promise<Outcome> {
   const { live, rolledBack } = await readLiveVersion(job.cloudflare, job.worker);
   const passed = await readPassed(job.storage);
-  if (!live || isSame(live, passed)) {
-    return moveOn(job, { live, rolledBack, fallback: live, isBroken: false });
+  if (!live || isSameCode(live, passed)) {
+    // Going back to the recorded version would also bring back the secrets that it had. This must
+    // not fail in silence, and nothing has changed yet, so an error stops the run.
+    if (live && live.versionId !== passed?.versionId) await recordPassed(job.storage, live);
+    return moveOn(job, { live, rolledBack, fallback: live, problems: [] });
   }
 
   const problems = await checkUnfinished(job, live, !passed);
   if (problems.length === 0) {
-    return moveOn(job, { live, rolledBack, fallback: live, isBroken: false });
+    return moveOn(job, { live, rolledBack, fallback: live, problems });
   }
   // Somebody may have left a newer version on purpose, which must not come back by itself.
   const earlier = passed && passed.number < live.number ? passed : undefined;
@@ -410,7 +434,7 @@ async function work(job: Job): Promise<Outcome> {
     live,
     rolledBack,
     fallback: undefined,
-    isBroken: true,
+    problems,
   }).catch((error: unknown): Outcome => {
     job.say(reasonFor(error));
     return { ok: false };

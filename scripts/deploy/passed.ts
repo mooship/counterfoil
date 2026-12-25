@@ -16,6 +16,6 @@ export async function readPassed(storage: Storage): Promise<LiveVersion | undefi
 export const recordPassed = (storage: Storage, version: LiveVersion): Promise<void> =>
   storage.put(KEY, JSON.stringify(version));
 
-/** By its commit, because a secret changed in the dashboard makes a new version of the same code. */
-export const isSame = (one: LiveVersion, other: LiveVersion | undefined): boolean =>
+/** The same code, though a secret changed in the dashboard since then makes another version of it. */
+export const isSameCode = (one: LiveVersion, other: LiveVersion | undefined): boolean =>
   one.commit === other?.commit && one.settings === other.settings;
