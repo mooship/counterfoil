@@ -104,7 +104,7 @@ test('the job that reports on the weekly backup has no secrets and no code eithe
 });
 
 test.for(['failure', 'cancelled', 'skipped'])(
-  'a weekly backup that ends as %s opens an issue, once',
+  'a weekly backup that ends as %s opens an issue, and after that adds to it',
   (RESULT) => {
     const asked = report({ RESULT }, weeklyJob);
     expect(asked).toContain('issue create --title The weekly backup does not work --body');
@@ -112,7 +112,9 @@ test.for(['failure', 'cancelled', 'skipped'])(
     expect(asked).toContain('--label bug --label infra');
 
     writeFileSync(join(folder, 'asked'), '');
-    expect(report({ RESULT, OPEN: '7 The weekly backup does not work\n' }, weeklyJob)).toBe('');
+    const again = report({ RESULT, OPEN: '7 The weekly backup does not work\n' }, weeklyJob);
+    expect(again).toMatch(/^issue comment 7 --body .+https:\/\/run\.example\/1.+\n$/s);
+    expect(again).not.toContain('issue create');
   },
 );
 

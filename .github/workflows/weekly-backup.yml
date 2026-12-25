@@ -77,7 +77,9 @@ jobs:
               gh issue close "$number" --comment "A later weekly backup worked: $RUN$footer"
             done
           elif [ -n "$numbers" ]; then
-            echo "There is an open issue about it already."
+            for number in $numbers; do
+              gh issue comment "$number" --body "There is still no new backup. This run failed or was cut off too: $RUN$footer"
+            done
           else
-            gh issue create --title "$title" --body "The weekly backup failed or was cut off, so there is no new one: $RUN"$'\n\n'"The earlier ones are still there, and deployments go on. Open the run, and read the end of its Back up job. [What to do]($GUIDE) says more. This closes by itself when a later run works, and no other is opened until then.$footer" --label bug --label infra
+            gh issue create --title "$title" --body "The weekly backup failed or was cut off, so there is no new one: $RUN"$'\n\n'"The earlier ones are still there, and deployments go on. Open the run, and read the end of its Back up job. [What to do]($GUIDE) says more. Each further failure is added here. This closes by itself when a later run works.$footer" --label bug --label infra
           fi
