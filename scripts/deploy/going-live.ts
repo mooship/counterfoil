@@ -54,12 +54,12 @@ export async function giveUp(
   return { ok: false, issue: failureIssue({ commit, problems, state }) };
 }
 
-/** Until this is written the version counts as unfinished, and the next run checks it again. */
+/** Until this is written the version counts as unfinished, and the next run deploys again. */
 async function record({ storage, say }: Job, version: LiveVersion | undefined): Promise<void> {
   try {
     if (version) await recordPassed(storage, version);
   } catch {
-    say('That it passed could not be recorded, so the next run checks it again.');
+    say('That it passed could not be recorded, so the next run deploys again.');
   }
 }
 
@@ -79,6 +79,7 @@ export async function goLive(
     messageFor(origin),
     secrets,
   );
+  if (ok && output) say(`cf warned about this:\n${quote(output)}`);
   if (!ok) {
     say(`cf could not finish the deployment.\n${quote(output)}`);
     // The code goes live before its address is set, so a failure does not mean that nothing changed.
@@ -103,12 +104,12 @@ export async function goLive(
   if (problems.length > 0) return giveUp(job, commit, problems, fallback);
   say(`${short(commit)} is live, and every check passes.`);
   const version = await readIfLive(cloudflare, worker, origin).catch(() => undefined);
-  if (!version) say('Cloudflare did not say so itself, so the next run checks it again.');
+  if (!version) say('Cloudflare did not say so itself, so the next run deploys again.');
   await record(job, version);
   return { ok: true };
 }
 
-/** Finishes what a run that was cut off left live. Returns what is wrong with it, if anything is. */
+/** Looks at what a run that was cut off left live. Returns what is wrong with it, if anything is. */
 export async function checkUnfinished(
   job: Job,
   live: LiveVersion,
@@ -122,9 +123,6 @@ export async function checkUnfinished(
   if (owner !== worker) return ['It never got its address'];
   const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, []);
   const problems = await waitForSite(look, world, isFirst ? limits.newSite : limits.site);
-  if (problems.length === 0) {
-    say('It passes them now.');
-    await record(job, live);
-  }
+  if (problems.length === 0) say('It passes them now.');
   return problems;
 }

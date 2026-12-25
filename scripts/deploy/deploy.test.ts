@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
 import { limits } from './limits.ts';
-import { environment, openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
+import { environment, openRehearsal, type Rehearsal, schedules, secrets } from './rehearsal.ts';
 
 const addColumn = 'ALTER TABLE tags ADD note text;';
 const addTable = 'CREATE TABLE changes_seen (id text PRIMARY KEY);';
@@ -92,6 +92,36 @@ test('a first deployment whose address could not be set is finished by running i
   expect(await world.deploy()).toEqual({ ok: true });
   expect(world.site.worker).toBe('counterfoil');
 });
+
+test.for([
+  ['run again', {}],
+  ['followed by words', { 'docs/example.md': 'Words' }],
+] as [string, Record<string, string>][])(
+  'a first deployment whose schedule was refused is not finished until it is set, when it is %s',
+  async ([, files]) => {
+    world.faults.deployStopsAt = 'schedule';
+    expect((await world.deploy()).ok).toBe(false);
+    if (Object.keys(files).length > 0) world.commit(files);
+    // The site itself works, which must not be enough.
+    const { ok, issue } = await world.deploy();
+    expect(ok).toBe(false);
+    expect(world.site.schedules).toEqual([]);
+
+    world.faults.deployStopsAt = undefined;
+    world.issues.push({ title: issue?.title ?? '', state: 'open' });
+    if (world.liveCommit() !== world.versions.at(-1)?.commit) {
+      // The words were rolled back to the first commit, which is no more finished than they are.
+      expect((await world.deploy()).ok).toBe(false);
+    }
+    world.issues[0] = { title: issue?.title ?? '', state: 'closed' };
+    expect(await world.deploy()).toEqual({ ok: true });
+    expect(world.site.schedules).toEqual(schedules);
+
+    world.events.length = 0;
+    expect(await world.deploy()).toEqual({ ok: true });
+    expect(world.events).toEqual([]);
+  },
+);
 
 test('a pause that is over does not stop anything', async () => {
   await world.start();
@@ -392,8 +422,11 @@ describe('a run that was cut off after going live', () => {
   });
 
   test('is finished by the next one if it works, and is then what a later one goes back to', async () => {
+    // It was stopped before the schedule was set, and nothing else would show that.
+    world.site.schedules = [];
     expect(await world.deploy()).toEqual({ ok: true });
-    expect(world.events).toEqual([]);
+    expect(world.events).toEqual(['go live']);
+    expect(world.site.schedules).toEqual(schedules);
 
     const next = world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
     world.faults.brokenCommits.add(next);
@@ -567,6 +600,19 @@ describe('merges that are close together', () => {
     expect(await world.deploy({ TIME_ZONE: 'Africa/Johannesburg' })).toEqual({ ok: true });
     expect(world.events).toEqual(['go live']);
     expect(world.liveCommit()).toBe(live);
+  });
+
+  test('running an older commit again does not hide that a newer one was rolled back', async () => {
+    const old = await world.start();
+    const newest = world.commit({ 'src/worker.ts': 'export default { newest: 1 };' });
+    await world.deploy();
+    world.deployAgain(1);
+
+    world.checkOut(old);
+    expect(await world.deploy()).toEqual({ ok: true });
+    world.checkOut(newest);
+    expect((await world.deploy()).issue?.title).toContain(newest.slice(0, 7));
+    expect(world.liveCommit()).toBe(old);
   });
 
   test('a secret changed in the dashboard does not hide which commit is live', async () => {

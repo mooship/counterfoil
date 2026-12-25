@@ -2,13 +2,13 @@ import { existsSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
 import { git, readMigrations } from '../migrations/history.ts';
-import { openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
+import { openRehearsal, type Rehearsal, schedules, secrets } from './rehearsal.ts';
 
 // The real `cf` runs in all of these, against a stand-in for Cloudflare on this computer. It
 // takes a second or two each time, so the other rehearsals imitate it.
 vi.setConfig({ testTimeout: 60_000 });
 
-const names = Array.from({ length: 12 }, (_, index) => `PRODUCTION_${index}`);
+const names = Array.from({ length: 18 }, (_, index) => `PRODUCTION_${index}`);
 let databases: Awaited<ReturnType<typeof openLocalDatabases>>;
 let world: Rehearsal;
 beforeAll(async () => {
@@ -216,4 +216,45 @@ test('so is one that changed in GitHub, if the token was changed in Cloudflare b
   world.changeInDashboard({ variables: { TIME_ZONE: 'Africa/Johannesburg' } });
   expect(await world.deploy({ TIME_ZONE: 'Africa/Johannesburg' })).toEqual({ ok: true });
   expect(world.versions.at(-1)?.setupToken).toBe('a new token');
+});
+
+test('a refused schedule fails the first deployment, and running it again sets it', async () => {
+  world.faults.deployStopsAt = 'schedule';
+  expect((await world.deploy()).ok).toBe(false);
+  expect(said()).toContain('cf could not finish the deployment.');
+  world.faults.deployStopsAt = undefined;
+
+  expect(await world.deploy()).toEqual({ ok: true });
+
+  expect(world.site.schedules).toEqual(schedules);
+});
+
+test('going back leaves the new hostname in place, and a later run can bring back the old', async () => {
+  await world.deploy();
+  const live = world.liveVersion();
+  world.faults.withoutCertificate.add('new.example');
+
+  const { ok, issue } = await world.deploy({ PUBLIC_ORIGIN: 'https://new.example' });
+
+  expect(ok).toBe(false);
+  expect(issue?.body).toContain('/healthz does not answer');
+  expect(world.liveVersion()).toBe(live);
+  expect(world.site.hostnames).toEqual(['new.example']);
+
+  // Both ways out that docs/deploying.md gives.
+  expect(await world.deploy()).toEqual({ ok: true });
+  expect(world.site.hostnames).toEqual(['stubs.example']);
+  await world.deploy({ PUBLIC_ORIGIN: 'https://new.example' });
+  world.faults.withoutCertificate.clear();
+  expect(await world.deploy({ PUBLIC_ORIGIN: 'https://new.example' })).toEqual({ ok: true });
+});
+
+test('a warning is shown even if the deployment works', async () => {
+  await world.deploy();
+  world.faults.otherSettings = true;
+  next();
+
+  expect(await world.deploy()).toEqual({ ok: true });
+
+  expect(said()).toMatch(/^cf warned.*\n▲ .*Could not apply/m);
 });

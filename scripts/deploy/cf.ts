@@ -44,6 +44,16 @@ export function reasonsIn(output: string): string {
   return reasons.join('\n');
 }
 
+/**
+ * `cf` only warns if it cannot set what belongs to no version, such as what is logged. Just the
+ * first line of a warning is kept, because the rest can show settings.
+ */
+const warningsIn = (output: string) =>
+  output
+    .split('\n')
+    .filter((line) => line.startsWith('▲ '))
+    .join('\n');
+
 /** The three things that only `cf` does, each in a private folder that exists only meanwhile. */
 export function createCf({ repository, account, run, environment }: Options) {
   async function cf(
@@ -67,7 +77,7 @@ export function createCf({ repository, account, run, environment }: Options) {
         },
       });
       const codes = failureIn(output)?.errors?.map(({ code }) => code) ?? [];
-      return { ok, output: ok ? '' : reasonsIn(output), codes };
+      return { ok, output: ok ? warningsIn(output) : reasonsIn(output), codes };
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

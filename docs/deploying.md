@@ -114,11 +114,22 @@ A version comes back with the setup token that it had. If that is not the one of
 
 While that issue is open, no commit that holds the one that failed goes live, and each run says so. Merge a fix whose description says `Closes #` and the number of the issue, which lets that merge through. If the fault was not in the code, close the issue and re-run the latest run.
 
+Going back changes only the code. The hostname, the schedule and what is logged stay as the new version set them.
+
+So if you changed `PUBLIC_ORIGIN` and the new hostname did not answer in time, the old code is now at the new hostname, and nothing is at the old one. Your data is safe. Do one of these:
+
+- **Keep the new hostname.** Wait until `https://<new hostname>/healthz` opens without a warning about the certificate. Then close the issue and re-run the latest run.
+- **Go back to the old one.** Set `PUBLIC_ORIGIN` to it again, close the issue, and re-run the latest run. It may need a new certificate, so allow 15 minutes.
+
 If the issue says that the version is **still live**, bring the old one back yourself, [as below](#bring-back-an-older-version).
+
+### cf warned about something
+
+The deployment worked. "Could not apply service and environment tags" can also mean that the settings for logging were not updated. In the dashboard, compare **Workers & Pages** → **counterfoil** → **Settings** → **Observability** with `observability` in `cloudflare.config.ts`. The next deployment sets them again.
 
 ### The run was cut off
 
-GitHub can stop a run for reasons of its own, even just after the new version went live and before it was checked. Re-run it. Nothing says yet that this version passed, so the run checks it first. If it works, the run carries on from there. If it does not, the run brings back the last version that passed, and opens an issue. The next merge does the same, whatever it changes.
+GitHub can stop a run for reasons of its own, even just after the new version went live and before it was checked. Re-run it. Nothing says yet that this version passed, so the run checks it first. If it works, the run deploys it again, because the schedule for updates may not have been set. If a newer commit is waiting, that one goes live instead. If it does not, the run brings back the last version that passed, and opens an issue. The next merge does the same, whatever it changes.
 
 ## Doing it by hand
 

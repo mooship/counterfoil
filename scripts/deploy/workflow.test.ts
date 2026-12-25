@@ -17,7 +17,7 @@ const expression = (text: string) => `\${{ ${text} }}`;
 const settingsOfJob = job.slice(0, job.indexOf('\n    steps:'));
 
 test('nothing goes live before every check has passed, or from anywhere but main', () => {
-  expect(settingsOfJob).toMatch(/^ {4}needs: \[check, workflows, secrets\]$/m);
+  expect(settingsOfJob).toMatch(/^ {4}needs: \[check, node-24, workflows, secrets\]$/m);
   expect(settingsOfJob).toMatch(
     /^ {4}if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'$/m,
   );

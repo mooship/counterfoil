@@ -71,6 +71,9 @@ async function writeBuild(folder: string, analytics: string | undefined, headers
   writeFileSync(getWorkerConfigPath(folder), JSON.stringify({ ...worker, env, manifest }));
 }
 
+/** The scheduled work that the configuration asks for. */
+export const schedules = configuration.worker.triggers.map(({ schedule }) => ({ cron: schedule }));
+
 /** What `cf` makes of a binding, as far as the stand-in looks at it. */
 function asUploaded([name, { type, id, value }]: [string, WorkerConfig['env'][string]]): Binding[] {
   if (type === 'text') return [{ name, type: 'plain_text', text: String(value) }];
@@ -105,6 +108,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     liveTests: true,
     cfSays: '',
     siteHangs: false,
+    withoutCertificate: new Set<string>(),
     /** The run is stopped for good as soon as the new version is live. */
     killedAfterUpload: false,
     minutesOfBuild: 0,
@@ -128,7 +132,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       return cloudflare.answerCloudflare(new Request(url, init));
     }
     if (url.hostname === 'api.github.com') return Response.json(issues);
-    if (url.origin === secrets.PUBLIC_ORIGIN) {
+    if (site.hostnames.includes(url.hostname) && !faults.withoutCertificate.has(url.hostname)) {
       if (faults.siteHangs) {
         // Each look asks for everything at once, so only the first of them takes time.
         if (url.pathname === '/healthz') pass(15_000);
@@ -172,7 +176,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     }
     goLive();
     if (faults.deployStopsAt === 'hostname') throw new Refusal(403, 10000, 'Authentication error');
-    site.worker = config.name;
+    cloudflare.setHostnames(config.domains ?? []);
+    cloudflare.setSchedules(schedules);
   }
 
   async function imitateCf(args: readonly string[], cwd: string): Promise<void> {
@@ -310,6 +315,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       deployed.unshift(number);
       kv.set('passed', JSON.stringify({ commit, settings, versionId, number }));
       site.worker = configuration.worker.name;
+      site.schedules = schedules;
       return commit;
     },
     now: () => time,

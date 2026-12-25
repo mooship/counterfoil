@@ -85,14 +85,22 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
   const events: string[] = [];
   /** Everything that was asked for, but not what was sent along. */
   const requests: string[] = [];
-  const site = { worker: undefined as string | undefined, resolves: false };
+  const site = {
+    worker: undefined as string | undefined,
+    /** The ones that lead to the Worker. Each deployment replaces them all. */
+    hostnames: [new URL(origin).hostname],
+    schedules: [] as { cron: string }[],
+    resolves: false,
+  };
   let lastChangedBy = 'wrangler';
   const files = new Map<string, string>();
   let pageHash = '';
   const faults = {
     storePart: (_key: string) => false,
     changeStored: (_key: string, value: string) => value,
-    deployStopsAt: undefined as 'upload' | 'too late' | 'hostname' | undefined,
+    deployStopsAt: undefined as 'upload' | 'too late' | 'hostname' | 'schedule' | undefined,
+    /** The settings that belong to no version, such as those of the logs, are refused. */
+    otherSettings: false,
     rollback: false,
     brokenCommits: new Set<string>(),
     duringRead: async (_sql: string) => {},
@@ -152,6 +160,18 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
       }
     }
     deployed.unshift(version.number);
+  }
+
+  function setHostnames(hostnames: string[]): void {
+    site.worker = worker;
+    site.hostnames = hostnames;
+  }
+
+  function setSchedules(schedules: { cron: string }[]): void {
+    if (faults.deployStopsAt === 'schedule') {
+      throw new Refusal(400, 10072, 'You have exceeded the limit of 5 cron triggers');
+    }
+    site.schedules = schedules;
   }
 
   /** As somebody does by hand in the dashboard, which makes a version without a message. */
@@ -246,27 +266,28 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
 
   const script = `/workers/scripts/${worker}`;
   const off = { enabled: false, previews_enabled: false };
-  const schedule = { cron: '3,13,23,33,43,53 * * * *' };
-  const domain = () => ({
-    id: 'a-domain',
-    hostname: new URL(origin).hostname,
+  const domain = (hostname: string) => ({
+    id: `domain-${hostname}`,
+    hostname,
     zone_id: 'a-zone',
-    zone_name: new URL(origin).hostname,
+    zone_name: hostname,
     service: site.worker,
     environment: 'production',
     enabled: true,
     previews_enabled: false,
   });
 
+  const domains = () => (site.worker ? site.hostnames.map(domain) : []);
+
   type Answer = (request: Request, url: URL) => unknown;
   const answers: Record<string, Answer> = {
-    'GET /workers/domains': () => (site.worker ? [domain()] : []),
+    'GET /workers/domains': domains,
     [`GET /workers/services/${worker}`]: () => describeWorker(''),
     [`GET /workers/workers/${worker}`]: () => ({ id: worker, name: worker, subdomain: off }),
     [`GET ${script}/bindings`]: () => describeWorker('/bindings'),
     [`GET ${script}/secrets`]: () => [{ name: 'SETUP_TOKEN', type: 'secret_text' }],
     [`GET ${script}/subdomain`]: () => off,
-    [`GET ${script}/schedules`]: () => ({ schedules: [schedule] }),
+    [`GET ${script}/schedules`]: () => ({ schedules: site.schedules }),
     [`GET ${script}/deployments`]: () => {
       workerExists();
       return {
@@ -276,7 +297,7 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
         })),
       };
     },
-    'GET /workers/domains/records': () => (site.worker ? [domain()] : []),
+    'GET /workers/domains/records': domains,
     [`POST ${script}/assets-upload-session`]: async (request) => {
       const { manifest } = (await request.json()) as { manifest: Record<string, { hash: string }> };
       pageHash = manifest['/index.html']?.hash ?? '';
@@ -296,18 +317,25 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
       release(asked[0]?.version_id ?? '', url.searchParams.get('force') === 'true');
       return { id: 'a-deployment', author_email: 'owner@stubs.example' };
     },
-    [`PATCH ${script}/script-settings`]: () => ({}),
+    [`PATCH ${script}/script-settings`]: () => {
+      if (faults.otherSettings) throw new Refusal(400, 10000, 'Not possible');
+      return {};
+    },
     [`POST ${script}/subdomain`]: () => off,
-    [`PUT ${script}/schedules`]: () => ({ schedules: [schedule] }),
+    [`PUT ${script}/schedules`]: async (request) => {
+      setSchedules((await request.json()) as { cron: string }[]);
+      return { schedules: site.schedules };
+    },
     [`POST ${script}/domains/changeset`]: () => ({
       ...{ added: [], removed: [], updated: [], conflicting: [] },
     }),
-    [`PUT ${script}/domains/records`]: () => {
+    [`PUT ${script}/domains/records`]: async (request) => {
       if (faults.deployStopsAt === 'hostname') {
         throw new Refusal(403, 10000, 'Authentication error');
       }
-      site.worker = worker;
-      return [domain()];
+      const { origins } = (await request.json()) as { origins: { hostname: string }[] };
+      setHostnames(origins.map(({ hostname }) => hostname));
+      return domains();
     },
   };
 
@@ -354,6 +382,8 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
   function answerSite(path: string): Response {
     const version = serving();
     const commit = version?.commit ?? '';
+    const set = version?.upload.bindings.find(({ name }) => name === 'PUBLIC_ORIGIN')?.text;
+    const self = set ?? origin;
     const headers = { ...securityHeaders } as Record<string, string>;
     if (path === '/healthz') {
       const broken = faults.brokenCommits.has(commit);
@@ -364,11 +394,11 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
     }
     if (path === '/mcp') {
       headers['WWW-Authenticate'] =
-        `Bearer realm="OAuth", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`;
+        `Bearer realm="OAuth", resource_metadata="${self}/.well-known/oauth-protected-resource/mcp"`;
       return new Response('{}', { status: 401, headers });
     }
     if (path.startsWith('/.well-known')) {
-      return Response.json({ issuer: origin, resource: `${origin}/mcp` }, { headers });
+      return Response.json({ issuer: self, resource: `${self}/mcp` }, { headers });
     }
     // Only what was uploaded gives a static file its headers.
     return new Response(version?.page ?? 'Nothing here', {
@@ -387,6 +417,8 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
     faults,
     upload,
     release,
+    setHostnames,
+    setSchedules,
     addVersion,
     changeInDashboard,
     serving,

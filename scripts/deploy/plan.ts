@@ -22,6 +22,8 @@ type Situation = {
   /** Migrations of this commit that production has not applied. */
   pending: readonly string[];
   hostnameIsOurs: boolean;
+  /** Nothing says that `cf` got to the end when it put the live commit there. */
+  isUnfinished: boolean;
   /** Whether this commit holds one that was rolled back, and what became of the issue about it. */
   rolledBack: 'no' | 'noticed' | 'unnoticed';
 };
@@ -39,8 +41,19 @@ export function decide(situation: Situation): Decision {
     return { action: 'stop', reason: 'The live commit is not part of the history of this one.' };
   }
 
+  // The code goes live before the schedule and the hostname are set, and the site shows neither.
+  if (situation.isUnfinished && situation.rolledBack !== 'unnoticed') {
+    return {
+      action: 'deploy',
+      reason: 'The last deployment was not finished, so it is done again.',
+    };
+  }
+
   const isUpToDate =
-    pending.length === 0 && live.settings === situation.settings && situation.hostnameIsOurs;
+    pending.length === 0 &&
+    live.settings === situation.settings &&
+    situation.hostnameIsOurs &&
+    !situation.isUnfinished;
   if (relation === 'same') {
     return isUpToDate
       ? { action: 'check', reason: 'This commit is live already, so it is only checked.' }

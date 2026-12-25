@@ -120,7 +120,7 @@ jobs:
   # this file, so what keeps it out is the environment, which only main can use.
   deploy:
     name: Deploy
-    needs: [check, workflows, secrets]
+    needs: [check, node-24, workflows, secrets]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90 # a test compares this with scripts/deploy/limits.ts
@@ -171,7 +171,7 @@ jobs:
   # nothing itself, so this looks at how each of them ended.
   report:
     name: Report
-    needs: [check, workflows, secrets, deploy]
+    needs: [check, node-24, workflows, secrets, deploy]
     if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -186,6 +186,7 @@ jobs:
           BODY: ${{ needs.deploy.outputs.body }}
           RESULTS: >-
             Check: ${{ needs.check.result }},
+            Check on Node 24: ${{ needs.node-24.result }},
             Workflows: ${{ needs.workflows.result }},
             Secrets: ${{ needs.secrets.result }},
             Deploy: ${{ needs.deploy.result }}

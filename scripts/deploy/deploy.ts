@@ -19,7 +19,7 @@ import { createRedactor } from './redact.ts';
 import { privateValues, readSettings, settingsFingerprint } from './settings.ts';
 import { Stopped } from './stopped.ts';
 
-async function whatToDo(job: Job, live: LiveVersion | undefined, rolledBack: string | undefined) {
+async function whatToDo(job: Job, { live, rolledBack, isUnfinished = false }: Serving) {
   const { world, settings, cloudflare, commit, worker, migrations } = job;
   const { repository, environment } = world;
   const applied = await appliedMigrations(cloudflare.database(settings.D1_DATABASE_ID).query);
@@ -58,6 +58,7 @@ async function whatToDo(job: Job, live: LiveVersion | undefined, rolledBack: str
     changedFiles: live ? repository.changedFiles(live.commit, commit) : [],
     pending,
     hostnameIsOurs,
+    isUnfinished,
     rolledBack: !holdsRolledBack ? 'no' : isNoticed ? 'noticed' : 'unnoticed',
   });
 
@@ -76,15 +77,14 @@ type Serving = {
   fallback: LiveVersion | undefined;
   /** What is known to be wrong with what is live. */
   problems: readonly string[];
+  /** It works, but whether everything around it was set is not known. */
+  isUnfinished?: boolean;
 };
 
-async function moveOn(job: Job, { live, rolledBack, fallback, problems: known }: Serving) {
+async function moveOn(job: Job, serving: Serving) {
+  const { live, rolledBack, fallback, problems: known } = serving;
   const { world, settings, say, quote, storage, commit, migrations } = job;
-  const { action, reason, applied, pending, hostnameIsOurs } = await whatToDo(
-    job,
-    live,
-    rolledBack,
-  );
+  const { action, reason, applied, pending, hostnameIsOurs } = await whatToDo(job, serving);
   say(`Live: ${live ? short(live.commit) : 'nothing yet'}. This commit: ${short(commit)}.`);
   say(reason);
 
@@ -93,11 +93,11 @@ async function moveOn(job: Job, { live, rolledBack, fallback, problems: known }:
   if (action === 'hold' && rolledBack) {
     // Opened again if it is missing, as after a rollback by hand.
     const problems = ['Somebody or something rolled it back, so it was not put live again'];
-    const serving = live && short(live.commit);
+    const name = live && short(live.commit);
     const state =
       known.length === 0
-        ? `${serving} is live.`
-        : `**${serving} is live, and fails its checks too:**\n\n${listed(known)}`;
+        ? `${name} is live.`
+        : `**${name} is live, and fails its checks too:**\n\n${listed(known)}`;
     return { ok: false, issue: failureIssue({ commit: rolledBack, problems, state }) };
   }
   if (action === 'check') {
@@ -158,11 +158,16 @@ async function work(job: Job): Promise<Outcome> {
   }
 
   const problems = await checkUnfinished(job, live, !passed);
-  if (problems.length === 0) {
-    return moveOn(job, { live, rolledBack, fallback: live, problems });
-  }
   // Somebody may have left a newer version on purpose, which must not come back by itself.
   const earlier = passed && passed.number < live.number ? passed : undefined;
+  if (problems.length === 0) {
+    // Doing an older one again would hide that a newer one was rolled back.
+    const isUnfinished =
+      rolledBack === undefined || job.world.repository.contains(job.commit, rolledBack);
+    // Going back from a commit to itself would help nobody.
+    const fallback = live.commit === job.commit ? earlier : live;
+    return moveOn(job, { live, rolledBack, fallback, problems, isUnfinished });
+  }
   const given = await giveUp(job, live.commit, problems, earlier);
   if (earlier) return given;
   // With nothing to go back to, only going on can help.

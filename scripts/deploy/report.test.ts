@@ -45,7 +45,7 @@ function report(changes: Record<string, string>): string {
 test('the job that may write to issues has no secrets and no code', () => {
   expect(job).toContain('issues: write');
   expect(job).not.toMatch(/contents:|\{\{ *secrets|uses:/);
-  expect(job).toContain('needs: [check, workflows, secrets, deploy]');
+  expect(job).toContain('needs: [check, node-24, workflows, secrets, deploy]');
   expect(job).toContain('always()');
 });
 
