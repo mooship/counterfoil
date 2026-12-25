@@ -43,7 +43,7 @@ export const answer = style({ display: 'grid', justifyItems: 'start', gap: space
 
 export const form = style([section, { gap: space.md }]);
 
-export const link = style({ color: color.accent });
+const link = style({ color: color.accent });
 
 /** A link that stands alone, and so is as big as a button to press. */
 export const standingLink = style([

@@ -43,11 +43,3 @@ export const address = style({
   fontVariantNumeric: 'tabular-nums',
   userSelect: 'all',
 });
-
-export const settings = style({ display: 'grid', gap: space.xl, maxWidth: size.sheet });
-
-export const section = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
-
-export const sectionHeading = style({ fontSize: text.md, fontWeight: font.weightStrong });
-
-export const failure = style({ color: color.danger, fontWeight: font.weightStrong });

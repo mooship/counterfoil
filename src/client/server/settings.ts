@@ -69,7 +69,7 @@ export const changesQuery = infiniteQueryOptions({
 });
 
 /** After a write that can have changed anything. What is on the screen is asked for again now. */
-export const refreshLibrary = (client: QueryClient): Promise<void> =>
+const refreshLibrary = (client: QueryClient): Promise<void> =>
   client.invalidateQueries({
     predicate: ({ queryKey }) => queryKey[0] !== sessionQuery.queryKey[0],
   });

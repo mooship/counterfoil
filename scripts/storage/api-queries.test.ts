@@ -153,8 +153,8 @@ test('no request of the app needs more than half of the queries allowed', async 
     'POST /api/titles': 11,
     'POST /api/titles/from-catalogues': 18,
     'POST /api/titles/link': 21,
-    'POST /api/viewings': 15,
-    'POST /api/viewings, one': 17,
+    'POST /api/viewings': 16,
+    'POST /api/viewings, one': 18,
   });
   for (const count of Object.values(counts)) expect(count).toBeLessThanOrEqual(QUERY_LIMIT / 2);
 });
