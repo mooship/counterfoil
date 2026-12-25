@@ -78,6 +78,7 @@ export async function serve(worker: BuildOutputWorker, values: Record<string, st
       },
     ],
   });
+  // The same interface, from Miniflare's own copy of the types.
   const database = async () => (await runtime.getD1Database('DB')) as unknown as D1Database;
   await migrate(await database(), readMigrations('migrations'));
   const root = await runtime.ready;

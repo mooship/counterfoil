@@ -1152,20 +1152,100 @@ test('where what was saved cannot be corrected, it says so and logs no second', 
     .toHaveAttribute('href', `/titles/${id(1)}`);
 });
 
-test.for(['Close', 'Choose another title'])(
-  'after a lost answer, “%s” finds out what became of it',
-  async (way) => {
-    const { sent } = lost();
-    const { screen, dialog } = await sendAndLose();
+const MAYBE = 'A viewing of The Lamp Room may have been logged. Look on its page or in Activity.';
 
-    await dialog.getByRole('button', { name: way, exact: true }).click();
-    if (way === 'Close') {
-      await dialog.getByRole('button', { name: 'Close without saving' }).click();
-    }
+async function leaveBy(dialog: ReturnType<typeof page.getByRole>, way: string) {
+  await dialog.getByRole('button', { name: way, exact: true }).click();
+  if (way === 'Close') await dialog.getByRole('button', { name: 'Close without saving' }).click();
+}
 
-    await expect.element(screen.getByText('Logged a viewing of The Lamp Room.')).toBeVisible();
-    expect(sent).toHaveLength(2);
-    expect(sent[1]).toEqual(sent[0]);
+// The app cannot tell these two apart, and must send the viewing in neither.
+const fates = {
+  'never got it': () =>
+    serve({
+      entries: [lamp()],
+      write: (_, count) => {
+        if (count === 1) throw new TypeError('offline');
+        return undefined;
+      },
+    }),
+  'did get it': () => lost(),
+};
+
+test.for(
+  (['Close', 'Choose another title'] as const).flatMap((way) =>
+    (['never got it', 'did get it'] as const).map((fate) => [way, fate] as const),
+  ),
+)('“%s” after a lost answer sends nothing, when the server %s', async ([way, fate]) => {
+  const { sent } = fates[fate]();
+  const { screen, dialog } = await sendAndLose();
+
+  await leaveBy(dialog, way);
+
+  await expect.element(screen.getByText(MAYBE)).toBeVisible();
+  expect(sent.map(({ request }) => request)).toEqual(['POST /api/viewings']);
+});
+
+/** A title is added by hand, which the server calls Made, and the answer to its viewing is lost. */
+async function addAndLose(undo: () => Response | undefined) {
+  await phone();
+  const server = serve({
+    write: (one, count) => {
+      if (count === 2) throw new TypeError('offline');
+      if (one.request === 'POST /api/changes/undo') return undo();
+      return undefined;
+    },
+  });
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  await userEvent.keyboard('Tide Table');
+  await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
+  return { ...server, screen, dialog };
+}
+
+const leavings = {
+  Close: (dialog: ReturnType<typeof page.getByRole>) => leaveBy(dialog, 'Close'),
+  'Not watched yet': async (dialog: ReturnType<typeof page.getByRole>) => {
+    await dialog.getByRole('radio', { name: 'Not watched yet' }).click();
+    await dialog.getByRole('button', { name: 'Add to Up next' }).click();
+  },
+};
+
+const outcomes = {
+  // Undone, so there was no viewing to be in the way.
+  'never got it': { undo: () => undefined, said: 'Nothing of Made was saved.' },
+  // Refused, because there is one.
+  'did get it': {
+    undo: () => Response.json({ error: { code: 'newer_change', message: 'No.' } }, { status: 409 }),
+    said: 'A viewing of Made may have been logged. Look on its page or in Activity.',
+  },
+};
+
+test.for(
+  (['Close', 'Not watched yet'] as const).flatMap((way) =>
+    (['never got it', 'did get it'] as const).map((fate) => [way, fate] as const),
+  ),
+)(
+  'leaving by “%s” takes a new title back only by its undo, when the server %s the viewing',
+  async ([way, fate]) => {
+    const { undo, said: told } = outcomes[fate];
+    const said =
+      way === 'Not watched yet'
+        ? told.replace('logged.', 'logged, so it was not added to Up next.')
+        : told;
+    const { sent, screen, dialog } = await addAndLose(undo);
+
+    await leavings[way](dialog);
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(screen.getByText(said)).toBeVisible();
+    expect(sent.map(({ request }) => request)).toEqual([
+      'POST /api/titles',
+      'POST /api/viewings',
+      'POST /api/changes/undo',
+    ]);
   },
 );
 
@@ -1178,12 +1258,9 @@ test('a discard that cannot reach the server says that a viewing may have been l
   });
   const { screen, dialog } = await sendAndLose();
 
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Close without saving' }).click();
+  await leaveBy(dialog, 'Close');
 
-  await expect
-    .element(screen.getByText('A viewing of The Lamp Room may have been logged.'))
-    .toBeVisible();
+  await expect.element(screen.getByText(MAYBE)).toBeVisible();
 });
 
 test('a day picked over one that has since been forgotten elsewhere is kept', async () => {

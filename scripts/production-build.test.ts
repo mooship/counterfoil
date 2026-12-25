@@ -5,13 +5,17 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import axe from 'axe-core';
-import { type Browser, chromium, type Page } from 'playwright';
+import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
+import { scriptsIn, siteProblems } from './deploy/check-site.ts';
+import { fillIn, type WorkerConfig } from './deploy/output.ts';
+import { environment, secrets } from './deploy/rehearsal.ts';
+import type { Settings } from './deploy/settings.ts';
 import { testTheInstalledApp } from './pwa/installed.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
 import { createD1Storage } from './storage/storage-under-test.ts';
@@ -31,16 +35,35 @@ const vars = {
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
 /**
- * Waits until no script has been asked for in half a second. Playwright's own `networkidle`
- * never comes here, as the check of the session leaves its answer's body unread.
+ * Follows the scripts and sheets that are in flight, which is where all that the app fetches
+ * for a screen is seen. Playwright's own `networkidle` never comes here, as the check of the
+ * session leaves its answer's body unread.
  */
-async function noMoreScripts(page: Page) {
-  const another = () =>
-    page.waitForRequest(/\.js$/, { timeout: 500 }).then(
-      () => true,
-      () => false,
-    );
-  while (await another());
+function watchFetches(page: Page) {
+  const inFlight = new Set<Request>();
+  page.on('request', (request) => {
+    if (['script', 'stylesheet'].includes(request.resourceType())) inFlight.add(request);
+  });
+  page.on('requestfinished', (request) => inFlight.delete(request));
+  page.on('requestfailed', (request) => inFlight.delete(request));
+  /** Done once nothing is in flight, and the page has had turns in which to ask for more. */
+  return async () => {
+    do {
+      await expect.poll(() => inFlight.size).toBe(0);
+      // A message, as the faked clock holds back timers and idle callbacks but not these.
+      for (let turn = 0; turn < 2; turn += 1) {
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const { port1, port2 } = new MessageChannel();
+              port1.addEventListener('message', resolve, { once: true });
+              port1.start();
+              port2.postMessage(null);
+            }),
+        );
+      }
+    } while (inFlight.size > 0);
+  };
 }
 
 let worker: BuildOutputWorker;
@@ -52,6 +75,10 @@ let analyticsWorker: BuildOutputWorker;
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'counterfoil-production-'));
   analyticsWorker = await buildForProduction(join(folder, 'analytics'), 'on');
+}, 30_000);
+
+// On its own, because one build can take most of a slow machine's time for a step.
+beforeAll(async () => {
   // Last, so that what is left behind is a build as it is by default.
   worker = await buildForProduction(join(folder, 'plain'), undefined);
   const client = worker.assetsDir ?? '';
@@ -408,6 +435,107 @@ test('sign-in attempts are limited', async () => {
   expect(statuses).toContain(429);
 });
 
+describe('the checks after a release, on the app with the settings that a release gives it', () => {
+  const origin = secrets.PUBLIC_ORIGIN;
+  let released: BuildOutputWorker;
+  let live: BuiltServer;
+  const look = (at: BuiltServer, scripts: readonly string[] = [], webAnalytics?: boolean) =>
+    siteProblems(
+      (url, init) =>
+        at.fetch(url.slice(origin.length), init as object) as unknown as Promise<Response>,
+      origin,
+      scripts,
+      webAnalytics,
+    );
+
+  beforeAll(async () => {
+    // A release always tells the build about analytics, which the other build was not told.
+    const settings = { ...environment, WEB_ANALYTICS: 'on' } as Settings;
+    const config = fillIn(analyticsWorker.config as unknown as WorkerConfig, settings);
+    released = { ...analyticsWorker, config: config as unknown as BuildOutputWorker['config'] };
+    live = await serve(released, { SETUP_TOKEN: secrets.SETUP_TOKEN });
+  }, 30_000);
+  afterAll(() => live.close());
+
+  test('pass, and only for the version that was built', async () => {
+    const scripts = scriptsIn(files.get('index.html') ?? '');
+    expect(scripts.join()).toContain('/assets/');
+
+    expect(await look(live, scripts)).toEqual([]);
+    expect(await look(live, ['/assets/index-2.js'])).toEqual(['/ is still another version']);
+  });
+
+  test('know the policy of the pages with analytics on and off, if they are told which', async () => {
+    const lacking = ['/ lacks Content-Security-Policy'];
+    expect(await look(live, [], true)).toEqual([]);
+    expect(await look(live, [], false)).toEqual(lacking);
+    expect(await look(server, [], false)).toEqual([]);
+    expect(await look(server, [], true)).toEqual(lacking);
+    // As after going back, when either could be right.
+    expect(await look(live)).toEqual([]);
+    expect(await look(server)).toEqual([]);
+  });
+
+  test.for([
+    ['/', "script-src 'self' https://elsewhere.example"],
+    ['/mcp', "script-src 'self' https://static.cloudflareinsights.com"],
+  ] as const)('find a policy at %s that allows %s', async ([path, allowed]) => {
+    const strict = securityHeaders['Content-Security-Policy'];
+    const problems = await siteProblems(
+      async (url, init) => {
+        const answer = await live.fetch(url.slice(origin.length), init as object);
+        const headers = new Headers([...answer.headers]);
+        if (url === `${origin}${path}`) {
+          headers.set('Content-Security-Policy', strict.replace("script-src 'self'", allowed));
+        }
+        return new Response(await answer.text(), { status: answer.status, headers });
+      },
+      origin,
+      [],
+    );
+    expect(problems).toEqual([`${path} lacks Content-Security-Policy`]);
+  });
+
+  test('find an app that has lost its setup token', async () => {
+    const without = await serve(released, {});
+    onTestFinished(() => without.close());
+    expect(await look(without)).toContain('/healthz answers 503 and not 200');
+  });
+
+  test('find a page that has lost its content policy', async () => {
+    const problems = await siteProblems(
+      async (url, init) => {
+        const answer = await live.fetch(url.slice(origin.length), init as object);
+        const headers = new Headers([...answer.headers]);
+        if (url === `${origin}/`) headers.delete('Content-Security-Policy');
+        return new Response(await answer.text(), { status: answer.status, headers });
+      },
+      origin,
+      [],
+    );
+    expect(problems).toEqual(['/ lacks Content-Security-Policy']);
+  });
+
+  test('find a site that answers with something else, or not at all', async () => {
+    const wrong = await siteProblems(async () => new Response('Welcome'), origin, []);
+    expect(wrong).toContain('/mcp answers 200 and not 401');
+    expect(wrong).toContain('/ is not the app');
+    expect(wrong.join()).not.toContain(origin);
+
+    const silent = await siteProblems(() => Promise.reject(new Error(origin)), origin, []);
+    expect(silent).toHaveLength(6);
+    expect(silent[0]).toBe('/healthz does not answer');
+  });
+
+  test('see a database that does not work, and tell a stranger nothing about it', async () => {
+    const database = await live.database();
+    await database.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
+    expect(await look(live)).toEqual(['/api/passkeys answers 500 and not 401']);
+    await database.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
+    expect(await look(live)).toEqual([]);
+  });
+});
+
 describe('in a browser', () => {
   let signInServer: BuiltServer;
   let browser: Browser;
@@ -480,10 +608,11 @@ describe('in a browser', () => {
 
     // So that time can be made to pass, without waiting for it.
     await page.clock.install();
+    const fetched = watchFetches(page);
     await page.reload();
     await library.waitFor();
     await page.clock.fastForward(60_000);
-    await noMoreScripts(page);
+    await fetched();
 
     const scripts = [...new Set(addresses.slice(before))]
       .map((address) => new URL(address).pathname.slice(1))

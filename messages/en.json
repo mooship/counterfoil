@@ -722,5 +722,7 @@
   "said_edited_unrated": "Saved the changes to a viewing of {name}. Its rating is now empty.",
   "added_only": "{name} was added to your library.",
   "saved_without_change": "{name} was already saved, without your last change. Open it to correct it.",
-  "maybe_logged": "A viewing of {name} may have been logged."
+  "maybe_logged": "A viewing of {name} may have been logged. Look on its page or in Activity.",
+  "maybe_logged_unwanted": "A viewing of {name} may have been logged, so it was not added to Up next. Look on its page or in Activity.",
+  "nothing_saved": "Nothing of {name} was saved."
 }

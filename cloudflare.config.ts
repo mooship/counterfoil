@@ -2,6 +2,12 @@
 import { bindings, defineConfig, triggers } from 'cf/config';
 
 /**
+ * The pages are built with it, so a release sets it for the build, and then checks here that it
+ * is the same one that the Worker gets. Locally it comes from `.dev.vars`, like the others.
+ */
+const builtWith = process.env['WEB_ANALYTICS'];
+
+/**
  * The Worker and what it uses. Everything here is generic on purpose: an instance's name,
  * hostname, IDs and values live in its protected GitHub environment. `cf build` writes this to
  * `.cloudflare/output`, which is where a release puts its own in.
@@ -62,7 +68,7 @@ export default defineConfig({
       INSTANCE_NAME: bindings.secret(),
       PUBLIC_ORIGIN: bindings.secret(),
       CONTACT_URL: bindings.secret(),
-      WEB_ANALYTICS: bindings.secret(),
+      WEB_ANALYTICS: builtWith ? bindings.text(builtWith) : bindings.secret(),
       TIME_ZONE: bindings.secret(),
       EXTRA_REDIRECT_URIS: bindings.secret(),
       SETUP_TOKEN: bindings.secret(),

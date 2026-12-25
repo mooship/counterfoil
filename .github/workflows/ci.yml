@@ -8,8 +8,12 @@ on:
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  # On main the runs wait for each other from the start, in the order of the merges. GitHub keeps
+  # only the last one that waits, so that is always the newest commit. If only the deployments
+  # waited, it could be an older commit whose checks took longer, and the newest would be dropped.
+  group: ci-${{ github.event.pull_request.number || 'main' }}
+  # Never on main, where a run may be in the middle of a deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -110,3 +114,106 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
+
+  # Puts the merged commit live, database changes included, once everything above has passed on
+  # it. docs/deploying.md says what each failure means. A pull request may run a changed copy of
+  # this file, so what keeps it out is the environment, which only main can use.
+  deploy:
+    name: Deploy
+    needs: [check, node-24, workflows, secrets]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90 # a test compares this with scripts/deploy/limits.ts
+    environment: production
+    # One at a time, and never stopped part-way, whatever starts it.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read # to see whether the issue about a rollback has been closed
+    outputs:
+      title: ${{ steps.deploy.outputs.title }}
+      body: ${{ steps.deploy.outputs.body }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to compare with the live commit, however old it is
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No cache here, because other jobs could have put something in it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # The only step that is given a secret. It gives them to no program but cf.
+      - name: Deploy
+        id: deploy
+        run: node scripts/deploy-production.ts
+        env:
+          AGENT_PAUSED: ${{ vars.AGENT_PAUSED }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          OAUTH_KV_ID: ${{ secrets.OAUTH_KV_ID }}
+          BACKUPS_KV_ID: ${{ secrets.BACKUPS_KV_ID }}
+          SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
+          TIME_ZONE: ${{ secrets.TIME_ZONE }}
+          PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN }}
+          INSTANCE_NAME: ${{ secrets.INSTANCE_NAME }}
+          CONTACT_URL: ${{ secrets.CONTACT_URL }}
+          EXTRA_REDIRECT_URIS: ${{ secrets.EXTRA_REDIRECT_URIS }}
+          WEB_ANALYTICS: ${{ vars.WEB_ANALYTICS }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Tells the owner when main did not go live, whatever the reason. A job that is cut off says
+  # nothing itself, so this looks at how each of them ended.
+  report:
+    name: Report
+    needs: [check, node-24, workflows, secrets, deploy]
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # to open and close issues; this job has no secrets and checks out no code
+    steps:
+      - name: Open an issue if this commit did not go live
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ needs.deploy.outputs.title }}
+          BODY: ${{ needs.deploy.outputs.body }}
+          RESULTS: >-
+            Check: ${{ needs.check.result }},
+            Check on Node 24: ${{ needs.node-24.result }},
+            Workflows: ${{ needs.workflows.result }},
+            Secrets: ${{ needs.secrets.result }},
+            Deploy: ${{ needs.deploy.result }}
+          COMMIT: ${{ github.sha }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
+          GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/docs/deploying.md#when-a-run-fails
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          plain='main is not deployed'
+          open=$(gh api --paginate "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D" --jq '.[] | "\(.number) \(.title)"')
+          numbers() { while read -r number title; do if [ "$title" = "$1" ]; then echo "$number"; fi; done <<< "$open"; }
+          if [ -z "$TITLE" ]; then
+            if [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]; then
+              # A run of an older commit says nothing about the newest, which may still not be live.
+              head=$(git ls-remote "$REPOSITORY" refs/heads/main | cut -f 1)
+              if [ "$head" != "$COMMIT" ]; then exit 0; fi
+              # Left open, it would keep the next failure from being told.
+              for number in $(numbers "$plain"); do
+                gh issue close "$number" --comment "A later run on main worked: $RUN"$'\n\n---\n\nWritten by the deployment workflow.'
+              done
+              exit 0
+            fi
+            TITLE=$plain
+            BODY="A run on main failed or was cut off, so the newest commit may not be live: $RUN"$'\n\n'"$RESULTS."$'\n\n'"Open the run, and read the end of the job that did not succeed. [What to do]($GUIDE) lists the messages of the Deploy job. If another job failed, main needs a fix. If a job was cut off, re-run the latest run on main. This closes by itself when a later run works, and no other is opened until then."$'\n\n---\n\nWritten by the deployment workflow.'
+          fi
+          if [ -n "$(numbers "$TITLE")" ]; then
+            echo "There is an open issue about it already."
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --label bug --label infra
+          fi
