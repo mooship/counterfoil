@@ -55,7 +55,8 @@ function holds(text: string, name: string, value: string): string | false {
 /**
  * Looks at a running instance from outside, and only reads. `scripts` are those of the
  * page that should be live, and `webAnalytics` is what it was built with. That is not known of a
- * version that this run did not make, whose page may have the policy for either. The answers never hold an address, because they are printed.
+ * version that this run did not make, whose page may have the policy for either. The answers
+ * never hold an address, because they are printed.
  */
 export async function siteProblems(
   fetch: Fetch,
