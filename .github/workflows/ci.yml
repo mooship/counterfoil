@@ -147,24 +147,46 @@ jobs:
           WEB_ANALYTICS: ${{ vars.WEB_ANALYTICS }}
           GITHUB_TOKEN: ${{ github.token }}
 
+  # Tells the owner when main did not go live, whatever the reason. A job that is cut off says
+  # nothing itself, so this looks at how each of them ended.
   report:
     name: Report
-    needs: deploy
-    if: ${{ !cancelled() && needs.deploy.outputs.title != '' }}
+    needs: [check, workflows, secrets, deploy]
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      issues: write # to open the issue; this job has no secrets and checks out no code
+      issues: write # to open and close issues; this job has no secrets and checks out no code
     steps:
-      - name: Open an issue about the failed deployment
+      - name: Open an issue if this commit did not go live
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TITLE: ${{ needs.deploy.outputs.title }}
           BODY: ${{ needs.deploy.outputs.body }}
+          RESULTS: >-
+            Check: ${{ needs.check.result }},
+            Workflows: ${{ needs.workflows.result }},
+            Secrets: ${{ needs.secrets.result }},
+            Deploy: ${{ needs.deploy.result }}
+          GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/docs/deploying.md#when-a-run-fails
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          open=$(gh api --paginate "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D" --jq '.[].title')
-          if grep -Fxq "$TITLE" <<< "$open"; then
+          plain='main is not deployed'
+          open=$(gh api --paginate "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D" --jq '.[] | "\(.number) \(.title)"')
+          numbers() { while read -r number title; do if [ "$title" = "$1" ]; then echo "$number"; fi; done <<< "$open"; }
+          if [ -z "$TITLE" ]; then
+            if [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]; then
+              # Left open, it would keep the next failure from being told.
+              for number in $(numbers "$plain"); do
+                gh issue close "$number" --comment "A later run on main worked: $RUN"$'\n\n---\n\nWritten by the deployment workflow.'
+              done
+              exit 0
+            fi
+            TITLE=$plain
+            BODY="A run on main failed or was cut off, so the newest commit may not be live: $RUN"$'\n\n'"$RESULTS."$'\n\n'"Open the run, and read the end of the job that did not succeed. [What to do]($GUIDE) lists the messages of the Deploy job. If another job failed, main needs a fix. If a job was cut off, re-run the latest run on main. This closes by itself when a later run works, and no other is opened until then."$'\n\n---\n\nWritten by the deployment workflow.'
+          fi
+          if [ -n "$(numbers "$TITLE")" ]; then
             echo "There is an open issue about it already."
           else
             gh issue create --title "$TITLE" --body "$BODY" --label bug --label infra
