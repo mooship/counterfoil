@@ -16,6 +16,10 @@ globalStyle(':root:not([data-theme])', { '@media': { [media.dark]: darkStyle } }
 
 globalStyle('*, *::before, *::after', { boxSizing: 'border-box' });
 
+// No bounce past the ends of the page, which in an installed app shows that there is a page, and
+// the text keeps its size when a phone is turned.
+globalStyle('html', { overscrollBehavior: 'none', WebkitTextSizeAdjust: '100%' });
+
 globalStyle('body', { margin: 0 });
 
 globalStyle('body, [data-theme]', {
