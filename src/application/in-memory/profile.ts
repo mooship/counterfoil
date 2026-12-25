@@ -1,6 +1,11 @@
 import { recordIdOf } from '#domain/change.ts';
 import type { Stub } from '#domain/stub.ts';
-import { MAX_DISLIKED_RATING, MIN_LIKED_RATING } from '#domain/taste-profile.ts';
+import type { Suggestion } from '#domain/suggestion.ts';
+import {
+  MAX_DISLIKED_RATING,
+  MIN_LIKED_RATING,
+  PROFILE_TEXT_LIMIT,
+} from '#domain/taste-profile.ts';
 import type { Title } from '#domain/title.ts';
 import { latestAnswer } from '#domain/title-history.ts';
 import type { Viewing } from '#domain/viewing.ts';
@@ -26,6 +31,27 @@ function first<Item>(
   return { total: all.length, items: [...all].sort(compare).slice(0, limit) };
 }
 
+function recent({ total, items }: Listed<{ title: TitleRef; viewing: Viewing }>) {
+  return {
+    total,
+    items: items.map(({ title, viewing }) => {
+      const { seasonNumber, watchedOn, datePrecision, completed, rating, reaction } = viewing;
+      const when = { seasonNumber, watchedOn, datePrecision, completed };
+      return { title, viewing: { ...when, rating, reaction: kept(reaction) } };
+    }),
+  };
+}
+
+function answered({ total, items }: Listed<{ title: TitleRef; suggestion: Suggestion }>) {
+  return {
+    total,
+    items: items.map(({ title, suggestion: { id, updatedAt, reason, outcomeReason } }) => ({
+      title,
+      suggestion: { id, updatedAt, reason: kept(reason), outcomeReason: kept(outcomeReason) },
+    })),
+  };
+}
+
 /** Of the highest season, then the last date, then the newest, of those that have a reaction. */
 function latestReaction(viewings: readonly Viewing[]) {
   const [latest] = first(
@@ -34,7 +60,7 @@ function latestReaction(viewings: readonly Viewing[]) {
     1,
   ).items;
   return {
-    viewingReaction: latest?.reaction ?? null,
+    viewingReaction: kept(latest?.reaction ?? null),
     reactionSeason: latest?.seasonNumber ?? null,
   };
 }
@@ -50,6 +76,10 @@ function lastWriter({ changes }: InMemoryState, recordId: string) {
   return { actor: last.actor, clientName: last.clientName };
 }
 
+/** As much of a text as the port promises, which is one letter more than is given out. */
+const kept = <Text extends string | null>(text: Text) =>
+  (text === null ? null : [...String(text)].slice(0, PROFILE_TEXT_LIMIT + 1).join('')) as Text;
+
 export function readProfile(state: InMemoryState, limits: ProfileLimits): ProfileRecords {
   const entries = entriesIn(state);
   const stubs = entries.flatMap(({ title, stub }) => (stub ? [{ title: refOf(title), stub }] : []));
@@ -61,7 +91,7 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
     const found = stubs.filter(({ stub }) => holds(stub));
     const { total, items } = first(found, ({ stub }) => keysOf(stub), limit);
     const profiled = items.map(({ title, stub: { status, rating, reaction } }) => {
-      return { title, status, rating, reaction };
+      return { title, status, rating, reaction: kept(reaction) };
     });
     return { total, items: profiled };
   };
@@ -104,19 +134,25 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
         ...latestReaction(viewingsOf(item.title)),
       })),
     },
-    recentViewings: first(
-      viewings,
-      ({ viewing }) => [viewing.watchedOn ?? '', viewing.id],
-      limits.recentViewings,
+    recentViewings: recent(
+      first(
+        viewings,
+        ({ viewing }) => [viewing.watchedOn ?? '', viewing.id],
+        limits.recentViewings,
+      ),
     ),
     rules: {
       total: rules.total,
-      items: rules.items.map((rule) => ({ rule, lastWrittenBy: lastWriter(state, rule.id) })),
+      items: rules.items.map(({ id, kind, text }) => {
+        return { rule: { id, kind, text }, lastWrittenBy: lastWriter(state, id) };
+      }),
     },
-    dismissals: first(
-      dismissals,
-      ({ suggestion }) => [suggestion.updatedAt.getTime(), suggestion.id],
-      limits.dismissals,
+    dismissals: answered(
+      first(
+        dismissals,
+        ({ suggestion }) => [suggestion.updatedAt.getTime(), suggestion.id],
+        limits.dismissals,
+      ),
     ),
   };
 }

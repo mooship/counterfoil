@@ -3,7 +3,7 @@ import type { LibraryRecord } from '#domain/library-record.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
-import type { ExternalId, Title } from '#domain/title.ts';
+import type { ExternalId, Title, TitleKind } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { DatePrecision } from '#domain/viewing-date.ts';
 import type { Page, PageRequest } from './page.ts';
@@ -14,6 +14,16 @@ export type LibraryEntry = {
   stub: Stub | null;
   viewings: Viewing[];
   suggestions: Suggestion[];
+};
+
+/** What it takes to say whether a title has been seen, which is far less than an entry. */
+export type CheckedEntry = {
+  title: Pick<Title, 'id' | 'kind' | 'name' | 'year' | 'endYear' | 'runtimeMinutes'>;
+  stub: Pick<Stub, 'status' | 'rating'> | null;
+  /** Of its viewings: how many, which seasons in order, and the newest dated one. */
+  watched: { times: number; seasons: number[]; lastOn: string | null };
+  /** Oldest first. */
+  suggestions: Pick<Suggestion, 'id' | 'outcome' | 'outcomeReason' | 'updatedAt'>[];
 };
 
 export type ListedStub = {
@@ -66,8 +76,8 @@ export type SaveResult =
   /** Another request came before with this key. Nothing was written. */
   | { outcome: 'key_reused' };
 
-type NameMatches = {
-  entries: LibraryEntry[];
+type NameMatches<Entry = LibraryEntry> = {
+  entries: Entry[];
   /** Whether more titles hold these words than were looked at, so that one may be missing. */
   isCutShort: boolean;
 };
@@ -98,6 +108,19 @@ export type Library = {
    * `MAX_NAME_MATCHES` titles that hold the words are looked at for each name.
    */
   matchNames(names: readonly string[]): Promise<NameMatches[]>;
+  /** As `findEntries`, with no more of each title than a check needs. */
+  findChecked(titleIds: readonly string[]): Promise<(CheckedEntry | null)[]>;
+  /** As `matchNames`, in the same way. */
+  matchChecked(names: readonly string[]): Promise<NameMatches<CheckedEntry>[]>;
+  /**
+   * Titles of which one name, be it the main, the original or another, holds all the words,
+   * the last of which may be unfinished. The closest come first. Text with no words finds
+   * nothing, and of very many titles with the words, not all are looked at.
+   */
+  searchNames(
+    query: { text: string; kind?: TitleKind | undefined },
+    limit: number,
+  ): Promise<NameMatches<Pick<LibraryEntry, 'title' | 'stub'>>>;
   /** By newest viewing, then those with no dated viewing, newest stub first. */
   listStubs(filter: StubFilter, page: PageRequest): Promise<Page<ListedStub>>;
   /** The most used first, then by name, and at most `MAX_LABELS` of each kind. */
