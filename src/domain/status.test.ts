@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { statusAfterViewing, statusSchema } from './status.ts';
+import { statusSchema } from './status.ts';
+import { statusAfterViewing } from './viewing-status.ts';
 
 test('knows exactly the five statuses', () => {
   expect(statusSchema.options).toEqual(['want', 'watching', 'watched', 'paused', 'dropped']);

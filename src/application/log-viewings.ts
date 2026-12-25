@@ -1,10 +1,10 @@
 import { todayIn } from '#domain/day.ts';
 import type { LogViewings } from '#domain/log-viewings.ts';
 import { overallRatingAfterViewing, type Rating } from '#domain/rating.ts';
-import { statusAfterViewing } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
 import { findRepeat, seasonFitsKind, type Viewing } from '#domain/viewing.ts';
 import { knownPartOf, viewingDateSchema } from '#domain/viewing-date.ts';
+import { statusAfterViewing } from '#domain/viewing-status.ts';
 import {
   answerRequest,
   type Making,
