@@ -13,15 +13,16 @@ import {
   ViewTransition,
 } from 'react';
 import { BlankStub } from '../components/stub.tsx';
+import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
-import { PageFrameContext, ShownPathContext } from './page-context.ts';
+import { ListTabContext, PageFrameContext, ShownPathContext } from './page-context.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
 import type { Tab } from './tabs.ts';
-import { useIsWide } from './use-is-wide.ts';
+import { useHasPanes } from './use-is-wide.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -39,24 +40,30 @@ export function Frame({
   const pathname = useRouterState({ select: ({ location }) => location.pathname });
   // Deferred, so that React renders a change of page as a transition. That is what
   // `<ViewTransition>` answers to, and the router's own store cannot be read in one.
-  const path = useDeferredValue(pathname);
-  const tab = tabs.find((each) => each.path === path);
-  // A page that is not a tab: what the router matched, held back with the path.
+  // A page that is not a tab is what the router has matched.
   const router = useRouter();
   const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
+  // The path is that of the match, which comes after the address while code is being fetched.
+  // Until then the page that was left stays, and nothing is taken for missing.
+  const deferredPathname = useDeferredValue(pathname);
+  const path = match?.pathname ?? deferredPathname;
+  const from = useDeferredValue(useRouterState({ select: ({ location }) => location.state.from }));
+  const tab = tabs.find((each) => each.path === path);
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
   const otherName = route?.options.staticData?.name;
   const Other = otherName && (route.options.component as OtherPage['Screen'] | undefined);
-  const isWide = useIsWide();
-  const beside = isWide
-    ? tabs.find((each) => each.path === route?.options.staticData?.beside)
-    : undefined;
+  const hasPanes = useHasPanes();
+  // The list that a page belongs to is the one it was opened from. After a direct visit
+  // there is nothing to go by, and the route says which.
+  const fallback = route?.options.staticData?.beside;
+  const list = fallback ? tabs.find((each) => each.path === (from ?? fallback)) : undefined;
+  const beside = hasPanes ? list : undefined;
   const current = tab ?? beside;
   // A tab is made when it is first opened, and then kept.
   const [opened, setOpened] = useState<readonly Tab[]>([]);
   if (current && !opened.includes(current)) setOpened([...opened, current]);
   const name = tab?.name() ?? otherName?.() ?? m.missing_title();
-  const awaitedRef = useArrival(path, name, entranceRef);
+  const awaitedRef = useArrival(path, name, tab !== undefined, entranceRef);
 
   useEffect(() => {
     // A failure here is met, and said, when the tab is opened.
@@ -68,10 +75,16 @@ export function Frame({
       <nav className={styles.nav} aria-label={m.tabs_label()}>
         <p className={styles.wordmark}>{m.app_name()}</p>
         <ul className={styles.tabs}>
-          {tabs.map((tab) => (
-            <li key={tab.path}>
-              <Link to={tab.path} className={styles.tab} activeOptions={{ exact: true }}>
-                {tab.name()}
+          {tabs.map((each) => (
+            <li key={each.path}>
+              <Link
+                to={each.path}
+                className={styles.tab}
+                activeOptions={{ exact: true }}
+                // Marked, though not the page: what is open was opened from it.
+                {...(!tab && each === list && { 'aria-current': 'true' })}
+              >
+                {each.name()}
               </Link>
             </li>
           ))}
@@ -79,12 +92,26 @@ export function Frame({
       </nav>
       <main className={beside ? styles.split : styles.main}>
         <OfflineNotice />
+        {beside && (
+          <a
+            className={styles.skip}
+            href={`#${headingId(path)}`}
+            onClick={(event) => {
+              event.preventDefault();
+              document.getElementById(headingId(path))?.focus();
+            }}
+          >
+            {m.skip_to_title()}
+          </a>
+        )}
         <ShownPathContext value={path}>
           {opened.map((each) => (
             <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
               <ViewTransition default="none" enter="auto" exit="auto">
                 <Page path={each.path} name={each.name()} entries={entries}>
-                  <each.Screen />
+                  <ListTabContext value={each.path}>
+                    <each.Screen />
+                  </ListTabContext>
                 </Page>
               </ViewTransition>
             </Activity>
@@ -117,8 +144,17 @@ export function Frame({
   );
 }
 
-/** After a change of page, focus goes to its heading, which says where one is. */
-function useArrival(path: string, name: string, entranceRef: RefObject<boolean>) {
+/** A link to `path` that can be seen in the pages, such as the stub of a title. */
+const linkTo = (path: string) =>
+  [...document.querySelectorAll<HTMLElement>('main a')].find(
+    (link) => link.getAttribute('href') === path && link.checkVisibility(),
+  );
+
+/**
+ * After a change of page, focus goes to its heading, which says where one is. Back at a
+ * list, it goes to what led away from it, and the list is left where it was.
+ */
+function useArrival(path: string, name: string, isTab: boolean, entranceRef: RefObject<boolean>) {
   const last = useRef(path);
   // The path whose heading is still to come, and is to be focused when it does.
   const awaitedRef = useRef<string | null>(null);
@@ -126,12 +162,13 @@ function useArrival(path: string, name: string, entranceRef: RefObject<boolean>)
   useLayoutEffect(() => {
     document.title = m.page_title({ page: name });
     if (last.current === path && !entranceRef.current) return;
+    const led = isTab ? linkTo(last.current) : undefined;
     last.current = path;
     entranceRef.current = false;
-    const heading = document.getElementById(headingId(path));
-    awaitedRef.current = heading ? null : path;
-    heading?.focus({ preventScroll: true });
-  }, [path, name, entranceRef]);
+    const target = led ?? document.getElementById(headingId(path));
+    awaitedRef.current = target ? null : path;
+    target?.focus({ preventScroll: true });
+  }, [path, name, isTab, entranceRef]);
 
   return awaitedRef;
 }
@@ -169,14 +206,22 @@ function Page({
     };
   }
   const headingProps = { id: headingId(path), tabIndex: -1, ref: headingRef } as const;
+  // A page with its own heading has no name to show until it knows what it is.
   const heading = (
-    <h1 {...headingProps} className={styles.heading}>
+    <h1 {...headingProps} className={ownHeading ? visuallyHidden : styles.heading}>
       {name}
     </h1>
   );
 
+  // A pane beside a list is a region of its own, named by its heading.
+  const Element = isBeside ? 'section' : 'div';
+
   return (
-    <div className={isBeside ? styles.aside : styles.page} data-page>
+    <Element
+      className={isBeside ? styles.aside : styles.page}
+      data-page
+      {...(isBeside && { 'aria-labelledby': headingId(path) })}
+    >
       {!isBeside && <KeptPlace />}
       {!ownHeading && heading}
       <CatchBoundary
@@ -211,7 +256,7 @@ function Page({
           <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
         </Suspense>
       </CatchBoundary>
-    </div>
+    </Element>
   );
 }
 

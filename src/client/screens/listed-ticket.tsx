@@ -2,15 +2,21 @@ import { Link } from '@tanstack/react-router';
 import { use, ViewTransition } from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { Stub } from '../components/stub.tsx';
-import { ShownPathContext } from '../frame/page-context.ts';
+import { ListTabContext, ShownPathContext } from '../frame/page-context.ts';
 import type { ListedStub } from '../server/queries.ts';
+import * as styles from './listed-ticket.css.ts';
 import { detailsOf, ratingOf, statuses } from './stub-face.ts';
 
 /** A stub in a list, which opens the title's page. */
 export function ListedTicket({ title, stub }: ListedStub) {
   // Widened, because the router's types know only the addresses that are written out.
   const address: string = `/titles/${title.id}`;
-  const isOpen = use(ShownPathContext) === address;
+  const shown = use(ShownPathContext);
+  const isOpen = shown === address;
+  const from = use(ListTabContext);
+  // With a title open beside the list, the next takes its place, so that one Close or Back
+  // returns to the list.
+  const replace = shown.startsWith('/titles/');
 
   return (
     // The name passes to the page that opens. A new key, because React only carries an
@@ -21,7 +27,7 @@ export function ListedTicket({ title, stub }: ListedStub) {
       share="ticket"
       default="none"
     >
-      <div>
+      <div className={styles.listed}>
         <Stub
           name={title.name}
           details={detailsOf(title)}
@@ -30,7 +36,7 @@ export function ListedTicket({ title, stub }: ListedStub) {
           colour={stub.colour ?? stubColourFor(title.id)}
           torn={stub.status === 'watched'}
           headingLevel={2}
-          link={(cover) => <Link to={address} {...cover} />}
+          link={(cover) => <Link to={address} state={{ from }} replace={replace} {...cover} />}
         />
       </div>
     </ViewTransition>

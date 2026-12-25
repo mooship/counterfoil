@@ -75,7 +75,8 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
 - A sheet opened with `useSheet` is closed by the browser's Back.
-- A page that belongs beside a tab, as a title's does beside the library, is named in `routes.tsx` with `beside`. From 900px it stands there and scrolls by itself. On a phone it is a page of its own.
+- A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
+- Leaving it returns focus to the link that opened it, without moving the list.
 
 ## The title page
 

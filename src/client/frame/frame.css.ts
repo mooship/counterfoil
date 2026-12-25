@@ -2,7 +2,7 @@ import { globalStyle, style } from '@vanilla-extract/css';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, motion, radius, size, space, text } = tokens;
+const { color, font, motion, radius, shadow, size, space, text } = tokens;
 
 /** Around a tab's fill: room for the focus ring, and a gap between the two. */
 const tabEdge = `calc(${size.focus} + ${space.xxs})`;
@@ -88,7 +88,7 @@ export const tab = style({
   touchAction: 'manipulation',
   selectors: {
     // Filled, which no focus ring looks like, and unmistakable in one row or two.
-    '&[aria-current="page"]': { color: color.bg, backgroundColor: color.ink },
+    '&[aria-current]': { color: color.bg, backgroundColor: color.ink },
     '&:focus-visible': { outlineOffset: `calc(-1 * ${size.focus})` },
   },
   '@media': {
@@ -102,7 +102,7 @@ export const tab = style({
     [media.forcedColors]: {
       // A clear border is drawn there, and would box every tab heavily.
       borderWidth: 0,
-      selectors: { '&[aria-current="page"]': { textDecoration: 'underline' } },
+      selectors: { '&[aria-current]': { textDecoration: 'underline' } },
     },
   },
 });
@@ -127,7 +127,7 @@ export const split = style([
   main,
   {
     display: 'grid',
-    gridTemplateColumns: `minmax(min(${size.column}, 40%), 1fr) minmax(0, ${size.sheet})`,
+    gridTemplateColumns: `minmax(${size.column}, 1fr) minmax(0, ${size.sheet})`,
     gridTemplateRows: 'auto 1fr',
     alignItems: 'start',
     columnGap: space.xl,
@@ -159,7 +159,30 @@ export const aside = style({
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   // Room for focus rings, which the scrolling edge would cut.
-  padding: `${space.xs} ${space.xs} ${space.xl}`,
+  padding: `0 ${space.xs} ${space.xl}`,
+});
+
+/** Heard and reached by keyboard, and drawn only while it has focus. */
+export const skip = style({
+  position: 'fixed',
+  clipPath: 'inset(50%)',
+  overflow: 'hidden',
+  whiteSpace: 'nowrap',
+  width: '1%',
+  selectors: {
+    '&:focus': {
+      clipPath: 'none',
+      width: 'auto',
+      zIndex: 2,
+      top: space.xs,
+      insetInlineStart: `calc(${size.rail} + ${space.xl})`,
+      padding: space.sm,
+      borderRadius: radius.control,
+      backgroundColor: color.surface,
+      color: color.accent,
+      boxShadow: shadow.raised,
+    },
+  },
 });
 
 export const heading = style({

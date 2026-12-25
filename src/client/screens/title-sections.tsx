@@ -139,10 +139,9 @@ export function Viewings({ entry: { title, viewings } }: SectionProps) {
   );
 }
 
-export function Seasons({ entry: { title, stub, seasons, viewings } }: SectionProps) {
+export function Seasons({ entry: { title, seasons, viewings } }: SectionProps) {
   const rows = title.kind === 'series' ? seasonRows(seasons, viewings) : [];
   if (rows.length === 0) return null;
-  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <Section heading={m.seasons_heading()}>
@@ -152,9 +151,7 @@ export function Seasons({ entry: { title, stub, seasons, viewings } }: SectionPr
             <div className={styles.rowWords}>
               <p className={styles.strong}>
                 {seasonName(number)}
-                {season?.isNew && stub?.status !== 'dropped' && (
-                  <span className={styles.fresh}>{m.season_new()}</span>
-                )}
+                {season?.isNew && <span className={styles.fresh}>{m.season_new()}</span>}
               </p>
               <p className={styles.muted}>
                 {season?.name && season.name !== seasonName(number) && <span>{season.name}</span>}
@@ -163,7 +160,7 @@ export function Seasons({ entry: { title, stub, seasons, viewings } }: SectionPr
                 )}
                 {season?.premieredOn && (
                   <span>
-                    {(season.premieredOn > today ? m.season_due : m.season_premiered)({
+                    {(season.isDue ? m.season_due : m.season_premiered)({
                       date: formatDate(season.premieredOn, 'day'),
                     })}
                   </span>
@@ -198,7 +195,7 @@ export function Suggestions({ entry: { suggestions } }: SectionProps) {
         {suggestions.toReversed().map((each) => (
           <li key={each.id} className={styles.row}>
             <div className={styles.rowWords}>
-              <p className={styles.muted}>{m.suggestion_made({ date: day(each.createdAt) })}</p>
+              <p className={styles.muted}>{day(each.createdAt)}</p>
               <p>{each.reason}</p>
               <p className={styles.strong}>{outcomes[each.outcome]()}</p>
               {each.outcomeReason && (

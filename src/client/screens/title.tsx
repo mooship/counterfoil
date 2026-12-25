@@ -3,6 +3,7 @@ import { Link, useRouter } from '@tanstack/react-router';
 import { type MouseEvent, type ReactNode, useEffect, ViewTransition } from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { BlankStub, Stub } from '../components/stub.tsx';
+import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as frame from '../frame/frame.css.ts';
 import { usePageFrame } from '../frame/page-context.ts';
 import { m } from '../paraglide/messages.js';
@@ -61,14 +62,14 @@ export function TitleScreen({ params, action }: TitleScreenProps) {
           </div>
         </ViewTransition>
       ) : (
-        <h1 {...headingProps} className={frame.heading}>
+        <h1 {...headingProps} className={visuallyHidden}>
           {name}
         </h1>
       )}
       {title && action && <div className={styles.action}>{action(title.name)}</div>}
       {data ? (
         <>
-          <Keepsake key={id} entry={data} />
+          <Keepsake entry={data} />
           <Viewings entry={data} />
           <Seasons entry={data} />
           <Suggestions entry={data} />
@@ -97,11 +98,12 @@ function Leave() {
     history.back();
   }
 
-  return (
+  const link = (
     <Link to="/" className={isBeside ? styles.close : styles.back} onClick={back}>
       {isBeside ? m.close_title() : m.back()}
     </Link>
   );
+  return isBeside ? <div className={styles.closeRow}>{link}</div> : link;
 }
 
 function Missing() {

@@ -232,7 +232,7 @@ test('longer words fit a small phone on a title and its absence', async () => {
     />
   );
   // What is the owner's or a catalogue's own, and so not in any message.
-  const own = ['Silt', '8', 'Sea', '7', 'TVmaze', 'CC BY-SA 4.0'];
+  const own = ['Silt', '8', 'Sea', '7', 'TVmaze', 'CC BY-SA 4.0', '1 January 2026'];
 
   const found = await render(at('/titles/one'));
   await expect.element(found.getByRole('link', { name: 'TVmaze' })).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import { createMemoryHistory } from '@tanstack/react-router';
+import { createMemoryHistory, lazyRouteComponent } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
@@ -92,8 +92,22 @@ function entry(end: number, over: Over = {}) {
     seasons:
       kind === 'series'
         ? [
-            { number: 1, name: null, episodeCount: 6, premieredOn: '2013-03-01', isNew: false },
-            { number: 2, name: 'Winter', episodeCount: 1, premieredOn: '2027-03-01', isNew: true },
+            {
+              number: 1,
+              name: null,
+              episodeCount: 6,
+              premieredOn: '2013-03-01',
+              isNew: false,
+              isDue: false,
+            },
+            {
+              number: 2,
+              name: 'Winter',
+              episodeCount: 1,
+              premieredOn: '2027-03-01',
+              isNew: true,
+              isDue: true,
+            },
           ]
         : [],
     credits:
@@ -141,8 +155,9 @@ function serve(entries: readonly Entry[], answer?: () => Response | Promise<Resp
 async function open(address: string, pages?: readonly Page[]) {
   const history = createMemoryHistory({ initialEntries: [address] });
   const router = createAppRouter({ history, ...(pages && { pages }) });
-  const screen = await render(<App router={router} queryClient={createQueryClient()} />);
-  return { screen, history };
+  const queryClient = createQueryClient();
+  const screen = await render(<App router={router} queryClient={queryClient} />);
+  return { screen, history, queryClient };
 }
 
 const phone = () => page.viewport(430, 800);
@@ -191,14 +206,15 @@ test('gives each season a row, with its own rating and whether it is new', async
   expect(rows.first().element().textContent).not.toContain('New');
 });
 
-test('a dropped series has no season marked as new', async () => {
-  serve([entry(1, { status: 'dropped' })]);
+test('a season is marked as new, and dated as past or to come, as the server says', async () => {
+  serve([entry(1)]);
 
   const { screen } = await open(`/titles/${id(1)}`);
 
   const rows = screen.getByRole('region', { name: 'Seasons' }).getByRole('listitem');
-  await expect.element(rows.nth(1)).toMatchTextContent(/Winter/);
-  expect(rows.nth(1).element().textContent).not.toContain('New');
+  await expect.element(rows.first()).toMatchTextContent(/Premiered 1 March 2013/);
+  await expect.element(rows.nth(1)).toMatchTextContent(/New.*Due 1 March 2027/);
+  expect(rows.first().element().textContent).not.toContain('New');
 });
 
 test('credits TVmaze and its licence, with links, and says that text may have changed', async () => {
@@ -347,7 +363,6 @@ test('on a phone it is a page of its own, and Back returns to the same place', a
   await expect.element(screen.getByRole('heading', { name: 'Stubs' })).not.toBeInTheDocument();
   await screen.getByRole('link', { name: 'Back' }).click();
 
-  await expect.element(screen.getByRole('heading', { level: 1, name: 'Stubs' })).toHaveFocus();
   await expect.poll(() => window.scrollY).toBe(1500);
 });
 
@@ -490,7 +505,10 @@ test('the main action of the page has its place under the stub', async () => {
 
   const button = screen.getByRole('button', { name: 'Log Lantern Bay' });
   await expect.element(button).toBeVisible();
-  const stub = document.querySelector('[data-page]:last-of-type article') as HTMLElement;
+  const stub = screen
+    .getByRole('heading', { name: 'Lantern Bay', level: 1 })
+    .element()
+    .closest('article') as HTMLElement;
   expect(button.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
     stub.getBoundingClientRect().bottom,
   );
@@ -551,4 +569,298 @@ test('large text on a small phone fits, poster and all', async () => {
   for (const link of screen.getByRole('main').getByRole('link').elements()) {
     expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   }
+});
+
+const wideList = () => [entry(1), entry(1000, { name: 'Silt', kind: 'film' })];
+
+test('one title opened after another on a wide screen still closes to the list', async () => {
+  await wide();
+  serve(wideList());
+  const { screen, history } = await open('/');
+  await screen.getByRole('link', { name: 'Lantern Bay' }).click();
+  await expect
+    .element(screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }))
+    .toBeVisible();
+  await screen.getByRole('link', { name: 'Silt' }).click();
+  await expect.element(screen.getByRole('heading', { name: 'Silt', level: 1 })).toBeVisible();
+
+  await screen.getByRole('link', { name: 'Close' }).click();
+
+  await expect.poll(() => history.location.pathname).toBe('/');
+});
+
+const tabLink = (name: string) =>
+  [...document.querySelectorAll('nav a')].find((link) => link.textContent === name);
+
+test.for([
+  ['a phone', phone],
+  ['a wide screen', wide],
+])('on %s the tab that a title was opened from is marked', async ([, size]) => {
+  await (size as typeof phone)();
+  serve([entry(1)]);
+  const { screen, history } = await open('/');
+  await screen.getByRole('link', { name: 'Lantern Bay' }).click();
+  await expect
+    .element(screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }))
+    .toBeVisible();
+
+  await expect.poll(() => tabLink('Stubs')?.getAttribute('aria-current')).toBe('true');
+  expect(document.querySelectorAll('nav [aria-current]')).toHaveLength(1);
+  expect(history.location.state).toMatchObject({ from: '/' });
+});
+
+test('a title opened from Up next has Up next beside it, not the library', async () => {
+  await wide();
+  serve([entry(1)]);
+  const { screen, history } = await open('/up-next');
+
+  history.push(`/titles/${id(1)}`, { from: '/up-next' });
+
+  await expect
+    .element(screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }))
+    .toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Up next', level: 1 })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Stubs' }).elements()).toEqual([]);
+  expect(tabLink('Up next')?.getAttribute('aria-current')).toBe('true');
+});
+
+test('Back goes to wherever the title was opened from', async () => {
+  await phone();
+  serve([entry(1)]);
+  const { screen, history } = await open('/settings');
+  history.push(`/titles/${id(1)}`);
+
+  await screen.getByRole('link', { name: 'Back' }).click();
+
+  await expect.poll(() => history.location.pathname).toBe('/settings');
+});
+
+test('what the catalogue says of a title is under About', async () => {
+  const lantern = entry(1);
+  const title = { ...lantern.title, overview: 'A bay, and its lanterns.', runtimeMinutes: 48 };
+  serve([{ ...lantern, title }]);
+
+  const { screen } = await open(`/titles/${id(1)}`);
+
+  const about = screen.getByRole('region', { name: 'About' });
+  await expect.element(about).toMatchTextContent(/A bay, and its lanterns\..*48 min/);
+});
+
+test('what could not be refreshed stays on the page, and is said to be out of date', async () => {
+  let isBroken = false;
+  const lantern = entry(1);
+  serve([lantern], () =>
+    isBroken
+      ? Response.json({ error: { message: 'No.' } }, { status: 500 })
+      : Response.json(lantern),
+  );
+  const { screen, queryClient } = await open(`/titles/${id(1)}`);
+  await expect.element(screen.getByRole('region', { name: 'Sources' })).toBeVisible();
+  isBroken = true;
+
+  await queryClient.refetchQueries({ queryKey: ['titles'] });
+
+  await expect.element(screen.getByText(/could not be refreshed/)).toBeVisible();
+  await expect.element(screen.getByRole('region', { name: 'Sources' })).toBeVisible();
+});
+
+test('the heading keeps focus when the answer comes after the page', async () => {
+  await phone();
+  const lantern = entry(1);
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  serve([], () => promise);
+  const { screen, history } = await open('/settings');
+
+  history.push(`/titles/${id(1)}`);
+  await expect.element(screen.getByRole('heading', { name: 'Title', level: 1 })).toHaveFocus();
+  resolve(Response.json(lantern));
+
+  await expect
+    .element(screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }))
+    .toHaveFocus();
+});
+
+test('the first title of a session is not taken for a missing page while its code loads', async () => {
+  await phone();
+  serve([entry(1)]);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const pages: Page[] = [
+    {
+      path: 'titles/$id',
+      name: () => 'Title',
+      beside: '/',
+      ownHeading: true,
+      Screen: lazyRouteComponent(async () => {
+        await promise;
+        return { TitleScreen };
+      }, 'TitleScreen'),
+    },
+  ];
+  const { screen, history } = await open('/', pages);
+  const link = screen.getByRole('link', { name: 'Lantern Bay' });
+  await link.click();
+  await expect.poll(() => history.location.pathname).toBe(`/titles/${id(1)}`);
+  // Long enough for a page to be drawn, and short of the router's own wait.
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+
+  expect(document.body.textContent).not.toContain('There is no page here');
+  expect(document.activeElement).not.toBe(document.body);
+
+  resolve();
+  await expect
+    .element(screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }))
+    .toHaveFocus();
+});
+
+test.for([
+  ['a phone', phone, 'Back'],
+  ['a wide screen', wide, 'Close'],
+] as const)(
+  'on %s leaving a title returns to its stub, without scrolling',
+  async ([, size, way]) => {
+    await size();
+    serve(many);
+    const { screen } = await open('/');
+    const link = screen.getByRole('link', { name: 'Title 20' });
+    await expect.element(link).toBeInTheDocument();
+    window.scrollTo(0, 1500);
+    (link.element() as HTMLElement).focus({ preventScroll: true });
+    await userEvent.keyboard('{Enter}');
+    await expect.element(screen.getByRole('heading', { name: 'Title 20', level: 1 })).toHaveFocus();
+
+    // A phone's list was out of sight, and a wide screen's is as it stands.
+    const before = way === 'Back' ? 1500 : window.scrollY;
+    await screen.getByRole('link', { name: way }).click();
+
+    await expect.element(screen.getByRole('link', { name: 'Title 20' })).toHaveFocus();
+    // Where it was, or at the end of a list that has grown shorter on getting wider again.
+    const end = document.documentElement.scrollHeight - window.innerHeight;
+    expect(window.scrollY).toBe(Math.min(before, end));
+  },
+);
+
+test('closing after a second title returns to the stub of that one', async () => {
+  await wide();
+  serve(wideList());
+  const { screen } = await open('/');
+  await screen.getByRole('link', { name: 'Lantern Bay' }).click();
+  await expect
+    .element(screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }))
+    .toBeVisible();
+  await screen.getByRole('link', { name: 'Silt' }).click();
+  await expect.element(screen.getByRole('heading', { name: 'Silt', level: 1 })).toBeVisible();
+
+  await screen.getByRole('link', { name: 'Close' }).click();
+
+  await expect.element(screen.getByRole('link', { name: 'Silt' })).toHaveFocus();
+});
+
+test('a title whose stub is not in the list leaves focus on the heading of the list', async () => {
+  await phone();
+  // The page knows the title, and the list does not.
+  serve([], () => Response.json(entry(1)));
+  const { screen } = await open(`/titles/${id(1)}`);
+
+  await screen.getByRole('link', { name: 'Back' }).click();
+
+  await expect.element(screen.getByRole('heading', { name: 'Stubs', level: 1 })).toHaveFocus();
+});
+
+test.for([
+  [900, false],
+  [1800, true],
+] as const)(
+  'with text at twice the size, at %ipx there are two panes: %s',
+  async ([width, two]) => {
+    // The browser's own setting, which is what a media query in em follows.
+    await cdp().send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+    try {
+      await page.viewport(width, 900);
+      serve([entry(1)]);
+      const { screen } = await open(`/titles/${id(1)}`);
+      await expect.element(screen.getByRole('region', { name: 'Sources' })).toBeInTheDocument();
+
+      expect(getComputedStyle(document.documentElement).fontSize).toBe('32px');
+      expect(screen.getByRole('link', { name: 'Close' }).elements()).toHaveLength(two ? 1 : 0);
+      if (two) {
+        const name = screen.getByRole('link', { name: 'Lantern Bay' });
+        await expect.element(name).toBeVisible();
+        const article = name.element().closest('article') as HTMLElement;
+        const heading = article.querySelector('h2') as HTMLElement;
+        // One word to a line at the least, and no word cut in two.
+        const lines =
+          heading.offsetHeight / Number.parseFloat(getComputedStyle(heading).lineHeight);
+        expect(Math.round(lines)).toBeLessThanOrEqual(2);
+      }
+    } finally {
+      await cdp().send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
+    }
+  },
+);
+
+test('stubs side by side are as tall as one another', async () => {
+  await page.viewport(1200, 800);
+  serve([entry(1, { name: LONG }), entry(1000, { name: 'Silt', kind: 'film' })]);
+  const { screen } = await open('/');
+  await expect.element(screen.getByRole('link', { name: 'Silt' })).toBeVisible();
+
+  const [one, other] = [...document.querySelectorAll('article')].map(
+    (article) => article.getBoundingClientRect().height,
+  );
+  expect(other).toBe(one);
+});
+
+test.for([900, 1440])('at %ipx the two tickets start on one line', async (width) => {
+  await page.viewport(width, 800);
+  serve([entry(1)]);
+  const { screen } = await open(`/titles/${id(1)}`);
+  await expect.element(screen.getByRole('link', { name: 'Lantern Bay' })).toBeVisible();
+  await document.fonts.ready;
+
+  const tops = [...document.querySelectorAll('article')].map(
+    (article) => article.getBoundingClientRect().top,
+  );
+  expect(tops).toHaveLength(2);
+  expect(Math.abs((tops[0] ?? 0) - (tops[1] ?? 0))).toBeLessThanOrEqual(1);
+});
+
+test('the pane is a region named by the title, and the list has a way to skip to it', async () => {
+  await wide();
+  serve(wideList());
+  const { screen } = await open(`/titles/${id(1)}`);
+  await expect.element(screen.getByRole('region', { name: 'Lantern Bay' })).toBeVisible();
+  const skip = screen.getByRole('link', { name: 'Skip to the open title' });
+  await expect.element(screen.getByRole('link', { name: 'Silt' })).toBeVisible();
+  // Before every stub, so that it is met on the way into the list.
+  const links = [...document.querySelectorAll('main a')];
+  expect(links[0]).toBe(skip.element());
+
+  (skip.element() as HTMLElement).focus();
+  expect(skip.element().getBoundingClientRect().width).toBeGreaterThan(40);
+  await userEvent.keyboard('{Enter}');
+
+  await expect
+    .element(screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }))
+    .toHaveFocus();
+});
+
+test('until the name is known, the page shows no heading in its place', async () => {
+  await phone();
+  serve([], () => new Promise<Response>(() => {}));
+  const { screen } = await open(`/titles/${id(1)}`);
+  const heading = screen.getByRole('heading', { name: 'Title', level: 1 });
+  await expect.element(heading).toBeInTheDocument();
+  await expect.element(screen.getByText('Loading.')).toBeVisible();
+
+  expect(heading.element().getBoundingClientRect().width).toBeLessThan(10);
+});
+
+test('a suggestion is dated, under a heading that says what it is', async () => {
+  const lantern = entry(1);
+  serve([lantern]);
+  const { screen } = await open(`/titles/${id(1)}`);
+
+  const suggested = screen.getByRole('region', { name: 'Suggested' });
+  await expect.element(suggested).toBeVisible();
+  expect(suggested.element().textContent).not.toMatch(/Suggested \d/);
 });

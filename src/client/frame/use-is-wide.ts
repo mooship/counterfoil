@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { media } from '../design/media.ts';
 
-const query = () => matchMedia(media.wide);
+const query = () => matchMedia(media.panes);
 
 function subscribe(onChange: () => void) {
   const list = query();
@@ -9,5 +9,5 @@ function subscribe(onChange: () => void) {
   return () => list.removeEventListener('change', onChange);
 }
 
-/** For what CSS cannot say alone: which pages there are. */
-export const useIsWide = () => useSyncExternalStore(subscribe, () => query().matches);
+/** For what CSS cannot say alone: whether a page can stand beside its list. */
+export const useHasPanes = () => useSyncExternalStore(subscribe, () => query().matches);
