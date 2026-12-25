@@ -7,7 +7,7 @@ import {
   type LibraryEntry,
   MAX_NAME_MATCHES,
 } from '#application/ports/library.ts';
-import { nameKey, wordsIn } from '#domain/search-text.ts';
+import { holdsWords, nameKey, wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
 import { titleSchema } from '#domain/title.ts';
@@ -164,6 +164,12 @@ type EntryReader = Pick<
   | 'searchNames'
 >;
 
+/** Every name that a candidate goes by. */
+function namesOf({ name, originalName, alternativeNames }: Omit<Candidate, 'key' | 'id'>) {
+  const others = z.array(z.string()).parse(JSON.parse(alternativeNames));
+  return [name, originalName ?? name, ...others];
+}
+
 /** For each name, the IDs of the titles that are called it. */
 async function matchIds(db: DrizzleD1Database, names: readonly string[]) {
   const hasWords = (name: string) => wordsIn(name).length > 0;
@@ -191,9 +197,7 @@ async function matchIds(db: DrizzleD1Database, names: readonly string[]) {
     const found = candidates.filter(({ key }) => key === wanted);
     const ids = found
       .filter(({ key, name: main, originalName, alternativeNames }) =>
-        [main, originalName ?? main, ...z.array(z.string()).parse(JSON.parse(alternativeNames))]
-          .map(nameKey)
-          .includes(key),
+        namesOf({ name: main, originalName, alternativeNames }).map(nameKey).includes(key),
       )
       .map(({ id }) => id)
       .slice(0, MAX_NAME_MATCHES);
@@ -269,16 +273,20 @@ export function createEntryReader(db: DrizzleD1Database): EntryReader {
     async searchNames({ text, kind }, limit) {
       const words = searchExpression(text);
       if (words === null) return { entries: [], isCutShort: false };
-      const found = await db.all<{ id: string }>(sql`
-        select titles.id from title_search
+      // The index takes all the other names as one text, so each is looked at after.
+      const found = await db.all<Omit<Candidate, 'key'>>(sql`
+        select titles.id, titles.name, titles.original_name as originalName,
+          titles.alternative_names as alternativeNames
+        from title_search
         cross join title_search_rows on title_search_rows.row_number = title_search.rowid
         cross join titles on titles.id = title_search_rows.title_id
         where title_search match ${`{names alternative_names} : (${words})`}
           and ${kind === undefined ? sql`true` : eq(sql`titles.kind`, kind)}
-        order by rank, titles.id limit ${limit + 1}
+        order by rank, titles.id limit ${MAX_NAME_MATCHES + 1}
       `);
-      const ids = found.slice(0, limit).map(({ id }) => id);
-      const isCutShort = found.length > limit;
+      const fitting = found.filter((row) => namesOf(row).some((name) => holdsWords(name, text)));
+      const ids = fitting.slice(0, limit).map(({ id }) => id);
+      const isCutShort = fitting.length > limit || found.length > MAX_NAME_MATCHES;
       if (ids.length === 0) return { entries: [], isCutShort };
       const [titleRows, stubRows] = await db.batch([
         db
