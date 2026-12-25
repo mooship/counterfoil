@@ -4,7 +4,7 @@ import axe from 'axe-core';
 import { lazy, type ReactNode, useEffect, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
 import './design/global.css.ts';
@@ -17,9 +17,11 @@ import { createQueryClient, LoadFailure } from './server/queries.ts';
 
 vi.mock('./frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
-  // While the server is still the test's own: what was paused is sent when the network is back.
+  // Unmounted first, while the server is still the test's own: a screen left standing would
+  // send what was paused when the network comes back.
+  await cleanup();
   onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
