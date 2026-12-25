@@ -121,14 +121,16 @@ test.for([
   ['the start', 'Stubs is one person’s private record'],
   ['the way to the owner', 'https://stubs.example/contact'],
   ['visiting', 'You cannot sign up'],
-  ['what is stored', 'a history of every change'],
+  ['what is stored', 'a history of every change, with which app made it'],
   ['the browser', 'Signing in sets one cookie'],
   ['assistants', 'goes to the assistant’s company, under its terms'],
+  ['what assistants may do', 'It can change it only if the owner allows that when connecting it.'],
   ['looking things up', 'asks Wikidata and TVmaze'],
   ['logs', 'Each request is logged'],
   ['counting visits', 'Cloudflare Web Analytics is'],
   ['how long', 'Cloudflare can restore deleted data'],
   ['backups', 'Weekly backups keep what was deleted for about 12 weeks.'],
+  ['apps that changed something', 'The history keeps the name and ID of an app'],
   ['copies and deleting', 'There is no button for this yet'],
 ])('says something of %s', async ([, words]) => {
   for (const webAnalytics of [true, false]) {

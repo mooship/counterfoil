@@ -6,13 +6,16 @@ import { sessionQuery } from './queries.ts';
 import { messageFor } from './refusals.ts';
 
 /** After a write that can have changed anything. What is on the screen is asked for again now. */
-const refreshLibrary = (client: QueryClient): Promise<void> =>
+export const refreshLibrary = (client: QueryClient): Promise<void> =>
   client.invalidateQueries({
     predicate: ({ queryKey }) => queryKey[0] !== sessionQuery.queryKey[0],
   });
 
 /** These say nothing of whether the write was done, so it may be sent again as the same one. */
 const undecided = new Set<string>(['unreachable', 'bad_answer', 'internal']);
+
+/** Whether it is not known if the write was done. */
+export const isUndecided = (error: unknown) => undecided.has((error as { code: string }).code);
 
 /**
  * Sends a write with a key, so that one whose answer was lost is not done twice when the owner

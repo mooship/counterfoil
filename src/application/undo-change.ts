@@ -195,7 +195,15 @@ export function undoChange(ports: UndoPorts, input: Undo, sender: Sender): Promi
       return [{ reply: refuse('too_many_rules') }];
     }
     const records = reversed.flatMap((change) => recordIn(change, 'after') ?? []);
+    const removed = reversed.flatMap((change) =>
+      change.after === null ? (recordIn(change, 'before') ?? []) : [],
+    );
     const undoes = changes.map(({ id }) => id);
-    return [{ reply: accept('saved', someOf(records)), write: { changes: reversed, undoes } }];
+    return [
+      {
+        reply: accept('saved', someOf(records), { removed: someOf(removed) }),
+        write: { changes: reversed, undoes },
+      },
+    ];
   });
 }

@@ -1,5 +1,5 @@
+import { todayIn } from '#domain/day.ts';
 import { isDue } from '#domain/season.ts';
-import { todayIn } from '#domain/viewing-date.ts';
 import { creditsOf } from './credits.ts';
 import type { Library } from './ports/library.ts';
 import type { Seasons } from './ports/seasons.ts';

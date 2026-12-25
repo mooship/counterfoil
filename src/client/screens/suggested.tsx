@@ -7,7 +7,7 @@ import { Sheet } from '../components/sheet.tsx';
 import { BlankStub } from '../components/stub.tsx';
 import { StubRow } from '../components/stub-row.tsx';
 import { TextField } from '../components/text-field.tsx';
-import { useSaved } from '../frame/saved.tsx';
+import { useSaved } from '../frame/page-context.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { api } from '../server/api.ts';
@@ -50,7 +50,7 @@ function Card({ item, nameId }: { item: Item; nameId: string }) {
         details={detailsOf(title)}
         colour={stubColourFor(title.id)}
         headingLevel={3}
-        stacked
+        isNarrow
         nameId={nameId}
         link={(cover) => <Link {...linkTo} {...cover} />}
       />
@@ -179,7 +179,7 @@ export function Suggested({ list }: { list: List<Item> }) {
                   describedBy={nameOf(item)}
                   onClick={(event) => add(item, event.currentTarget)}
                 >
-                  {m.suggestion_accept()}
+                  {m.add_to_up_next()}
                 </Button>
                 <Button
                   kind="quiet"
@@ -211,7 +211,7 @@ export function Suggested({ list }: { list: List<Item> }) {
         title={m.dismiss_title({ name: asked?.item.title.name ?? '' })}
         closeLabel={m.close()}
         returnFocus={() => onward.current}
-        openOn={() => form.current?.querySelector('input') ?? null}
+        initialFocus={() => form.current?.querySelector('input') ?? null}
       >
         <form ref={form} className={styles.form} onSubmit={save}>
           <TextField

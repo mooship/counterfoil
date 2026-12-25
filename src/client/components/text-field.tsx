@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId } from 'react';
+import { useId } from 'react';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as styles from './text-field.css.ts';
 
@@ -9,7 +9,11 @@ type TextFieldProps = {
   /** What is wrong and how to fix it. */
   error?: string | undefined;
   /** 'password' hides what is typed, for any secret. */
-  type?: 'text' | 'search' | 'url' | 'password';
+  type?: 'text' | 'search' | 'url' | 'password' | 'date';
+  /** Which keyboard a phone is to show. */
+  inputMode?: 'numeric';
+  /** The latest day of a date. */
+  max?: string;
   autoComplete?: 'off';
   required?: boolean;
   value?: string;
@@ -18,12 +22,9 @@ type TextFieldProps = {
   placeholder?: string;
   maxLength?: number;
   onValueChange?: (value: string) => void;
+  /** For a field whose Enter does something. It does not send the form. */
+  onEnter?: () => void;
 };
-
-/** A phone's keyboard stays over the answers until its field is left. */
-function leaveOnEnter(event: KeyboardEvent<HTMLInputElement>) {
-  if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
-}
 
 export function TextField({
   label,
@@ -37,7 +38,10 @@ export function TextField({
   labelHidden = false,
   placeholder,
   maxLength,
+  inputMode,
+  max,
   onValueChange,
+  onEnter,
 }: TextFieldProps) {
   const id = useId();
   const isSearch = type === 'search';
@@ -71,10 +75,19 @@ export function TextField({
           required={required}
           placeholder={placeholder}
           maxLength={maxLength}
+          inputMode={inputMode}
+          max={max}
           aria-invalid={error === undefined ? undefined : true}
           aria-describedby={describedBy || undefined}
           enterKeyHint={isSearch ? 'search' : undefined}
-          onKeyDown={isSearch ? leaveOnEnter : undefined}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            if (onEnter) {
+              event.preventDefault();
+              onEnter();
+              // A phone's keyboard stays over the answers until its field is left.
+            } else if (isSearch) event.currentTarget.blur();
+          }}
           {...(value === undefined ? {} : { value })}
           onChange={(event) => onValueChange?.(event.currentTarget.value)}
         />

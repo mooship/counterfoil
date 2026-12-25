@@ -19,7 +19,9 @@ const candidateSchema = z.object({
   status: statusOrNone,
   records: z
     .array(z.object({ provider: providerIdSchema, externalId: z.string() }))
-    .describe('Where the catalogues have it. Empty for a title from the library.'),
+    .describe(
+      'Where the catalogues have it, which add_title takes as it is. Empty for a title from the library.',
+    ),
 });
 
 const output = z.object({
@@ -34,16 +36,17 @@ const output = z.object({
     .describe('Catalogues that did not answer, so what they have is missing.'),
 });
 
-/** Enough to tell it from another of the same name and year. */
+/** Enough to tell it from another of the same name and year, and to add it. */
 function lineOf(candidate: z.input<typeof candidateSchema>) {
   const { titleId, name, originalName, year, endYear, kind, status } = candidate;
-  const { originalLanguage: language, genres, runtimeMinutes } = candidate;
+  const { originalLanguage: language, genres, runtimeMinutes, records } = candidate;
   return {
     ...{ titleId, name, ...(originalName && { originalName }), year, kind, status },
     ...(kind === 'series' && { endYear }),
     ...(language && { language }),
     ...(genres.length > 0 && { genres }),
     ...(runtimeMinutes && { runtimeMinutes }),
+    ...(records.length > 0 && { records }),
   };
 }
 

@@ -12,6 +12,8 @@ export type Actor = z.infer<typeof actorSchema>;
 const changeDetailsSchema = z.object({
   id: idSchema,
   actor: actorSchema,
+  /** Which app wrote it, which its name does not say. Null for the owner, and for changes from before it was kept. */
+  clientId: z.string().min(1).nullable(),
   clientName: textSchema(200).nullable(),
   /** What was asked for, such as "undo". */
   operation: textSchema(100),
