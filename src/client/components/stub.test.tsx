@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, onTestFinished, test } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import '../design/global.css.ts';
@@ -213,4 +213,30 @@ test('a torn stub leaves a pale trace where its end was, and a whole one has non
   });
   // Where colours are the system's, an outline would make it look whole.
   expect(trace.checkVisibility()).toBe(false);
+});
+
+test('large text on a small phone breaks neither the status nor the rating', async () => {
+  await page.viewport(320, 700);
+  document.documentElement.style.fontSize = '200%';
+  onTestFinished(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  const { container } = await render(
+    <div style={{ width: '280px' }}>
+      <Stub
+        {...lampRoom}
+        status="Watched"
+        rating={{ value: 10, outOf: '/10', label: '10 out of 10' }}
+      />
+    </div>,
+  );
+
+  for (const words of ['Watched', '/10']) {
+    const range = document.createRange();
+    const found = [...container.querySelectorAll('p, span')].find(
+      ({ textContent, childElementCount }) => textContent === words && childElementCount === 0,
+    );
+    range.selectNodeContents(found as Element);
+    expect(range.getClientRects(), words).toHaveLength(1);
+  }
 });

@@ -17,6 +17,8 @@
   "problem_title": "This did not load",
   "problem_screen": "Something went wrong on this screen. The other sections still work.",
   "offline_notice": "You are offline. What you see may be out of date.",
+  "offline_screen": "You are offline, and this has not been loaded yet.",
+  "online_again": "You are back online. Reload the page to load this section.",
   "offline_nothing": "You are offline, and this has not been loaded yet. It will load when you are back.",
   "stale_notice": "This could not be refreshed, so it may be out of date.",
   "missing_title": "There is no page here",
@@ -85,6 +87,7 @@
   "unreachable_title": "The server cannot be reached",
   "unreachable": "Check your connection, then try again.",
   "clear_device": "Clear this device",
+  "clear_unfinished": "This device is cleared, but the server could not be reached, so it may still be signed in. When you have a connection, sign in and then sign out.",
 
   "consent_title": "Connect an app to {instance}",
   "consent_sign_in_first": "An app asks to use your library. Sign in to see which one.",

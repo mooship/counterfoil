@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { BlankStub } from '../components/stub.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
@@ -14,7 +14,7 @@ type SignInPageProps = {
   takesFocus?: boolean;
   onSignedIn: () => void;
   /** Offered where what the owner was using is still held, unseen, behind this page. */
-  onClear?: (() => void) | undefined;
+  onClear?: (() => Promise<void>) | undefined;
 };
 
 const focus = (heading: HTMLElement | null) => heading?.focus();
@@ -26,6 +26,7 @@ export function SignInPage({
   onClear,
 }: SignInPageProps) {
   const { failure, isPending, attempt } = useAttempt();
+  const [isUnfinished, setIsUnfinished] = useState(false);
   const prompt = hasEnded ? m.sign_in_again() : m.sign_in_prompt();
 
   // The page it stands in place of left its own name on the window.
@@ -43,6 +44,7 @@ export function SignInPage({
               onClick={() =>
                 attempt(async () => {
                   await signIn();
+                  setIsUnfinished(false);
                   onSignedIn();
                 })
               }
@@ -54,14 +56,14 @@ export function SignInPage({
                 kind="quiet"
                 onClick={(event) => {
                   focusPageHeading(event.currentTarget);
-                  onClear();
+                  onClear().catch(() => setIsUnfinished(true));
                 }}
               >
                 {m.clear_device()}
               </Button>
             )}
             <p role="alert" className={styles.failure}>
-              {failure?.message}
+              {failure?.message ?? (isUnfinished && m.clear_unfinished())}
             </p>
           </>
         }

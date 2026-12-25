@@ -47,9 +47,15 @@ export const waiting = style({
   animationFillMode: 'backwards',
 });
 
-export const form = style({ display: 'grid', gap: space.md });
+/** Fields are as wide as the ticket. */
+export const form = style({
+  display: 'grid',
+  justifySelf: 'stretch',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gap: space.md,
+});
 
-/** Buttons and links are as wide as their words, and fields as wide as the page. */
+/** Buttons and links are as wide as their words. */
 export const actions = style({ display: 'grid', justifyItems: 'start', gap: space.xs });
 
 export const failure = style({ color: color.danger, fontWeight: font.weightStrong });

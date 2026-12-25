@@ -15,7 +15,7 @@ import {
 import { BlankStub } from '../components/stub.tsx';
 import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
-import { OfflineNotice, Problem, Waiting } from '../states/states.tsx';
+import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
 import { PageFrameContext, ShownPathContext } from './page-context.ts';
 import { reloadPage } from './reload.ts';
@@ -217,20 +217,19 @@ function Page({
 
 /**
  * Such as the code of a screen that did not arrive, which only a new page asks for again.
- * Without a network that would end on a page of the browser's own, so it waits for one.
+ * Without a network that would end on a page of the browser's own, and done unasked it would
+ * lose what was typed in the other tabs.
  */
 function Fault() {
   const [wasOffline] = useState(() => !onlineManager.isOnline());
 
-  useEffect(() => {
-    if (!wasOffline) return;
-    return onlineManager.subscribe((isOnline) => isOnline && reloadPage());
-  }, [wasOffline]);
-
-  return wasOffline ? (
-    <p role="status">{m.offline_nothing()}</p>
-  ) : (
-    <Problem message={m.problem_screen()} action={m.reload()} onAction={reloadPage} />
+  if (!useIsOnline()) return <p role="status">{m.offline_screen()}</p>;
+  return (
+    <Problem
+      message={wasOffline ? m.online_again() : m.problem_screen()}
+      action={m.reload()}
+      onAction={reloadPage}
+    />
   );
 }
 

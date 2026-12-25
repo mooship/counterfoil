@@ -227,6 +227,8 @@ export const title = recipe({
 
 export const foot = style({
   display: 'flex',
+  // Large text puts the rating on a line of its own, and breaks neither.
+  flexWrap: 'wrap',
   alignItems: 'baseline',
   justifyContent: 'space-between',
   gap: space.sm,

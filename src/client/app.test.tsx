@@ -491,6 +491,37 @@ test('after a session has ended, the device can be cleared of what it held', asy
   expect(screen.getByRole('button', { name: 'Clear this device' }).elements()).toEqual([]);
 });
 
+test('clearing the device signs out a session that another tab began since', async () => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  state.session = false;
+  window.dispatchEvent(new Event('focus'));
+  const clear = screen.getByRole('button', { name: 'Clear this device' });
+  await expect.element(clear).toBeVisible();
+  state.session = true;
+
+  await clear.click();
+
+  await expect.poll(() => state.session).toBe(false);
+});
+
+test('clearing the device works with no server, and says what is left to do', async () => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  state.session = false;
+  window.dispatchEvent(new Event('focus'));
+  const clear = screen.getByRole('button', { name: 'Clear this device' });
+  await expect.element(clear).toBeVisible();
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+
+  await clear.click();
+
+  await expect.element(screen.getByText(/This device is cleared, but/)).toBeVisible();
+  expect(document.body.textContent).not.toContain('Silt');
+});
+
 function Broken(): never {
   throw new Error('private details');
 }
@@ -656,6 +687,21 @@ test('what could not be refreshed is kept, and said to be out of date', async ()
   state.library = undefined;
   await screen.getByRole('button', { name: 'Try again' }).click();
   await expect.poll(() => screen.getByText(/could not be refreshed/).elements()).toEqual([]);
+});
+
+test('offline, only the lack of a connection is said, and not also that it is out of date', async () => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  const { screen, queryClient } = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  state.library = () => Promise.reject(new TypeError('Failed to fetch'));
+  await queryClient.refetchQueries({ queryKey: ['stubs'] });
+  await expect.element(screen.getByText(/could not be refreshed/)).toBeVisible();
+
+  onlineManager.setOnline(false);
+
+  await expect.element(screen.getByText(/What you see may be out of date/)).toBeVisible();
+  expect(screen.getByText(/could not be refreshed/).elements()).toEqual([]);
+  expect(screen.getByRole('button', { name: 'Try again' }).elements()).toEqual([]);
 });
 
 const polls = vi.fn();
@@ -828,7 +874,7 @@ function lazyScreen(load: () => Promise<{ default: () => ReactNode }>) {
   return { Screen: lazy(load), load };
 }
 
-test('a screen whose code could not be fetched offline says so, and comes back by itself', async () => {
+test('a screen whose code could not be fetched offline says so, and offers to load it later', async () => {
   serve();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -845,8 +891,15 @@ test('a screen whose code could not be fetched offline says so, and comes back b
   await expect.element(screen.getByText(/You are offline, and this has not/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Reload the page' }).elements()).toEqual([]);
   expect(reloadPage).not.toHaveBeenCalled();
+  // The connection returns while another tab is in front.
+  await goTo(screen, 'Stubs');
   onlineManager.setOnline(true);
-  await expect.poll(() => vi.mocked(reloadPage).mock.calls.length).toBeGreaterThan(0);
+  await goTo(screen, 'Add');
+  await expect.element(screen.getByText(/You are back online/)).toBeVisible();
+  // By itself it would lose what was typed elsewhere.
+  expect(reloadPage).not.toHaveBeenCalled();
+  await screen.getByRole('button', { name: 'Reload the page' }).click();
+  expect(reloadPage).toHaveBeenCalledOnce();
 });
 
 test('the code of the other tabs is fetched before it is asked for', async () => {

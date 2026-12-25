@@ -49,7 +49,7 @@ export const nav = style({
 
 export const wordmark = style({
   display: 'none',
-  paddingInline: space.sm,
+  paddingInline: `calc(${space.sm} + ${tabEdge})`,
   paddingTop: space.xs,
   fontSize: text.xl,
   fontWeight: font.weightDisplay,
@@ -94,7 +94,6 @@ export const tab = style({
   '@media': {
     [media.wide]: {
       justifyContent: 'flex-start',
-      minHeight: size.target,
       paddingInline: space.sm,
       fontSize: text.md,
       textAlign: 'start',
