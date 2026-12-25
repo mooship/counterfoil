@@ -79,10 +79,11 @@ export async function serve(worker: BuildOutputWorker, values: Record<string, st
     ],
   });
   // The same interface, from Miniflare's own copy of the types.
-  const database = (await runtime.getD1Database('DB')) as unknown as D1Database;
-  await migrate(database, readMigrations('migrations'));
+  const database = async () => (await runtime.getD1Database('DB')) as unknown as D1Database;
+  await migrate(await database(), readMigrations('migrations'));
   const root = await runtime.ready;
   return {
+    /** For a test that has to put something in the library itself. */
     database,
     fetch: (path: string, init?: Parameters<typeof runtime.dispatchFetch>[1]) =>
       runtime.dispatchFetch(new URL(path, root), init),

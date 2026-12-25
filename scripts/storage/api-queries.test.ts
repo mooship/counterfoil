@@ -150,7 +150,7 @@ test('no request of the app needs more than half of the queries allowed', async 
     'GET /api/stubs/labels': 5,
     'GET /api/suggestions/open?limit=50': 3,
     'GET /api/taste-rules?limit=50': 3,
-    'GET /api/titles/:id': 7,
+    'GET /api/titles/:id': 8,
     'PATCH /api/stubs': 15,
     'PATCH /api/suggestions': 16,
     'POST /api/catalogue/search': 6,
@@ -160,8 +160,8 @@ test('no request of the app needs more than half of the queries allowed', async 
     'POST /api/titles': 11,
     'POST /api/titles/from-catalogues': 18,
     'POST /api/titles/link': 21,
-    'POST /api/viewings': 15,
-    'POST /api/viewings, one': 17,
+    'POST /api/viewings': 16,
+    'POST /api/viewings, one': 18,
   });
   for (const count of Object.values(counts)) expect(count).toBeLessThanOrEqual(QUERY_LIMIT / 2);
 });

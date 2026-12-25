@@ -14,6 +14,7 @@ const signedIn = { Origin: 'https://stubs.example', Cookie: '__Host-session=exam
 function exampleApi() {
   const logs: LogEntry[] = [];
   let time = 1000;
+  const { ports, jobs, seasons } = createTestLibrary();
   const api = createApi({
     instance: {
       instanceName: 'Stubs',
@@ -27,13 +28,14 @@ function exampleApi() {
         now: () => new Date(0),
       } as unknown as ConnectPorts,
       library: {
-        ...createTestLibrary().ports,
-        seasons: createTestLibrary().seasons,
+        ...ports,
+        seasons,
         catalogues: {
           wikidata: createInMemoryCatalogue([]),
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
         },
       },
+      settings: { ...ports, jobs },
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',

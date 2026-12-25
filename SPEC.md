@@ -205,7 +205,7 @@ Dynamic paths must run the Worker before static assets, so the SPA fallback can 
 | `PUBLIC_ORIGIN` | Variable | Canonical origin for passkeys and OAuth |
 | `CONTACT_URL` | Variable | Required by the catalogue providers' User-Agent rules |
 | `WEB_ANALYTICS` | Variable | `on` or `off`; adjusts the CSP and privacy page |
-| `TIME_ZONE` | Variable, optional | The owner's, such as `Europe/London`. `UTC` if left out, until Settings can change it |
+| `TIME_ZONE` | Variable, optional | The owner's, such as `Europe/London`, until another is chosen in Settings. `UTC` if left out |
 | `EXTRA_REDIRECT_URIS` | Variable, optional | Addresses that apps may return to, with a space between them. Claude and local tools need none |
 | `SETUP_TOKEN` | Secret | Enrols the first passkey and handles recovery |
 
@@ -268,6 +268,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `taste_rules` | `kind` (`avoid`, `prefer`), `text`, `active` |
 | `changes` | `actor` (`owner`, `assistant`), `client_id`, `client_name`, `operation`, `entity`, `entity_id`, `before`, `after`, `undone_at`, `write_id`; append-only |
 | `idempotency_keys` | `key`, `request_hash`, `response`, `expires_at` |
+| `preferences` | `time_zone`: one row at most, for what the owner chose in Settings for the whole instance. Null leaves it to the environment |
 | `passkeys`, `sessions`, `used_challenges`, `used_setup_tokens`, `setup_reopenings` | See section 7 |
 | `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash`, `connected_at`, `last_used_at`, `expires_at` |
 | `recent_registrations` | One row that counts the apps that registered in the last hour |

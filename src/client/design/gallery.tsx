@@ -5,6 +5,7 @@ import { CheckGroup } from '../components/check-group.tsx';
 import { Chips } from '../components/chips.tsx';
 import { Choice } from '../components/choice.tsx';
 import { RatingInput } from '../components/rating-input.tsx';
+import { Detail, Row, Rows } from '../components/rows.tsx';
 import { Segmented } from '../components/segmented.tsx';
 import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
@@ -177,6 +178,19 @@ export function Gallery() {
           ]}
           error="Choose what the app may do."
         />
+      </section>
+
+      <section className={styles.narrow}>
+        <h2 className={styles.heading}>Rows</h2>
+        <Rows>
+          <Row name="Silt" isTitle headingLevel={3} action={<Button kind="quiet">Undo</Button>}>
+            <p>Marked as paused.</p>
+            <Detail>You, 23:42</Detail>
+          </Row>
+          <Row name="Laptop" headingLevel={3}>
+            <Detail>Not used yet.</Detail>
+          </Row>
+        </Rows>
       </section>
 
       <section className={styles.section}>

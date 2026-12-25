@@ -8,12 +8,16 @@ import axe from 'axe-core';
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
+import { createUseCases } from '#application/in-memory/use-cases.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
 import { scriptsIn, siteProblems } from './deploy/check-site.ts';
 import { fillIn, type WorkerConfig } from './deploy/output.ts';
 import { environment, secrets } from './deploy/rehearsal.ts';
 import type { Settings } from './deploy/settings.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
+import { createD1Storage } from './storage/storage-under-test.ts';
 
 const vars = {
   INSTANCE_NAME: 'Stubs',
@@ -458,9 +462,10 @@ describe('the checks after a release, on the app with the settings that a releas
   });
 
   test('see a database that does not work, and tell a stranger nothing about it', async () => {
-    await live.database.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
+    const database = await live.database();
+    await database.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
     expect(await look(live)).toEqual(['/api/passkeys answers 500 and not 401']);
-    await live.database.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
+    await database.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
     expect(await look(live)).toEqual([]);
   });
 });
@@ -650,7 +655,7 @@ describe('in a browser', () => {
     await page.getByText('Setup is closed, or the token is not right.').waitFor();
   });
 
-  test('the owner lets an app in from the page, and the app then reaches the library', async () => {
+  test('the owner lets an app in, undoes what it did in Activity, and disconnects it', async () => {
     const appServer = await serve(worker, vars);
     onTestFinished(() => appServer.close());
     const callback = 'http://127.0.0.1:3118/callback';
@@ -721,6 +726,43 @@ describe('in a browser', () => {
       }),
     });
     expect(await reached.text()).toContain('Nothing in the library fits.');
+
+    // The app writes, and the owner undoes that and then ends the connection.
+    const DB = await appServer.database();
+    const connected = await DB.prepare('SELECT id, client_name AS name FROM connected_apps').first<{
+      id: string;
+      name: string;
+    }>();
+    const { add } = createUseCases({
+      ...createD1Storage(DB),
+      newId: createUuidV7({
+        now: Date.now,
+        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      }),
+      now: () => new Date(),
+      hash: sha256,
+      configuredTimeZone: 'UTC',
+    });
+    await add(
+      { kind: 'film', name: 'Invented Lantern', year: 1998, isDifferent: true },
+      { actor: 'assistant', clientId: connected?.id ?? '', clientName: connected?.name ?? '' },
+    );
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/activity`);
+    await page.getByText(/^The app .*Example assistant/).waitFor();
+    await page.getByRole('button', { name: /^Undo this change to .*Invented Lantern/ }).click();
+    await page.getByText('Undone', { exact: true }).waitFor();
+    expect(await DB.prepare('SELECT count(*) AS left FROM titles').first('left')).toBe(0);
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/apps`);
+    await page.getByRole('button', { name: /^Disconnect .*Example assistant/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+    await page.getByText(/is disconnected\.$/).waitFor();
+    const refused = await appServer.fetch('/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(refused.status).toBe(401);
+
     // Nothing listens at the app's address here.
     expect(problems.filter((problem) => !problem.includes('Failed to load'))).toEqual([]);
     expect(JSON.stringify(appServer.getLogs())).not.toMatch(

@@ -289,7 +289,7 @@ test.for([
 ] as const)(
   'in %s, %s can have been watched and %s cannot',
   async ([timeZone, today, tomorrow]) => {
-    library.ports.timeZone = timeZone;
+    await library.ports.preferences.save({ timeZone }, new Date(0));
     const { id: titleId } = await library.addTitle();
     library.wait(timeZone === 'Pacific/Pago_Pago' ? 0 : 30);
 

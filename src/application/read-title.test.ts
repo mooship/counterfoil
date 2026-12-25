@@ -62,7 +62,10 @@ test.for([
   const seasons = { findSeasons: async () => [{ ...season, premieredOn: '2027-01-01' }] };
   const now = () => new Date('2026-12-31T20:00:00Z');
 
-  const read = await readTitle({ ...owned.ports, seasons, now, timeZone: timeZone as string }, id);
+  // The one chosen in the app, whatever the instance was set up with.
+  await owned.ports.preferences.save({ timeZone: timeZone as string }, now());
+
+  const read = await readTitle({ ...owned.ports, seasons, now }, id);
 
   expect(read?.seasons).toMatchObject([{ isDue }]);
 });

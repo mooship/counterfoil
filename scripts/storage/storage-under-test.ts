@@ -2,11 +2,13 @@ import type { D1Database } from '@cloudflare/workers-types';
 import type { ChangeLog } from '#application/ports/change-log.ts';
 import type { Jobs } from '#application/ports/jobs.ts';
 import type { Library } from '#application/ports/library.ts';
+import type { PreferenceStore } from '#application/ports/preferences.ts';
 import type { Seasons } from '#application/ports/seasons.ts';
 import type { Taste } from '#application/ports/taste.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1PreferenceStore } from '#infrastructure/d1/preference-store.ts';
 import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
 import { createD1Taste } from '#infrastructure/d1/taste.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
@@ -19,6 +21,7 @@ export type Storage = {
   taste: Taste;
   seasons: Seasons;
   jobs: Jobs;
+  preferences: PreferenceStore;
 };
 
 let generators = 0;
@@ -58,7 +61,7 @@ export async function openD1Storage() {
           'season_refreshes',
           'titles',
         ],
-        ...['changes', 'idempotency_keys', 'scheduled_jobs'],
+        ...['changes', 'idempotency_keys', 'scheduled_jobs', 'preferences'],
       ];
       await d1.batch(
         [
@@ -79,5 +82,6 @@ export function createD1Storage(d1: D1Database): Storage {
     taste: createD1Taste(d1),
     seasons: createD1SeasonStore(d1, newId),
     jobs: createD1JobStore(d1),
+    preferences: createD1PreferenceStore(d1),
   };
 }

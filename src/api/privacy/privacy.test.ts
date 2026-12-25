@@ -5,6 +5,7 @@ import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import { createApi } from '../api.ts';
 import { securityHeaders } from '../security-headers.ts';
+import type { SettingsPorts } from '../settings/routes.ts';
 import { privacyWording } from './wording.ts';
 
 const SCRIPT_HOST = 'https://static.cloudflareinsights.com';
@@ -40,6 +41,8 @@ function exampleApi({
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
         },
       },
+      // The privacy page asks for none of these.
+      settings: {} as SettingsPorts,
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => APP_PAGE,

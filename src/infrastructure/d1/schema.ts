@@ -448,6 +448,16 @@ export const recentRegistrations = sqliteTable(
 );
 
 /**
+ * One row at most: what the owner has chosen in the app for the whole instance. A choice that
+ * is null leaves it to the environment. What one device looks like stays on that device.
+ */
+export const preferences = sqliteTable(
+  'preferences',
+  { id: id(), timeZone: text('time_zone'), ...timestamps() },
+  (table) => [check('preferences_id', oneOf(table.id, ['owner']))],
+);
+
+/**
  * One row for each kind of scheduled work: its last run, or the one that is under way.
  * It says how much was done and never on what.
  */

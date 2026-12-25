@@ -10,6 +10,8 @@ import { readJsonBody } from '../json-body.ts';
 import type { SessionCookie } from './session-cookie.ts';
 
 const confirmedSchema = z.object({ proof: passkeyProofSchema });
+/** Which passkey the owner is about to delete. The check is good for no other. */
+const toDeleteSchema = z.strictObject({ id: z.string().min(1) });
 const addPasskeySchema = z.object({ name: passkeyNameSchema, answer: newPasskeySchema });
 
 /** The owner's own passkeys and sessions. Every route needs a session, which `requireSession` sees to. */
@@ -42,11 +44,13 @@ export function ownerRoutes(ports: SignInPorts, cookie: SessionCookie) {
       const isAdded = await addPasskey(ports, context.var.session, body);
       return isAdded ? context.body(null, 204) : failure(context, 'passkey_refused');
     })
-    .post('/passkeys/deletion-options', async (context) =>
-      context.json({
-        options: await askOwnerToConfirm(ports, context.var.session, 'delete_passkey'),
-      }),
-    )
+    .post('/passkeys/deletion-options', async (context) => {
+      const body = await readJsonBody(context, toDeleteSchema);
+      if (!body) return failure(context, 'invalid_input');
+      return context.json({
+        options: await askOwnerToConfirm(ports, context.var.session, 'delete_passkey', body.id),
+      });
+    })
     .delete('/passkeys/:id', async (context) => {
       const body = await readJsonBody(context, confirmedSchema);
       if (!body) return failure(context, 'invalid_input');
