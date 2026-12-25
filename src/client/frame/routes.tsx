@@ -30,11 +30,18 @@ export function createAppRouter({
   history?: RouterHistory;
   tabs?: readonly Tab[];
 } = {}) {
+  // As the document was asked for, before the router tidies it: the headers were chosen by this.
+  const openedAt = (history ?? window).location.pathname;
   const root = createRootRoute({ component: Outlet });
+  const SetupPage = lazyRouteComponent(() => import('../sign-in/setup-page.tsx'), 'SetupPage');
   const setup = createRoute({
     getParentRoute: () => root,
     path: 'setup',
-    component: lazyRouteComponent(() => import('../sign-in/setup-page.tsx'), 'SetupPage'),
+    component: function Setup() {
+      // Only /setup is served with `no-store, no-transform`, and the router would also take
+      // addresses that look like it. They are pages that are not there.
+      return openedAt === '/setup' ? <SetupPage /> : <SessionGate tabs={tabs} />;
+    },
   });
   // Everything that needs a session. Its address stays as it is while the owner signs in.
   const signedIn = createRoute({
@@ -57,6 +64,8 @@ export function createAppRouter({
         under('$'),
       ]),
     ]),
+    // Or the router would correct /setup/ to /setup in a page that was loaded without its headers.
+    trailingSlash: 'preserve',
     // The router's own view transitions stay off, which is its default: React owns them.
     ...(history && { history }),
   });

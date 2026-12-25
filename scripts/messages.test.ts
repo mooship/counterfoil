@@ -15,6 +15,14 @@ const used = new Set(
   ),
 );
 
+test('the message compiler runs no plugin from the network', () => {
+  const { modules } = JSON.parse(readFileSync('project.inlang/settings.json', 'utf8'));
+
+  // An address here would be fetched and run, with Node's full rights, on install and build.
+  expect(modules.length).toBeGreaterThan(0);
+  for (const module of modules) expect(module).toMatch(/^\.\/node_modules\//);
+});
+
 test('every message that the client asks for is there', () => {
   expect(used.size).toBeGreaterThan(0);
   expect([...used].filter((key) => !english.includes(key ?? ''))).toEqual([]);

@@ -340,6 +340,16 @@ describe('in a browser', () => {
     expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
   }, 30_000);
 
+  // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
+  test.for(['/setup/', '/SETUP', '/Setup'])('%s is not the setup page', async (path) => {
+    const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+
+    await page.goto(`${vars.PUBLIC_ORIGIN}${path}`);
+
+    await page.getByRole('button', { name: 'Sign in' }).waitFor();
+    expect(await page.getByLabel('Setup token').count()).toBe(0);
+  });
+
   test('setup is closed to the next browser, even with the token', async () => {
     const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
 

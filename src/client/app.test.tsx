@@ -157,6 +157,15 @@ test('setup is outside the frame, and asks nothing about a session', async () =>
   expect(fetch).not.toHaveBeenCalled();
 });
 
+test.for(['/setup/', '/SETUP', '/%73etup'])('%s does not show the setup form', async (address) => {
+  serve({ session: false });
+
+  const { screen } = await open(address);
+
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add passkey' }).elements()).toEqual([]);
+});
+
 test('a slow start says what it waits for, and a quick one does not flash', async () => {
   vi.stubGlobal('fetch', () => new Promise(() => {}));
 
@@ -657,6 +666,7 @@ function WithSheet() {
       </button>
       <Sheet {...sheet} title="A sheet" closeLabel="Close">
         <p>Inside</p>
+        <button type="button">The lowest button</button>
       </Sheet>
     </>
   );
@@ -682,6 +692,19 @@ test('Back closes an open sheet, and closing it leaves nothing to go back to', a
   await expect.element(opener).toHaveFocus();
   history.back();
   await expect.element(heading(screen, 'Up next')).toBeVisible();
+});
+
+test('nothing of the frame lies over an open sheet', async () => {
+  serve();
+  const { screen } = await open('/add', withScreen('/add', WithSheet));
+  await screen.getByRole('button', { name: 'Open sheet' }).click();
+  const lowest = screen.getByRole('button', { name: 'The lowest button' });
+  await expect.element(lowest).toBeVisible();
+  await Promise.all(document.getAnimations().map((animation) => animation.finished));
+
+  const { x, y, width, height } = lowest.element().getBoundingClientRect();
+
+  expect(document.elementFromPoint(x + width / 2, y + height / 2)).toBe(lowest.element());
 });
 
 async function loadThemeScript() {
