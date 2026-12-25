@@ -5,6 +5,7 @@ import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts'
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { withCache } from '#infrastructure/catalogue/cached-catalogue.ts';
 import { createEdgeCache } from '#infrastructure/catalogue/edge-cache.ts';
+import { createImageSource } from '#infrastructure/catalogue/image-source.ts';
 import { systemClock } from '#infrastructure/catalogue/system-clock.ts';
 import { createTvmazeCatalogue } from '#infrastructure/catalogue/tvmaze.ts';
 import { createWikidataCatalogue } from '#infrastructure/catalogue/wikidata.ts';
@@ -92,6 +93,13 @@ function createInstance(configuration: Configuration) {
       now,
     },
     library,
+    images: createImageSource({
+      fetch,
+      clock: systemClock,
+      contactUrl: configuration.contactUrl,
+      origin: publicOrigin,
+      openCache: () => caches.open('images'),
+    }),
     allowAttempt: async (key: string) => (await env.AUTH_LIMITER.limit({ key })).success,
     allowMcpRequest: async (key: string) => (await env.MCP_LIMITER.limit({ key })).success,
   };

@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { z } from 'zod';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
+import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import { nameSetSchema } from '#domain/record.ts';
 import { createApi, type LogEntry } from './api.ts';
@@ -30,6 +31,7 @@ function exampleApi() {
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
         },
       },
+      images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',
       allowAttempt: async () => true,

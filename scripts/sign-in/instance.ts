@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { createApi, type LogEntry } from '#api/api.ts';
 import type { LibraryPorts } from '#api/library/routes.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
+import { createInMemoryImages } from '#application/in-memory/images.ts';
 import type { CallingApp } from '#application/ports/connected-apps.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
@@ -102,6 +103,7 @@ export function createInstance(
       instanceName: 'Stubs',
       publicOrigin: origin,
       library,
+      images: createInMemoryImages(),
       oauth,
       loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),
       ports: {

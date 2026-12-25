@@ -4,6 +4,7 @@ import {
   type CatalogueFailureReason,
 } from '#application/ports/catalogue-provider.ts';
 import type { ProviderId } from '#domain/catalogue.ts';
+import { readBytes } from './read-bytes.ts';
 
 export type Clock = {
   now(): number;
@@ -42,42 +43,6 @@ function retryAfter(header: string | null, now: number): number | null {
   if (/^\d+$/.test(header)) return Number(header) * 1000;
   const date = HTTP_DATE.test(header) ? Date.parse(header) : Number.NaN;
   return Number.isNaN(date) ? null : Math.max(date - now, 0);
-}
-
-/** Fails when the signal does, for a body whose stream does not watch it. */
-function unlessAborted<Value>(work: Promise<Value>, signal: AbortSignal): Promise<Value> {
-  return new Promise((resolve, reject) => {
-    const stop = () => reject(signal.reason);
-    if (signal.aborted) stop();
-    signal.addEventListener('abort', stop, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
-  });
-}
-
-/** Stops as soon as there is too much, so that no answer is held whole before being refused. */
-async function readText(
-  response: Response,
-  maxBytes: number,
-  signal: AbortSignal,
-): Promise<string | null> {
-  if (Number(response.headers.get('Content-Length')) > maxBytes) return null;
-  const reader = response.body?.getReader();
-  if (!reader) return '';
-  const decoder = new TextDecoder();
-  let text = '';
-  let length = 0;
-  try {
-    for (;;) {
-      const { done, value } = await unlessAborted(reader.read(), signal);
-      if (done) return text + decoder.decode();
-      length += value.byteLength;
-      if (length > maxBytes) return null;
-      text += decoder.decode(value, { stream: true });
-    }
-  } finally {
-    // Does nothing to a body read to its end.
-    reader.cancel().catch(() => {});
-  }
 }
 
 function parseJson(text: string): unknown {
@@ -119,7 +84,8 @@ export function createJsonFetcher(options: {
         const wait = retryAfter(response.headers.get('Retry-After'), clock.now());
         return { status: response.status, wait };
       }
-      return { status: 200, text: await readText(response, maxBytes, signal) };
+      const bytes = await readBytes(response, maxBytes, signal);
+      return { status: 200, text: bytes && new TextDecoder().decode(bytes) };
     } catch {
       caller.throwIfAborted();
       throw failure(timeout.aborted ? 'timed_out' : 'unavailable');

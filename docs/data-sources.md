@@ -128,7 +128,13 @@ The search forgives small typing mistakes, so it can give more than the words as
 
 Only an HTTPS address on `static.tvmaze.com` is kept, of the medium size. TVmaze allows
 linking to its images and keeping them without limit, since an address never changes what it
-shows. The app is to fetch them through its own proxy (SPEC.md 6.5).
+shows. No other source gives images, so this is the only host that the app fetches any from.
+
+A browser never asks TVmaze. It asks `/api/image/:id` for the image of a title, and the
+server fetches it, without following redirects, within five seconds and up to 1 MiB. Only
+JPEG, PNG and WebP pass, and the type that the answer names has to match the first bytes. A
+good image is kept in Cloudflare's cache for 30 days, and by the owner's browser for a day.
+Each request to TVmaze carries the same User-Agent as above.
 
 ### Known limits
 
