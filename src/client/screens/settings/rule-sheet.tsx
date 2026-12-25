@@ -103,7 +103,7 @@ function RuleForm({
     const problem = problemWithText(text);
     setIsKindMissing(kind === null);
     setTextProblem(problem);
-    if (kind === null) form.querySelector<HTMLElement>('[role="radio"]')?.focus();
+    if (kind === null) form.querySelector<HTMLElement>('input[type="radio"]')?.focus();
     else if (problem) form.querySelector<HTMLInputElement>('[name="text"]')?.focus();
     else send({ kind, text }, m.rule_saved());
   }

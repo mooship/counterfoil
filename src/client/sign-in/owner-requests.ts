@@ -6,7 +6,8 @@ import {
   startRegistration,
 } from '@simplewebauthn/browser';
 import { m } from '../paraglide/messages.js';
-import { askFor, RequestFailed, send } from './requests.ts';
+import { askFor } from './passkeys.ts';
+import { RequestFailed, send } from './requests.ts';
 
 // What only a signed-in owner asks for, apart from what the first page needs.
 

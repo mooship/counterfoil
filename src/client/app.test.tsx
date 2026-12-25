@@ -33,8 +33,23 @@ const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, 
 /** An invented title, as the library lists it. */
 function listed(end: number, name: string, over: { status?: string; rating?: number } = {}) {
   return {
-    title: { id: id(end), name, kind: 'film', year: 1998, endYear: null },
-    stub: { id: id(end + 100), status: over.status ?? 'want', rating: over.rating ?? null },
+    title: {
+      id: id(end),
+      name,
+      originalName: null,
+      alternativeNames: [],
+      genres: [],
+      kind: 'film',
+      year: 1998,
+      endYear: null,
+    },
+    stub: {
+      id: id(end + 100),
+      status: over.status ?? 'want',
+      rating: over.rating ?? null,
+      reaction: null,
+      tags: [],
+    },
     lastWatchedOn: null,
   };
 }
@@ -285,6 +300,8 @@ test('signing out works even if the session has already ended', async () => {
   const { state } = serve();
   const { screen } = await open('/settings');
   await expect.element(heading(screen, 'Settings')).toBeVisible();
+  // What the page asks for has arrived, or its refusal would sign out before the button does.
+  await expect.element(screen.getByText('Time zone now: Europe/London')).toBeVisible();
 
   state.session = false;
   await screen.getByRole('button', { name: 'Sign out' }).click();
@@ -303,7 +320,7 @@ test('the library shows its stubs, with status and rating in words', async () =>
   const { screen } = await open('/');
 
   await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
-  await expect.element(screen.getByText('2 titles')).toBeVisible();
+  await expect.element(screen.getByText('2 titles').first()).toBeVisible();
   await expect.element(screen.getByText('Watched', { exact: true })).toBeVisible();
   await expect.element(screen.getByText('Rated 8 out of 10')).toBeInTheDocument();
   await expect.element(screen.getByText('Film, 1998').first()).toBeVisible();
@@ -313,11 +330,22 @@ test('the library shows its stubs, with status and rating in words', async () =>
 });
 
 test('a library with more than a page says that it shows the newest', async () => {
-  serve({ items: [listed(1, 'Silt')], next: 'more' });
+  // Held back, so that the count stays as it is before the next page arrives.
+  let pages = 0;
+  serve({
+    library: () => {
+      pages += 1;
+      return pages === 1
+        ? Response.json({ items: [listed(1, 'Silt')], next: 'more' })
+        : new Promise(() => {});
+    },
+  });
 
   const { screen } = await open('/');
 
-  await expect.element(screen.getByText('The newest 1 title', { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText('The newest 1 title', { exact: true }).first())
+    .toBeVisible();
 });
 
 test('an empty library offers only what works today, and says what is coming', async () => {

@@ -3,21 +3,6 @@ import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, radius, size, space, text } = tokens;
 
-export const count = style({
-  fontSize: text.sm,
-  color: color.muted,
-  fontVariantNumeric: 'tabular-nums',
-});
-
-export const stubs = style({
-  display: 'grid',
-  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${size.column}), 1fr))`,
-  gap: space.md,
-  margin: 0,
-  padding: 0,
-  listStyle: 'none',
-});
-
 export const empty = style({ display: 'grid', gap: space.lg, maxWidth: size.sheet });
 
 export const lead = style({ color: color.muted, fontSize: text.md, fontWeight: font.weightBody });

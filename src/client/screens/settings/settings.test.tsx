@@ -5,9 +5,15 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from '../../app.tsx';
+import { loadTimeZone } from './load-time-zone.ts';
 import '../../design/global.css.ts';
 import { createAppRouter } from '../../frame/routes.tsx';
 import { createQueryClient } from '../../server/queries.ts';
+
+vi.mock('./load-time-zone.ts', async (original) => {
+  const real = await original<typeof import('./load-time-zone.ts')>();
+  return { loadTimeZone: vi.fn(real.loadTimeZone) };
+});
 
 beforeEach(async () => {
   await page.viewport(430, 932);
@@ -1189,3 +1195,18 @@ test.for(
     expect(await problems()).toEqual([]);
   },
 );
+
+test('if the time zone cannot be fetched that is said, and the rest of Settings works', async () => {
+  serve();
+  const fetched = vi.mocked(loadTimeZone).getMockImplementation() as typeof loadTimeZone;
+  // Every time until asked again, as strict mode asks twice at first.
+  vi.mocked(loadTimeZone).mockRejectedValue(new TypeError('Failed to fetch'));
+  const { screen } = await open('/settings');
+
+  await expect.element(screen.getByText('The time zone did not load.')).toBeVisible();
+  await expect.element(button(screen, 'Sign out')).toBeVisible();
+  vi.mocked(loadTimeZone).mockImplementation(fetched);
+  await button(screen, 'Try again').click();
+
+  await expect.element(screen.getByText('Time zone now: Pacific/Auckland')).toBeVisible();
+});

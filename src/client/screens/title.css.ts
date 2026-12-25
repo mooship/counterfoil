@@ -17,18 +17,8 @@ export const link = style({
 /** Closer to the edge and to the ticket than a gap would have it. */
 export const back = style([link, { justifySelf: 'start', marginBlock: `calc(-1 * ${space.xs})` }]);
 
-export const close = style([link, { justifyContent: 'flex-end' }]);
-
-/**
- * As tall as what stands over a list's first stub (its heading, a gap and its count), so
- * that the two tickets start on one line.
- */
-export const closeRow = style({
-  display: 'flex',
-  justifyContent: 'flex-end',
-  alignItems: 'flex-start',
-  minHeight: `calc(min(${text.xxl}, ${size.masthead}) * ${font.leadingDisplay} + ${space.md} + ${text.sm} * ${font.leadingBody})`,
-});
+/** Under the ticket of a pane, so that the ticket starts on the line of the list's heading. */
+export const close = style([link, { justifySelf: 'end', marginBlock: `calc(-1 * ${space.xs})` }]);
 
 /** One main button, as wide as the ticket above it. */
 export const action = style({ display: 'grid' });

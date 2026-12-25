@@ -1,12 +1,3 @@
-import {
-  browserSupportsWebAuthn,
-  type PublicKeyCredentialCreationOptionsJSON,
-  type PublicKeyCredentialRequestOptionsJSON,
-  startAuthentication,
-  startRegistration,
-  WebAuthnError,
-} from '@simplewebauthn/browser';
-import type { Access } from '#domain/access.ts';
 import { m } from '../paraglide/messages.js';
 import { messageFor } from '../server/refusals.ts';
 import { fetchWithSession } from '../server/session.ts';
@@ -42,31 +33,6 @@ export async function send(method: string, path: string, body?: object): Promise
   );
 }
 
-export async function askFor<Options>(path: string, body?: object): Promise<Options> {
-  if (!browserSupportsWebAuthn()) {
-    throw new RequestFailed({ message: m.failure_no_passkey_support() });
-  }
-  const response = await send('POST', path, body);
-  return ((await response.json()) as { options: Options }).options;
-}
-
-export async function setUp(token: string, name: string): Promise<void> {
-  const optionsJSON = await askFor<PublicKeyCredentialCreationOptionsJSON>(
-    '/api/auth/setup/options',
-    { token, name },
-  );
-  const answer = await startRegistration({ optionsJSON });
-  await send('POST', '/api/auth/setup', { token, name, answer });
-}
-
-export async function signIn(): Promise<void> {
-  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
-    '/api/auth/sign-in/options',
-  );
-  const proof = await startAuthentication({ optionsJSON });
-  await send('POST', '/api/auth/sign-in', { proof });
-}
-
 /** Asked before the browser leaves to turn an app down, because offline it would end on a page of its own. */
 export async function checkConnection(): Promise<void> {
   try {
@@ -74,15 +40,6 @@ export async function checkConnection(): Promise<void> {
   } catch {
     throw new RequestFailed({ message: m.failure_not_connected() });
   }
-}
-
-/** A passkey's answer for this one app and this much access. Nothing is granted by it alone. */
-export async function proveForApp(query: string, access: Access): Promise<object> {
-  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
-    '/api/connected-apps/connection-options',
-    { query, access },
-  );
-  return startAuthentication({ optionsJSON });
 }
 
 export async function signOut(): Promise<void> {
@@ -104,10 +61,13 @@ export async function isSignedIn(): Promise<boolean> {
 
 export function explain(error: unknown): Failure {
   if (error instanceof RequestFailed) return error.failure;
-  if (error instanceof WebAuthnError) {
+  // What a passkey's refusal carries. Its class is not imported, which would bring the whole
+  // of the passkey library to every screen that can fail.
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && code.startsWith('ERROR_')) {
     return {
       message:
-        error.code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
+        code === 'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED'
           ? m.failure_already_registered()
           : m.failure_no_passkey_used(),
     };

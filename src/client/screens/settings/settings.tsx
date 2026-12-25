@@ -1,18 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { RowLinkWords, Rows, rowLink } from '../../components/rows.tsx';
 import { Segmented } from '../../components/segmented.tsx';
-import { settingsScreens } from '../../frame/settings-pages.ts';
-import { whenIdle } from '../../frame/when-idle.ts';
 import { m } from '../../paraglide/messages.js';
 import { signOut } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
+import { Waiting } from '../../states/states.tsx';
 import { chooseTheme, readTheme, type ThemeChoice, themeChoices } from '../../theme/theme.ts';
+import { useFetched } from '../use-fetched.ts';
 import { leaveHere } from './leave.ts';
+import { loadTimeZone } from './load-time-zone.ts';
 import * as styles from './settings.css.ts';
-import { TimeZone } from './time-zone.tsx';
 
 const themeLabels = { system: m.theme_system, light: m.theme_light, dark: m.theme_dark };
 
@@ -29,14 +29,8 @@ export function SettingsScreen() {
   const client = useQueryClient();
   const { failure, isPending, attempt } = useAttempt();
 
-  useEffect(
-    () =>
-      whenIdle(() => {
-        // A failure here is met, and said, when one of them is opened.
-        settingsScreens().catch(() => {});
-      }),
-    [],
-  );
+  // Fetched when this page is first shown, and the other pages of Settings with it.
+  const timeZone = useFetched(true, loadTimeZone);
 
   function choose(choice: ThemeChoice) {
     chooseTheme(choice);
@@ -72,7 +66,23 @@ export function SettingsScreen() {
           onValueChange={choose}
         />
       </section>
-      <TimeZone />
+      {timeZone.value ? (
+        <timeZone.value />
+      ) : (
+        <section className={styles.section}>
+          <h2 className={styles.heading}>{m.time_zone_heading()}</h2>
+          {timeZone.hasFailed ? (
+            <div className={styles.answer}>
+              <p role="alert">{m.time_zone_failed()}</p>
+              <Button kind="quiet" onClick={timeZone.prepare}>
+                {m.try_again()}
+              </Button>
+            </div>
+          ) : (
+            <Waiting />
+          )}
+        </section>
+      )}
       <section className={styles.section}>
         <h2 className={styles.heading}>{m.account_heading()}</h2>
         <p>{m.account_description()}</p>

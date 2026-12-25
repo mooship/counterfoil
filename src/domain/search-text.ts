@@ -15,7 +15,7 @@ export function foldWord(text: string): string {
     .normalize('NFC')
     .toLowerCase()
     .replaceAll('ς', 'σ')
-    .replace(/\p{L}/gu, (letter) => {
+    .replace(/[^\P{L}a-z]/gu, (letter) => {
       const [base = letter, ...marks] = letter.normalize('NFD');
       return marks.length > 0 && /[a-z]/.test(base) ? base : letter;
     })
@@ -26,6 +26,11 @@ export function foldWord(text: string): string {
 export function wordsIn(text: string): string[] {
   // A stray accent is no word, as nothing is left of it once folded.
   return (text.normalize('NFC').match(word) ?? []).filter((found) => foldWord(found) !== '');
+}
+
+/** The same words as `wordsIn`, each folded, in one pass over the text. */
+export function foldedWordsIn(text: string): string[] {
+  return foldWord(text).match(word) ?? [];
 }
 
 /**

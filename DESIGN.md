@@ -12,7 +12,7 @@ Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effect
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | ![The library on a phone in the light theme: ticket stubs above the tab bar](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same library in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
 
-`docs/screenshots/` also has the empty library, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
+`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
 
 ## Tokens
 
@@ -55,8 +55,13 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `SelectField` | One of many, in the device's own list                                                                                 |
 | `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                       |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
+| `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
+| `Segmented`   | One of two or three short choices, side by side                                                                       |
+| `CheckGroup`  | Any number of a few short choices                                                                                     |
+| `SelectField` | One of many, in the device's own list                                                                                 |
+| `Chips`       | What is narrowing a list, each part of which can be taken away                                                        |
 
-- Behaviour comes from Base UI. Do not hand-build dialogs, menus, comboboxes or sheets.
+- Dialogs, menus, comboboxes and sheets get their behaviour from Base UI. Do not hand-build them. Buttons, fields, check boxes and radio buttons are the browser's own, restyled: they cost nothing to fetch, and the first load has a budget.
 - Text comes in as props, already translated.
 - `stubColourFor` in the domain picks a title's stock. It never changes between visits.
 
@@ -69,6 +74,14 @@ A stub that opens its title is one link, laid over both halves and named by the 
 A blank stub is notched where it tears, with a dashed line between its halves, which shows in both themes.
 
 Headings stop growing at `size.masthead`, and those on a ticket at `size.headline`, so that large text on a narrow screen does not cut a word in two, even where the app's condensed face has not arrived.
+
+## Finding
+
+Typing searches what is on the device at once, and the server completes the list. What was there stays while there is nothing new to show. The number that fit is read out once typing pauses, not at every letter. When nothing fits, a blank stub says so and offers to clear the search and filters.
+
+Filters open in a sheet, apply as they are chosen, and stay on the screen as chips, which are drawn smaller than the area that can be pressed. The sheet is fetched when Filters is about to be used, and a failure to fetch it is said beside the button. On a wide screen the search, Filters, the number and the layout switch share one row. The search words never go into the address or into storage.
+
+A long list is shown as a grid of stubs or as a list of rows, and the choice is remembered on the device. `content-visibility: auto` spares what is far off the screen, and the next page loads as the end comes near, with a button that does the same.
 
 ## The frame
 
