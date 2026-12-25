@@ -1,0 +1,100 @@
+import type { EditViewing } from '#domain/edit-viewing.ts';
+import { isLatest, type Stub } from '#domain/stub.ts';
+import type { Title } from '#domain/title.ts';
+import { seasonFitsKind, type Viewing } from '#domain/viewing.ts';
+import { knownPartOf, todayIn, viewingDateSchema } from '#domain/viewing-date.ts';
+import {
+  accept,
+  answerRequest,
+  type RequestResult,
+  refuse,
+  type Sender,
+} from './answer-request.ts';
+import { canonicalJson } from './canonical-json.ts';
+import type { LogPorts } from './log-viewings.ts';
+
+/** The viewing as it is to be. What was not said stays. */
+function corrected(viewing: Viewing, input: EditViewing): Viewing {
+  const { seasonNumber, completed, watchedOn, datePrecision, rating, reaction } = input;
+  const date =
+    datePrecision === undefined
+      ? { watchedOn: viewing.watchedOn, datePrecision: viewing.datePrecision }
+      : {
+          watchedOn: knownPartOf({ watchedOn: watchedOn ?? null, datePrecision }),
+          datePrecision,
+        };
+  return {
+    ...viewing,
+    ...viewingDateSchema.parse(date),
+    ...(seasonNumber !== undefined && { seasonNumber }),
+    ...(completed !== undefined && { completed }),
+    ...(rating !== undefined && { rating }),
+    ...(reaction !== undefined && { reaction }),
+  };
+}
+
+/**
+ * What a correction makes of the stub. A film's rating that came from its only viewing was
+ * never given to the title by itself, so it is corrected with it. A film that turns out to
+ * have been finished is watched.
+ */
+function stubAfter(
+  stub: Stub,
+  { kind }: Title,
+  { before, after, isOnly }: { before: Viewing; after: Viewing; isOnly: boolean },
+): Stub {
+  if (kind !== 'film') return stub;
+  const followsRating = isOnly && (stub.rating === null || stub.rating === before.rating);
+  const isNowFinished = after.completed && !before.completed;
+  return {
+    ...stub,
+    ...(followsRating && before.rating !== after.rating && { rating: after.rating }),
+    ...(isNowFinished && { status: 'watched' as const }),
+  };
+}
+
+/** Corrects a viewing that was logged wrongly, under the same rules as logging it. */
+export function editViewing(
+  ports: LogPorts,
+  input: EditViewing,
+  sender: Sender,
+): Promise<RequestResult> {
+  const request = { operation: 'edit_viewing', input, sender };
+  return answerRequest(ports, request, async ({ at, change }) => {
+    const { viewingId, seen } = input;
+    const entry = await ports.library.findEntryOfViewing(viewingId);
+    const viewing = entry?.viewings.find(({ id }) => id === viewingId);
+    if (!entry?.stub || !viewing) return [{ reply: refuse('viewing_not_found') }];
+
+    const { title, stub } = entry;
+    if (seen && !isLatest(seen, stub)) {
+      return [{ reply: refuse('conflict', [{ entity: 'stub', record: stub }]) }];
+    }
+    const made = corrected(viewing, input);
+    if (!seasonFitsKind(title.kind, made.seasonNumber)) {
+      const code = title.kind === 'series' ? 'season_needed' : 'season_not_allowed';
+      return [{ reply: refuse(code) }];
+    }
+    const day = knownPartOf(made);
+    if (day !== null && day > todayIn(ports.timeZone, at)) {
+      return [{ reply: refuse('date_in_future') }];
+    }
+    const records = (now: Viewing, its: Stub) => [
+      { entity: 'viewing' as const, record: now },
+      { entity: 'stub' as const, record: its },
+    ];
+    if (canonicalJson(made) === canonicalJson(viewing)) {
+      return [{ reply: accept('unchanged', records(viewing, stub)) }];
+    }
+
+    const after = { ...made, updatedAt: at };
+    const isOnly = entry.viewings.length === 1;
+    const stubNow = {
+      ...stubAfter(stub, title, { before: viewing, after, isOnly }),
+      version: stub.version + 1,
+      updatedAt: at,
+    };
+    const changes = [change('stub', stub, stubNow), change('viewing', viewing, after)];
+    return [{ reply: accept('saved', records(after, stubNow)), write: { changes } }];
+  });
+}
