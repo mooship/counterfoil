@@ -12,7 +12,7 @@ Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effect
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | ![The library on a phone in the light theme: ticket stubs above the tab bar](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same library in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
 
-`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Up next, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
+`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Up next, Settings, the sheet, a title's page, what waits to be sent, a conflict and the desktop. The titles and the poster are invented.
 
 ## Tokens
 
@@ -130,6 +130,8 @@ A date says no more than is known. A poster's place keeps the catalogue's propor
 ## States
 
 `src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
+
+What is not sent yet is shown as if it were done, and says "not sent yet" in words beside it, never by colour alone. One line above every screen counts what waits and leads to its page. That page lists each change with why it waits. One that was refused offers what puts it right, then letting go of it. Where both the owner and somebody else changed the same thing, both versions are shown one above the other, under "Yours" and "In your library now", and neither is chosen in advance.
 
 ## Settings
 
