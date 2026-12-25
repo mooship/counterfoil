@@ -1,4 +1,4 @@
-import type { JobName } from '#domain/scheduled-job.ts';
+import type { JobErrorCode, JobName } from '#domain/scheduled-job.ts';
 import type { JobState, Jobs } from './ports/jobs.ts';
 import type { NewId } from './ports/new-id.ts';
 
@@ -47,19 +47,29 @@ export async function beginStep(
   return (await jobs.save(step, last?.stepId ?? null, at)) ? step : null;
 }
 
-/** Where the job is once a step has done its part, to be saved with what it did. */
+/**
+ * Where the job is once a step has done its part, to be saved with what it did. A step that
+ * did not get past the position it began at counts as one that was cut short does.
+ */
 export function completeStep(
   step: JobState,
-  made: { position: string | null; done: number; failed: number; isLast: boolean },
+  made: {
+    position: string | null;
+    done: number;
+    failed: number;
+    isLast: boolean;
+    errorCode: JobErrorCode | null;
+  },
   { newId, now }: Pick<JobPorts, 'newId' | 'now'>,
 ): JobState {
   return {
     ...step,
     stepId: newId(),
-    stepsBegun: 0,
+    stepsBegun: made.position === step.position && !made.isLast ? step.stepsBegun : 0,
     position: made.position,
     done: step.done + made.done,
     failed: step.failed + made.failed,
     finishedAt: made.isLast ? now() : null,
+    errorCode: made.errorCode ?? step.errorCode,
   };
 }

@@ -4,7 +4,12 @@ import { timestampSchema } from './record.ts';
 const jobNameSchema = z.enum(['season_refresh']);
 export type JobName = z.infer<typeof jobNameSchema>;
 
-const jobErrorCodeSchema = z.enum(['internal']);
+const jobErrorCodeSchema = z.enum([
+  /** A step broke off. */
+  'internal',
+  /** Something was left out after every step that tried it failed or was cut short. */
+  'passed_over',
+]);
 export type JobErrorCode = z.infer<typeof jobErrorCodeSchema>;
 
 const countSchema = z.int().min(0);
@@ -17,7 +22,7 @@ export const jobRunSchema = z.object({
   finishedAt: timestampSchema.nullable(),
   done: countSchema,
   failed: countSchema,
-  /** Set if a step of this run broke off, though later ones may have made up for it. */
+  /** The last trouble that this run had, though later steps may have made up for it. */
   errorCode: jobErrorCodeSchema.nullable(),
 });
 export type JobRun = z.infer<typeof jobRunSchema>;

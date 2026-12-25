@@ -160,8 +160,9 @@ describe.each(implementations)('%s', (_name, create) => {
   });
 
   describe('ongoing series', () => {
+    const askedBefore = at('2025-10-01');
     const listOngoing = async (after: string | null = null, limit = 10) =>
-      (await storage.seasons.listOngoing({ provider, after, year: 2026, limit })).map(
+      (await storage.seasons.listOngoing({ provider, after, year: 2026, askedBefore, limit })).map(
         ({ externalId }) => externalId,
       );
 
@@ -191,6 +192,26 @@ describe.each(implementations)('%s', (_name, create) => {
       expect(await listOngoing(added[2]?.title.id)).toEqual([]);
     });
 
+    test('include one that is over if it was last asked about long ago', async () => {
+      const { title } = await addSeries('1');
+      const { title: ended } = await addSeries('2', { title: { endYear: 2020 } });
+      const over = [title, ended].map((each) => ({ ...answer(each), endYear: 2020 }));
+      await refresh('2025-10-02', ...over);
+      expect(await listOngoing()).toEqual([]);
+      await refresh('2025-10-01', ...over);
+      // The end year of the title itself is the owner's, and stands.
+      expect(await listOngoing()).toEqual(['1']);
+    });
+
+    test('include one again as soon as the catalogue no longer says that it is over', async () => {
+      const { title } = await addSeries('1');
+      await refresh('2026-01-02', { ...answer(title), endYear: 2020 });
+      expect(await listOngoing()).toEqual([]);
+
+      await refresh('2026-01-03', answer(title));
+      expect(await listOngoing()).toEqual(['1']);
+    });
+
     test('are left alone once the catalogue says that they are over, unless linked anew', async () => {
       const { title } = await addSeries('1');
       const { title: later } = await addSeries('2');
@@ -199,10 +220,6 @@ describe.each(implementations)('%s', (_name, create) => {
         { ...answer(title), endYear: 2026 },
         { ...answer(later), endYear: 2027 },
       );
-      expect(await listOngoing()).toEqual(['2']);
-
-      // An answer that does not say so does not start it again.
-      await refresh('2026-01-03', answer(title));
       expect(await listOngoing()).toEqual(['2']);
 
       const relinked = { ...title, externalIds: [{ provider, externalId: '5' }] };

@@ -7,7 +7,7 @@ import {
   type CatalogueProvider,
   type CatalogueTitle,
 } from './ports/catalogue-provider.ts';
-import { refreshSeasons, SERIES_PER_STEP } from './refresh-seasons.ts';
+import { MAX_STEPS_PER_SERIES, refreshSeasons, SERIES_PER_STEP } from './refresh-seasons.ts';
 
 const { signal } = new AbortController();
 const day = 24 * 60;
@@ -168,7 +168,7 @@ describe('a run', () => {
     expect(await newSeasons()).toEqual(['Series 1: 2']);
   });
 
-  test('does not ask again about a series that is over', async () => {
+  test('asks about a series that is over again only after some months', async () => {
     await addSeries(2);
     endYears.set('1', 2025);
     await runToEnd();
@@ -176,6 +176,14 @@ describe('a run', () => {
     await runToEnd();
 
     expect(asked).toEqual(['1', '2', '2']);
+
+    // The end was a mistake, or the series was revived.
+    endYears.clear();
+    library.wait(12 * week);
+    await runToEnd();
+    library.wait(week);
+    await runToEnd();
+    expect(asked.slice(3)).toEqual(['1', '2', '1', '2']);
   });
 });
 
@@ -195,20 +203,66 @@ describe('what cannot be refreshed', () => {
   });
 
   test.each(['rate_limited', 'timed_out', 'unavailable'] as const)(
-    'leaves the rest of the step in peace if the provider is %s',
+    'waits for the next step if the provider is %s, and is then asked for again',
     async (reason) => {
       await addSeries(5);
       behaviours.set('2', reason);
 
       await step();
       expect(asked).toEqual(['1', '2']);
-      expect(await lastRun()).toMatchObject({ done: 1, failed: 1, finishedAt: null });
+      expect(await lastRun()).toMatchObject({ done: 1, failed: 0, finishedAt: null });
 
+      asked = [];
+      behaviours.delete('2');
       await runToEnd();
-      expect(asked).toEqual(names(1, 5));
-      expect(await lastRun()).toMatchObject({ done: 4, failed: 1 });
+      expect(asked).toEqual(names(2, 5));
+      expect(await lastRun()).toMatchObject({ done: 5, failed: 0, errorCode: null });
     },
   );
+
+  test('does not end the run when the provider fails among the last series', async () => {
+    await addSeries(SERIES_PER_STEP + 2);
+    behaviours.set('7', 'unavailable');
+
+    await step();
+    await step();
+    expect(asked.at(-1)).toBe('7');
+    expect(await lastRun()).toMatchObject({ done: 6, failed: 0, finishedAt: null });
+
+    behaviours.delete('7');
+    await runToEnd();
+    expect(await lastRun()).toMatchObject({ done: 7, failed: 0, finishedAt: expect.any(Date) });
+  });
+
+  test('is passed over in the end if the provider fails for it every time', async () => {
+    await addSeries(3);
+    behaviours.set('2', 'unavailable');
+
+    await runToEnd();
+
+    expect(asked.filter((name) => name === '2')).toHaveLength(1 + MAX_STEPS_PER_SERIES);
+    expect(asked.at(-1)).toBe('3');
+    expect(await lastRun()).toMatchObject({
+      done: 2,
+      failed: 1,
+      finishedAt: expect.any(Date),
+      errorCode: 'passed_over',
+    });
+  });
+
+  test('is little of the library after a day without the provider', async () => {
+    await addSeries(30);
+    for (const name of names(1, 30)) behaviours.set(name, 'unavailable');
+    for (let steps = 0; steps < 6 * 24; steps += 1) {
+      await step();
+      library.wait(10);
+    }
+    expect(await lastRun()).toMatchObject({ done: 0, failed: 20, finishedAt: null });
+
+    behaviours.clear();
+    await runToEnd();
+    expect(await lastRun()).toMatchObject({ done: 10, failed: 20 });
+  });
 });
 
 describe('a step that was cut short', () => {
@@ -218,7 +272,7 @@ describe('a step that was cut short', () => {
 
     /** What each step asked for, with whether it broke off. */
     const steps: [string, boolean][] = [];
-    for (let place = 0; place < 7; place += 1) {
+    for (let place = 0; place < 4 + MAX_STEPS_PER_SERIES; place += 1) {
       asked = [];
       const isBroken = await step().then(
         () => false,
@@ -231,16 +285,24 @@ describe('a step that was cut short', () => {
       ['1', false],
       ['2,3', true],
       ['2', false],
-      ['3', true],
-      ['3', true],
-      ['', false],
+      ...Array.from({ length: MAX_STEPS_PER_SERIES }, () => ['3', true]),
     ]);
-    expect(await lastRun()).toMatchObject({ done: 2, failed: 1 });
+    expect(await lastRun()).toMatchObject({ done: 2, failed: 0, errorCode: null });
 
+    // The code is there even though the platform may end a step before it can say anything.
     asked = [];
+    await step();
+    expect(asked).toEqual([]);
+    expect(await lastRun()).toMatchObject({ done: 2, failed: 1, errorCode: 'passed_over' });
+
     await runToEnd();
     expect(asked).toEqual(names(4, 8));
-    expect(await lastRun()).toMatchObject({ done: 7, failed: 1 });
+    expect(await lastRun()).toMatchObject({ done: 7, failed: 1, errorCode: 'passed_over' });
+
+    behaviours.clear();
+    library.wait(week);
+    await step();
+    expect(await lastRun()).toMatchObject({ errorCode: null });
   });
 });
 

@@ -31,20 +31,23 @@ type NewSeason = { title: Title; season: Season };
 export type Seasons = {
   /**
    * Series that may get new seasons: with a stub that is not dropped, linked to the
-   * provider, and not known to the title or the provider to have ended by the close of
-   * `year`. By title ID, from the one after `after`.
+   * provider, and not known to have ended by the close of `year`. What the title says of
+   * that stands, and what the provider said only if it was asked after `askedBefore`. By
+   * title ID, from the one after `after`.
    */
   listOngoing(from: {
     provider: ProviderId;
     after: string | null;
     year: number;
+    askedBefore: Date;
     limit: number;
   }): Promise<LinkedSeries[]>;
   /**
    * Saves what a step found together with where the job is, or nothing at all and answers
    * false if another step has been there since. It adds and corrects, and never removes a
-   * season or blanks a fact, unless the series is linked to another record than before. A
-   * series that has gone or lost the link in the meantime is passed over.
+   * season or blanks a fact, unless the series is linked to another record than before. Only
+   * the end year is as the last answer has it, so that a mistaken one does not stay. A series
+   * that has gone or lost the link in the meantime is passed over.
    */
   saveStep(step: RefreshStep): Promise<boolean>;
   /**

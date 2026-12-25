@@ -462,7 +462,7 @@ export const scheduledJobs = sqliteTable(
     finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
     /** The last thing dealt with, after which the next step goes on. */
     position: text('position'),
-    /** Steps begun since one was last completed, so more than one if a step was cut short. */
+    /** Steps begun since the position last moved, so more than one if a step got nowhere. */
     stepsBegun: integer('steps_begun').notNull(),
     done: integer('done').notNull(),
     failed: integer('failed').notNull(),

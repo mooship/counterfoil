@@ -22,6 +22,8 @@ export type SeasonsOfSeries = {
   link: ExternalId;
   /** When they were first asked for. */
   createdAt: Date;
+  /** When they were last asked for. */
+  updatedAt: Date;
   endYear: number | null;
   seasons: readonly (Season & { id: string; createdAt: Date })[];
 };

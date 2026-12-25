@@ -316,7 +316,13 @@ async function refresh(
   const seen = isLate ? 'another' : stepId;
   return {
     isSaved: await seasons.saveStep({ provider, refreshed, job: next, seen, now }),
-    ongoing: await seasons.listOngoing({ provider, after: null, year: 2026, limit: 5 }),
+    ongoing: await seasons.listOngoing({
+      provider,
+      after: null,
+      year: 2026,
+      askedBefore: new Date(Date.UTC(2026, 11, 24 + place)),
+      limit: 5,
+    }),
   };
 }
 
@@ -340,7 +346,13 @@ async function everythingIn(
       await seasons.listNew({ includeDropped: false }, page),
       await seasons.listNew({ includeDropped: true }, { limit: 1 }),
     ].map(({ items, next }) => ({ items, end: next?.sortedBy })),
-    ongoing: await seasons.listOngoing({ provider: 'tvmaze', after: null, year: 2026, limit: 100 }),
+    ongoing: await seasons.listOngoing({
+      provider: 'tvmaze',
+      after: null,
+      year: 2026,
+      askedBefore: new Date(Date.UTC(2026, 11, 27)),
+      limit: 100,
+    }),
     jobs: await jobs.listRuns(),
     changes: changes.toReversed().map(({ writeId, ...change }) => [numbered(writeId), change]),
   };

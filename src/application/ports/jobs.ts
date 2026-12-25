@@ -6,7 +6,7 @@ export type JobState = JobRun & {
   stepId: string;
   /** The last thing dealt with, and null at the start of a run. */
   position: string | null;
-  /** Steps begun since one was last completed, so more than one if a step was cut short. */
+  /** Steps begun since the position last moved, so more than one if a step got nowhere. */
   stepsBegun: number;
 };
 

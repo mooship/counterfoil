@@ -421,16 +421,16 @@ interface CatalogueProvider {
 
 ### 6.4 New seasons
 
-A weekly scheduled job refreshes series in the library that have not ended, skipping dropped ones. It works through them in small batches, within the provider's rate limit and the platform's per-run limits, and resumes where it stopped. A failed refresh never removes known data, and neither does an answer that gives less than before. New seasons appear in Up next and through `list_new_seasons`; there are no push notifications in v1.
+A weekly scheduled job refreshes series in the library that have not ended, skipping dropped ones. It works through them in small batches, within the provider's rate limit and the platform's per-run limits, and resumes where it stopped. A failed refresh never removes known data, and neither does an answer that gives fewer seasons, or less about them, than before. New seasons appear in Up next and through `list_new_seasons`; there are no push notifications in v1.
 
 - One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads one row. A run of 2,000 series takes about three days.
-- A step is written down before it starts. After one that was cut short, the next asks about one series, and passes it over if that is cut short too.
-- The run stores when it started and finished, how many series were refreshed and how many failed, and a code if a step broke off. It stores no names.
+- A step is written down before it starts. After one that got nowhere, because it was cut short or because the provider was down or busy, the next asks about that one series again. After six such steps in a row the series is passed over until the next run, so an outage of a day costs some twenty series, and one bad series costs an hour.
+- The run stores when it started and finished, how many series were refreshed and how many failed, and a code if a step broke off or a series was passed over. It stores no names.
 - A season is **new** if its number is above the highest season that the owner has watched, and it premiered, or will, after the day that the owner first watched that highest season. Watching an older season again, or a special, changes nothing. Specials (season 0) are never listed, and a series of which only specials were watched has no new seasons.
 - A season that had already premiered when the owner first watched the one before is not listed, because it was there to go on with.
 - A viewing with an inexact date counts as late as it can have been, and never later than the day it was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
 - A series that is linked to another record gets that record's seasons in place of the old ones.
-- The end year that a catalogue gives is kept beside the seasons, and the title's own is left as the owner has it.
+- The end year that a catalogue gives is kept beside the seasons, and the title's own is left as the owner has it. A series that the catalogue says is over is asked about again after twelve weeks, and an answer without an end year clears it, so that a mistake does not last.
 
 ### 6.5 Images
 

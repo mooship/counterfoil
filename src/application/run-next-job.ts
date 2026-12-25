@@ -1,4 +1,4 @@
-import type { JobErrorCode, JobName } from '#domain/scheduled-job.ts';
+import type { JobName } from '#domain/scheduled-job.ts';
 import type { Jobs } from './ports/jobs.ts';
 
 export type ScheduledJob = {
@@ -15,8 +15,8 @@ export type ScheduledJob = {
 export async function runNextJob(
   scheduled: readonly ScheduledJob[],
   { jobs, now }: { jobs: Jobs; now: () => Date },
-): Promise<JobErrorCode | null> {
-  let errorCode: JobErrorCode | null = null;
+): Promise<'internal' | null> {
+  let errorCode: 'internal' | null = null;
   for (const { name, step } of scheduled) {
     try {
       if (await step()) break;

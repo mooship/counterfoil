@@ -64,7 +64,7 @@ function saveSeries({ provider, refreshed, job, now }: RefreshStep, newId: NewId
         item.value ->> 'endYear', ${at}, ${at}
       from json_each(${series}) as item where ${counts}
       on conflict (title_id) do update
-      set end_year = coalesce(excluded.end_year, end_year), updated_at = excluded.updated_at`,
+      set end_year = excluded.end_year, updated_at = excluded.updated_at`,
     sql`insert into seasons
         (id, title_id, number, name, episode_count, premiered_on, created_at, updated_at)
       select item.value ->> 'id', item.value ->> 'titleId', item.value ->> 'number',
@@ -87,7 +87,7 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
   const dialect = new SQLiteSyncDialect();
   const prepare = ({ sql: text, params }: Query) => d1.prepare(text).bind(...params);
   return withSafeErrors<Seasons>({
-    listOngoing({ provider, after, year, limit }) {
+    listOngoing({ provider, after, year, askedBefore, limit }) {
       return db.all<LinkedSeries>(sql`
         select titles.id as titleId, link.external_id as externalId
         from titles
@@ -105,7 +105,8 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
             select 1 from stubs where stubs.title_id = titles.id and stubs.status <> 'dropped'
           )
           and coalesce(titles.end_year > ${year}, 1)
-          and coalesce(season_refreshes.end_year > ${year}, 1)
+          and (coalesce(season_refreshes.end_year > ${year}, 1)
+            or season_refreshes.updated_at <= ${askedBefore.getTime()})
         order by titles.id limit ${limit}`);
     },
 

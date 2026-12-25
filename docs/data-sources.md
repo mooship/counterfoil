@@ -119,8 +119,9 @@ keeps its own answers for an hour, so a change can take that long to show.
 
 The weekly refresh of seasons asks about five series every ten minutes, one after another. With
 every attempt repeated, that is 15 requests. If TVmaze is down or busy, it leaves the rest for ten
-minutes later. The series it had just asked about counts as failed, and is asked about again in the
-next week's run.
+minutes later, beginning with the series it had just asked about. A series that gets no answer in
+six steps in a row counts as failed, and is asked about again in the next week's run. A record with
+another ID than the one asked for is refused.
 
 ### Endpoints
 
@@ -142,11 +143,14 @@ shows. The app is to fetch them through its own proxy (SPEC.md 6.5).
 - Specials are not seasons, and are left out.
 - A language that is not in the list in `tvmaze-language.ts` is left unknown.
 - Other names for a series are not read.
-- Once TVmaze or the title says that a series has ended, it is not asked about again, so a series
-  that is revived is not noticed.
+- A series that has ended by the title's own end year is not asked about, so one that is revived is
+  not noticed until the owner changes that year. One that has ended only by TVmaze's word is asked
+  about every twelve weeks.
+- A season's premiere date before 1900 or more than ten years ahead is taken as unknown, and no more
+  than 100 seasons are read.
 - Seasons that TVmaze renumbers or withdraws stay as they were, beside the new ones.
 - Seasons are stored by the weekly run only, so a series that was just linked has none for up to a
-  week, and one that had ended by then never gets any.
+  week, and one whose title has an end year by then never gets any.
 
 ## Two catalogues, one title
 

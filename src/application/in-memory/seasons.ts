@@ -51,7 +51,8 @@ function merged(
   return {
     link,
     createdAt: kept?.createdAt ?? now,
-    endYear: endYear ?? kept?.endYear ?? null,
+    updatedAt: now,
+    endYear,
     seasons: [...byNumber.values()],
   };
 }
@@ -79,7 +80,7 @@ export function createInMemoryJobs({ read, write }: Store): Jobs {
 
 export function createInMemorySeasons({ read, write }: Store, newId: NewId): Seasons {
   return {
-    async listOngoing({ provider, after, year, limit }) {
+    async listOngoing({ provider, after, year, askedBefore, limit }) {
       const state = read();
       const isOver = (endYear: number | null | undefined) =>
         typeof endYear === 'number' && endYear <= year;
@@ -95,7 +96,7 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
           if (!link || (after !== null && title.id <= after)) return [];
           const known = state.seasons.get(title.id);
           const isSame = known && externalIdKey(known.link) === externalIdKey(link);
-          if (isSame && isOver(known.endYear)) return [];
+          if (isSame && isOver(known.endYear) && known.updatedAt > askedBefore) return [];
           return [{ titleId: title.id, externalId: link.externalId }];
         })
         .sort((one, other) => (one.titleId < other.titleId ? -1 : 1))

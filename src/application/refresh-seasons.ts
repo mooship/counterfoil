@@ -7,9 +7,18 @@ import { beginStep, completeStep, type JobPorts } from './weekly-run.ts';
 export const SERIES_PER_STEP = 5;
 
 /**
+ * How many steps in a row may get nowhere with a series, whether the provider was down or
+ * the step was cut short, before it is passed over until the next run. At six steps an hour,
+ * a day without the provider costs some twenty series, and one bad series costs an hour.
+ */
+export const MAX_STEPS_PER_SERIES = 6;
+
+/** How long a series is left alone once the provider says that it is over, as that may be wrong. */
+const REST_MILLISECONDS = 12 * 7 * 24 * 60 * 60 * 1000;
+
+/**
  * Asks for one series after another, as the rate limit is shared with everyone at the same
- * address. If the provider is down or busy, the rest is left for the next step. The one that
- * was asked for counts as failed even so, as it may be what the provider cannot answer.
+ * address. If the provider is down or busy, this one and the rest are left for the next step.
  */
 async function askInTurn(
   series: readonly LinkedSeries[],
@@ -17,17 +26,17 @@ async function askInTurn(
   signal: AbortSignal,
 ) {
   const refreshed: RefreshedSeries[] = [];
-  let asked = 0;
+  let passed = 0;
   for (const { titleId, externalId } of series) {
-    asked += 1;
     const answer = await askCatalogue(() => catalogue.getTitle(externalId, signal));
+    if (!answer.ok && answer.reason !== 'bad_response') break;
+    passed += 1;
     if (answer.ok && answer.value) {
       const { endYear, seasons } = answer.value;
       refreshed.push({ titleId, externalId, endYear, seasons });
     }
-    if (!answer.ok && answer.reason !== 'bad_response') break;
   }
-  return { refreshed, passed: series.slice(0, asked) };
+  return { refreshed, passed: series.slice(0, passed) };
 }
 
 /**
@@ -42,19 +51,20 @@ export async function refreshSeasons(
   const step = await beginStep(ports, 'season_refresh');
   if (!step) return false;
 
-  // After a step that was cut short, one series at a time finds the one that did it, if any.
-  // If that is cut short as well, the series is passed over without being asked for.
+  // After a step that got nowhere, one series at a time finds the one that did it, if any.
+  // In the end it is passed over without being asked for, as asking may be what ends a step.
   const limit = step.stepsBegun === 1 ? SERIES_PER_STEP : 1;
   const series = await seasons.listOngoing({
     provider: catalogue.id,
     after: step.position,
     year: now().getUTCFullYear(),
+    askedBefore: new Date(now().getTime() - REST_MILLISECONDS),
     limit,
   });
-  const { refreshed, passed } =
-    step.stepsBegun > 2
-      ? { refreshed: [], passed: series }
-      : await askInTurn(series, catalogue, signal);
+  const isPassedOver = step.stepsBegun > MAX_STEPS_PER_SERIES && series.length > 0;
+  const { refreshed, passed } = isPassedOver
+    ? { refreshed: [], passed: series }
+    : await askInTurn(series, catalogue, signal);
 
   const job = completeStep(
     step,
@@ -63,6 +73,7 @@ export async function refreshSeasons(
       done: refreshed.length,
       failed: passed.length - refreshed.length,
       isLast: series.length < limit && passed.length === series.length,
+      errorCode: isPassedOver ? 'passed_over' : null,
     },
     ports,
   );
