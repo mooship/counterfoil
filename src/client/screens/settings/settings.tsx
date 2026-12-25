@@ -14,6 +14,9 @@ import { leaveHere } from './leave.ts';
 import { loadTimeZone } from './load-time-zone.ts';
 import * as styles from './settings.css.ts';
 
+// For the routes of the pages under this one, which reach them by way of this file.
+export { loadScreens } from './load-time-zone.ts';
+
 const themeLabels = { system: m.theme_system, light: m.theme_light, dark: m.theme_dark };
 
 const sections = [

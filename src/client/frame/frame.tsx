@@ -18,12 +18,19 @@ import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
-import { ListTabContext, PageFrameContext, ShownPathContext } from './page-context.ts';
+import {
+  ListTabContext,
+  PageFrameContext,
+  type Saved,
+  SavedContext,
+  ShownPathContext,
+} from './page-context.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
+import { SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
 import { mayReload } from './use-fetched.ts';
-import { useHasPanes } from './use-is-wide.ts';
+import { useHasPanes } from './use-has-panes.ts';
 import { whenIdle } from './when-idle.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
@@ -39,16 +46,13 @@ export function Frame({
   entries: number;
   entranceRef: RefObject<boolean>;
 }) {
-  const pathname = useRouterState({ select: ({ location }) => location.pathname });
+  const router = useRouter();
   // Deferred, so that React renders a change of page as a transition. That is what
   // `<ViewTransition>` answers to, and the router's own store cannot be read in one.
-  // A page that is not a tab is what the router has matched.
-  const router = useRouter();
   const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
   // The path is that of the match, which comes after the address while code is being fetched.
   // Until then the page that was left stays, and nothing is taken for missing.
-  const deferredPathname = useDeferredValue(pathname);
-  const path = match?.pathname ?? deferredPathname;
+  const path = match?.pathname ?? router.state.location.pathname;
   const from = useDeferredValue(useRouterState({ select: ({ location }) => location.state.from }));
   const tab = tabs.find((each) => each.path === path);
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
@@ -68,29 +72,45 @@ export function Frame({
   const name = tab?.name() ?? otherName?.() ?? m.missing_title();
   useKeptPlaces(current?.path ?? path, current !== undefined);
   const awaitedRef = useArrival(path, name, tab !== undefined, hasPanes, entranceRef);
+  const [saved, setSaved] = useState<(Saved & { number: number }) | null>(null);
+  const say = (next: Saved) => setSaved((last) => ({ ...next, number: (last?.number ?? 0) + 1 }));
 
   return (
     <div className={styles.frame}>
-      <nav className={styles.nav} aria-label={m.tabs_label()}>
-        <p className={styles.wordmark}>{m.app_name()}</p>
-        {/* Filled by the service worker's code, which is fetched later. */}
-        <div id="update" role="status" />
-        <ul className={styles.tabs}>
-          {tabs.map((each) => (
-            <li key={each.path}>
-              <Link
-                to={each.path}
-                className={styles.tab}
-                activeOptions={{ exact: true }}
-                // Marked, though not the page: what is open was opened from it, or is under it.
-                {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
-              >
-                {each.name()}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {/* What is at the foot of a phone, before the page so that it is soon got to. */}
+      <div className={styles.foot}>
+        <SavedMessage saved={saved} onDone={() => setSaved(null)} />
+        <nav className={styles.nav} aria-label={m.tabs_label()}>
+          <p className={styles.wordmark}>{m.app_name()}</p>
+          {/* Filled by the service worker's code, which is fetched later. */}
+          <div id="update" role="status" />
+          <ul className={styles.tabs}>
+            {tabs.map((each) => (
+              <li key={each.path}>
+                <Link
+                  to={each.path}
+                  className={styles.tab}
+                  activeOptions={{ exact: true }}
+                  // What it opens with is fetched once it is reached for, and not before.
+                  onPointerDown={each.prepare}
+                  onPointerEnter={each.prepare}
+                  onFocus={each.prepare}
+                  onClick={(event) => {
+                    if (each !== tab || !each.again) return;
+                    // Or the link would go to where it is, and close what this opens.
+                    event.preventDefault();
+                    each.again();
+                  }}
+                  // Marked, though not the page: what is open was opened from it, or is under it.
+                  {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
+                >
+                  {each.name()}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
       <main className={beside ? styles.split : styles.main}>
         <OfflineNotice />
         {beside && (
@@ -105,46 +125,48 @@ export function Frame({
             {m.skip_to_title()}
           </a>
         )}
-        <ShownPathContext value={path}>
-          {opened.map((each) => (
-            <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
-              <ViewTransition default="none" enter="auto" exit="auto">
-                <Page path={each.path} name={each.name()} entries={entries}>
-                  <ListTabContext value={each.path}>
-                    <each.Screen />
-                  </ListTabContext>
-                  <FetchAhead tabs={tabs} />
-                </Page>
-              </ViewTransition>
-            </Activity>
-          ))}
-          {!tab && (
-            <Page
-              key={path}
-              path={path}
-              name={name}
-              above={above}
-              entries={entries}
-              isBeside={beside !== undefined}
-              awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
-            >
-              {Other ? (
-                <>
-                  <Other params={match?.params as Record<string, string>} />
-                  <FetchAhead tabs={tabs} />
-                </>
-              ) : (
-                <div className={styles.ticket}>
-                  <BlankStub>
-                    <Link to="/" className={styles.link}>
-                      {m.missing_back()}
-                    </Link>
-                  </BlankStub>
-                </div>
-              )}
-            </Page>
-          )}
-        </ShownPathContext>
+        <SavedContext value={say}>
+          <ShownPathContext value={path}>
+            {opened.map((each) => (
+              <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
+                <ViewTransition default="none" enter="auto" exit="auto">
+                  <Page path={each.path} name={each.name()} entries={entries}>
+                    <ListTabContext value={each.path}>
+                      <each.Screen />
+                    </ListTabContext>
+                    <WorkerStart />
+                  </Page>
+                </ViewTransition>
+              </Activity>
+            ))}
+            {!tab && (
+              <Page
+                key={path}
+                path={path}
+                name={name}
+                above={above}
+                entries={entries}
+                isBeside={beside !== undefined}
+                awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
+              >
+                {Other ? (
+                  <>
+                    <Other params={match?.params as Record<string, string>} />
+                    <WorkerStart />
+                  </>
+                ) : (
+                  <div className={styles.ticket}>
+                    <BlankStub>
+                      <Link to="/" className={styles.link}>
+                        {m.missing_back()}
+                      </Link>
+                    </BlankStub>
+                  </div>
+                )}
+              </Page>
+            )}
+          </ShownPathContext>
+        </SavedContext>
       </main>
     </div>
   );
@@ -326,19 +348,10 @@ function startWorker() {
 }
 
 /**
- * Fetches the code of every tab once the screen beside it has something to show. Until then
- * React runs no effect here, so nothing competes with what the owner is waiting for.
+ * Registers the worker once the screen beside it has something to show, and the browser has
+ * nothing else to do. Until then React runs no effect here. Installing fetches the whole app.
  */
-function FetchAhead({ tabs }: { tabs: readonly Tab[] }) {
-  useEffect(
-    () =>
-      whenIdle(() => {
-        // Installing fetches the whole app, so it waits until the tabs' files have settled and
-        // the browser is idle again. A failure here is met, and said, when the tab is opened.
-        Promise.allSettled(tabs.map((tab) => tab.load?.())).then(() => whenIdle(startWorker));
-      }),
-    [tabs],
-  );
-
+function WorkerStart() {
+  useEffect(() => whenIdle(startWorker), []);
   return null;
 }

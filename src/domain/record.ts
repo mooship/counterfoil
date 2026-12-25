@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_REACTION_LENGTH } from './bounds.ts';
 import { withoutInvisible } from './invisible.ts';
 
 export const idSchema = z.uuidv7();
@@ -56,7 +57,7 @@ export function proseSchema(maxLength: number) {
   return rawTextSchema(maxLength).overwrite(cleaned).trim().min(1).max(maxLength);
 }
 
-export const reactionSchema = proseSchema(4000);
+export const reactionSchema = proseSchema(MAX_REACTION_LENGTH);
 
 export const MAX_NAMES_IN_SET = 20;
 

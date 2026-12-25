@@ -12,7 +12,7 @@ Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effect
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | ![The library on a phone in the light theme: ticket stubs above the tab bar](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same library in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
 
-`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
+`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Up next, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
 
 ## Tokens
 
@@ -55,6 +55,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `SelectField` | One of many, in the device's own list                                                                                 |
 | `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                       |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
+| `TextArea`    | Words of any length, such as a reaction. It grows with them                                                           |
 | `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
 | `CheckGroup`  | Any number of a few short choices                                                                                     |
 | `Chips`       | What is narrowing a list, each part of which can be taken away                                                        |
@@ -86,6 +87,7 @@ A long list is shown as a grid of stubs or as a list of rows, and the choice is 
 Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`, unless its page asks to, as a title's does, where the name is printed on the ticket.
 
 - The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is filled with `ink` and lettered in `bg`, so that it cannot be taken for the focus ring, which is drawn clear of the fill. Content stops growing at `size.content`.
+- The code of a tab is fetched when it is reached for, by pointer or focus on its link, or opened. Nothing is fetched ahead by the clock, so that the first screen carries only its own.
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
 - A page that belongs to a tab has a link back to it above its heading, because an installed app shows no Back button. The tab stays the current one.
@@ -104,6 +106,20 @@ The bar above the app takes the theme's `bg`, also when a theme is chosen over t
 | Home screen icon                                                                         | Update ready                                                                     | Install steps                                                                           |
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | ![The icon at 180 and 60 pixels on a light and a dark ground](docs/screenshots/icon.png) | ![Update ready above the tabs](docs/screenshots/iphone-16-plus-update-light.png) | ![The steps to install, in Settings](docs/screenshots/iphone-16-plus-install-light.png) |
+
+## Up next
+
+New seasons as rows, then the watchlist as tickets, then what Claude suggested. Each keeps its heading while it is asked for, and says on a blank stub when it has nothing. The watchlist shows six tickets and offers the rest, and its tickets carry no status. A suggestion is a stacked row with its counterfoil under it: the reason, and two answers of equal weight. Each list waits and fails on its own, but the two below new seasons are not drawn until those have answered, or for a moment at most, so that nothing is pushed down. An answered card leaves at once, comes back if saving fails, and passes the focus to the next one.
+
+## Saved, with Undo
+
+A change made in the app is sent with `useWrite`, which gives it a key and reads the library again, and is said with `useSaved`: a strip torn along its top, at the foot of the screen, with Undo. It is announced without taking the focus, stays for 15 seconds, and longer while it holds the focus or the pointer.
+
+## The log form
+
+One form adds a title, logs a viewing and corrects one, in a sheet. The title comes first: what the library has at once, then what the catalogues answer under their own heading, then adding it by hand. Once chosen it is a stub, or a blank ticket if the library does not have it yet, and only then do the other fields show, so that the choice and Save are close together. Save stays at the bottom of the sheet, under a thumb. With something typed, closing or Back asks once, in place of Save.
+
+The Add tab opens the form, and keeps what was just saved on its page, where its stub tears. From a title's page the form is filled in, and the stub tears when the sheet has gone.
 
 ## The title page
 

@@ -1,0 +1,658 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useRef, useState } from 'react';
+import { todayIn } from '#domain/day.ts';
+import type { Status } from '#domain/status.ts';
+import type { StubColour } from '#domain/stub-colour.ts';
+import { stubColourFor } from '#domain/stub-colour.ts';
+import { Button } from '../../components/button.tsx';
+import { Segmented } from '../../components/segmented.tsx';
+import { Sheet } from '../../components/sheet.tsx';
+import { useSaved } from '../../frame/page-context.ts';
+import { formatNumber } from '../../i18n/locale.ts';
+import { m } from '../../paraglide/messages.js';
+import { api } from '../../server/api.ts';
+import { type TitleEntry, titleQuery } from '../../server/queries.ts';
+import { preferencesQuery } from '../../server/settings.ts';
+import { isUndecided, useWrite } from '../../server/write.ts';
+import { useAttempt } from '../../sign-in/use-attempt.ts';
+import { Problem, Waiting } from '../../states/states.tsx';
+import { nextSeason } from '../title-data.ts';
+import { ByHand, Question, Ticket, ViewingFields } from './fields.tsx';
+import * as styles from './log.css.ts';
+import { addTitle, type NewTitle, refused } from './save.ts';
+import { TitleSearch } from './title-search.tsx';
+import { useGuard } from './use-guard.ts';
+import {
+  blank,
+  type Chosen,
+  changesTo,
+  dateOf,
+  detailsOfChosen,
+  kindOf,
+  libraryTitle,
+  type Missing,
+  matchTitle,
+  missingIn,
+  nameOf,
+  typedOver,
+  type Values,
+  valuesOf,
+} from './values.ts';
+// Fetched with the form, so that what it saves can be taken back without fetching more.
+import '../../frame/saved-actions.tsx';
+
+/** What the form was opened for. */
+export type LogRequest = {
+  /** A new one for each opening, so that the form starts again. */
+  number: number;
+} & (
+  | { mode: 'add' }
+  | { mode: 'log'; titleId: string }
+  | { mode: 'edit'; titleId: string; viewingId: string }
+);
+
+/** What became of it, for the screen that the form was opened on. */
+export type Logged = {
+  what: 'logged' | 'wanted' | 'edited' | 'deleted';
+  titleId: string;
+  name: string;
+  details: string;
+  status: Status;
+  rating: number | null;
+  colour: StubColour;
+  wasWatched: boolean;
+};
+
+type SheetState = { open: boolean; onOpenChange: (open: boolean) => void };
+
+type Props = {
+  sheet: SheetState;
+  onSaved?: ((logged: Logged) => void) | undefined;
+  /** What was last saved has been taken back. */
+  onUndone?: (() => void) | undefined;
+  returnFocus?: (() => HTMLElement | null) | undefined;
+};
+
+/** The one form for adding a title, logging a viewing and correcting one. */
+export function LogSheet({ request, ...props }: Props & { request: LogRequest | undefined }) {
+  return request ? <Opened key={request.number} request={request} {...props} /> : null;
+}
+
+/** A title that is known already is read first, as the form starts from what is there. */
+function Opened({ request, ...props }: Props & { request: LogRequest }) {
+  const titleId = request.mode === 'add' ? '' : request.titleId;
+  const entry = useQuery({ ...titleQuery(titleId), enabled: props.sheet.open && titleId !== '' });
+  // Which day it is goes by it, and a viewing to correct is shown by that day.
+  const preferences = useQuery({ ...preferencesQuery, enabled: props.sheet.open });
+  const zone = preferences.data?.timeZone;
+
+  const isUnread = request.mode !== 'add' && !entry.data;
+  const isUndated = request.mode === 'edit' && !zone;
+  if (isUnread || isUndated) {
+    const error = entry.error ?? (isUndated ? preferences.error : null);
+    return (
+      <Sheet {...props.sheet} title={headingOf(request)} closeLabel={m.close()}>
+        {error ? (
+          <Problem
+            message={error.message}
+            action={m.try_again()}
+            onAction={() => {
+              entry.refetch();
+              preferences.refetch();
+            }}
+          />
+        ) : (
+          <Waiting />
+        )}
+      </Sheet>
+    );
+  }
+  return <Form request={request} start={entry.data} zone={zone} {...props} />;
+}
+
+const headingOf = ({ mode }: LogRequest) =>
+  ({ add: m.add_heading, log: m.log_heading, edit: m.edit_heading })[mode]();
+
+/** The stub as it was when its values were read, which a change elsewhere must not get past. */
+const seenIn = (entry: TitleEntry | undefined) =>
+  entry?.stub && { id: entry.stub.id, version: entry.stub.version, rating: entry.stub.rating };
+
+/** Said when the title could not be added, because the library seems to have it. */
+type Clash = { titleId: string; isDifferent: boolean };
+
+type Added = { titleId: string; name: string; writeId: string | null };
+
+type Viewings = Parameters<typeof api.viewings.$post>[0]['json'];
+
+/** A viewing that was sent and not answered, so that the server may or may not have it. */
+type Sent = {
+  stamp: string;
+  values: Values;
+  json: Viewings;
+  /** Filled in once it is known to have been saved. */
+  saved?: Saving;
+};
+
+type Saving = {
+  viewingId: string;
+  stub: { id: string; version: number; status: Status; rating: number | null };
+  writeId: string | null;
+};
+
+const stampOf = (titleId: string, values: Values) => JSON.stringify([titleId, values]);
+
+/** The first field as it is read, and of a set of choices the one that is made. */
+function firstField(root: HTMLElement | null): HTMLElement | null {
+  const first = root?.querySelector<HTMLInputElement>('select, input, textarea');
+  if (first?.type !== 'radio') return first ?? null;
+  return root?.querySelector<HTMLElement>(`input[name="${first.name}"]:checked`) ?? first;
+}
+
+function Form({
+  request,
+  start,
+  zone,
+  sheet,
+  onSaved,
+  onUndone,
+  returnFocus,
+}: Props & { request: LogRequest; start: TitleEntry | undefined; zone: string | undefined }) {
+  const viewing =
+    request.mode === 'edit'
+      ? start?.viewings.find(({ id }) => id === request.viewingId)
+      : undefined;
+  const [initial, setInitial] = useState<Values>(() =>
+    viewing && zone ? valuesOf(viewing, zone) : blank,
+  );
+  const [seen, setSeen] = useState(() => seenIn(start));
+  const [first] = useState<Chosen | null>(() => (start ? libraryTitle(start) : null));
+  const [chosen, setChosen] = useState(first);
+  const [values, setValues] = useState(initial);
+  const [text, setText] = useState('');
+  const [missing, setMissing] = useState<Missing>();
+  const [clash, setClash] = useState<Clash>();
+  const [isDifferent, setIsDifferent] = useState(false);
+  /** The title that was added on the way, for as long as nothing is logged of it. */
+  const [added, setAdded] = useState<Added>();
+  /** A viewing as it was first sent, to be sent again as it was until it is answered. */
+  const sent = useRef<Sent>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const wantsFocus = useRef(false);
+  const lastFocus = useRef<HTMLElement>(null);
+  const client = useQueryClient();
+  const write = useWrite();
+  const writeBack = useWrite();
+  const say = useSaved();
+  const { failure, isPending, attempt, clear } = useAttempt();
+
+  const titleId = chosen?.source === 'library' ? chosen.titleId : '';
+  const entry = useQuery({ ...titleQuery(titleId), enabled: sheet.open && titleId !== '' }).data;
+  const isDirty =
+    JSON.stringify(values) !== JSON.stringify(initial) ||
+    (request.mode === 'add' && (chosen !== null || text.trim() !== ''));
+
+  const logViewing = (json: Viewings) =>
+    write(json, (header) => api.viewings.$post({ json, header }));
+
+  /** What became of a viewing that was not answered, by sending it again as it was. */
+  async function findOut(first: Sent) {
+    if (first.saved) return { saved: first.saved };
+    const answer = await logViewing(first.json);
+    if (!answer.ok) return { error: answer.error };
+    const [item] = answer.value.items;
+    const viewing = item?.records.find((each) => each.entity === 'viewing')?.record;
+    const stub = item?.records.find((each) => each.entity === 'stub')?.record;
+    if (!item || !viewing || !stub) throw new Error('A logged viewing comes back');
+    first.saved = { viewingId: viewing.id, stub, writeId: item.writeId };
+    return { saved: first.saved };
+  }
+
+  function undoTitle({ writeId, name }: Added) {
+    // None for a repeat of a write that had already been taken back.
+    if (writeId === null) return;
+    const json = { writeId };
+    writeBack(json, (header) => api.changes.undo.$post({ json, header })).then((answer) => {
+      if (!answer.ok) say({ message: m.added_only({ name }), writeIds: [writeId] });
+    });
+  }
+
+  /**
+   * The form is being left, or turned to another title. A viewing that may have been saved is
+   * found out about and said, and a title that was added for nothing is taken back.
+   */
+  async function leaveBehind(first: Sent, name: string, title: Added | undefined) {
+    const addedBy = [title?.writeId].filter((id) => typeof id === 'string');
+    const { saved, error } = await findOut(first);
+    if (saved) {
+      const writeIds = [saved.writeId, ...addedBy].filter((id) => typeof id === 'string');
+      say({ message: m.said_logged({ name }), writeIds });
+    } else if (isUndecided(error)) {
+      say({ message: m.maybe_logged({ name }), writeIds: addedBy });
+    } else if (title) undoTitle(title);
+  }
+
+  function takeBack() {
+    // What is on its way says for itself how it ends.
+    if (isPending) return;
+    const first = sent.current;
+    sent.current = null;
+    setAdded(undefined);
+    if (first && chosen) void leaveBehind(first, nameOf(chosen), added);
+    else if (added) undoTitle(added);
+  }
+
+  const guard = useGuard(sheet, isDirty, takeBack);
+
+  const set = (change: Partial<Values>) => {
+    setValues((now) => ({ ...now, ...change }));
+    setMissing(undefined);
+  };
+
+  function choose(next: Chosen | null) {
+    // What had focus goes with the choice, so what comes in its place takes it.
+    wantsFocus.current = true;
+    takeBack();
+    clear();
+    setIsDifferent(false);
+    setChosen(next);
+    setClash(undefined);
+    set({ season: null });
+  }
+
+  function arrived(node: HTMLDivElement | null) {
+    body.current = node;
+    if (!node || !wantsFocus.current) return;
+    wantsFocus.current = false;
+    firstField(node)?.focus({ preventScroll: true });
+  }
+
+  async function add(title: NewTitle, different: boolean): Promise<Added> {
+    const answer = await addTitle(write, title, different);
+    if (!answer.ok) {
+      const { error } = answer;
+      const there =
+        'current' in error ? error.current.find((each) => each.entity === 'title') : null;
+      if (there) {
+        setClash({
+          titleId: there.record.id,
+          isDifferent: (error as { code: string }).code === 'title_exists',
+        });
+      }
+      throw refused(error);
+    }
+    const made = answer.value.records.find((each) => each.entity === 'title');
+    if (!made) throw new Error('An added title comes back');
+    const now = { titleId: made.record.id, name: nameOf(title), writeId: answer.value.writeId };
+    setAdded(now);
+    // From here on it is the library's, so that trying again does not add it twice.
+    setChosen(libraryTitle({ title: made.record, stub: null }));
+    return now;
+  }
+
+  const timeZone = async () => (await client.ensureQueryData(preferencesQuery)).timeZone;
+
+  function finish(
+    logged: Omit<Logged, 'name' | 'details' | 'colour' | 'wasWatched'>,
+    message: string,
+    writes: (string | null)[],
+    title: Chosen,
+    before: Added | undefined = added,
+  ) {
+    const writeIds = [...writes, before?.writeId].filter((id) => typeof id === 'string');
+    sent.current = null;
+    say({ message, writeIds, ...(onUndone && { onUndone }) });
+    setAdded(undefined);
+    guard.leave();
+    onSaved?.({
+      ...logged,
+      name: nameOf(title),
+      details: detailsOfChosen(title),
+      colour: entry?.stub?.colour ?? stubColourFor(logged.titleId),
+      wasWatched: title.source === 'library' && title.status === 'watched',
+    });
+  }
+
+  /** After a change elsewhere: what is there now, under what was typed here. */
+  async function reread() {
+    const fresh = await client.fetchQuery({ ...titleQuery(titleId), staleTime: 0 });
+    setSeen(seenIn(fresh));
+    const there = fresh.viewings.find((each) => each.id === viewing?.id);
+    if (!there) return;
+    const next = valuesOf(there, await timeZone());
+    setValues((typed) => typedOver(initial, typed, next));
+    setInitial(next);
+  }
+
+  async function refuse(error: unknown): Promise<never> {
+    if ((error as { code: string }).code === 'conflict') await reread();
+    throw refused(error);
+  }
+
+  async function correct(title: Chosen, viewingId: string) {
+    const zoneNow = await timeZone();
+    const changes = changesTo(initial, values, zoneNow);
+    if (Object.keys(changes).length === 0 || !seen) return guard.leave();
+    const json = { viewingId, seen: { id: seen.id, version: seen.version }, ...changes };
+    const answer = await write(json, (header) => api.viewings.$patch({ json, header }));
+    if (!answer.ok) return refuse(answer.error);
+    const stub = answer.value.records.find((each) => each.entity === 'stub')?.record;
+    const name = nameOf(title);
+    const rating = stub?.rating ?? null;
+    // A film's rating can follow the viewing's, and nothing is changed without saying.
+    const message =
+      kindOf(title) !== 'film' || rating === seen.rating
+        ? m.said_edited({ name })
+        : rating === null
+          ? m.said_edited_unrated({ name })
+          : m.said_edited_rated({ name, rating: formatNumber(rating) });
+    finish(
+      { what: 'edited', titleId, status: stub?.status ?? 'watched', rating },
+      message,
+      [answer.value.writeId],
+      title,
+    );
+  }
+
+  /**
+   * The form has changed since a viewing was sent and not answered. If that one was saved,
+   * what has changed is a correction of it, and never a second viewing.
+   */
+  async function settle(title: Chosen, first: Sent): Promise<boolean> {
+    const { saved, error } = await findOut(first);
+    if (!saved) {
+      if (isUndecided(error)) throw refused(error);
+      sent.current = null;
+      return false;
+    }
+    const name = nameOf(title);
+    const writes = [saved.writeId];
+    let { stub } = saved;
+    let message = m.saved_without_change({ name });
+    // Not watched after all is nothing that a correction can say.
+    if (values.watched === 'yes') {
+      const changes = changesTo(first.values, values, await timeZone());
+      const seenNow = { id: stub.id, version: stub.version };
+      const json = { viewingId: saved.viewingId, seen: seenNow, ...changes };
+      const answer =
+        Object.keys(changes).length > 0
+          ? await write(json, (header) => api.viewings.$patch({ json, header }))
+          : undefined;
+      if (answer && !answer.ok) {
+        if (isUndecided(answer.error)) throw refused(answer.error);
+      } else {
+        message = m.said_logged({ name });
+        if (answer) {
+          writes.unshift(answer.value.writeId);
+          stub = answer.value.records.find((each) => each.entity === 'stub')?.record ?? stub;
+        }
+      }
+    }
+    const { status, rating } = stub;
+    finish({ what: 'logged', titleId, status, rating }, message, writes, title);
+    return true;
+  }
+
+  async function log(title: Chosen, id: string, before: Added | undefined) {
+    let { season } = values;
+    if (kindOf(title) === 'series' && season === null) {
+      // A title that was only just added has no seasons to go by.
+      const known = before ? undefined : await client.ensureQueryData(titleQuery(id));
+      season = known ? nextSeason(known.seasons, known.viewings) : 1;
+      // Held, so that what is on screen is what was sent.
+      set({ season });
+    }
+    const now = { ...values, season };
+    const stamp = stampOf(id, now);
+    if (sent.current?.stamp !== stamp) {
+      const reaction = values.reaction.trim();
+      const viewing = {
+        titleId: id,
+        ...(season !== null && { seasonNumber: season }),
+        ...dateOf(values, await timeZone()),
+        ...(values.rating !== null && { rating: values.rating }),
+        ...(reaction !== '' && { reaction }),
+      };
+      sent.current = { stamp, values: now, json: { viewings: [viewing] } };
+    }
+    const answer = await logViewing(sent.current.json);
+    if (!answer.ok) {
+      if (!isUndecided(answer.error)) sent.current = null;
+      throw refused(answer.error);
+    }
+    sent.current = null;
+    const [item] = answer.value.items;
+    if (!item) throw new Error('A viewing has one reply');
+    const stub = item.records.find((each) => each.entity === 'stub')?.record;
+    const name = nameOf(title);
+    const message =
+      item.outcome !== 'already_logged'
+        ? m.said_logged({ name })
+        : item.notSaved.length > 0
+          ? m.said_logged_partly({ name })
+          : m.said_logged_before({ name });
+    const status = stub?.status ?? 'watched';
+    finish(
+      { what: 'logged', titleId: id, status, rating: stub?.rating ?? null },
+      message,
+      [item.writeId],
+      title,
+      before,
+    );
+  }
+
+  async function save(title: Chosen, different: boolean) {
+    const first = sent.current;
+    if (first && title.source === 'library') {
+      const isChanged = first.saved || first.stamp !== stampOf(title.titleId, values);
+      if (isChanged && (await settle(title, first))) return;
+    }
+    const before = title.source === 'library' ? added : await add(title, different);
+    const id = title.source === 'library' ? title.titleId : (before as Added).titleId;
+
+    if (values.watched === 'no') {
+      const json = { stubs: [{ titleId: id, status: 'want' as const }] };
+      const answer = await write(json, (header) => api.stubs.$patch({ json, header }));
+      if (!answer.ok) throw refused(answer.error);
+      const [item] = answer.value.items;
+      return finish(
+        { what: 'wanted', titleId: id, status: 'want', rating: null },
+        m.said_wanted({ name: nameOf(title) }),
+        [item?.writeId ?? null],
+        title,
+        before,
+      );
+    }
+    if (request.mode === 'edit') return correct(title, request.viewingId);
+    await log(title, id, before);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!chosen) return;
+    const problem = missingIn(chosen, values, zone && todayIn(zone, new Date()));
+    setMissing(problem);
+    setClash(undefined);
+    if (problem) {
+      const name = { name: 'name', year: 'year', date: 'picked' }[problem];
+      const field = body.current?.querySelector<HTMLElement>(`[name="${name}"]`);
+      field?.focus();
+      // Once what is wrong is said under it, all of the field is brought into view.
+      requestAnimationFrame(() =>
+        field?.closest('span')?.parentElement?.scrollIntoView({ block: 'nearest' }),
+      );
+      return;
+    }
+    attempt(() => save(chosen, isDifferent));
+  }
+
+  function remove() {
+    if (request.mode !== 'edit' || !seen || !chosen) return;
+    attempt(async () => {
+      const json = { viewingId: request.viewingId, seen: { id: seen.id, version: seen.version } };
+      const answer = await write(json, (header) => api.viewings.$delete({ json, header }));
+      if (!answer.ok) return refuse(answer.error);
+      const status = entry?.stub?.status ?? 'watched';
+      finish(
+        { what: 'deleted', titleId, status, rating: seen.rating },
+        m.said_deleted({ name: nameOf(chosen) }),
+        [answer.value.writeId],
+        chosen,
+      );
+    });
+  }
+
+  const offersWant =
+    request.mode === 'add' &&
+    chosen !== null &&
+    (chosen.source !== 'library' || chosen.status === null);
+  const action =
+    request.mode === 'edit'
+      ? m.save_changes()
+      : values.watched === 'no'
+        ? m.add_to_up_next()
+        : m.log_viewing();
+
+  return (
+    <Sheet
+      open={guard.open}
+      onOpenChange={guard.onOpenChange}
+      title={headingOf(request)}
+      closeLabel={m.close()}
+      initialFocus={() =>
+        request.mode === 'add'
+          ? (body.current?.querySelector<HTMLElement>('[name="title"]') ?? null)
+          : firstField(body.current)
+      }
+      {...(returnFocus && { returnFocus })}
+    >
+      <form
+        className={styles.form}
+        onSubmit={submit}
+        onFocus={({ target }) => {
+          if (body.current?.contains(target)) lastFocus.current = target;
+        }}
+        noValidate
+      >
+        <div
+          ref={arrived}
+          className={chosen ? styles.fields : styles.searching}
+          key={chosen?.source ?? 'search'}
+        >
+          {chosen === null ? (
+            <TitleSearch
+              text={text}
+              onText={setText}
+              onHeld={(item) => choose(libraryTitle(item))}
+              onMatch={(match) => choose(matchTitle(match))}
+              onHand={() => choose({ source: 'hand', kind: 'film', name: text.trim(), year: '' })}
+            />
+          ) : (
+            <>
+              {chosen.source === 'hand' ? (
+                <ByHand
+                  title={chosen}
+                  missing={missing}
+                  onChange={(next) => {
+                    setChosen(next);
+                    setMissing(undefined);
+                    setClash(undefined);
+                  }}
+                />
+              ) : (
+                <Ticket title={chosen} />
+              )}
+              {request.mode === 'add' && (
+                <div>
+                  <button type="button" className={styles.change} onClick={() => choose(null)}>
+                    {m.change_title()}
+                  </button>
+                </div>
+              )}
+              {offersWant && (
+                <Segmented<Values['watched']>
+                  label={m.watched_label()}
+                  labelHidden
+                  name="watched"
+                  options={[
+                    { value: 'yes', label: m.watched_yes() },
+                    { value: 'no', label: m.watched_no() },
+                  ]}
+                  value={values.watched}
+                  onValueChange={(watched) => set({ watched })}
+                />
+              )}
+              {values.watched === 'yes' && (
+                <ViewingFields
+                  values={values}
+                  set={set}
+                  isSeries={kindOf(chosen) === 'series'}
+                  entry={entry}
+                  kept={initial.date === 'kept' ? viewing : undefined}
+                  today={zone && todayIn(zone, new Date())}
+                  isUnfinished={!initial.finished}
+                  missing={missing}
+                />
+              )}
+              {request.mode === 'edit' && (
+                <div>
+                  <Button kind="danger" pending={isPending} onClick={remove}>
+                    {m.delete_viewing()}
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <div className={chosen || guard.isAsking ? styles.foot : styles.unfoot}>
+          <p role="status" className={styles.news}>
+            {isPending && m.saving()}
+          </p>
+          <div role="alert" className={styles.failure}>
+            {failure && added && <p>{m.added_only({ name: added.name })}</p>}
+            {failure?.message}
+          </div>
+          {clash && (
+            <div className={styles.choices}>
+              <Button
+                kind="quiet"
+                onClick={() => {
+                  const known = client.fetchQuery(titleQuery(clash.titleId));
+                  attempt(async () => choose(libraryTitle(await known)));
+                }}
+              >
+                {m.use_that_one()}
+              </Button>
+              {clash.isDifferent && (
+                <Button
+                  kind="quiet"
+                  onClick={() => {
+                    setIsDifferent(true);
+                    setClash(undefined);
+                    if (chosen) attempt(() => save(chosen, true));
+                  }}
+                >
+                  {m.it_is_different()}
+                </Button>
+              )}
+            </div>
+          )}
+          {guard.isAsking ? (
+            <Question
+              onKeep={() => {
+                guard.keep();
+                lastFocus.current?.focus();
+              }}
+              onDiscard={guard.discard}
+            />
+          ) : (
+            chosen && (
+              <Button type="submit" pending={isPending}>
+                {action}
+              </Button>
+            )
+          )}
+        </div>
+      </form>
+    </Sheet>
+  );
+}

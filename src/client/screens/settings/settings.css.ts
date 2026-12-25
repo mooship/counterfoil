@@ -1,5 +1,8 @@
 import { style } from '@vanilla-extract/css';
+import { news } from '../../components/show-more.css.ts';
 import { tokens } from '../../design/tokens.css.ts';
+
+export { answer, failure, news, status } from '../../components/show-more.css.ts';
 
 const { color, font, radius, size, space, text } = tokens;
 
@@ -35,15 +38,6 @@ export const heading = style({
 export const quiet = style({ color: color.muted });
 
 export const words = style({ display: 'grid', gap: space.sm, overflowWrap: 'anywhere' });
-
-/** Takes no room until there is something to say. */
-export const status = style({ selectors: { '&:empty': { position: 'absolute' } } });
-
-export const news = style([status, { fontWeight: font.weightStrong }]);
-
-export const failure = style([news, { color: color.danger }]);
-
-export const answer = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
 
 export const form = style([section, { gap: space.md }]);
 

@@ -7,12 +7,16 @@ import * as styles from './stub-row.css.ts';
 type StubRowProps = {
   name: string;
   details: string;
-  status: string;
+  status?: string;
   rating?: { value: number | string; outOf: string; label: string } | undefined;
   colour: StubColour;
   headingLevel: 1 | 2 | 3;
   /** Makes all of the row a link, as it does a whole stub. */
   link?: (cover: { className: string; 'aria-labelledby': string }) => ReactNode;
+  /** Keeps to two lines, where columns would be too narrow for their words. */
+  isNarrow?: boolean;
+  /** For what is described by the name, such as a button that each row repeats. */
+  nameId?: string;
 };
 
 /** A stub seen edge on, for a long list: its colour, and what it says on a line or two. */
@@ -24,20 +28,23 @@ export function StubRow({
   colour,
   headingLevel,
   link,
+  isNarrow = false,
+  nameId: givenId,
 }: StubRowProps) {
   const Heading = `h${headingLevel}` as const;
-  const nameId = useId();
+  const ownId = useId();
+  const nameId = givenId ?? ownId;
 
   return (
     <article className={styles.row}>
       <span className={`${styles.edge} ${stubStyles.stock({ colour })}`} aria-hidden="true" />
       <div className={styles.face}>
-        <div className={styles.words}>
-          <Heading id={link && nameId} className={styles.name}>
+        <div className={isNarrow ? styles.words : `${styles.words} ${styles.columns}`}>
+          <Heading id={link || givenId ? nameId : undefined} className={styles.name}>
             {name}
           </Heading>
           <p className={styles.details}>{details}</p>
-          <p className={styles.status}>{status}</p>
+          {status !== undefined && <p className={styles.status}>{status}</p>}
         </div>
         <p className={styles.rating}>
           {rating && (

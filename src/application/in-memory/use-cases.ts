@@ -1,6 +1,7 @@
 import { addTitleSchema } from '#domain/add-title.ts';
 import { checkTitlesSchema } from '#domain/check-titles.ts';
 import { deleteViewingSchema } from '#domain/delete-viewing.ts';
+import { editViewingSchema } from '#domain/edit-viewing.ts';
 import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
@@ -13,6 +14,7 @@ import { addTitle } from '../add-title.ts';
 import type { RequestResult, Sender } from '../answer-request.ts';
 import { checkTitles } from '../check-titles.ts';
 import { deleteViewing } from '../delete-viewing.ts';
+import { editViewing } from '../edit-viewing.ts';
 import { type LogPorts, logViewings } from '../log-viewings.ts';
 import type { Taste } from '../ports/taste.ts';
 import { readTasteProfile } from '../read-taste-profile.ts';
@@ -34,6 +36,8 @@ export function createUseCases(ports: Ports) {
       logViewings(ports, logViewingsSchema.parse({ viewings }), sender),
     update: (stubs: readonly object[], sender = assistant) =>
       updateStubs(ports, updateStubsSchema.parse({ stubs }), sender),
+    edit: (input: object, sender = assistant) =>
+      editViewing(ports, editViewingSchema.parse(input), sender),
     remove: (input: object, sender = assistant) =>
       deleteViewing(ports, deleteViewingSchema.parse(input), sender),
     add: (input: object, sender = assistant) =>

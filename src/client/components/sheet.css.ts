@@ -27,8 +27,9 @@ export const sheet = style({
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   scrollPaddingTop: `calc(${size.target} + ${space.xxl})`,
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr)',
+  // A column, so that a form in it can keep its button below fields that scroll.
+  display: 'flex',
+  flexDirection: 'column',
   gap: space.md,
   paddingInline: `max(${space.lg}, env(safe-area-inset-left)) max(${space.lg}, env(safe-area-inset-right))`,
   paddingBottom: `max(${space.lg}, env(safe-area-inset-bottom))`,

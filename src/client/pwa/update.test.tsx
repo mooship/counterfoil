@@ -123,6 +123,16 @@ test('says that a version which was waiting is ready', async () => {
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 
+test('stays inside the bar of tabs, with no gap above the bar on a phone', async () => {
+  await openApp();
+  await register(fakeContainer({ waiting: true }).as);
+  await expect.element(notice()).toBeVisible();
+  const top = (element: Element | null | undefined) => element?.getBoundingClientRect().top ?? 0;
+  const box = notice().element().parentElement;
+
+  expect(top(box) - top(box?.closest('nav'))).toBeGreaterThan(0);
+});
+
 test('keeps what has focus clear of the taller bar', async () => {
   await openApp();
   const heading = () => page.getByRole('heading', { name: 'Stubs' }).element();

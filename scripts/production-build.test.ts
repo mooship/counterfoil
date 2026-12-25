@@ -30,6 +30,19 @@ const vars = {
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
+/**
+ * Waits until no script has been asked for in half a second. Playwright's own `networkidle`
+ * never comes here, as the check of the session leaves its answer's body unread.
+ */
+async function noMoreScripts(page: Page) {
+  const another = () =>
+    page.waitForRequest(/\.js$/, { timeout: 500 }).then(
+      () => true,
+      () => false,
+    );
+  while (await another());
+}
+
 let worker: BuildOutputWorker;
 let files: Map<string, string>;
 let folder: string;
@@ -94,10 +107,15 @@ test('leaves the design gallery out', () => {
 });
 
 test('drawing the library does not bring the schema library with it', () => {
-  const chunk = [...files].find(([name]) => /^assets\/stubs-.*\.js$/.test(name))?.[1] ?? '';
+  // The screen, the tickets that it shares with Up next, and the colour that each is given.
+  const chunks = ['stubs', 'stub-list', 'stub-colour'].map((chunk) => {
+    const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
+    return [...files].find(([file]) => name.test(file))?.[1] ?? '';
+  });
 
-  expect(chunk).toContain('torn');
-  expect(chunk).not.toContain('ZodLiteral');
+  expect(chunks).not.toContain('');
+  expect(chunks.join('')).toContain('torn');
+  expect(chunks.join('')).not.toContain('ZodLiteral');
 });
 
 test('preloads the Latin font and no other', () => {
@@ -439,8 +457,12 @@ describe('in a browser', () => {
     await library.waitFor();
     const before = addresses.length;
 
+    // So that time can be made to pass, without waiting for it.
+    await page.clock.install();
     await page.reload();
     await library.waitFor();
+    await page.clock.fastForward(60_000);
+    await noMoreScripts(page);
 
     const scripts = [...new Set(addresses.slice(before))]
       .map((address) => new URL(address).pathname.slice(1))
@@ -450,6 +472,88 @@ describe('in a browser', () => {
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
+    // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
+    expect(
+      scripts.filter((path) =>
+        /^assets\/(up-next|add|settings|log-sheet)-[\w-]{8}\.js$/.test(path),
+      ),
+    ).toEqual([]);
+  }, 30_000);
+
+  test('the owner logs, corrects and undoes by hand, and a lost answer logs nothing twice', async () => {
+    const logServer = await serve(worker, vars);
+    onTestFinished(() => logServer.close());
+    const { page } = await openPage(browser, logServer, vars.PUBLIC_ORIGIN);
+    // The catalogues are other people's, and a test asks nothing of them.
+    await page.route('**/api/catalogue/search', (route) =>
+      route.fulfill({ json: { matches: [], failures: [] } }),
+    );
+    await addVirtualAuthenticator(page);
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const form = page.getByRole('dialog');
+    const said = page.getByRole('region', { name: 'Last change' });
+    const viewings = page.getByRole('region', { name: 'Viewings' }).getByRole('listitem');
+    // Never today, which a browser ahead of the instance's time zone may reach first.
+    const save = async () => {
+      await form.getByRole('button', { name: 'Log viewing' }).click();
+      await form.waitFor({ state: 'hidden' });
+    };
+    async function addByHand(name: string, kind: 'Film' | 'Series') {
+      await page.getByRole('link', { name: 'Add', exact: true }).click();
+      await form.waitFor();
+      await form.getByRole('textbox', { name: 'Title' }).fill(name);
+      await form.getByRole('button', { name: `Add “${name}” by hand` }).click();
+      await form.getByText(kind, { exact: true }).click();
+      await form.getByText('Yesterday', { exact: true }).click();
+    }
+
+    /** From the list, which what was just saved on another tab is no part of. */
+    async function openStub(name: string) {
+      await page.getByRole('link', { name: 'Stubs' }).click();
+      await page.getByRole('heading', { name: 'Stubs', level: 1 }).waitFor();
+      await page.getByRole('link', { name }).click();
+    }
+
+    await addByHand('The Paper Lighthouse', 'Film');
+    await form.getByRole('radiogroup', { name: 'Rating' }).getByText('8').click();
+    await save();
+    await said.getByText('Logged a viewing of The Paper Lighthouse.').waitFor();
+
+    await addByHand('Lantern Bay', 'Series');
+    await save();
+    await openStub('Lantern Bay');
+    await viewings.getByText('Season 1').waitFor();
+
+    await openStub('The Paper Lighthouse');
+    await page.getByRole('button', { name: /Edit the viewing/ }).click();
+    await form.getByRole('radiogroup', { name: 'Rating' }).getByText('3').click();
+    await form.getByRole('button', { name: 'Save changes' }).click();
+    await viewings.getByText('Rated 3 out of 10').waitFor();
+    await said.getByRole('button', { name: 'Undo' }).click();
+    await viewings.getByText('Rated 8 out of 10').waitFor();
+
+    let isLost = false;
+    await page.route('**/api/viewings', async (route) => {
+      if (isLost) return route.fallback();
+      isLost = true;
+      // The server does it, and the answer never arrives.
+      const request = route.request();
+      await logServer.fetch('/api/viewings', {
+        method: 'POST',
+        headers: await request.allHeaders(),
+        body: request.postData() ?? '',
+      });
+      return route.abort();
+    });
+    await page.getByRole('button', { name: 'Log a viewing' }).click();
+    await form.getByText('Don’t remember').click();
+    await form.getByRole('button', { name: 'Log viewing' }).click();
+    await form.getByText('The server could not be reached.', { exact: false }).waitFor();
+    await save();
+    await viewings.nth(1).waitFor();
+    expect(await viewings.count()).toBe(2);
   }, 30_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.

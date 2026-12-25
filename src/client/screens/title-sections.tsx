@@ -1,9 +1,11 @@
 import { type ReactNode, useId, useState } from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
+import { Button } from '../components/button.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { formatDate, formatNumber, languageTag } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import type { TitleEntry } from '../server/queries.ts';
+import { premiereOf } from './premiere.ts';
 import { ratingOf } from './stub-face.ts';
 import * as styles from './title.css.ts';
 import { newestFirst, seasonRows } from './title-data.ts';
@@ -95,7 +97,10 @@ function Poster({ id, name }: { id: string; name: string }) {
   );
 }
 
-export function Viewings({ entry: { title, viewings } }: SectionProps) {
+export function Viewings({
+  entry: { title, viewings },
+  onEdit,
+}: SectionProps & { onEdit: (viewingId: string) => void }) {
   return (
     <Section heading={m.viewings_heading()}>
       {viewings.length === 0 ? (
@@ -104,7 +109,7 @@ export function Viewings({ entry: { title, viewings } }: SectionProps) {
         <ul className={styles.rows}>
           {newestFirst(viewings).map((viewing) => (
             <li key={viewing.id} className={styles.row}>
-              <div className={styles.rowWords}>
+              <div className={styles.viewingWords}>
                 <p className={styles.strong}>
                   {viewing.datePrecision === 'unknown' ? (
                     m.date_unknown()
@@ -130,6 +135,18 @@ export function Viewings({ entry: { title, viewings } }: SectionProps) {
                 )}
               </div>
               {viewing.rating !== null && <Score rating={viewing.rating} />}
+              <div className={styles.correct}>
+                <Button kind="quiet" onClick={() => onEdit(viewing.id)}>
+                  <span aria-hidden="true">{m.edit_viewing()}</span>
+                  <span className={visuallyHidden}>
+                    {viewing.datePrecision === 'unknown'
+                      ? m.edit_viewing_undated()
+                      : m.edit_viewing_of({
+                          date: formatDate(viewing.watchedOn ?? '', viewing.datePrecision),
+                        })}
+                  </span>
+                </Button>
+              </div>
               {viewing.reaction && <p className={styles.said}>{viewing.reaction}</p>}
             </li>
           ))}
@@ -158,13 +175,7 @@ export function Seasons({ entry: { title, seasons, viewings } }: SectionProps) {
                 {season?.episodeCount && (
                   <span>{m.season_episodes({ count: season.episodeCount })}</span>
                 )}
-                {season?.premieredOn && (
-                  <span>
-                    {(season.isDue ? m.season_due : m.season_premiered)({
-                      date: formatDate(season.premieredOn, 'day'),
-                    })}
-                  </span>
-                )}
+                {season?.premieredOn && <span>{premiereOf(season.premieredOn, season.isDue)}</span>}
               </p>
             </div>
             {rating !== null ? (

@@ -2,6 +2,7 @@ import { useSuspenseInfiniteQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
+import { ShowMore } from '../../components/show-more.tsx';
 import {
   formatDateTime,
   formatLocalDate,
@@ -18,7 +19,6 @@ import { EmptyState, StaleNotice } from '../../states/states.tsx';
 import { ActionLabel } from './action-label.tsx';
 import { isUndo, type ListedWrite, type Part, partsOf, writesIn } from './describe-write.ts';
 import * as styles from './settings.css.ts';
-import { ShowMore } from './show-more.tsx';
 
 function byDay(writes: readonly ListedWrite[], now: Date) {
   const yesterday = new Date(now);
@@ -82,7 +82,7 @@ export function ActivityScreen() {
           </Rows>
         </section>
       ))}
-      <ShowMore list={list} place={place} />
+      <ShowMore list={list} place={place} label={m.show_earlier()} loadingLabel={m.loading()} />
     </div>
   );
 }

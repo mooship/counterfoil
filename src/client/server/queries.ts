@@ -74,7 +74,7 @@ const stubsPage = (filter: StubFilter, after: string | null, signal: AbortSignal
 
 export type ListedStub = Awaited<ReturnType<typeof stubsPage>>['items'][number];
 
-const pagesOf = (filter: StubFilter) => ({
+export const pagesOf = (filter: StubFilter) => ({
   queryFn: ({ pageParam, signal }: { pageParam: string | null; signal: AbortSignal }) =>
     stubsPage(filter, pageParam, signal),
   initialPageParam: null as string | null,
@@ -116,6 +116,23 @@ export type TitleEntry = Awaited<ReturnType<typeof readTitle>>;
 export const titleQuery = (id: string) =>
   queryOptions({ queryKey: ['titles', id], queryFn: () => readTitle(id) });
 
+/**
+ * What the catalogues have by a name. The name is part of the key, so like a search these
+ * answers stay in memory.
+ */
+export const catalogueQuery = (text: string) =>
+  queryOptions({
+    queryKey: ['catalogue', text],
+    queryFn: ({ signal }) =>
+      answered(ask(api.catalogue.search.$post({ json: { text } }, { init: { signal } }))),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+  });
+
+export type CatalogueMatch = Awaited<
+  ReturnType<NonNullable<ReturnType<typeof catalogueQuery>['queryFn']>>
+>['matches'][number];
+
 export function createQueryClient(): QueryClient {
   // TanStack assumes a connection until the browser says that one was lost.
   onlineManager.setOnline(navigator.onLine);
@@ -127,3 +144,11 @@ export function createQueryClient(): QueryClient {
     },
   });
 }
+
+/** A page can repeat an item of the one before, if the library changed between them. */
+export const itemsOf = <Item>(
+  data: { pages: { items: Item[] }[] } | undefined,
+  keyOf: (item: Item) => string,
+): Item[] => [
+  ...new Map(data?.pages.flatMap((page) => page.items).map((item) => [keyOf(item), item])).values(),
+];

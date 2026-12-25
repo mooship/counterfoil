@@ -12,7 +12,7 @@ import { createQueryClient } from '../../server/queries.ts';
 
 vi.mock('./load-time-zone.ts', async (original) => {
   const real = await original<typeof import('./load-time-zone.ts')>();
-  return { loadTimeZone: vi.fn(real.loadTimeZone) };
+  return { ...real, loadTimeZone: vi.fn(real.loadTimeZone) };
 });
 
 beforeEach(async () => {

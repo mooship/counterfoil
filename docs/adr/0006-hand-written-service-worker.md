@@ -20,7 +20,7 @@ Write the worker by hand, in `src/client/pwa/service-worker.js`. A short Vite pl
 
 ## Switching the worker off
 
-Rolling back to a version from before the worker does not remove it: `/sw.js` is then answered with the app's page, which a browser refuses as a worker, and it keeps the one it has, with the app that one cached. A 404 would end the same way. Only a new worker replaces the old, so fix forward with one release that:
+Rolling back to a version from before the worker does not remove it: `/sw.js` is then answered with the app's page, which a browser refuses as a worker, and it keeps the one it has, with the app that one cached. A 404 would end the same way. Only a new worker replaces the old, so fix forward with one release that does the two things below. The tests of the built app run the snippet as it stands here.
 
 1. removes `serviceWorker()` from `vite.config.ts` and the call of `startWorker` from `src/client/frame/frame.tsx`, without which the app would register it again;
 2. adds this as `public/sw.js`, and keeps it until every device has been opened since.

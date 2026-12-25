@@ -29,3 +29,20 @@ declare module '@tanstack/react-router' {
 
 /** The path that the frame is drawing, which changes as one with the pages. */
 export const ShownPathContext = createContext('/');
+
+export type Saved = {
+  /** What was done, already translated, such as "Viewing logged.". */
+  message: string;
+  /** The writes that Undo takes back, newest first. With none, there is no Undo. */
+  writeIds: readonly string[];
+  /** Told once all of them have been taken back. */
+  onUndone?: () => void;
+};
+
+export const SavedContext = createContext<(saved: Saved) => void>(() => {});
+
+/** Says at the foot of the screen what a change from the app did, with a way to take it back. */
+export const useSaved = () => use(SavedContext);
+
+/** How long that is said for: long enough to be read, and to get to with a thumb. */
+export const SHOWN_FOR = 15_000;

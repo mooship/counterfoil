@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { type MouseEvent, type ReactNode, useEffect, ViewTransition } from 'react';
+import { type MouseEvent, useEffect, useState, ViewTransition } from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
+import { Button } from '../components/button.tsx';
 import { BlankStub, Stub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as frame from '../frame/frame.css.ts';
@@ -9,20 +10,17 @@ import { usePageFrame } from '../frame/page-context.ts';
 import { m } from '../paraglide/messages.js';
 import { type ListedStub, LoadFailure, stubsQuery, titleQuery } from '../server/queries.ts';
 import { Problem, StaleNotice, Waiting } from '../states/states.tsx';
+import { useLogForm } from './log/use-log-form.tsx';
 import { detailsOf, ratingOf, statuses } from './stub-face.ts';
 import * as styles from './title.css.ts';
 import { About, Keepsake, Seasons, Sources, Suggestions, Viewings } from './title-sections.tsx';
 
 const NOT_FOUND = new Set(['title_not_found', 'not_found']);
 
-type TitleScreenProps = {
-  params: Readonly<Record<string, string>>;
-  /** The main action for the title, given its name, which stands under the stub. */
-  action?: (name: string) => ReactNode;
-};
+type TitleScreenProps = { params: Readonly<Record<string, string>> };
 
 /** Everything about one title, under its ticket. */
-export function TitleScreen({ params, action }: TitleScreenProps) {
+export function TitleScreen({ params }: TitleScreenProps) {
   const id = params['id'] ?? '';
   const { headingProps, isBeside } = usePageFrame();
   const { data, error, isRefetchError, refetch } = useQuery(titleQuery(id));
@@ -32,6 +30,11 @@ export function TitleScreen({ params, action }: TitleScreenProps) {
   const stub = data ? data.stub : sketch?.stub;
   const isMissing = error instanceof LoadFailure && NOT_FOUND.has(error.code ?? '');
   const name = isMissing ? m.title_missing_heading() : (title?.name ?? m.title_page());
+  const log = useLogForm('log');
+  // Torn once the form is out of the way, so that the tear is seen, and only the once.
+  const isWatched = stub?.status === 'watched';
+  const [isTorn, setIsTorn] = useState(isWatched);
+  if (!log.isOpen && isTorn !== isWatched) setIsTorn(isWatched);
 
   // Runs after the frame has named the page for what it could know.
   useEffect(() => {
@@ -53,7 +56,7 @@ export function TitleScreen({ params, action }: TitleScreenProps) {
               status={stub ? statuses[stub.status]() : m.status_none()}
               rating={stub?.rating ? ratingOf(stub.rating) : undefined}
               colour={stub?.colour ?? stubColourFor(id)}
-              torn={stub?.status === 'watched'}
+              torn={isTorn}
               headingLevel={1}
               headingProps={headingProps}
               prominent
@@ -66,11 +69,25 @@ export function TitleScreen({ params, action }: TitleScreenProps) {
         </h1>
       )}
       {isBeside && <Leave />}
-      {title && action && <div className={styles.action}>{action(title.name)}</div>}
+      {title && (
+        <div className={styles.action}>
+          <Button
+            onPointerEnter={log.prepare}
+            onFocus={log.prepare}
+            onClick={() => log.open({ mode: 'log', titleId: id })}
+          >
+            {m.log_viewing_of_title()}
+          </Button>
+        </div>
+      )}
+      {log.failure}
       {data ? (
         <>
           <Keepsake entry={data} />
-          <Viewings entry={data} />
+          <Viewings
+            entry={data}
+            onEdit={(viewingId) => log.open({ mode: 'edit', titleId: id, viewingId })}
+          />
           <Seasons entry={data} />
           <Suggestions entry={data} />
           <About entry={data} />
@@ -80,6 +97,16 @@ export function TitleScreen({ params, action }: TitleScreenProps) {
         <Problem message={error.message} action={m.try_again()} onAction={() => refetch()} />
       ) : (
         <Waiting />
+      )}
+      {log.Form && (
+        <log.Form
+          {...log.props}
+          // The row that was deleted is gone, with the button that opened this.
+          onSaved={(logged) => log.setGone(logged.what === 'deleted')}
+          {...(log.isGone && {
+            returnFocus: () => document.getElementById(headingProps.id),
+          })}
+        />
       )}
     </>
   );

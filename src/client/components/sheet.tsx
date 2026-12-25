@@ -8,6 +8,8 @@ type SheetProps = {
   onOpenChange: (open: boolean) => void;
   title: string;
   closeLabel: string;
+  /** What has focus once it is open, if not what the dialog would choose. */
+  initialFocus?: () => HTMLElement | null;
   /** Where focus goes once it is closed, if what opened it may be gone. Null leaves it to that. */
   returnFocus?: () => HTMLElement | null;
   children: ReactNode;
@@ -44,6 +46,7 @@ export function Sheet({
   onOpenChange,
   title,
   closeLabel,
+  initialFocus,
   returnFocus,
   children,
 }: SheetProps) {
@@ -51,7 +54,12 @@ export function Sheet({
     <Dialog.Root open={open} onOpenChange={(isOpen) => onOpenChange(isOpen)}>
       <Dialog.Portal>
         <Dialog.Backdrop className={styles.backdrop} />
-        <Dialog.Popup ref={aboveKeyboard} className={styles.sheet} finalFocus={returnFocus}>
+        <Dialog.Popup
+          ref={aboveKeyboard}
+          className={styles.sheet}
+          initialFocus={initialFocus}
+          finalFocus={returnFocus}
+        >
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>
             <Dialog.Close className={button({ kind: 'quiet' })}>{closeLabel}</Dialog.Close>

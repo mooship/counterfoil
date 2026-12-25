@@ -3,7 +3,7 @@
  * run. Called from the tests of the production build, which alone may build. What runs in the page
  * is written as text, as coverage would otherwise count it, with counters that the page lacks.
  */
-import { globSync, readFileSync, rmSync } from 'node:fs';
+import { globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import { type Browser, chromium, type Page } from 'playwright';
@@ -42,6 +42,24 @@ export function testTheInstalledApp(
       })()`);
     const open = (path: string) => page.goto(`${server.origin}${path}`);
     const heading = (name: string) => page.getByRole('heading', { level: 1, name, exact: true });
+
+    /**
+     * Deploys the build that follows, has the open app come back, and waits until its worker
+     * waits to be let in. "Update ready" alone may be said of a build before it.
+     */
+    async function deploy() {
+      server.deployNext();
+      await page.evaluate(`new Promise((resolve) => {
+        navigator.serviceWorker.getRegistration().then((registration) => {
+          registration.addEventListener('updatefound', () => {
+            const next = registration.installing;
+            next.addEventListener('statechange', () => next.state === 'installed' && resolve());
+          });
+          ${comeBack};
+        });
+      })`);
+      await page.getByText('Update ready').waitFor();
+    }
 
     beforeAll(async () => {
       server = await serveOnThisComputer(built(), values);
@@ -171,13 +189,8 @@ export function testTheInstalledApp(
       await other.goto(`${server.origin}/`);
       await other.getByRole('link', { name: 'Invented Lantern' }).waitFor();
       // Two deployments before anything is accepted, the first of which is never let in.
-      server.deployNext();
-      await page.evaluate(comeBack);
-      await page.getByText('Update ready').waitFor();
-      server.deployNext();
-      // As coming back to the app does.
-      await page.evaluate(comeBack);
-      await page.getByText('Update ready').waitFor();
+      await deploy();
+      await deploy();
 
       // Code of the old build that was not yet fetched, and is gone from the server.
       await page.getByRole('link', { name: 'Invented Lantern' }).click();
@@ -202,14 +215,15 @@ export function testTheInstalledApp(
     test('once one window is open, a new version leaves only its own files', async () => {
       await open('/');
       await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
-      server.deployNext();
-      await page.evaluate(comeBack);
+      await deploy();
       const reloaded = page.waitForEvent('load');
       await page.getByRole('button', { name: 'Update', exact: true }).click();
       await reloaded;
       await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
 
-      await expect.poll(async () => Object.keys(await cached()).length).toBe(1);
+      const count = async () => Object.keys(await cached()).length;
+      // The old files go after the new worker has taken over, which the reload does not wait for.
+      await expect.poll(count, { timeout: 10_000 }).toBe(1);
     }, 30_000);
 
     test('a version whose files cannot all be had is dropped, and the one in use stays', async () => {
@@ -245,6 +259,25 @@ export function testTheInstalledApp(
         await page.context().setOffline(false);
       },
     );
+
+    // Last of those that need the worker.
+    test('the worker that ADR 6 gives for switching off removes itself and what it kept', async () => {
+      await open('/');
+      await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+      const adr = readFileSync('docs/adr/0006-hand-written-service-worker.md', 'utf8');
+      const off = nextBuild(built().assetsDir ?? '');
+      writeFileSync(join(off, 'sw.js'), /```js\n([\s\S]*?)```/.exec(adr)?.[1] ?? '');
+      server.deployNext(off);
+
+      await page.evaluate(
+        'navigator.serviceWorker.getRegistration().then((registration) => registration.update())',
+      );
+
+      const left = () =>
+        page.evaluate(`Promise.all([navigator.serviceWorker.getRegistrations(), caches.keys()])
+          .then(([registrations, names]) => registrations.length + names.length)`);
+      await expect.poll(left, { timeout: 10_000 }).toBe(0);
+    }, 30_000);
 
     test('nothing was refused by the content policy, and nothing failed', () => {
       // Asking a server that was not there for a page is reported by Chromium itself.
