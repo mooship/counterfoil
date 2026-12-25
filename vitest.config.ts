@@ -27,6 +27,9 @@ export default mergeConfig(
   defineConfig({
     test: {
       retry: 0,
+      // GitHub's machines have four cores, and a worker here also keeps a browser, a database or a
+      // build busy. With more workers, tests that take a second alone run out of time.
+      ...(process.env['CI'] ? { maxWorkers: 2 } : {}),
       coverage: {
         provider: 'istanbul',
         include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', '.claude/hooks/*.ts'],
