@@ -5,13 +5,22 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 /**
- * The same paths that wrangler.jsonc sends to the Worker first, and /assets, because the page
- * at /authorize comes from there and is the built app.
+ * The paths that wrangler.jsonc sends to the Worker first, and /assets, because the pages at
+ * /authorize and /privacy are made of the built app. The app's own screens are not here:
+ * in development they come from this server.
  */
 export const devProxy = Object.fromEntries(
-  ['/assets', '/api', '/mcp', '/authorize', '/token', '/register', '/.well-known', '/healthz'].map(
-    (path) => [path, 'http://localhost:8787'],
-  ),
+  [
+    '/assets',
+    '/api',
+    '/mcp',
+    '/authorize',
+    '/token',
+    '/register',
+    '/.well-known',
+    '/healthz',
+    '/privacy',
+  ].map((path) => [path, 'http://localhost:8787']),
 );
 
 export default defineConfig({

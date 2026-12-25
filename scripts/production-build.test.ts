@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import axe from 'axe-core';
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { createTestHarness, experimental_readRawConfig, type TestHarness } from 'wrangler';
@@ -189,6 +190,50 @@ test.for(['/', '/titles/example', '/healthz', '/api/missing'])(
   },
 );
 
+test('the privacy page has its words and the look of the app, and no script', async () => {
+  const response = await server.fetch('/privacy', { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+  const html = await response.text();
+
+  expect(html).toContain('Stubs is run by one person');
+  expect(html).not.toContain('<script');
+  const sheets = [...html.matchAll(/rel="stylesheet"[^>]*href="\/([^"]+)"/g)].map(([, at]) => at);
+  expect(sheets.map((name = '') => files.get(name) ?? '').join('')).toContain('[data-privacy]');
+});
+
+describe('with analytics on', () => {
+  let analytics: TestHarness;
+
+  beforeAll(async () => {
+    analytics = await serve('analytics', { ...vars, WEB_ANALYTICS: 'on' });
+  }, 30_000);
+
+  afterAll(() => analytics.close());
+
+  const policyOf = async (path: string) =>
+    (await analytics.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } })).headers.get(
+      'Content-Security-Policy',
+    );
+
+  test.for(['/', '/up-next', '/add', '/settings', '/titles/example', '/privacy'])(
+    '%s allows the script of Cloudflare and nothing else new',
+    async (path) => {
+      expect(await policyOf(path)).toBe(
+        securityHeaders['Content-Security-Policy'].replace(
+          "script-src 'self'",
+          "script-src 'self' https://static.cloudflareinsights.com",
+        ),
+      );
+    },
+  );
+
+  test.for(['/authorize?client_id=example', '/setup', '/api/missing', '/mcp', '/elsewhere'])(
+    '%s keeps the strict policy',
+    async (path) => {
+      expect(await policyOf(path)).toBe(securityHeaders['Content-Security-Policy']);
+    },
+  );
+});
+
 test.for(['/robots.txt', '/llms.txt'])('%s is a file of its own, not the app', async (path) => {
   const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
 
@@ -348,6 +393,42 @@ describe('in a browser', () => {
 
     await page.getByRole('button', { name: 'Sign in' }).waitFor();
     expect(await page.getByLabel('Setup token').count()).toBe(0);
+  });
+
+  test.for(['light', 'dark'] as const)(
+    'the privacy page is readable in the %s theme, also narrow and with large text',
+    { timeout: 30_000 },
+    async (colorScheme) => {
+      const { page, problems } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width: 320, height: 640 });
+      // As text, because these run in the page, and this file knows nothing of the DOM.
+      const wide = () => page.evaluate<number>('document.documentElement.scrollWidth');
+
+      await page.goto(`${vars.PUBLIC_ORIGIN}/privacy`);
+      await page.getByRole('heading', { level: 1, name: 'Privacy' }).waitFor();
+      expect(await wide()).toBeLessThanOrEqual(320);
+      expect(await page.evaluate('getComputedStyle(document.body).fontFamily')).toContain(
+        'Archivo',
+      );
+      await page.evaluate(axe.source);
+      expect(
+        await page.evaluate('axe.run().then((ran) => ran.violations.map((v) => v.id))'),
+      ).toEqual([]);
+
+      await page.evaluate("document.documentElement.style.fontSize = '200%'");
+      expect(await wide()).toBeLessThanOrEqual(320);
+      expect(problems).toEqual([]);
+    },
+  );
+
+  test('the sign-in page links to the privacy page', async () => {
+    const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+    await page.goto(vars.PUBLIC_ORIGIN);
+
+    await page.getByRole('link', { name: 'Privacy' }).click();
+
+    await page.getByRole('heading', { level: 1, name: 'Privacy' }).waitFor();
   });
 
   test('setup is closed to the next browser, even with the token', async () => {

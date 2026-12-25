@@ -4,6 +4,7 @@ import { matchedRoutes } from 'hono/route';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import type { LoggedCode } from '#application/error.ts';
 import type { Images } from '#application/ports/images.ts';
+import { appPagePaths } from './app-pages.ts';
 import {
   limitAttempts,
   refuseOtherSites,
@@ -20,7 +21,9 @@ import { type LoadPage, sendProblem } from './connect/page.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
 import { imageRoutes } from './image/routes.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
-import { securityHeaders } from './security-headers.ts';
+import { renderPrivacyPage } from './privacy/page.ts';
+import { privacyWording } from './privacy/wording.ts';
+import { pagePolicy, securityHeaders } from './security-headers.ts';
 
 const MAX_BODY_BYTES = 100 * 1024;
 
@@ -37,6 +40,10 @@ export type LogEntry = {
 type Instance = {
   instanceName: string;
   publicOrigin: string;
+  /** How a visitor reaches whoever runs it. */
+  contactUrl: string;
+  /** Whether Cloudflare Web Analytics may run on the pages that can carry it. */
+  webAnalytics: boolean;
   ports: ConnectPorts;
   library: LibraryPorts;
   /** What the providers' images are read through. */
@@ -46,7 +53,7 @@ type Instance = {
     /** `note` is told why a tool refused, which an app is told in an answer with status 200. */
     answer(request: Request, note: (code: LoggedCode) => void): Promise<Response>;
   };
-  /** The HTML of the app, which the consent page is made from. */
+  /** The HTML of the app, which the consent and privacy pages are made from. */
   loadPage: LoadPage;
   /** Whether one more attempt is allowed for this key. */
   allowAttempt: (key: string) => Promise<boolean>;
@@ -108,7 +115,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
   if (instance) {
     const { instanceName, publicOrigin, ports, library, oauth, loadPage } = instance;
-    const { allowAttempt, allowMcpRequest, images } = instance;
+    const { allowAttempt, allowMcpRequest, images, contactUrl, webAnalytics } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
     api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
@@ -134,6 +141,19 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.all('/mcp', limitAttempts(allowMcpRequest, 'mcp'), answerApp);
     api.all('/.well-known/oauth-authorization-server', answerApp);
     api.all('/.well-known/oauth-protected-resource/mcp', answerApp);
+
+    const pageHeaders = {
+      'Content-Security-Policy': pagePolicy(webAnalytics),
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+    };
+    api.get('/privacy', async (context) => {
+      const wording = privacyWording({ instanceName, webAnalytics });
+      const page = await renderPrivacyPage(await loadPage(), wording, contactUrl);
+      return context.html(page, 200, pageHeaders);
+    });
+    // Not as `/titles/*`, which the log would take for no route at all.
+    const screens = appPagePaths.map((path) => path.replace('/*', '/:rest{.*}'));
+    api.on('GET', screens, async (context) => context.html(await loadPage(), 200, pageHeaders));
   }
 
   api.get('/healthz', (context) => context.json({ status: 'ok' }));
