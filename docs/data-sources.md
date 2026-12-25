@@ -209,3 +209,35 @@ available on Workers Free, with its calls counted among the 50 subrequests of a 
 The owner's own words, stored with `source` set to `manual`. Linking such a title to a
 catalogue record fills only what is empty, adds other names and IDs, and sets the source,
 licence and time of refreshing.
+
+## Cloudflare Web Analytics
+
+Not a source of data, but the one other party that a browser may talk to, and only with
+`WEB_ANALYTICS=on`. Cloudflare adds its script to pages itself, so the app holds no snippet.
+Read on 25 December 2026:
+
+| What                                                                                                                                                              | Where it says so                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The script comes from `static.cloudflareinsights.com`                                                                                                             | [FAQ](https://developers.cloudflare.com/web-analytics/faq/), under Content Security Policy                                               |
+| With automatic setup it reports to the site's own `/cdn-cgi/rum`, so `connect-src 'self'` is enough. `cloudflareinsights.com` is only for a snippet added by hand | the same FAQ, and [Data origin and collection](https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/) |
+| A response with `no-transform` gets no script                                                                                                                     | the same FAQ                                                                                                                             |
+| It does not log query strings                                                                                                                                     | the same FAQ                                                                                                                             |
+| It uses no cookies or `localStorage`, and does not fingerprint visitors                                                                                           | [cloudflare.com/web-analytics](https://www.cloudflare.com/web-analytics/)                                                                |
+
+The policy names the host and not the FAQ's full path, `beacon.min.js`, because a path in a
+policy matches only that exact file, and Cloudflare may add a version after it.
+
+The app's screens are plain files, so the build writes their policy into `_headers` from
+`WEB_ANALYTICS` in its environment, and the Worker, which writes `/privacy`, is to be given the
+same value: if the two differ, the page says one thing while the screens allow another. A
+deployment must give both the same value, which the deployment workflow is to check.
+`/authorize`, `/setup` and `/api` keep the strict policy. Any other address gets the
+app, with the screens' policy: Cloudflare applies `_headers` rules in the order of their paths,
+so a rule for `/` alone could not take away the policy of `/*`.
+
+The FAQ also says that the beacon needs the `Referer` header, and every page of this app is sent
+with `Referrer-Policy: no-referrer`. So after the first deployment with analytics on, check that
+visits are counted at all.
+
+Not yet seen, because it takes a deployment: whether Cloudflare adds the script to responses
+that come through a Worker, and whether the script runs under `require-trusted-types-for`.

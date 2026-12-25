@@ -61,6 +61,8 @@ function createExample() {
         now: () => new Date(0),
       } as unknown as ConnectPorts,
       instanceName: 'Stubs',
+      contactUrl: 'https://stubs.example/contact',
+      webAnalytics: false,
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',
@@ -162,6 +164,7 @@ const publicRoutes = [
   'ALL /mcp',
   'ALL /.well-known/oauth-authorization-server',
   'ALL /.well-known/oauth-protected-resource/mcp',
+  'GET /privacy',
 ];
 
 const routesOf = ({ api }: ReturnType<typeof createExample>) => [

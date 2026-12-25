@@ -30,6 +30,7 @@ export default defineConfig({
       notFoundHandling: 'single-page-application',
       // Without these, a missing route would answer an OAuth or MCP request with the app's HTML.
       runWorkerFirst: [
+        '/privacy',
         '/api',
         '/api/*',
         '/mcp',

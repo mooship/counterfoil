@@ -1,0 +1,102 @@
+/*
+ * Every word of the privacy page, for the owner to read and approve in one place. Each
+ * sentence says what the code does today, so a change to what is stored, sent, logged or
+ * kept changes this file too. docs/threat-model.md has the same facts for developers.
+ *
+ * Not in messages/, because those are compiled for the app in the browser, which the Worker
+ * may not import, and this page is written whole by the Worker.
+ */
+
+type PrivacySection = { heading: string; paragraphs: readonly string[] };
+
+export type PrivacyWording = {
+  title: string;
+  heading: string;
+  /** Who runs this, and what it is. */
+  intro: readonly string[];
+  /** Before the contact address. */
+  contact: string;
+  sections: readonly PrivacySection[];
+  back: string;
+};
+
+type Instance = { instanceName: string; webAnalytics: boolean };
+
+const analytics = (isOn: boolean): PrivacySection => ({
+  heading: 'Counting visits',
+  paragraphs: [
+    isOn
+      ? 'Cloudflare Web Analytics is on. Cloudflare may add its script to the pages of this app, except those for setting it up and connecting an assistant, to count visits and measure speed. Cloudflare says it uses no cookies and does not try to identify you. It says it collects the page’s path, where you came from, your country, browser, system and kind of device.'
+      : 'Cloudflare Web Analytics is off. These pages tell your browser not to run its script.',
+  ],
+});
+
+export function privacyWording({ instanceName, webAnalytics }: Instance): PrivacyWording {
+  // An instance under the app's own name would otherwise be said to run on itself.
+  const runsOn =
+    instanceName === 'Counterfoil'
+      ? 'It is a free app that anyone can host for themselves.'
+      : 'It runs on Counterfoil, a free app.';
+  return {
+    title: `Privacy · ${instanceName}`,
+    heading: 'Privacy',
+    intro: [
+      `${instanceName} is one person’s private record of the films and series they watch. Only they, the owner, can sign in. ${runsOn}`,
+    ],
+    contact: 'To reach the owner:',
+    sections: [
+      {
+        heading: 'If you are visiting',
+        paragraphs: [
+          'You cannot sign up, and your visit adds nothing to the library. Cloudflare, which hosts the app, sees your network address and what your browser asks for. Attempts to sign in or connect are counted by address, a minute at a time. The app does not save the address.',
+        ],
+      },
+      {
+        heading: 'What is stored',
+        paragraphs: [
+          'The library, and a history of every change so it can be undone. Passkey names and public keys, never a fingerprint or face. Scrambled sign-in and setup codes. Details of connected apps. Cloudflare stores this in the owner’s account. This page cannot say in which country.',
+        ],
+      },
+      {
+        heading: 'In your browser',
+        paragraphs: [
+          'Signing in sets one cookie, which keeps you signed in. If you choose a light or dark look, your browser remembers it. Signing out removes both, but a chosen look stays if a sign-in simply runs out. While an app is being connected, the browser also holds that request, until the tab is closed or you sign out.',
+        ],
+      },
+      {
+        heading: 'Assistants',
+        paragraphs: [
+          'The owner can connect an assistant, such as Claude. It can search the library but not change it. What it finds, including ratings, reactions and where and when things were watched, goes to the assistant’s company, under its terms. When an app asks to connect, the server may read what that app publishes about itself.',
+        ],
+      },
+      {
+        heading: 'Looking up films and series',
+        paragraphs: [
+          'The server, not your browser, asks Wikidata and TVmaze about films and series. They receive search words, catalogue numbers, requests for posters and the owner’s contact address. TVmaze is also asked about new seasons weekly, less often or not at all for a series that has ended, and including series already watched, but not dropped ones. So it can tell which series are followed.',
+        ],
+      },
+      {
+        heading: 'Logs',
+        paragraphs: [
+          'Each request is logged: which part of the app, the result and the time taken. Never searches, titles or opinions. Cloudflare may add its own details.',
+        ],
+      },
+      analytics(webAnalytics),
+      {
+        heading: 'How long it is kept',
+        paragraphs: [
+          'The library and its history stay until the owner removes them, including words since edited or deleted. Sign-ins end after 30 unused days, or 90 days at most. Passkeys stay until removed, and used setup codes for good.',
+          'An app’s connection ends after 30 unused days. Its details are cleared at the next sign-in, and other traces last up to 90 days. Catalogue answers and posters last up to 30 days, logs up to 7. Cloudflare can restore deleted data for up to 30 days.',
+        ],
+      },
+      // #26 replaces this section with how to export and delete everything.
+      {
+        heading: 'Copy or delete',
+        paragraphs: [
+          'There is no button for this yet. The owner can read or delete what is stored through their Cloudflare account. To have something about you removed, ask them.',
+        ],
+      },
+    ],
+    back: 'Open the app',
+  };
+}
