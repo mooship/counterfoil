@@ -3,7 +3,7 @@ import type { ExportList } from '#domain/library-export.ts';
 import { withSafeErrors } from './safe-errors.ts';
 
 /*
- * SQLite writes the JSON, as the Worker has no time to (SPEC.md 17.1). Every name and every
+ * SQLite writes the JSON, as the Worker has no time to (SPEC.md 17.1). The CSV is made from it. Every name and every
  * piece of SQL here is fixed, and the two values are bound.
  */
 

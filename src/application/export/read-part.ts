@@ -1,13 +1,6 @@
 import type { ExportKind } from '#domain/library-export.ts';
 import { type ExportPorts, exportFiles } from './files.ts';
 
-/**
- * How much a part holds, or a little more. The Worker only passes the text on, and that takes
- * a few of the 10 ms of CPU time that a request has (SPEC.md 17.1). With one row more, however
- * long, it is also far below the 2,000,000 bytes that D1 allows for one value.
- */
-const PART_BYTES = 200_000;
-
 /** Where a part begins. It names rows and holds nothing of them. */
 export type ExportPlace = {
   /** The mark of the library as the first part was read. */
@@ -25,7 +18,7 @@ export async function readExportPart(
   ports: ExportPorts,
   kind: ExportKind,
   from: ExportPlace | undefined,
-  partBytes = PART_BYTES,
+  partBytes = exportFiles[kind].partBytes,
 ): Promise<{ text: string; next: ExportPlace | null } | 'library_changed'> {
   const { copy } = ports;
   const { opening, sections, closing } = exportFiles[kind];

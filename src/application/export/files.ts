@@ -23,6 +23,13 @@ type Section = {
 type ExportFile = {
   name: string;
   extension: string;
+  /**
+   * How much a part holds, or a little more. For the JSON, which SQLite writes, the Worker only
+   * passes the text on. The lines of the CSV it writes itself, which takes longer. Both stay
+   * well under the 10 ms of CPU time that a request has (SPEC.md 17.1), and with one row more,
+   * however long, under the 2,000,000 bytes that D1 allows for one value.
+   */
+  partBytes: number;
   opening(ports: ExportPorts): Promise<string>;
   sections: readonly Section[];
   closing: string;
@@ -49,6 +56,7 @@ export const exportFiles: Record<ExportKind, ExportFile> = {
   library: {
     name: 'library',
     extension: 'json',
+    partBytes: 200_000,
     async opening({ preferences, now }) {
       const about = {
         format: EXPORT_FORMAT,
@@ -71,6 +79,7 @@ export const exportFiles: Record<ExportKind, ExportFile> = {
   viewings: {
     name: 'viewings',
     extension: 'csv',
+    partBytes: 75_000,
     opening: async () => BYTE_ORDER_MARK + csvLine(Object.keys(viewingColumns)),
     sections: [
       {
