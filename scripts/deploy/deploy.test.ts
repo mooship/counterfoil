@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
@@ -13,7 +12,7 @@ const nothingFilledIn = Object.fromEntries(Object.keys(environment).map((name) =
 vi.setConfig({ testTimeout: 30_000 });
 
 // One for each test, opened together because that takes a second however many there are.
-const names = Array.from({ length: 70 }, (_, index) => `PRODUCTION_${index}`);
+const names = Array.from({ length: 80 }, (_, index) => `PRODUCTION_${index}`);
 let databases: Awaited<ReturnType<typeof openLocalDatabases>>;
 let world: Rehearsal;
 beforeAll(async () => {
@@ -202,10 +201,67 @@ describe('nothing in production changes', () => {
     expect(world.liveCommit()).toBe(live);
   });
 
+  test('if the copy does not hold the same rows as the library', async () => {
+    // Production had this migration before it was changed, so only the copy has the trigger.
+    await world.query("INSERT INTO d1_migrations (name) VALUES ('9000_stamp.sql')");
+    world.commit({
+      'migrations/9000_stamp.sql':
+        'CREATE TRIGGER stamp AFTER INSERT ON tags BEGIN UPDATE tags SET updated_at = 99 WHERE id = NEW.id; END;',
+    });
+    await stoppedBy('does not give back the same rows of tags');
+  });
+
+  test('if the database has migrations that this commit lacks', async () => {
+    await world.query("INSERT INTO d1_migrations (name) VALUES ('9000_other.sql')");
+    await stoppedBy('has migrations that this commit lacks: 9000_other.sql');
+  });
+
   test('if a new table is not said to be private or not', async () => {
     await world.query(addTable);
     await stoppedBy('does not say whether to back up: changes_seen');
   });
+});
+
+test('a database whose tables nobody can explain is left alone', async () => {
+  await world.query(addTable);
+
+  expect(await world.deploy()).toEqual({ ok: false });
+
+  expect(said()).toContain('no record of the migrations that made them');
+  expect(world.events).toEqual([]);
+});
+
+test('too little time left stops a deployment without migrations too', async () => {
+  const live = await world.start();
+  world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
+  world.faults.minutesOfBuild = 40;
+
+  expect(await world.deploy()).toEqual({ ok: false });
+
+  expect(said()).toContain('too little time left');
+  expect(world.liveCommit()).toBe(live);
+});
+
+test('old backups are removed once a deployment has worked, and not before', async () => {
+  await world.start();
+  const old = Array.from(
+    { length: 6 },
+    (_, index) => `backup/2020-01-0${index + 1}T00-00-00Z-abc1234`,
+  );
+  for (const name of old) {
+    world.kv.set(`${name}/manifest`, '{}');
+    world.kv.set(`${name}/changed`, 'yes');
+  }
+  const left = () => old.filter((name) => world.kv.has(`${name}/manifest`));
+  world.commit({ 'migrations/9001_note.sql': addColumn });
+  world.faults.deployStopsAt = 'upload';
+  expect(await world.deploy()).toEqual({ ok: false });
+  expect(left()).toEqual(old);
+
+  world.faults.deployStopsAt = undefined;
+  world.commit({ 'migrations/9002_note.sql': 'ALTER TABLE tags ADD other text;' });
+  expect(await world.deploy()).toEqual({ ok: true });
+  expect(left()).toEqual(old.slice(3));
 });
 
 test('a migration that fails in production leaves the old version, and says which were applied', async () => {
@@ -464,17 +520,6 @@ test('a site that hangs leaves time to go back', async () => {
   expect(world.now() - started).toBeLessThan((2 * limits.site + 2) * 60_000);
 });
 
-test('every step together fits the time that GitHub gives the job', () => {
-  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
-  const job = workflow.slice(workflow.indexOf('\n  deploy:'), workflow.indexOf('\n  report:'));
-  const given = Number(/timeout-minutes: (\d+)/.exec(job)?.[1]);
-  const { install, beforeChanging, migrate, upload, newSite, rollBack, site, cloudflare } = limits;
-  const longest =
-    install + beforeChanging + migrate + upload + newSite + rollBack + site + cloudflare;
-
-  expect(given).toBeGreaterThanOrEqual(longest + 5);
-});
-
 test('a value cut by the limit on what is printed does not show its end', async () => {
   await world.start();
   world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
@@ -546,7 +591,14 @@ test('no private value is printed, or handed to a program that has no need of it
 
   const published = `${said()} ${JSON.stringify(issue)}`;
   expect(published).toContain('Refused: [private]');
-  for (const value of [...everything, 'stubs.example', 'owner@', 'Paper Lighthouse']) {
+  for (const value of [
+    ...everything,
+    'stubs.example',
+    'connected.example',
+    'second.example',
+    'owner@',
+    'Paper Lighthouse',
+  ]) {
     expect(published).not.toContain(value);
   }
   for (const { command, env } of world.environmentsSeen) {

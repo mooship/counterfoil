@@ -140,10 +140,10 @@ jobs:
           BACKUPS_KV_ID: ${{ secrets.BACKUPS_KV_ID }}
           SETUP_TOKEN: ${{ secrets.SETUP_TOKEN }}
           TIME_ZONE: ${{ secrets.TIME_ZONE }}
-          # GitHub prints these three as they are, unless the owner makes them secrets.
-          PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN || vars.PUBLIC_ORIGIN }}
-          INSTANCE_NAME: ${{ secrets.INSTANCE_NAME || vars.INSTANCE_NAME }}
-          CONTACT_URL: ${{ secrets.CONTACT_URL || vars.CONTACT_URL }}
+          PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN }}
+          INSTANCE_NAME: ${{ secrets.INSTANCE_NAME }}
+          CONTACT_URL: ${{ secrets.CONTACT_URL }}
+          EXTRA_REDIRECT_URIS: ${{ secrets.EXTRA_REDIRECT_URIS }}
           WEB_ANALYTICS: ${{ vars.WEB_ANALYTICS }}
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -169,6 +169,8 @@ jobs:
             Workflows: ${{ needs.workflows.result }},
             Secrets: ${{ needs.secrets.result }},
             Deploy: ${{ needs.deploy.result }}
+          COMMIT: ${{ github.sha }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
           GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/docs/deploying.md#when-a-run-fails
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -177,6 +179,9 @@ jobs:
           numbers() { while read -r number title; do if [ "$title" = "$1" ]; then echo "$number"; fi; done <<< "$open"; }
           if [ -z "$TITLE" ]; then
             if [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]; then
+              # A run of an older commit says nothing about the newest, which may still not be live.
+              head=$(git ls-remote "$REPOSITORY" refs/heads/main | cut -f 1)
+              if [ "$head" != "$COMMIT" ]; then exit 0; fi
               # Left open, it would keep the next failure from being told.
               for number in $(numbers "$plain"); do
                 gh issue close "$number" --comment "A later run on main worked: $RUN"$'\n\n---\n\nWritten by the deployment workflow.'

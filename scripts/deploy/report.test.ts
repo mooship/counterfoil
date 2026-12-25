@@ -17,6 +17,8 @@ beforeEach(() => {
 if [ "$1" = api ]; then printf '%s' "$OPEN"; else printf '%s\\n' "$*" >> "${folder}/asked"; fi`;
   writeFileSync(join(folder, 'gh'), gh);
   chmodSync(join(folder, 'gh'), 0o755);
+  writeFileSync(join(folder, 'git'), `#!/bin/bash\nprintf '%s\\trefs/heads/main\\n' "$HEAD"`);
+  chmodSync(join(folder, 'git'), 0o755);
   writeFileSync(join(folder, 'asked'), '');
 });
 afterEach(() => rmSync(folder, { recursive: true }));
@@ -29,6 +31,9 @@ function report(changes: Record<string, string>): string {
     RESULTS: good,
     RUN: 'https://run.example/1',
     GUIDE: 'docs/deploying.md#when-a-run-fails',
+    COMMIT: 'abc',
+    HEAD: 'abc',
+    REPOSITORY: 'https://github.example/a/b',
     OPEN: '',
   };
   execFileSync('bash', ['-e', '-c', script], {
@@ -79,4 +84,11 @@ test('a run that works closes the plain issue, so that the next failure opens on
   expect(report({})).toBe('');
   const OPEN = '3 Deployment of abc1234 failed\n7 main is not deployed\n';
   expect(report({ OPEN })).toMatch(/^issue close 7 --comment .+\n$/s);
+});
+
+test('a run of an older commit leaves the plain issue open, as the newest may not be live', () => {
+  const OPEN = '7 main is not deployed\n';
+  expect(report({ OPEN, HEAD: 'def' })).toBe('');
+  // As when GitHub does not answer.
+  expect(report({ OPEN, HEAD: '' })).toBe('');
 });

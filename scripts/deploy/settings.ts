@@ -1,33 +1,29 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { experimental_readRawConfig, type Unstable_RawConfig } from 'wrangler';
-import { readConfiguration } from '#infrastructure/configuration.ts';
+import { configurationNames, readConfiguration } from '#infrastructure/configuration.ts';
 
-/** The owner's list, as GitHub's `production` environment holds it. Every one is needed. */
+/** What the owner fills in, as GitHub's `production` environment holds it. */
 export const settingNames = [
   'CLOUDFLARE_API_TOKEN',
   'CLOUDFLARE_ACCOUNT_ID',
   'D1_DATABASE_ID',
   'OAUTH_KV_ID',
   'BACKUPS_KV_ID',
-  'SETUP_TOKEN',
-  'TIME_ZONE',
-  'PUBLIC_ORIGIN',
-  'INSTANCE_NAME',
-  'CONTACT_URL',
-  'WEB_ANALYTICS',
+  // Taken from the app itself, so that a setting it learns to read cannot be forgotten here.
+  ...configurationNames,
 ] as const;
+
+type SettingName = (typeof settingNames)[number];
+
+/** Every other one is needed. The app has a default for the time zone, which is wrong for most. */
+const optional: readonly SettingName[] = ['EXTRA_REDIRECT_URIS'];
 
 /** What the Worker reads as ordinary variables. SETUP_TOKEN is a secret, so it is not here. */
-const workerVariables = [
-  'INSTANCE_NAME',
-  'PUBLIC_ORIGIN',
-  'CONTACT_URL',
-  'WEB_ANALYTICS',
-  'TIME_ZONE',
-] as const;
+const workerVariables = configurationNames.filter((name) => name !== 'SETUP_TOKEN');
 
-export type Settings = Record<(typeof settingNames)[number], string>;
+/** An optional one that is not set is an empty text. */
+export type Settings = Record<SettingName, string>;
 
 type SettingsResult =
   | { state: 'ready'; settings: Settings }
@@ -55,8 +51,10 @@ function invalidNames(settings: Settings): string[] {
 export function readSettings(environment: Record<string, string | undefined>): SettingsResult {
   // GitHub gives an empty text for a secret or variable that does not exist.
   const values = settingNames.map((name) => [name, environment[name]?.trim() ?? ''] as const);
-  const missing = values.filter(([, value]) => value === '').map(([name]) => name);
-  if (missing.length === settingNames.length) return { state: 'absent' };
+  if (values.every(([, value]) => value === '')) return { state: 'absent' };
+  const missing = values
+    .filter(([name, value]) => value === '' && !optional.includes(name))
+    .map(([name]) => name);
   if (missing.length > 0) return { state: 'incomplete', names: missing };
 
   const settings = Object.fromEntries(values) as Settings;
@@ -72,7 +70,16 @@ export function privateValues(environment: Record<string, string | undefined>): 
   const values = settingNames
     .filter((name) => name !== 'WEB_ANALYTICS')
     .map((name) => environment[name]?.trim() ?? '');
-  return [...values, URL.parse(environment['PUBLIC_ORIGIN'] ?? '')?.hostname ?? ''];
+  // A program may name only one of several addresses, or only the host of one.
+  const addresses = [
+    environment['PUBLIC_ORIGIN'] ?? '',
+    ...(environment['EXTRA_REDIRECT_URIS'] ?? '').split(/\s+/),
+  ];
+  return [
+    ...values,
+    ...addresses,
+    ...addresses.map((address) => URL.parse(address)?.hostname ?? ''),
+  ];
 }
 
 /** The repository's own configuration, with this instance's values in place of the placeholders. */

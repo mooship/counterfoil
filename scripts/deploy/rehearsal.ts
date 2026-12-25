@@ -24,6 +24,7 @@ export const secrets = {
   PUBLIC_ORIGIN: 'https://stubs.example',
   INSTANCE_NAME: 'Invented Name',
   CONTACT_URL: 'mailto:owner@stubs.example',
+  EXTRA_REDIRECT_URIS: 'https://connected.example/callback https://second.example/back',
 };
 export const environment = {
   ...secrets,
@@ -70,6 +71,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     siteHangs: false,
     /** The run is stopped for good as soon as the new version is live. */
     killedAfterUpload: false,
+    minutesOfBuild: 0,
     minutesOfLiveTests: 0,
     takesOverAfterRollback: false,
     duringMigration: () => {},
@@ -184,6 +186,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     environmentsSeen.push({ command: `${command} ${words}`, env });
     if (command === 'pnpm') {
       if (args[0] === 'build') {
+        pass(faults.minutesOfBuild * 60_000);
         mkdirSync(join(cwd, 'dist/client'), { recursive: true });
         const head = git(cwd, 'rev-parse', 'HEAD').trim();
         const html = `<div id="root"></div><script type="module" src="/assets/${head}.js"></script>`;

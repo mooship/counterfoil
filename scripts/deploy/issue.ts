@@ -2,7 +2,11 @@ import { Stopped } from './stopped.ts';
 
 export type Issue = { title: string; body: string };
 
-const failureTitle = (commit: string) => `Deployment of ${commit.slice(0, 7)} failed`;
+export const short = (commit: string) => commit.slice(0, 7);
+export const listed = (problems: readonly string[]) =>
+  problems.map((problem) => `- ${problem}`).join('\n');
+
+const failureTitle = (commit: string) => `Deployment of ${short(commit)} failed`;
 
 const footer = '\n\n---\n\nWritten by the deployment workflow.';
 
@@ -14,10 +18,9 @@ export function failureIssue(options: {
   state: string;
 }): Issue {
   const { commit, problems, state } = options;
-  const list = problems.map((problem) => `- ${problem}`).join('\n');
   return {
     title: failureTitle(commit),
-    body: `${commit} went live, and the checks afterwards failed:\n\n${list}\n\n${state}\n\nWhile this is open, no commit that holds ${commit.slice(0, 7)} replaces an older one that is serving again. A pull request that fixes the problem can close it. [What to do](https://github.com/mooship/counterfoil/blob/main/docs/deploying.md#the-checks-failed-after-going-live)${footer}`,
+    body: `${commit} went live, and the checks afterwards failed:\n\n${listed(problems)}\n\n${state}\n\nWhile this is open, no commit that holds ${short(commit)} replaces an older one that is serving again. A pull request that fixes the problem can close it. [What to do](https://github.com/mooship/counterfoil/blob/main/docs/deploying.md#the-checks-failed-after-going-live)${footer}`,
   };
 }
 

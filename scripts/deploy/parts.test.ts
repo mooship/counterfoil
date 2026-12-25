@@ -43,11 +43,23 @@ test.for([
   ['BACKUPS_KV_ID', secrets.OAUTH_KV_ID],
   ['CLOUDFLARE_ACCOUNT_ID', 'owner@example.com'],
   ['TIME_ZONE', 'London'],
+  ['EXTRA_REDIRECT_URIS', 'http://app.example/'],
 ] as const)('a wrong %s is named, and its value is not', ([name, value]) => {
   expect(readSettings({ ...environment, [name]: value })).toEqual({
     state: 'invalid',
     names: [name],
   });
+});
+
+test('addresses that more apps may return to are optional, and reach the Worker', () => {
+  const { EXTRA_REDIRECT_URIS: _, ...without } = environment;
+  const result = readSettings(without);
+  expect(result).toMatchObject({ state: 'ready', settings: { EXTRA_REDIRECT_URIS: '' } });
+
+  const { vars } = productionConfig('.', settings, '/migrations');
+  expect(vars).toMatchObject({ EXTRA_REDIRECT_URIS: secrets.EXTRA_REDIRECT_URIS });
+  const more = { ...settings, EXTRA_REDIRECT_URIS: 'https://third.example/' };
+  expect(settingsFingerprint(more)).not.toBe(settingsFingerprint(settings));
 });
 
 test('the fingerprint changes with what the Worker gets, and with nothing else', () => {
