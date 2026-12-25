@@ -23,6 +23,33 @@ export const control = style({
   selectors: { '&[data-invalid]': { borderColor: color.danger } },
 });
 
+/** Where a drawing lies over a field. */
+export const frame = style({ position: 'relative', display: 'grid' });
+
+const drawing = {
+  position: 'absolute',
+  top: '50%',
+  translate: '0 -50%',
+  width: size.mark,
+  height: size.mark,
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.5,
+  pointerEvents: 'none',
+} as const;
+
+export const arrow = style({ ...drawing, insetInlineEnd: space.sm });
+
+/** With an arrow of our own, as the device's sits on the border. */
+export const select = style([
+  control,
+  {
+    appearance: 'none',
+    paddingInlineEnd: `calc(${space.sm} + ${size.mark} + ${space.xs})`,
+    textOverflow: 'ellipsis',
+  },
+]);
+
 export const description = style({ fontSize: text.sm, color: color.muted });
 
 export const error = style({

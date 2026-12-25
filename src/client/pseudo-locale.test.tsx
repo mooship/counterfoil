@@ -151,7 +151,7 @@ const settingsAnswers: Record<string, object> = {
         },
         createdAt: at,
         undoneAt: null,
-        title: { id: 'one', name: 'Silt', kind: 'series', year: 2019, endYear: null },
+        title: { titleId: 'one', name: 'Silt', kind: 'series', year: 2019 },
       },
     ],
     next: null,

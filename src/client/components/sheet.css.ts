@@ -32,6 +32,11 @@ export const sheet = style({
   paddingInline: space.lg,
   paddingBottom: `max(${space.lg}, env(safe-area-inset-bottom))`,
   backgroundColor: color.surface,
+  // Clear, so that only forced colours, which have no shadow, draw it.
+  borderWidth: size.border,
+  borderStyle: 'solid',
+  borderColor: 'transparent',
+  containerType: 'inline-size',
   boxShadow: shadow.raised,
   transitionProperty: 'transform, opacity',
   transitionDuration: motion.fast,
@@ -65,12 +70,14 @@ export const header = style({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: space.md,
+  // With very large text it would take much of the sheet, and cover the field in focus.
+  '@container': { [media.cramped]: { position: 'static' } },
 });
 
 export const title = style({
   minWidth: 0,
   overflowWrap: 'anywhere',
-  fontSize: text.xl,
+  fontSize: `min(${text.xl}, ${size.headline})`,
   fontWeight: font.weightDisplay,
   fontStretch: font.stretchDisplay,
   lineHeight: font.leadingDisplay,

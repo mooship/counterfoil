@@ -27,7 +27,7 @@ const HOUR = 3_600_000;
 const ago = (hours: number) => new Date(now.getTime() - hours * HOUR).toISOString();
 
 // Everything here is invented.
-const silt = { id: 'silt', name: 'Silt', kind: 'series', year: 2023, endYear: null };
+const silt = { titleId: 'silt', name: 'Silt', kind: 'series', year: 2023, endYear: null };
 const stub = {
   status: 'watched',
   rating: 9,
@@ -123,7 +123,7 @@ const done = () => new Response(null, { status: 204 });
 function serve(over: Partial<ReturnType<typeof library>> = {}) {
   const state = { ...library(), ...over };
   const sent: Sent[] = [];
-  const instead = new Map<string, () => Answer>();
+  const instead = new Map<string, (url: URL) => Answer | undefined>();
 
   const reads: Record<string, () => object> = {
     '/api/preferences': () => ({ timeZone: state.timeZone }),
@@ -205,8 +205,8 @@ function serve(over: Partial<ReturnType<typeof library>> = {}) {
     if (method !== 'GET') {
       sent.push({ method, path, body, key: new Headers(init.headers).get('Idempotency-Key') });
     }
-    const other = instead.get(`${method} ${path}`);
-    if (other) return other();
+    const other = instead.get(`${method} ${path}`)?.(url);
+    if (other) return other;
     if (!state.session) return refuse(401, { code: 'not_signed_in', message: 'Sign in.' });
     if (method === 'DELETE') return remove(path);
     if (path === '/api/taste-rules' && method === 'GET') {
@@ -313,9 +313,42 @@ test('the time zone is chosen from a list, and Back closes it without a change',
   await list.selectOptions('America/New York');
   await button(screen, 'Save time zone').click();
 
-  await expect.element(screen.getByText('The time zone is now America/New York.')).toBeVisible();
+  await expect.element(screen.getByText('Time zone now: America/New York')).toBeVisible();
+  await expect.element(screen.getByText('Saved.')).toBeVisible();
   await expect.element(button(screen, 'Change time zone')).toHaveFocus();
   expect(state.timeZone).toBe('America/New_York');
+});
+
+test('time zones go by the names of today, whatever the browser or the server calls them', async () => {
+  const { state } = serve({ timeZone: 'Asia/Calcutta' });
+  const { screen } = await open('/settings');
+  await expect.element(screen.getByText('Time zone now: Asia/Kolkata')).toBeVisible();
+  await button(screen, 'Change time zone').click();
+  const list = screen.getByLabelText('Time zone', { exact: true });
+  await expect.element(list).toHaveValue('Asia/Kolkata');
+  const names = [...(list.element() as HTMLSelectElement).options].map(({ value }) => value);
+  expect(names).toContain('Europe/Kyiv');
+  expect(names).not.toContain('Europe/Kiev');
+  expect(names).not.toContain('Asia/Calcutta');
+  expect(new Set(names).size).toBe(names.length);
+
+  await list.selectOptions('Europe/Kyiv');
+  await button(screen, 'Save time zone').click();
+
+  await expect.element(screen.getByText('Time zone now: Europe/Kyiv')).toBeVisible();
+  expect(state.timeZone).toBe('Europe/Kyiv');
+});
+
+test('a time zone that only the browser knows is said not to be supported', async () => {
+  const { instead } = serve();
+  instead.set('PUT /api/preferences', () =>
+    refuse(400, { code: 'invalid_input', message: 'The request is not valid.' }),
+  );
+  const { screen } = await open('/settings');
+
+  await button(screen, /^Use this device/).click();
+
+  await expect.element(screen.getByText(/^This time zone is not supported here/)).toBeVisible();
 });
 
 test('the time zone of the device is offered if it is another, and taken with one press', async () => {
@@ -325,7 +358,7 @@ test('the time zone of the device is offered if it is another, and taken with on
 
   await button(screen, /^Use this device/).click();
 
-  await expect.element(screen.getByText(/^The time zone is now/)).toBeVisible();
+  await expect.element(screen.getByText('Saved.')).toBeVisible();
   expect(state.timeZone).toBe(here);
   expect(button(screen, /^Use this device/).elements()).toEqual([]);
   await expect.element(screen.getByRole('heading', { name: 'Time zone' })).toHaveFocus();
@@ -485,6 +518,161 @@ test('what has changed since is said, and nothing is changed', async () => {
   expect(screen.getByText('Undone', { exact: true }).elements()).toEqual([]);
 });
 
+test('a refusal goes away once another change is undone', async () => {
+  const { instead } = serve({ changes: [changed('newer', 1), changed('older', 30, byOwner)] });
+  instead.set('POST /api/changes/undo', () =>
+    refuse(409, {
+      code: 'newer_change',
+      message: 'No.',
+      current: [],
+      blockedBy: { changeId: 'newer', operation: 'update_stub' },
+    }),
+  );
+  const { screen } = await open('/settings/activity');
+  await button(screen, /^Undo this change/)
+    .last()
+    .click();
+  await expect.element(screen.getByText(/^Nothing was undone/)).toBeVisible();
+  instead.clear();
+  const said: string[] = [];
+  const watcher = new MutationObserver(() => {
+    for (const alert of document.querySelectorAll('[role="alert"]')) {
+      if (alert.textContent) said.push(alert.textContent);
+    }
+  });
+  watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
+
+  await button(screen, /^Undo this change/)
+    .first()
+    .click();
+
+  await expect.element(screen.getByText('Undone', { exact: true })).toBeVisible();
+  expect(screen.getByText(/Nothing was undone/).elements()).toEqual([]);
+  watcher.disconnect();
+  // Nor is it said once more on the way.
+  expect(said).toEqual([]);
+});
+
+test('an undo makes everything of the library that was read out of date', async () => {
+  serve();
+  const { screen, queryClient } = await open('/settings/activity');
+  await expect.element(button(screen, /^Undo this change/).first()).toBeVisible();
+  queryClient.setQueryData(['stubs'], []);
+  queryClient.setQueryData(['titles', 'silt'], {});
+
+  await button(screen, /^Undo this change/)
+    .first()
+    .click();
+
+  await expect.element(screen.getByText('Undone', { exact: true })).toBeVisible();
+  expect(queryClient.getQueryState(['stubs'])?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(['titles', 'silt'])?.isInvalidated).toBe(true);
+});
+
+test('an undo that was refused is another one when it is tried again', async () => {
+  const { sent, instead } = serve({ changes: [changed('only', 1)] });
+  instead.set('POST /api/changes/undo', () =>
+    refuse(409, { code: 'conflict', message: 'No.', current: [], blockedBy: null }),
+  );
+  const { screen } = await open('/settings/activity');
+  const undo = button(screen, /^Undo this change/);
+  await undo.click();
+  await expect.element(screen.getByText(/^The library has changed/)).toBeVisible();
+  instead.clear();
+
+  await undo.click();
+
+  await expect.element(screen.getByText('Undone', { exact: true })).toBeVisible();
+  expect(sent).toHaveLength(2);
+  expect(sent[0]?.key).not.toBe(sent[1]?.key);
+});
+
+test('changes are listed under Today, Yesterday or their date', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now });
+  serve({ changes: [changed('a', 1), changed('b', 24), changed('c', 96)] });
+
+  const { screen } = await open('/settings/activity');
+
+  await expect.element(screen.getByRole('heading', { name: 'Today' })).toBeVisible();
+  const days = screen.getByRole('main').getByRole('heading', { level: 2 }).elements();
+  expect(days.map(({ textContent }) => textContent)).toEqual([
+    'Today',
+    'Yesterday',
+    '20 December 2026',
+  ]);
+});
+
+test('a write to more than one title says what happened to each', async () => {
+  const both = { writeId: 'both' };
+  serve({
+    changes: [
+      changed('a', 1, both),
+      changed('b', 1, {
+        ...both,
+        after: { ...stub, status: 'dropped' },
+        title: { ...silt, titleId: 'lamp', name: 'Lamp' },
+      }),
+    ],
+  });
+
+  const { screen } = await open('/settings/activity');
+
+  await expect.element(screen.getByRole('heading', { name: '2 titles' })).toBeVisible();
+  const [row] = rows(screen);
+  expect(row).toMatch(/Lamp.*Marked as dropped\..*Silt.*Rating changed from 9 to 6\./);
+  await expect
+    .element(button(screen, /^Undo these changes to 2 titles: .*Lamp.*, .*Silt/))
+    .toBeVisible();
+});
+
+test('a write to many titles shows three, and the others when asked', async () => {
+  serve({
+    changes: Array.from({ length: 5 }, (_, index) =>
+      changed(`many-${index}`, 1, {
+        writeId: 'many',
+        title: { ...silt, titleId: `title-${index}`, name: `Title ${index}` },
+      }),
+    ),
+  });
+  const { screen } = await open('/settings/activity');
+  await expect.element(screen.getByRole('heading', { name: '5 titles' })).toBeVisible();
+  await expect.element(screen.getByText('Title 2', { exact: true })).toBeVisible();
+  await expect.element(screen.getByText('Title 0', { exact: true })).not.toBeVisible();
+
+  await screen.getByText('2 more').click();
+
+  await expect.element(screen.getByText('Title 0', { exact: true })).toBeVisible();
+});
+
+test('the last page of changes takes focus to the first that is new', async () => {
+  const { state } = serve({ changes: [changed('first', 1), changed('held', 2)], next: 'more' });
+  const { screen } = await open('/settings/activity');
+  const more = button(screen, 'Show more');
+  await expect.element(more).toBeVisible();
+  state.changes = [changed('last', 60, { title: { ...silt, name: 'Lamp' } })];
+  state.next = null;
+
+  await more.click();
+
+  await expect.poll(() => rows(screen).length).toBe(3);
+  await expect.element(screen.getByRole('heading', { level: 3 }).nth(1)).toHaveFocus();
+});
+
+test('the last page of rules that are off takes focus to the first that is new', async () => {
+  const { instead } = serve();
+  instead.set('GET /api/taste-rules', ({ searchParams }) => {
+    if (searchParams.get('active') !== 'false') return undefined;
+    return searchParams.has('after')
+      ? Response.json({ items: [rule('last', 'avoid', 'no sagas', false)], next: null })
+      : Response.json({ items: [rule('dogs', 'avoid', 'no sad dogs', false)], next: 'more' });
+  });
+  const { screen } = await open('/settings/taste-rules');
+
+  await button(screen, 'Show more').click();
+
+  await expect.element(screen.getByRole('heading', { name: 'no sagas' })).toHaveFocus();
+});
+
 test('a write cut off by the end of a page is shown once all of it is there', async () => {
   const cut = { writeId: 'cut', before: null, operation: 'log_viewing' };
   const { state } = serve({
@@ -507,11 +695,11 @@ test('a write cut off by the end of a page is shown once all of it is there', as
 test('an app is disconnected after it was confirmed, at once, and focus is not lost', async () => {
   const { state } = serve();
   const { screen } = await open('/settings/apps');
-  await expect.element(screen.getByText('Sends its key to claude.ai').first()).toBeVisible();
+  await expect.element(screen.getByText('Address: claude.ai').first()).toBeVisible();
   await expect
     .element(screen.getByText('It can read your library, and change nothing.'))
     .toBeVisible();
-  await expect.element(screen.getByText('Not used yet.')).toBeVisible();
+  await expect.element(screen.getByText(/^Connected .*Not used yet\.$/)).toBeVisible();
   await expect.element(screen.getByText(/nobody has checked it/)).toBeVisible();
   await expect.element(screen.getByText(`${location.origin}/mcp`)).toBeVisible();
 
@@ -534,7 +722,7 @@ test('an app that was approved and has not connected yet says so, and can be sto
   });
   const { screen } = await open('/settings/apps');
   await expect.element(screen.getByText(/^Approved, but not connected yet/)).toBeVisible();
-  expect(screen.getByText('Not used yet.').elements()).toEqual([]);
+  expect(screen.getByText(/Not used yet/).elements()).toEqual([]);
 
   await button(screen, /^Disconnect .*Stranger/).click();
   await confirm(screen, 'Disconnect').click();
@@ -664,10 +852,29 @@ test('a passkey is added in two presses, as the device asks twice', async () => 
   await expect.element(button(screen, 'Add a passkey')).toHaveFocus();
 });
 
+test('a device that has a passkey already is told to use another, and starts again', async () => {
+  serve();
+  usePasskey();
+  vi.spyOn(navigator.credentials, 'create').mockRejectedValue(
+    new DOMException('Registered', 'InvalidStateError'),
+  );
+  const { screen } = await open('/settings/passkeys');
+  await button(screen, 'Add a passkey').click();
+  await screen.getByLabelText('Name for this passkey').fill('Phone again');
+  await button(screen, 'Continue with your passkey').click();
+  await button(screen, 'Make the new passkey').click();
+
+  await expect
+    .element(screen.getByRole('dialog').getByRole('alert'))
+    .toMatchTextContent(/^This device already has a passkey.*another device/);
+  // What was confirmed may be used up.
+  await expect.element(button(screen, 'Continue with your passkey')).toBeVisible();
+});
+
 test('another session is ended, and this one goes on', async () => {
   const { state } = serve();
   const { screen } = await open('/settings/passkeys');
-  await button(screen, /^Sign out of the browser that signed in with .*Laptop/).click();
+  await button(screen, /^Sign out of the browser that signed in .*Laptop/).click();
 
   await confirm(screen, 'Sign out').click();
 
@@ -740,6 +947,46 @@ test('a taste rule is changed, turned off and turned on again', async () => {
   expect(state.rules.find(({ id }) => id === 'heists')?.active).toBe(true);
 });
 
+test('turning a rule off takes focus to the heading, though its row has gone by then', async () => {
+  const { state, instead } = serve();
+  const { screen } = await open('/settings/taste-rules');
+  await button(screen, /^Edit the rule .*no heists/).click();
+  let answerLate: (() => void) | undefined;
+  // The rules that are on arrive first, and this one is not among them any more.
+  instead.set('GET /api/taste-rules', ({ searchParams }) => {
+    if (searchParams.get('active') !== 'false') return undefined;
+    return new Promise((resolve) => {
+      answerLate = () =>
+        resolve(Response.json({ items: state.rules.filter(({ active }) => !active), next: null }));
+    });
+  });
+
+  await button(screen, 'Turn off').click();
+  await expect.poll(() => answerLate).toBeDefined();
+  await expect
+    .poll(() => document.body.textContent)
+    .not.toContain('Edit the rule \u2068“no heists');
+  answerLate?.();
+
+  await expect.element(screen.getByText(/The rule is turned off/)).toBeVisible();
+  await expect.element(heading(screen, 'Taste rules')).toHaveFocus();
+});
+
+test('a sheet that is closed without a change gives focus back, also after one that saved', async () => {
+  serve();
+  const { screen } = await open('/settings/taste-rules');
+  await button(screen, 'Add a taste rule').click();
+  await screen.getByRole('radio', { name: 'Avoid this' }).click();
+  await screen.getByLabelText('Rule', { exact: true }).fill('no sagas');
+  await button(screen, 'Save rule').click();
+  await expect.element(heading(screen, 'Taste rules')).toHaveFocus();
+
+  await button(screen, 'Add a taste rule').click();
+  await button(screen, 'Close').click();
+
+  await expect.element(button(screen, 'Add a taste rule')).toHaveFocus();
+});
+
 test('a rule that changed meanwhile is shown, and replaced only if that is asked again', async () => {
   const { sent, instead } = serve();
   const { screen } = await open('/settings/taste-rules');
@@ -776,7 +1023,7 @@ test.for([
   [
     'had trouble',
     [{ ...run, finishedAt: ago(29), failed: 2, errorCode: 'internal' }],
-    /2 could not be checked.*There was a fault/,
+    /2 could not be checked.*Something went wrong during this run/,
   ],
 ] as const)('About says that the weekly refresh %s', async ([, jobs, words]) => {
   serve({ jobs: [...jobs] });
@@ -839,6 +1086,28 @@ test('with nothing in them, the lists say what will be there', async () => {
   const apps = await open('/settings/apps');
   await expect.element(apps.screen.getByText('No app is connected')).toBeVisible();
   await expect.element(apps.screen.getByRole('heading', { name: 'Connect Claude' })).toBeVisible();
+});
+
+test('large text wraps between the words of a row, and a sheet scrolls as a whole', async () => {
+  await page.viewport(320, 568);
+  document.documentElement.style.fontSize = '200%';
+  serve({ rules: [rule('x', 'avoid', 'No superhero franchises')] });
+  const { screen } = await open('/settings/taste-rules');
+  const name = screen.getByRole('heading', { level: 3 });
+  await expect.element(name).toBeVisible();
+  await document.fonts.ready;
+  const text = name.element().firstChild as Text;
+  for (const { 0: word, index } of text.data.matchAll(/\S+/g)) {
+    const range = document.createRange();
+    range.setStart(text, index);
+    range.setEnd(text, index + word.length);
+    expect([word, range.getClientRects().length]).toEqual([word, 1]);
+  }
+
+  await button(screen, /^Edit the rule/).click();
+  const title = screen.getByRole('dialog').getByRole('heading');
+  await expect.element(title).toBeVisible();
+  expect(getComputedStyle(title.element().parentElement as Element).position).toBe('static');
 });
 
 async function problems() {

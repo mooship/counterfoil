@@ -20,6 +20,7 @@ import * as styles from './frame.css.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
 import type { Tab } from './tabs.ts';
+import { whenIdle } from './when-idle.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -193,10 +194,14 @@ function Fault() {
  * React runs no effect here, so nothing competes with what the owner is waiting for.
  */
 function FetchAhead({ tabs }: { tabs: readonly Tab[] }) {
-  useEffect(() => {
-    // A failure here is met, and said, when the tab is opened.
-    for (const tab of tabs) tab.load?.().catch(() => {});
-  }, [tabs]);
+  useEffect(
+    () =>
+      whenIdle(() => {
+        // A failure here is met, and said, when the tab is opened.
+        for (const tab of tabs) tab.load?.().catch(() => {});
+      }),
+    [tabs],
+  );
 
   return null;
 }

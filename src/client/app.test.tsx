@@ -1025,7 +1025,7 @@ test('the theme follows the system unless one is chosen, and is kept', async () 
   serve();
   const { screen } = await open('/settings');
   const option = (name: string) => screen.getByRole('radio', { name });
-  await expect.element(option('Same as this device')).toBeChecked();
+  await expect.element(option('Automatic')).toBeChecked();
 
   await option('Dark').click();
   expect(document.documentElement.dataset['theme']).toBe('dark');
@@ -1035,7 +1035,7 @@ test('the theme follows the system unless one is chosen, and is kept', async () 
   await loadThemeScript();
   expect(document.documentElement.dataset['theme']).toBe('dark');
 
-  await option('Same as this device').click();
+  await option('Automatic').click();
   expect(document.documentElement.dataset['theme']).toBeUndefined();
   await loadThemeScript();
   expect(document.documentElement.dataset['theme']).toBeUndefined();
@@ -1105,6 +1105,7 @@ test.for(['light', 'dark'] as const)(
     for (const name of ['Up next', 'Add', 'Settings']) {
       await goTo(screen, name);
       await expect.element(heading(screen, name)).toHaveFocus();
+      await expect.poll(() => document.body.textContent).not.toContain('Loading');
       expect(await problems()).toEqual([]);
     }
     state.session = false;

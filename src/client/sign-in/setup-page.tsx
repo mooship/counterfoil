@@ -5,10 +5,9 @@ import { TextField } from '../components/text-field.tsx';
 import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
 import { problemWithName } from './passkey-name.ts';
+import { recoveryGuide } from './recovery-guide.ts';
 import { setUp } from './requests.ts';
 import { useAttempt } from './use-attempt.ts';
-
-const recoveryGuide = 'https://github.com/mooship/counterfoil/blob/main/docs/recovering-access.md';
 
 export function SetupPage() {
   const [isDone, setIsDone] = useState(false);

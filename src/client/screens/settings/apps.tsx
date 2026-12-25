@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
-import { formatDate, formatDateTime, formatTime } from '../../i18n/locale.ts';
+import { formatDay, formatTime, formatWhen } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { appsQuery } from '../../server/settings.ts';
-import { disconnectApp } from '../../sign-in/requests.ts';
+import { disconnectApp } from '../../sign-in/owner-requests.ts';
 import { EmptyState, StaleNotice } from '../../states/states.tsx';
 import { ActionLabel } from './action-label.tsx';
 import { ConfirmSheet } from './confirm-sheet.tsx';
@@ -76,14 +76,11 @@ function ConnectedApp({ app, onDisconnect }: { app: App; onDisconnect: () => Pro
           <strong>{m.app_waiting({ time: formatTime(new Date(expiresAt)) })}</strong>
         </p>
       ) : (
-        <>
-          <Detail>{m.app_connected({ when: formatDate(new Date(connectedAt)) })}</Detail>
-          <Detail>
-            {lastUsedAt === null
-              ? m.app_not_used()
-              : m.app_used({ when: formatDateTime(new Date(lastUsedAt)) })}
-          </Detail>
-        </>
+        <Detail>
+          {lastUsedAt === null
+            ? m.app_dates_unused({ connected: formatDay(connectedAt) })
+            : m.app_dates({ connected: formatDay(connectedAt), used: formatWhen(lastUsedAt) })}
+        </Detail>
       )}
       <ConfirmSheet
         name={sheetName}

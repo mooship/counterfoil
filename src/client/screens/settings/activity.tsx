@@ -1,15 +1,16 @@
 import { useSuspenseInfiniteQuery } from '@tanstack/react-query';
-import { type ReactNode, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
 import { formatDate, formatDateTime, formatTime, isolated } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
-import { changesQuery, refusalOf, useWrite } from '../../server/settings.ts';
+import { messageFor } from '../../server/refusals.ts';
+import { changesQuery, useWrite } from '../../server/settings.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { EmptyState, StaleNotice } from '../../states/states.tsx';
 import { ActionLabel } from './action-label.tsx';
-import { describeWrite, type ListedWrite, subjectOf, writesIn } from './describe-write.ts';
+import { isUndo, type ListedWrite, type Part, partsOf, writesIn } from './describe-write.ts';
 import * as styles from './settings.css.ts';
 import { ShowMore } from './show-more.tsx';
 
@@ -44,10 +45,11 @@ export function ActivityScreen() {
     data.pages.flatMap(({ items }) => items),
     hasNextPage,
   );
-  const [blocked, setBlocked] = useState<Blocked>();
+  const [refusal, setRefusal] = useState<Refusal>();
+  const place = useRef<HTMLDivElement>(null);
 
   return (
-    <div className={styles.screen}>
+    <div className={styles.screen} ref={place}>
       <StaleNotice isStale={isRefetchError} onRetry={() => refetch()} />
       {writes.length === 0 ? (
         <EmptyState title={m.activity_empty_title()}>
@@ -64,35 +66,41 @@ export function ActivityScreen() {
               <WriteRow
                 key={write.changeId}
                 write={write}
-                blocker={
-                  blocked?.changeId === write.changeId
-                    ? writes.find(({ changes }) => changes.some(({ id }) => id === blocked.by))
-                    : undefined
-                }
-                onBlocked={(by) =>
-                  setBlocked(by === undefined ? undefined : { changeId: write.changeId, by })
-                }
+                refusal={refusal?.changeId === write.changeId ? refusal : undefined}
+                blocker={writes.find(({ changes }) =>
+                  changes.some(({ id }) => id === refusal?.blockedBy),
+                )}
+                onRefusal={setRefusal}
               />
             ))}
           </Rows>
         </section>
       ))}
-      <ShowMore list={list} />
+      <ShowMore list={list} place={place} />
     </div>
   );
 }
 
-/** A change that was not undone, and the newer one that is in the way. */
-type Blocked = { changeId: string; by: string } | undefined;
+/** Why a change was not undone. Only the last one is kept, as an undo since can have answered it. */
+type Refusal =
+  | {
+      changeId: string;
+      message: string;
+      /** The newer change that is in the way. */
+      blockedBy?: string | undefined;
+    }
+  | undefined;
 
 function WriteRow({
   write,
+  refusal,
   blocker,
-  onBlocked,
+  onRefusal,
 }: {
   write: ListedWrite;
+  refusal: Refusal;
   blocker: ListedWrite | undefined;
-  onBlocked: (by: string | undefined) => void;
+  onRefusal: (refusal: Refusal) => void;
 }) {
   const { changeId } = write;
   // Known from the answer too, in case the list cannot be read again.
@@ -100,12 +108,12 @@ function WriteRow({
   const isUndone = write.isUndone || isDone;
   const heading = useRef<HTMLHeadingElement>(null);
   const send = useWrite();
-  const { failure, isPending, attempt } = useAttempt();
-  const did = describeWrite(write).join(' ');
-  const what = subjectOf(write);
+  const { isPending, attempt } = useAttempt();
+  const parts = partsOf(write);
 
   function undo() {
-    onBlocked(undefined);
+    // Of any row: whatever is pressed next may make it untrue.
+    onRefusal(undefined);
     attempt(async () => {
       const json = { changeId };
       // By the time of the answer the list has been read again, so what is in the way is in it.
@@ -117,55 +125,101 @@ function WriteRow({
         return;
       }
       const { error } = answer;
-      if ('blockedBy' in error && error.blockedBy) onBlocked(error.blockedBy.changeId);
-      throw refusalOf(error);
+      const blockedBy = 'blockedBy' in error ? error.blockedBy?.changeId : undefined;
+      onRefusal({ changeId, message: messageFor(error), blockedBy });
     });
   }
 
   return (
     <Row
-      name={what}
-      isTitle={write.changes.some(({ title }) => title !== null)}
+      name={headingOf(parts)}
+      isTitle={parts.every(({ isTitle }) => isTitle)}
       headingLevel={3}
       headingRef={heading}
       action={
         !isUndone && (
           <Button kind="quiet" pending={isPending} onClick={undo}>
-            <ActionLabel short={m.undo()} full={m.undo_label({ what: isolated(what), did })} />
+            <ActionLabel short={m.undo()} full={undoLabel(write, parts)} />
           </Button>
         )
       }
     >
-      <p>{did}</p>
+      <WriteWords write={write} parts={parts} />
       <Detail>{authorOf(write, formatTime(write.at))}</Detail>
       <p role="status" className={styles.undone}>
         {isPending && m.undoing()}
         {!isPending && isUndone && m.undone()}
       </p>
       <div role="alert" className={styles.status}>
-        {failure && !isUndone && (
-          <Refused message={blocker ? m.undo_blocked() : failure.message}>
-            {blocker && (
-              <>
-                <p>
-                  <strong>{subjectOf(blocker)}</strong>
-                </p>
-                <p>{describeWrite(blocker).join(' ')}</p>
-                <Detail>{authorOf(blocker, formatDateTime(blocker.at))}</Detail>
-              </>
-            )}
-          </Refused>
+        {refusal && !isUndone && (
+          <div className={styles.blocked}>
+            <p className={styles.failure}>{blocker ? m.undo_blocked() : refusal.message}</p>
+            {blocker && <Blocker write={blocker} />}
+          </div>
         )}
       </div>
     </Row>
   );
 }
 
-function Refused({ message, children }: { message: string; children: ReactNode }) {
+const headingOf = (parts: readonly Part[]) =>
+  parts.length === 1 && parts[0] ? parts[0].name : m.change_of_many({ count: parts.length });
+
+function undoLabel(write: ListedWrite, parts: readonly Part[]): string {
+  const [first] = parts;
+  if (first && parts.length === 1) {
+    return m.undo_label({ what: isolated(first.name), did: told(write, first) });
+  }
+  const names = parts.slice(0, MOST_SHOWN).map(({ name }) => isolated(name));
+  return m.undo_many_label({ count: parts.length, names: names.join(', ') });
+}
+
+const told = (write: ListedWrite, { did }: Part) =>
+  [...(isUndo(write) ? [m.did_undo()] : []), ...did].join(' ');
+
+/** How many titles of one write are shown before the others are asked for. */
+const MOST_SHOWN = 3;
+
+function WriteWords({ write, parts }: { write: ListedWrite; parts: readonly Part[] }) {
+  const [first] = parts;
+  if (first && parts.length === 1) return <p>{told(write, first)}</p>;
+  const more = parts.slice(MOST_SHOWN);
   return (
-    <div className={styles.blocked}>
-      <p className={styles.failure}>{message}</p>
-      {children}
-    </div>
+    <>
+      {isUndo(write) && <p>{m.did_undo()}</p>}
+      <Parts parts={parts.slice(0, MOST_SHOWN)} />
+      {more.length > 0 && (
+        <details>
+          <summary className={styles.more}>{m.more_titles({ count: more.length })}</summary>
+          <Parts parts={more} />
+        </details>
+      )}
+    </>
+  );
+}
+
+function Parts({ parts }: { parts: readonly Part[] }) {
+  return (
+    <dl className={styles.parts}>
+      {parts.map(({ id, name, did }) => (
+        <div key={id}>
+          <dt className={styles.part}>{name}</dt>
+          <dd className={styles.done}>{did.join(' ')}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Blocker({ write }: { write: ListedWrite }) {
+  const parts = partsOf(write);
+  return (
+    <>
+      <p>
+        <strong>{headingOf(parts)}</strong>
+      </p>
+      <WriteWords write={write} parts={parts} />
+      <Detail>{authorOf(write, formatDateTime(write.at))}</Detail>
+    </>
   );
 }

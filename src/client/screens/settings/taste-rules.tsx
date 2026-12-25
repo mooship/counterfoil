@@ -1,5 +1,5 @@
 import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Row, Rows } from '../../components/rows.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
@@ -27,6 +27,10 @@ export function TasteRulesScreen() {
   const active = useSuspenseQuery(activeRulesQuery);
   const inactive = useSuspenseInfiniteQuery(inactiveRulesQuery);
   const adding = useSheet('add rule');
+  const editing = useSheet('edit rule');
+  // Its sheet is not in its row, which can go before the sheet does.
+  const [edited, setEdited] = useState<TasteRule>();
+  const offList = useRef<HTMLElement>(null);
   const [news, setNews] = useState('');
   const off = inactive.data.pages.flatMap(({ items }) => items);
 
@@ -51,6 +55,7 @@ export function TasteRulesScreen() {
       <div className={styles.actions}>
         <Button onClick={() => adding.onOpenChange(true)}>{m.rule_add()}</Button>
         <RuleSheet name="add rule" onDone={setNews} />
+        {edited && <RuleSheet name="edit rule" rule={edited} onDone={setNews} />}
       </div>
       {(['avoid', 'prefer'] as const).map((kind) => {
         const rules = active.data.filter((rule) => rule.kind === kind);
@@ -60,7 +65,14 @@ export function TasteRulesScreen() {
               <h2 className={styles.heading}>{headings[kind]()}</h2>
               <Rows>
                 {rules.map((rule) => (
-                  <ActiveRule key={rule.id} rule={rule} onDone={setNews} />
+                  <ActiveRule
+                    key={rule.id}
+                    rule={rule}
+                    onEdit={() => {
+                      setEdited(rule);
+                      editing.onOpenChange(true);
+                    }}
+                  />
                 ))}
               </Rows>
             </section>
@@ -68,37 +80,32 @@ export function TasteRulesScreen() {
         );
       })}
       {off.length > 0 && (
-        <section className={styles.section}>
+        <section className={styles.section} ref={offList}>
           <h2 className={styles.heading}>{m.rules_off_heading()}</h2>
           <Rows>
             {off.map((rule) => (
               <InactiveRule key={rule.id} rule={rule} onDone={setNews} />
             ))}
           </Rows>
-          <ShowMore list={inactive} />
+          <ShowMore list={inactive} place={offList} />
         </section>
       )}
     </div>
   );
 }
 
-function ActiveRule({ rule, onDone }: { rule: TasteRule; onDone: (news: string) => void }) {
-  const sheetName = `edit ${rule.id}`;
-  const sheet = useSheet(sheetName);
+function ActiveRule({ rule, onEdit }: { rule: TasteRule; onEdit: () => void }) {
   return (
     <Row
       name={rule.text}
       headingLevel={3}
       action={
-        <>
-          <Button kind="quiet" onClick={() => sheet.onOpenChange(true)}>
-            <ActionLabel
-              short={m.rule_edit()}
-              full={m.rule_edit_label({ rule: quoted(rule.text) })}
-            />
-          </Button>
-          <RuleSheet name={sheetName} rule={rule} onDone={onDone} />
-        </>
+        <Button kind="quiet" onClick={onEdit}>
+          <ActionLabel
+            short={m.rule_edit()}
+            full={m.rule_edit_label({ rule: quoted(rule.text) })}
+          />
+        </Button>
       }
     />
   );

@@ -1,39 +1,30 @@
 import { useId } from 'react';
-import * as styles from './select-field.css.ts';
-import * as field from './text-field.css.ts';
+import * as styles from './text-field.css.ts';
 
 type SelectFieldProps = {
   label: string;
   name: string;
-  description?: string;
-  options: readonly { value: string; label: string }[];
+  options: { value: string; label: string }[];
   value: string;
   onValueChange: (value: string) => void;
 };
 
-/** One of many. The device's own list, which can be typed into or spun on a phone. */
-export function SelectField({
-  label,
-  name,
-  description,
-  options,
-  value,
-  onValueChange,
-}: SelectFieldProps) {
+/** One of many, in the list that the device itself draws, which a phone does best. */
+export function SelectField({ label, name, options, value, onValueChange }: SelectFieldProps) {
   const id = useId();
+
   return (
-    <div className={field.field}>
-      <label htmlFor={id} className={field.label}>
+    <div className={styles.field}>
+      <label htmlFor={id} className={styles.label}>
         {label}
       </label>
-      <div className={styles.box}>
+      <span className={styles.frame}>
         <select
           id={id}
           name={name}
-          className={styles.control}
+          className={styles.select}
           value={value}
-          aria-describedby={description && `${id}-more`}
-          onChange={(event) => onValueChange(event.target.value)}
+          onChange={(event) => onValueChange(event.currentTarget.value)}
         >
           {options.map((option) => (
             <option key={option.value} value={option.value}>
@@ -41,12 +32,10 @@ export function SelectField({
             </option>
           ))}
         </select>
-      </div>
-      {description && (
-        <p id={`${id}-more`} className={field.description}>
-          {description}
-        </p>
-      )}
+        <svg className={styles.arrow} viewBox="0 0 16 16" strokeWidth="1.5" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+      </span>
     </div>
   );
 }

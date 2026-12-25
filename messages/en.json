@@ -182,7 +182,10 @@
   "time_zone_use": "Use this device’s: {zone}",
   "time_zone_change": "Change time zone",
   "time_zone_save": "Save time zone",
-  "time_zone_saved": "The time zone is now {zone}.",
+  "time_zone_unknown": "This time zone is not supported here, so nothing was saved. Choose another.",
+  "today": "today",
+  "today_at": "today at {time}",
+  "saved": "Saved.",
   "saving": "Saving.",
   "rules_intro": "Standing preferences, in your words, for you and the apps that you connect.",
   "rules_avoid_heading": "Avoid",
@@ -223,7 +226,7 @@
   "rule_saved": "The rule is saved.",
   "rule_is_off": "The rule is turned off. You can turn it on again below.",
   "rule_is_on": "The rule is turned on.",
-  "activity_intro": "Every change to your library, newest first. Undo puts back what was there before. An app chooses its own name.",
+  "activity_intro": "Every change to your library, newest first. Undo puts back what was there before. Apps name themselves. You can check their address under Claude and other apps.",
   "activity_empty_title": "Nothing has changed yet",
   "activity_empty": "What you and your apps add, change and remove will be listed here, each with a way to undo it.",
   "day_today": "Today",
@@ -236,6 +239,49 @@
   "undoing": "Undoing.",
   "undone": "Undone",
   "undo_blocked": "Nothing was undone, because this has changed since. Undo the newer change first:",
+  "change_of_many": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} title",
+        "countPlural=*": "{shown} titles"
+      }
+    }
+  ],
+  "undo_many_label": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Undo these changes to {shown} title: {names}",
+        "countPlural=*": "Undo these changes to {shown} titles: {names}"
+      }
+    }
+  ],
+  "more_titles": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} more",
+        "countPlural=*": "{shown} more"
+      }
+    }
+  ],
   "change_of_rule": "Taste rule",
   "change_of_unknown": "A title that has gone",
   "did_undo": "An earlier change was undone.",
@@ -313,17 +359,16 @@
   "apps_empty_title": "No app is connected",
   "apps_empty": "Once one is, you can talk to it about what you watch. You decide what it may do, and can disconnect it here at any time.",
   "apps_unchecked": "An app chooses its own name, and nobody has checked it. Only the address is certain.",
-  "app_address": "Sends its key to {address}",
+  "app_address": "Address: {address}",
   "app_writes": "It can read and change your library.",
   "app_reads": "It can read your library, and change nothing.",
-  "app_connected": "Connected {when}.",
+  "app_dates": "Connected {connected}. Last used {used}.",
   "app_waiting": "Approved, but not connected yet. It can connect until {time}.",
-  "app_used": "Last used {when}.",
-  "app_not_used": "Not used yet.",
+  "app_dates_unused": "Connected {connected}. Not used yet.",
   "app_disconnect": "Disconnect",
   "app_disconnect_label": "Disconnect {app}",
   "app_disconnect_title": "Disconnect {app}?",
-  "app_disconnect_what": "It loses its way into your library at once. This cannot be undone, but you can connect it again. What it changed stays, and can be undone in Activity.",
+  "app_disconnect_what": "It is shut out of your library at once. This cannot be undone, but you can connect it again. What it changed stays, and can be undone in Activity.",
   "app_disconnecting": "Disconnecting.",
   "app_disconnected": "{app} is disconnected.",
   "apps_steps_heading": "Connect Claude",
@@ -335,9 +380,8 @@
   "copied": "Copied.",
   "copy_failed": "It could not be copied. Select the address and copy it yourself.",
   "passkeys_heading": "Passkeys",
-  "passkey_added": "Added {when}.",
-  "passkey_used": "Last used {when}.",
-  "passkey_not_used": "Not used yet.",
+  "passkey_dates": "Added {added}. Last used {used}.",
+  "passkey_dates_unused": "Added {added}. Not used yet.",
   "passkey_here": "You signed in here with this one.",
   "passkey_add": "Add a passkey",
   "passkey_add_intro": "Add one for each device, so that losing one does not lock you out. Your device asks twice: first for a passkey that you have, then for the new one.",
@@ -345,6 +389,7 @@
   "passkey_add_ready": "That worked. Now make the new passkey. For another phone or tablet, choose that in the prompt.",
   "passkey_make": "Make the new passkey",
   "passkey_is_added": "{passkey} is added.",
+  "passkey_already_here": "This device already has a passkey for this site. To add another, use another device, such as a tablet or a security key.",
   "passkey_remove": "Remove",
   "passkey_remove_label": "Remove the passkey {passkey}",
   "passkey_remove_title": "Remove {passkey}?",
@@ -358,8 +403,7 @@
   "sessions_heading": "Where you are signed in",
   "session_here": "This browser",
   "session_elsewhere": "Another browser",
-  "session_passkey": "Signed in with {passkey} on {when}.",
-  "session_used": "Last used {when}.",
+  "session_dates": "Signed in {when} with {passkey}. Last used {used}.",
   "session_end": "Sign out",
   "session_end_here_label": "Sign out of this browser",
   "session_end_label": "Sign out of the browser that signed in with {passkey} on {when}",
@@ -404,7 +448,7 @@
       }
     }
   ],
-  "about_job_trouble": "There was a fault on the way. It goes on by itself.",
+  "about_job_trouble": "Something went wrong during this run. You need not do anything: it tries again by itself.",
   "about_app_heading": "This app",
   "about_version": "Version {version}",
   "about_code": "Source code",
@@ -418,7 +462,7 @@
   "refused_too_many_rules": "No more than 50 rules can be on at once. Turn one off first.",
 
   "theme_label": "Theme",
-  "theme_system": "Same as this device",
+  "theme_system": "Automatic",
   "theme_light": "Light",
   "theme_dark": "Dark",
   "account_heading": "Account",

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { ListedChange } from '../../server/settings.ts';
-import { describeWrite, subjectOf, writesIn } from './describe-write.ts';
+import { isUndo, partsOf, writesIn } from './describe-write.ts';
 
 const at = '2026-12-20T18:30:00.000Z';
 const stub = {
@@ -21,7 +21,7 @@ const viewing = {
 };
 const rule = { kind: 'avoid', text: 'no heists', active: true };
 const suggestion = { outcome: 'open', reason: 'Slow.' };
-const title = { name: 'Silt' };
+const title = { titleId: 'silt', name: 'Silt' };
 
 type Entity = ListedChange['entity'];
 
@@ -41,8 +41,8 @@ const change = (entity: Entity, before: object | null, after: object | null, ove
 
 /** In words, without the marks that keep a name apart. */
 function told(...changes: ListedChange[]): string {
-  const words = writesIn(changes.toReversed(), false).map((write) =>
-    describeWrite(write).join(' '),
+  const words = writesIn(changes.toReversed(), false).flatMap((write) =>
+    partsOf(write).map(({ did }) => did.join(' ')),
   );
   return words.join('\n').replaceAll(/[\u2068\u2069]/g, '');
 }
@@ -120,12 +120,33 @@ test('many viewings are counted, whether logged or removed', () => {
   expect(told(removed, removed)).toBe('2 viewings were removed.');
 });
 
-test('an undo says that it is one, and then what it put back', () => {
-  const undo = { operation: 'undo_change' };
-
-  expect(told(change('stub', { ...stub, rating: 2 }, { ...stub, rating: 9 }, undo))).toBe(
-    'An earlier change was undone. Rating changed from 2 to 9.',
+test('an undo is told apart, and says what it put back', () => {
+  const undo = change(
+    'stub',
+    { ...stub, rating: 2 },
+    { ...stub, rating: 9 },
+    { operation: 'undo_change' },
   );
+
+  expect(told(undo)).toBe('Rating changed from 2 to 9.');
+  expect(writesIn([undo], false).map(isUndo)).toEqual([true]);
+  expect(writesIn([change('stub', stub, null)], false).map(isUndo)).toEqual([false]);
+});
+
+test('a write to several titles is told for each', () => {
+  const lamp = { title: { titleId: 'lamp', name: 'Lamp' } };
+  const [write] = writesIn(
+    [
+      change('stub', stub, { ...stub, rating: 3 }, lamp),
+      change('stub', stub, { ...stub, status: 'watched', rating: 8 }),
+    ],
+    false,
+  );
+
+  expect(write && partsOf(write)).toEqual([
+    { id: 'silt', name: 'Silt', isTitle: true, did: ['Marked as watched.', 'Rated 8 out of 10.'] },
+    { id: 'lamp', name: 'Lamp', isTitle: true, did: ['Rated 3 out of 10.'] },
+  ]);
 });
 
 test('writes are put together even if they were made at the same time', () => {
@@ -154,7 +175,7 @@ test('a write is named after its title, or after what it is', () => {
   const [second] = writesIn([change('taste_rule', null, rule)], false);
   const [third] = writesIn([change('stub', stub, null, { title: null })], false);
 
-  expect([first, second, third].map((write) => write && subjectOf(write))).toEqual([
+  expect([first, second, third].map((write) => write && partsOf(write)[0]?.name)).toEqual([
     'Silt',
     'Taste rule',
     'A title that has gone',

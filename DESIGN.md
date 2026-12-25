@@ -51,7 +51,8 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `TextField`   | An error says what is wrong and how to fix it                                                                         |
 | `RatingInput` | One to ten, as a radio group                                                                                          |
 | `Choice`      | One of a few, each with words that say what it means. Nothing is chosen beforehand if the choice gives something away |
-| `SelectField` | One of many, with the device's own list                                                                               |
+| `Segmented`   | One of two or three short choices, side by side                                                                       |
+| `SelectField` | One of many, in the device's own list                                                                                 |
 | `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                       |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
 
@@ -86,7 +87,8 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 The first page is short: what is chosen in one press, and a list of pages. Each of those has one subject.
 
 - What cannot be undone is asked first, in a sheet that says what will happen and when. What can be undone is done at once.
-- Once a row has gone, focus goes to the heading of the page, and what was done is said there.
+- Once a row has gone, focus goes to the heading of the page, and what was done is said there. After more rows have come, it goes to the first of them.
+- A sheet belongs to the page, not to a row that what it does can take away.
 - What an app calls itself is in quotation marks, is never the only thing said of it, and is kept apart from the words around it, so that it cannot reorder them.
 
 ## Motion

@@ -4,8 +4,8 @@ import { Sheet } from '../../components/sheet.tsx';
 import { TextField } from '../../components/text-field.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
+import { addPasskey, confirmAddition } from '../../sign-in/owner-requests.ts';
 import { problemWithName } from '../../sign-in/passkey-name.ts';
-import { addPasskey, confirmAddition } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import * as styles from './settings.css.ts';
 

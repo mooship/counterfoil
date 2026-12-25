@@ -4,10 +4,12 @@ import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
-import { formatDate, formatDateTime } from '../../i18n/locale.ts';
+import { formatDateTime, formatDay, formatWhen } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { passkeysQuery, sessionsQuery } from '../../server/settings.ts';
-import { endSession, removePasskey, signOut } from '../../sign-in/requests.ts';
+import { endSession, removePasskey } from '../../sign-in/owner-requests.ts';
+import { recoveryGuide } from '../../sign-in/recovery-guide.ts';
+import { signOut } from '../../sign-in/requests.ts';
 import { StaleNotice } from '../../states/states.tsx';
 import { ActionLabel } from './action-label.tsx';
 import { AddPasskey } from './add-passkey.tsx';
@@ -16,12 +18,8 @@ import { quoted } from './describe-write.ts';
 import { leaveHere } from './leave.ts';
 import * as styles from './settings.css.ts';
 
-const recoveryGuide = 'https://github.com/mooship/counterfoil/blob/main/docs/recovering-access.md';
-
 type Passkey = Awaited<ReturnType<NonNullable<typeof passkeysQuery.queryFn>>>[number];
 type Session = Awaited<ReturnType<NonNullable<typeof sessionsQuery.queryFn>>>[number];
-
-const day = (at: string) => formatDate(new Date(at));
 
 export function PasskeysScreen() {
   const client = useQueryClient();
@@ -126,11 +124,10 @@ function PasskeyRow({
         </Button>
       }
     >
-      <Detail>{m.passkey_added({ when: day(createdAt) })}</Detail>
       <Detail>
         {lastUsedAt === null
-          ? m.passkey_not_used()
-          : m.passkey_used({ when: formatDateTime(new Date(lastUsedAt)) })}
+          ? m.passkey_dates_unused({ added: formatDay(createdAt) })
+          : m.passkey_dates({ added: formatDay(createdAt), used: formatWhen(lastUsedAt) })}
       </Detail>
       {isHere && <Detail>{m.passkey_here()}</Detail>}
       {isLast ? (
@@ -175,7 +172,6 @@ function SessionRow({
   const { id, createdAt, lastUsedAt, isCurrent } = session;
   const sheetName = `end ${id}`;
   const sheet = useSheet(sheetName);
-  const signedIn = { passkey: quoted(passkey), when: formatDateTime(new Date(createdAt)) };
 
   return (
     <Row
@@ -185,14 +181,26 @@ function SessionRow({
         <Button kind="quiet" onClick={() => sheet.onOpenChange(true)}>
           <ActionLabel
             short={m.session_end()}
-            full={isCurrent ? m.session_end_here_label() : m.session_end_label(signedIn)}
+            full={
+              isCurrent
+                ? m.session_end_here_label()
+                : m.session_end_label({
+                    passkey: quoted(passkey),
+                    when: formatDateTime(new Date(createdAt)),
+                  })
+            }
           />
         </Button>
       }
     >
-      <Detail>{m.session_passkey(signedIn)}</Detail>
-      {/* The day only, as a session is noted once a day. */}
-      <Detail>{m.session_used({ when: day(lastUsedAt) })}</Detail>
+      {/* The last use to the day only, as a session is noted once a day. */}
+      <Detail>
+        {m.session_dates({
+          passkey: quoted(passkey),
+          when: formatDay(createdAt),
+          used: formatDay(lastUsedAt),
+        })}
+      </Detail>
       <ConfirmSheet
         name={sheetName}
         title={isCurrent ? m.session_end_here_title() : m.session_end_title()}

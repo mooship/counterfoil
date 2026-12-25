@@ -26,7 +26,11 @@ export const actions = style({
   overflowWrap: 'anywhere',
 });
 
-export const heading = style({ fontSize: text.md, fontWeight: font.weightStrong });
+/** Larger than the names in the rows under it, and wider than those of titles. */
+export const heading = style({
+  fontSize: `min(${text.lg}, ${size.headline})`,
+  fontWeight: font.weightStrong,
+});
 
 export const quiet = style({ color: color.muted });
 
@@ -75,6 +79,22 @@ export const address = style({
 
 /** Drawn as what it was, now that it is no more. */
 export const undone = style([news, { color: color.muted }]);
+
+/** What one write did to each of several titles. */
+export const parts = style({ display: 'grid', gap: space.xs, margin: 0 });
+
+export const part = style({ fontWeight: font.weightStrong });
+
+export const done = style({ margin: 0 });
+
+/** Opens the others, and so is as big as a button. */
+export const more = style({
+  width: 'fit-content',
+  minHeight: size.target,
+  paddingBlock: space.xs,
+  color: color.accent,
+  cursor: 'pointer',
+});
 
 export const blocked = style({ display: 'grid', gap: space.xs });
 

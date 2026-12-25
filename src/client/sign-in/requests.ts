@@ -23,7 +23,7 @@ export class RequestFailed extends Error {
   }
 }
 
-async function send(method: string, path: string, body?: object): Promise<Response> {
+export async function send(method: string, path: string, body?: object): Promise<Response> {
   const response = await fetchWithSession(path, {
     method,
     ...(body && {
@@ -42,7 +42,7 @@ async function send(method: string, path: string, body?: object): Promise<Respon
   );
 }
 
-async function askFor<Options>(path: string, body?: object): Promise<Options> {
+export async function askFor<Options>(path: string, body?: object): Promise<Options> {
   if (!browserSupportsWebAuthn()) {
     throw new RequestFailed({ message: m.failure_no_passkey_support() });
   }
@@ -84,47 +84,6 @@ export async function proveForApp(query: string, access: Access): Promise<object
   );
   return startAuthentication({ optionsJSON });
 }
-
-/** The first of two steps, as the device asks twice: that it is the owner who adds a passkey. */
-export async function confirmAddition(): Promise<PublicKeyCredentialCreationOptionsJSON> {
-  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
-    '/api/passkeys/addition-options',
-  );
-  const proof = await startAuthentication({ optionsJSON });
-  return askFor('/api/passkeys/options', { proof });
-}
-
-/** The second: the new passkey itself, made with what the first step gave. */
-export async function addPasskey(
-  name: string,
-  optionsJSON: PublicKeyCredentialCreationOptionsJSON,
-): Promise<void> {
-  const answer = await startRegistration({ optionsJSON });
-  await send('POST', '/api/passkeys', { name, answer });
-}
-
-/** Takes a passkey, used now, and not only a session. */
-export async function removePasskey(id: string): Promise<void> {
-  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
-    '/api/passkeys/deletion-options',
-    { id },
-  );
-  const proof = await startAuthentication({ optionsJSON });
-  await send('DELETE', `/api/passkeys/${id}`, { proof });
-}
-
-/** What is not there any more is as good as ended, which is what was asked for. */
-async function end(path: string): Promise<void> {
-  try {
-    await send('DELETE', path);
-  } catch (error) {
-    if (!(error instanceof RequestFailed && error.failure.code === 'not_found')) throw error;
-  }
-}
-
-export const endSession = (id: string) => end(`/api/sessions/${id}`);
-
-export const disconnectApp = (id: string) => end(`/api/connected-apps/${id}`);
 
 export async function signOut(): Promise<void> {
   try {

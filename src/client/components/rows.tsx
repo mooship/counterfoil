@@ -11,7 +11,7 @@ type RowProps = {
   headingLevel: 2 | 3;
   /** Set as on a stub, for the name of a title. */
   isTitle?: boolean;
-  /** Takes focus when what had it in this row is gone. */
+  /** It can take focus, for when what had it in this row is gone, or the row is new. */
   headingRef?: Ref<HTMLHeadingElement>;
   /** What to say about it. */
   children?: ReactNode;
@@ -33,7 +33,7 @@ export function Row({
       <div className={styles.words}>
         <Heading
           ref={headingRef}
-          tabIndex={headingRef ? -1 : undefined}
+          tabIndex={-1}
           className={isTitle ? styles.titleName : styles.name}
         >
           {name}

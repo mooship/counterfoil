@@ -154,26 +154,23 @@ function ruleWords({ before, after }: ChangeTo<'taste_rule'>): string[] {
   ];
 }
 
-/** What it was to: a title, or a taste rule. */
-export function subjectOf({ changes }: ListedWrite): string {
-  const title = changes.find((change) => change.title !== null)?.title;
-  if (title) return title.name;
-  return changes.some(({ entity }) => entity === 'taste_rule')
-    ? m.change_of_rule()
-    : m.change_of_unknown();
-}
+/** What a write did to one title, or to one taste rule. */
+export type Part = {
+  id: string;
+  /** The name of the title, or what else it was. */
+  name: string;
+  isTitle: boolean;
+  /** A sentence for each thing that was done. */
+  did: string[];
+};
 
-/** What was done, a sentence for each thing. An undo is told by what it put back. */
-export function describeWrite({ changes }: ListedWrite): string[] {
+function wordsFor(changes: readonly ListedChange[]): string[] {
   const of = <Entity extends ListedChange['entity']>(entity: Entity) =>
     changes.filter((change): change is ChangeTo<Entity> => change.entity === entity);
-  const viewings = viewingWords(of('viewing'));
-  const stubs = of('stub').flatMap(stubWords);
   const words = [
-    ...(changes.some(({ operation }) => operation === 'undo_change') ? [m.did_undo()] : []),
-    ...viewings,
+    ...viewingWords(of('viewing')),
     ...of('title').flatMap(titleWords),
-    ...stubs,
+    ...of('stub').flatMap(stubWords),
     ...of('suggestion').flatMap(suggestionWords),
     ...of('taste_rule').flatMap(ruleWords),
   ];
@@ -181,3 +178,26 @@ export function describeWrite({ changes }: ListedWrite): string[] {
   const said = [...new Set(words)];
   return said.length > 0 ? said : [m.did_something()];
 }
+
+/** A write can be to many titles at once, and says what it did to each. */
+export function partsOf({ changes }: ListedWrite): Part[] {
+  const byTitle = new Map<string, ListedChange[]>();
+  for (const change of changes) {
+    const id = change.title?.titleId ?? (change.entity === 'taste_rule' ? change.id : 'gone');
+    byTitle.set(id, [...(byTitle.get(id) ?? []), change]);
+  }
+  return [...byTitle].map(([id, ofOne]) => {
+    const title = ofOne[0]?.title ?? null;
+    const isRule = ofOne[0]?.entity === 'taste_rule';
+    return {
+      id,
+      name: title?.name ?? (isRule ? m.change_of_rule() : m.change_of_unknown()),
+      isTitle: title !== null,
+      did: wordsFor(ofOne),
+    };
+  });
+}
+
+/** An undo is a write as well, told by what it put back. */
+export const isUndo = ({ changes }: ListedWrite) =>
+  changes.some(({ operation }) => operation === 'undo_change');

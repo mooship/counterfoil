@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
@@ -28,6 +28,11 @@ export function ConfirmSheet({
   const sheet = useSheet(name);
   const { failure, isPending, attempt } = useAttempt();
   const isDone = useRef(false);
+
+  // Closed without doing it the next time, focus goes back to the button.
+  useEffect(() => {
+    if (sheet.open) isDone.current = false;
+  }, [sheet.open]);
 
   function confirm() {
     attempt(async () => {

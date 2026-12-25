@@ -1,3 +1,4 @@
+import { m } from '../paraglide/messages.js';
 import { getLocale } from '../paraglide/runtime.js';
 
 /** The language of the page and of `Intl`. The bundled English is British. */
@@ -13,6 +14,20 @@ const formatWith = (options: Intl.DateTimeFormatOptions) => (date: Date) =>
 export const formatDate = formatWith({ dateStyle: 'long' });
 export const formatDateTime = formatWith({ dateStyle: 'long', timeStyle: 'short' });
 export const formatTime = formatWith({ timeStyle: 'short' });
+
+const isToday = (date: Date) => formatDate(date) === formatDate(new Date());
+
+/** The day of something that is over, or that it was today. Goes into a sentence. */
+export function formatDay(at: string): string {
+  const date = new Date(at);
+  return isToday(date) ? m.today() : formatDate(date);
+}
+
+/** The same, and the time as well if it was today. Before that the time says little. */
+export function formatWhen(at: string): string {
+  const date = new Date(at);
+  return isToday(date) ? m.today_at({ time: formatTime(date) }) : formatDate(date);
+}
 
 const watchedStyles = {
   day: formatWith({ dateStyle: 'long', timeZone: 'UTC' }),

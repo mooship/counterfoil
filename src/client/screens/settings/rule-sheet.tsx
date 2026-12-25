@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { LONGEST_TASTE_RULE } from '#domain/taste-rule-length.ts';
 import { Button } from '../../components/button.tsx';
 import { Choice } from '../../components/choice.tsx';
@@ -36,6 +36,11 @@ function problemWithText(text: string): string | undefined {
 export function RuleSheet({ name, rule, onDone }: RuleSheetProps) {
   const sheet = useSheet(name);
   const isDone = useRef(false);
+
+  // Closed without saving the next time, focus goes back to the button.
+  useEffect(() => {
+    if (sheet.open) isDone.current = false;
+  }, [sheet.open]);
 
   return (
     <Sheet

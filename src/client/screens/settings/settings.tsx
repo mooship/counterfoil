@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../components/button.tsx';
-import { Choice } from '../../components/choice.tsx';
 import { RowLinkWords, Rows, rowLink } from '../../components/rows.tsx';
+import { Segmented } from '../../components/segmented.tsx';
+import { settingsScreens } from '../../frame/settings-pages.ts';
+import { whenIdle } from '../../frame/when-idle.ts';
 import { m } from '../../paraglide/messages.js';
 import { signOut } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
@@ -26,6 +28,15 @@ export function SettingsScreen() {
   const [theme, setTheme] = useState(readTheme);
   const client = useQueryClient();
   const { failure, isPending, attempt } = useAttempt();
+
+  useEffect(
+    () =>
+      whenIdle(() => {
+        // A failure here is met, and said, when one of them is opened.
+        settingsScreens().catch(() => {});
+      }),
+    [],
+  );
 
   function choose(choice: ThemeChoice) {
     chooseTheme(choice);
@@ -50,16 +61,17 @@ export function SettingsScreen() {
           </li>
         ))}
       </Rows>
-      <Choice
-        label={m.theme_label()}
-        name="theme"
-        options={themeChoices.map((value) => ({
-          value,
-          label: themeLabels[value](),
-        }))}
-        value={theme}
-        onValueChange={choose}
-      />
+      <section className={styles.section}>
+        <h2 className={styles.heading}>{m.theme_label()}</h2>
+        <Segmented
+          label={m.theme_label()}
+          labelHidden
+          name="theme"
+          options={themeChoices.map((value) => ({ value, label: themeLabels[value]() }))}
+          value={theme}
+          onValueChange={choose}
+        />
+      </section>
       <TimeZone />
       <section className={styles.section}>
         <h2 className={styles.heading}>{m.account_heading()}</h2>

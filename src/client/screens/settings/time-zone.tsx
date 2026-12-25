@@ -7,18 +7,14 @@ import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { api, ask } from '../../server/api.ts';
 import { preferencesQuery, refusalOf } from '../../server/settings.ts';
+import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Waiting } from '../../states/states.tsx';
 import * as styles from './settings.css.ts';
+import { nameToday, zoneHere, zonesWith } from './time-zones.ts';
 
 /** As a person would write it. The names themselves are the same in every language. */
 const spoken = (zone: string) => zone.replaceAll('_', ' ');
-
-const zoneHere = () => new Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** All that this browser knows, and the ones in use, which it may know under another name. */
-const zonesWith = (...others: string[]) =>
-  [...new Set(['UTC', ...others, ...Intl.supportedValuesOf('timeZone')])].sort();
 
 /** Apart from the rest of the page, which works without it. */
 export function TimeZone() {
@@ -31,7 +27,9 @@ export function TimeZone() {
         {m.time_zone_heading()}
       </h2>
       <p>{m.time_zone_description()}</p>
-      {data && <Chosen zone={data.timeZone} onReplaced={() => heading.current?.focus()} />}
+      {data && (
+        <Chosen zone={nameToday(data.timeZone)} onReplaced={() => heading.current?.focus()} />
+      )}
       {!data && !isError && <Waiting />}
       {!data && isError && (
         <div className={styles.answer}>
@@ -62,9 +60,15 @@ function Chosen({ zone, onReplaced }: { zone: string; onReplaced: () => void }) 
   async function save(timeZone: string) {
     setNews('');
     const answer = await ask(api.preferences.$put({ json: { timeZone } }));
-    if (!answer.ok) throw refusalOf(answer.error);
+    if (!answer.ok) {
+      // The only thing sent is a zone that this browser knows, so it is the server that does not.
+      if (answer.error.code === 'invalid_input') {
+        throw new RequestFailed({ message: m.time_zone_unknown() });
+      }
+      throw refusalOf(answer.error);
+    }
     client.setQueryData(preferencesQuery.queryKey, answer.value);
-    setNews(m.time_zone_saved({ zone: spoken(timeZone) }));
+    setNews(m.saved());
   }
 
   return (

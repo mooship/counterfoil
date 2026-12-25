@@ -36,6 +36,6 @@ export const tabs: readonly Tab[] = [
   {
     path: '/settings',
     name: m.tab_settings,
-    ...screenOf(async () => (await import('../screens/settings/screens.ts')).SettingsScreen),
+    ...screenOf(async () => (await import('../screens/settings/settings.tsx')).SettingsScreen),
   },
 ];

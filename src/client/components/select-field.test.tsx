@@ -10,7 +10,6 @@ function Zones() {
     <SelectField
       label="Time zone"
       name="zone"
-      description="One of many."
       value={zone}
       onValueChange={setZone}
       options={[
@@ -21,10 +20,9 @@ function Zones() {
   );
 }
 
-test('has a label and a description, and is chosen from by keyboard', async () => {
+test('has a label, and is chosen from by keyboard', async () => {
   const screen = await render(<Zones />);
   const field = screen.getByRole('combobox', { name: 'Time zone' });
-  await expect.element(field).toHaveAccessibleDescription('One of many.');
   await expect.element(field).toHaveValue('utc');
 
   await userEvent.tab();
