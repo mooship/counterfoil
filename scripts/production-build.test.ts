@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import axe from 'axe-core';
-import { type Browser, chromium, type Page } from 'playwright';
+import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
@@ -30,16 +30,35 @@ const vars = {
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
 /**
- * Waits until no script has been asked for in half a second. Playwright's own `networkidle`
- * never comes here, as the check of the session leaves its answer's body unread.
+ * Follows the scripts and sheets that are in flight, which is where all that the app fetches
+ * for a screen is seen. Playwright's own `networkidle` never comes here, as the check of the
+ * session leaves its answer's body unread.
  */
-async function noMoreScripts(page: Page) {
-  const another = () =>
-    page.waitForRequest(/\.js$/, { timeout: 500 }).then(
-      () => true,
-      () => false,
-    );
-  while (await another());
+function watchFetches(page: Page) {
+  const inFlight = new Set<Request>();
+  page.on('request', (request) => {
+    if (['script', 'stylesheet'].includes(request.resourceType())) inFlight.add(request);
+  });
+  page.on('requestfinished', (request) => inFlight.delete(request));
+  page.on('requestfailed', (request) => inFlight.delete(request));
+  /** Done once nothing is in flight, and the page has had turns in which to ask for more. */
+  return async () => {
+    do {
+      await expect.poll(() => inFlight.size).toBe(0);
+      // A message, as the faked clock holds back timers and idle callbacks but not these.
+      for (let turn = 0; turn < 2; turn += 1) {
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const { port1, port2 } = new MessageChannel();
+              port1.addEventListener('message', resolve, { once: true });
+              port1.start();
+              port2.postMessage(null);
+            }),
+        );
+      }
+    } while (inFlight.size > 0);
+  };
 }
 
 let worker: BuildOutputWorker;
@@ -451,10 +470,11 @@ describe('in a browser', () => {
 
     // So that time can be made to pass, without waiting for it.
     await page.clock.install();
+    const fetched = watchFetches(page);
     await page.reload();
     await library.waitFor();
     await page.clock.fastForward(60_000);
-    await noMoreScripts(page);
+    await fetched();
 
     const scripts = [...new Set(addresses.slice(before))]
       .map((address) => new URL(address).pathname.slice(1))
