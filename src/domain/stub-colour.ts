@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-export const stubColourSchema = z.literal([1, 2, 3, 4, 5, 6]);
-export type StubColour = z.infer<typeof stubColourSchema>;
+const colours = [1, 2, 3, 4, 5, 6] as const;
 
-const colours = [...stubColourSchema.values];
+// Marked as free of effects, so that a screen which only picks a colour does not carry Zod.
+export const stubColourSchema = /* @__PURE__ */ z.literal(colours);
+export type StubColour = z.infer<typeof stubColourSchema>;
 
 /** Gives a title the same colour on every visit. The colour carries no meaning. */
 export function stubColourFor(titleId: string): StubColour {

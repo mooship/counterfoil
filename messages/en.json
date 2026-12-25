@@ -1,0 +1,169 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+
+  "app_name": "Counterfoil",
+  "page_title": "{page} · Counterfoil",
+
+  "tabs_label": "Sections",
+  "tab_stubs": "Stubs",
+  "tab_up_next": "Up next",
+  "tab_add": "Add",
+  "tab_settings": "Settings",
+
+  "waiting_session": "Checking whether you are signed in.",
+  "loading": "Loading.",
+  "try_again": "Try again",
+  "reload": "Reload the page",
+  "problem_title": "This did not load",
+  "problem_screen": "Something went wrong on this screen. The other sections still work.",
+  "offline_notice": "You are offline. What you see may be out of date.",
+  "offline_nothing": "You are offline, and this has not been loaded yet. It will load when you are back.",
+  "stale_notice": "This could not be refreshed, so it may be out of date.",
+  "missing_title": "There is no page here",
+  "missing_back": "Go to your stubs",
+
+  "sign_in": "Sign in",
+  "sign_in_prompt": "Sign in with your passkey to open your library.",
+  "sign_in_again": "Your session has ended. Sign in again to carry on where you were.",
+  "device_prompt": "Follow the prompt from your device.",
+  "sign_out": "Sign out",
+  "signing_out": "Signing out.",
+
+  "setup_title": "Set up Counterfoil",
+  "setup_intro": "Add the first passkey for this instance, or a new one after losing the others.",
+  "setup_token_label": "Setup token",
+  "setup_token_description": "The SETUP_TOKEN that you gave this instance.",
+  "setup_name_label": "Name for this passkey",
+  "setup_name_description": "So that you can tell it from others, such as “My phone”.",
+  "setup_name_missing": "Give the passkey a name.",
+  "setup_name_too_long": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Use {shown} character or fewer.",
+        "countPlural=*": "Use {shown} characters or fewer."
+      }
+    }
+  ],
+  "setup_add": "Add passkey",
+  "setup_done_title": "Your passkey is ready",
+  "setup_done": "Setup is now closed. Use the passkey to sign in.",
+  "setup_to_sign_in": "Go to sign in",
+  "setup_recover": "How to recover access",
+
+  "failure_unreachable": "The server could not be reached. Check your connection, then try again.",
+  "failure_bad_answer": "The server is not answering as it should. Try again in a few minutes.",
+  "failure_no_passkey_support": "This browser cannot use passkeys. Update it, or open this page in another browser.",
+  "failure_not_connected": "Nothing was connected. The server could not be reached, so the app does not know yet. You can close this page.",
+  "failure_already_registered": "This device already has a passkey for this site. Sign in with it instead.",
+  "failure_no_passkey_used": "No passkey was used. Try again when you are ready.",
+  "failure_unknown": "Something went wrong. Please try again.",
+
+  "refused_invalid_input": "The request is not valid.",
+  "refused_wrong_origin": "The request did not come from this app.",
+  "refused_not_signed_in": "Sign in to continue.",
+  "refused_passkey_refused": "That passkey was not accepted. Please try again.",
+  "refused_setup_refused": "Setup is closed, or the token is not right.",
+  "refused_last_passkey": "This is the only passkey. Add another before deleting it.",
+  "refused_app_refused": "This app asked in a way that is not allowed. Start again from the app, and if that does not help, ask its maker.",
+  "refused_consent_expired": "This page was open for too long, or something about the app has changed.",
+  "refused_too_many_attempts": "There have been too many attempts. Wait a minute, then try again.",
+  "refused_scope_needed": "The owner has not allowed this app to do this.",
+  "refused_not_found": "There is nothing at this address.",
+  "refused_key_reused": "This key came with another request before, so nothing was written.",
+  "refused_not_all_saved": "Not everything was saved.",
+  "refused_too_large": "The request is too large.",
+  "refused_misconfigured": "This instance is not configured correctly. Its owner can check the configuration.",
+  "refused_internal": "Something went wrong on the server.",
+
+  "unreachable_title": "The server cannot be reached",
+  "unreachable": "Check your connection, then try again.",
+  "clear_device": "Clear this device",
+
+  "consent_title": "Connect an app to {instance}",
+  "consent_sign_in_first": "An app asks to use your library. Sign in to see which one.",
+  "consent_answered_title": "You have already answered this",
+  "consent_answered": "If the app says that it is connected, there is nothing more to do. If not, ask it to connect again.",
+  "consent_problem_title": "The app was not connected",
+  "consent_write_label": "Read and change",
+  "consent_write_description": "It sees every title, rating, date and note in your library, and can add, change and delete them.",
+  "consent_read_label": "Read only",
+  "consent_read_description": "It sees every title, rating, date and note in your library, and can change nothing.",
+  "consent_calls_itself": "It calls itself",
+  "consent_published_by": "Its details are published by",
+  "consent_nobody": "Nobody. It registered itself.",
+  "consent_key_goes_to": "The key to your library goes to",
+  "consent_local_program": "A program on this device",
+  "consent_unchecked": "An app chooses its own name, and nobody has checked it. Connect it only if you have just started this yourself, in that app.",
+  "consent_unchecked_local": "An app chooses its own name, and nobody has checked it. Any program on your device could be the one that asks. Connect it only if you have just started this yourself, in that app.",
+  "consent_warning": "Never connect from a link that someone sent you. It could open your library to them.",
+  "consent_access_label": "What it may do",
+  "consent_access_missing": "Choose what the app may do.",
+  "consent_read_only": "It asks to see every title, rating, date and note in your library. It cannot change anything.",
+  "consent_lasts": "It stays connected until it has not been used for about 30 days.",
+  "consent_connect": "Connect with passkey",
+  "consent_decline": "Do not connect",
+  "consent_telling": "Telling the app.",
+
+  "kind_film": "Film",
+  "kind_film_year": "Film, {year}",
+  "kind_series": "Series",
+  "kind_series_year": "Series, {year}",
+  "kind_series_years": "Series, {from} to {to}",
+  "status_want": "Up next",
+  "status_watching": "Watching",
+  "status_watched": "Watched",
+  "status_paused": "Paused",
+  "status_dropped": "Dropped",
+  "rating_label": "Rated {rating} out of 10",
+  "rating_out_of": "/10",
+
+  "stubs_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} title",
+        "countPlural=*": "{shown} titles"
+      }
+    }
+  ],
+  "stubs_first": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The newest {shown} title",
+        "countPlural=*": "The newest {shown} titles"
+      }
+    }
+  ],
+  "empty_title": "Your library is empty",
+  "empty_connect_heading": "Connect Claude",
+  "empty_connect": "Claude can search your library at this address. Adding titles, here and through Claude, is coming.",
+
+  "up_next_title": "Nothing to show yet",
+  "up_next_empty": "What you want to watch, new seasons and suggestions from Claude will be listed here. This screen is still being built.",
+  "add_title": "Coming soon",
+  "add_empty": "You will be able to add titles here and through Claude. We are still building both.",
+
+  "theme_label": "Theme",
+  "theme_system": "Same as this device",
+  "theme_light": "Light",
+  "theme_dark": "Dark",
+  "account_heading": "Account",
+  "account_description": "Signing out clears what this app holds on this device."
+}

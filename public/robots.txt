@@ -1,0 +1,4 @@
+# Nothing here is private: signing in protects the library.
+User-agent: *
+Allow: /
+Disallow: /api/

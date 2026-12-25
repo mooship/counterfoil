@@ -7,13 +7,37 @@ const appear = keyframes({ from: { opacity: 0 } });
 
 export const page = style({
   display: 'grid',
+  alignContent: 'start',
+  gridTemplateColumns: 'minmax(0, 1fr)',
   gap: space.lg,
   maxWidth: size.sheet,
   marginInline: 'auto',
   padding: space.lg,
+  paddingTop: `max(${space.xxxl}, env(safe-area-inset-top))`,
+  overflowWrap: 'anywhere',
 });
 
-export const heading = style({ fontSize: text.xl, fontWeight: font.weightStrong });
+export const heading = style({
+  fontSize: `min(${text.xxl}, ${size.masthead})`,
+  fontWeight: font.weightDisplay,
+  fontStretch: font.stretchDisplay,
+  lineHeight: font.leadingDisplay,
+});
+
+/** A ticket in the middle of the screen. */
+export const door = style({
+  display: 'grid',
+  alignContent: 'center',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  width: '100%',
+  maxWidth: size.ticket,
+  minHeight: size.screen,
+  marginInline: 'auto',
+  padding: space.md,
+  overflowWrap: 'anywhere',
+});
+
+export const wordmark = style([heading, { fontSize: `min(${text.xxxl}, ${size.masthead})` }]);
 
 /** Unseen at first, so that a quick answer does not make it flash. */
 export const waiting = style({
