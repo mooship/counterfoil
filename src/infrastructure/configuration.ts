@@ -35,7 +35,7 @@ const environmentSchema = z.object({
 });
 
 /** Every setting that is read, each of which the deployment has to declare. */
-export const configurationNames = Object.keys(environmentSchema.shape);
+export const configurationNames = environmentSchema.keyof().options;
 
 export type Configuration = {
   instanceName: string;

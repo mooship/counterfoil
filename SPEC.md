@@ -958,10 +958,15 @@ Limits as read on 24 December 2026: 100,000 requests a day, 10ms of CPU time per
 1. CI runs again, on the merged commit. Nothing deploys unless it passes.
 2. If there are migrations, a backup is made and read back. Then they are applied.
 3. The new Worker goes live.
-4. The `verify` skill's production checks run. They cover `/healthz`, OAuth metadata, and a correct 401 from `/mcp`. A failure rolls back the code and opens an issue.
+4. The `verify` skill's production checks run. They cover `/healthz`, a read that needs the database, OAuth metadata, and a correct 401 from `/mcp`. A failure rolls back the code to the last version that passed them, and opens an issue.
 
-- A failed step stops the deployment, and the old Worker keeps serving.
+- A failed step stops the deployment, and the old Worker keeps serving. Whenever a run on `main` fails or is cut off, one open issue says so.
 - Deployments run one at a time. One in progress is never cancelled.
+- Each is compared with the commit that is live, never with the commit before it. So a deployment that failed or was skipped is caught up by the next, and an older commit never replaces a newer one.
+- The backup goes to a private KV namespace that the Worker cannot reach, and holds no passkeys, sessions, connected apps or idempotency keys. It is loaded into an empty local database and compared. The new migrations are tried on that copy, and the live commit's own tests run on the new schema, before anything in production changes.
+- A version that went live counts as finished only once its checks have passed. If a run is cut off before that, the next one checks it first, and rolls it back if it fails.
+- After a rollback, nothing that holds the commit that failed goes live until its issue is closed.
+- The setup token goes from GitHub to the Worker only when the Worker is first made. After that, the one in Cloudflare counts.
 - Changes that cannot affect the running app, such as documentation, do not deploy.
 - **Rolling back restores the code, not the database.** Every migration must therefore work with the code of the previous deployment. Dropping or renaming a column or table takes two merges: the first stops using it, and the second removes it once the first is confirmed live in production.
 - The first production deployment waits until `main` requires its checks.
@@ -1021,7 +1026,7 @@ Claude works on its own by default. What limits it is how hard a mistake is to u
 | **Go carefully** | Auth, OAuth, MCP writes, migrations, deployment code, a new dependency; merging these, which deploys them | All of the above, plus `security-reviewer`, a fresh backup, read back and checked, before any migration, and a note in the weekly summary |
 | **Ask first** | Spending money or changing plans; secrets, accounts and permissions; any deletion of the owner's data other than by a reviewed migration; settled decisions; licence and privacy wording; merging outside contributors' work; the guardrails below | The owner approves in the issue |
 
-**Guardrails Claude may propose but not merge on its own review:** `AGENTS.md`, `CLAUDE.md`, `.claude/`, CI workflows, rulesets, `CODEOWNERS`, coverage floors, performance budgets, lint rules being loosened, and sections 14 and 18 of this document. An agent that can lower the bar will eventually find a good reason to.
+**Guardrails Claude may propose but not merge on its own review:** `AGENTS.md`, `CLAUDE.md`, `.claude/`, CI workflows, the scripts that deploy and migrate, rulesets, `CODEOWNERS`, coverage floors, performance budgets, lint rules being loosened, and sections 14 and 18 of this document. An agent that can lower the bar will eventually find a good reason to.
 
 **Making choices.** When the spec is silent, take the simplest reversible option, record it on the pull request and continue. Write an ADR if it would be costly to undo. Batch questions into one `needs-owner` issue with a recommendation and a default, and work on something else meanwhile.
 
