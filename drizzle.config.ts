@@ -3,6 +3,6 @@ export default {
   dialect: 'sqlite',
   schema: './src/infrastructure/d1/schema.ts',
   out: './migrations',
-  // Wrangler splits the statements itself.
+  // cf and D1 split the statements themselves.
   breakpoints: false,
 };
