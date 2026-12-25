@@ -204,9 +204,10 @@ const cfOptions = {
   namespace: '--namespace-id',
 };
 const cfTellsAboutItself = ['cli', 'complete', 'docs', 'schema'];
-const cfLooksUp = /^(get|get-bookmark|insights|list|scopes|search|whoami)$/;
+const cfLooksUp =
+  /^(databases|get|get-bookmark|list|queries|recommendations|scopes|search|whoami)$/;
 const cfGroups =
-  /^(auth|d1|deployments|dns|keys|kv|migrations|namespaces|records|scripts|secrets|time-travel|versions|workers|zones)$/;
+  /^(auth|d1|deployments|dns|insights|keys|kv|migrations|namespaces|records|scripts|secrets|time-travel|versions|workers|zones)$/;
 
 /**
  * `cf` changes a real account unless it is told otherwise, and has far more commands than could be
@@ -226,11 +227,14 @@ function cfProblem(words: string[]): string | null {
  * is a script without a login, but `pnpm cloudflare` is the program itself.
  */
 function cfStartedBy(program: string, words: string[]): string[] | null {
-  const starter = words.findIndex((word) => /^(dlx|exec|x)$/.test(word));
+  const starter = words.findIndex((word) => /^(dlx|exec|run|x)$/.test(word));
   const runs = words.slice(starter + 1);
   const position = runs.findIndex((word) => !word.startsWith('-'));
   const [, name] = /^(cf|cloudflare)(?:@.*)?$/.exec(runs[position] ?? '') ?? [];
-  const isScript = name === 'cf' && starter === -1 && ['npm', 'pnpm'].includes(program);
+  const isScript =
+    name === 'cf' &&
+    !/^(dlx|exec|x)$/.test(words[starter] ?? '') &&
+    ['npm', 'pnpm'].includes(program);
   return name && !isScript ? runs.slice(position + 1) : null;
 }
 
