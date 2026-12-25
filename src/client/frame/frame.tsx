@@ -52,11 +52,6 @@ export function Frame({
   const name = current?.name() ?? otherName?.() ?? m.missing_title();
   useArrival(path, name, entranceRef);
 
-  useEffect(() => {
-    // A failure here is met, and said, when the tab is opened.
-    for (const tab of tabs) tab.load?.().catch(() => {});
-  }, [tabs]);
-
   return (
     <div className={styles.frame}>
       <nav className={styles.nav} aria-label={m.tabs_label()}>
@@ -82,6 +77,7 @@ export function Frame({
             <ViewTransition default="none" enter="auto" exit="auto">
               <Page path={tab.path} name={tab.name()} entries={entries}>
                 <tab.Screen />
+                <FetchAhead tabs={tabs} />
               </Page>
             </ViewTransition>
           </Activity>
@@ -89,7 +85,10 @@ export function Frame({
         {!current && (
           <Page key={path} path={path} name={name} above={above} entries={entries}>
             {Other ? (
-              <Other params={match?.params as Record<string, string>} />
+              <>
+                <Other params={match?.params as Record<string, string>} />
+                <FetchAhead tabs={tabs} />
+              </>
             ) : (
               <div className={styles.ticket}>
                 <BlankStub>
@@ -187,6 +186,19 @@ function Fault() {
       onAction={reloadPage}
     />
   );
+}
+
+/**
+ * Fetches the code of every tab once the screen beside it has something to show. Until then
+ * React runs no effect here, so nothing competes with what the owner is waiting for.
+ */
+function FetchAhead({ tabs }: { tabs: readonly Tab[] }) {
+  useEffect(() => {
+    // A failure here is met, and said, when the tab is opened.
+    for (const tab of tabs) tab.load?.().catch(() => {});
+  }, [tabs]);
+
+  return null;
 }
 
 /** One window scrolls for every tab, so each notes where it was and goes back there. */

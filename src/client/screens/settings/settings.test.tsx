@@ -805,12 +805,14 @@ test.for(lists)(
   async ([address, name, words]) => {
     const { instead } = serve();
     const request = `GET /api/${name}`;
-    let answer = (_: Response) => {};
+    let answer: ((response: Response) => void) | undefined;
     instead.set(request, () => new Promise((resolve) => (answer = resolve)));
     const { screen, queryClient } = await open(address);
     await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
     await expect.element(screen.getByRole('link', { name: 'Back to Settings' })).toBeVisible();
-    answer(refuse(500, { code: 'internal', message: 'No.' }));
+    // It says the same while the code of the page arrives, before anything is asked for.
+    await expect.poll(() => answer).toBeDefined();
+    answer?.(refuse(500, { code: 'internal', message: 'No.' }));
     await expect.element(screen.getByText('Something went wrong on the server.')).toBeVisible();
 
     instead.clear();

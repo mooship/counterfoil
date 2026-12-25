@@ -913,6 +913,24 @@ test('the code of the other tabs is fetched before it is asked for', async () =>
   await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
 });
 
+test('the code of the other tabs does not compete with a library that is still loading', async () => {
+  let answer: ((response: Response) => void) | undefined;
+  serve({ library: () => new Promise((resolve) => (answer = resolve)) });
+  const load = vi.fn(async () => ({ default: () => null }));
+  const { screen } = await open(
+    '/',
+    tabs.map((tab) => (tab.path === '/settings' ? { ...tab, load } : tab)),
+  );
+  await expect.poll(() => answer).toBeDefined();
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  expect(load).not.toHaveBeenCalled();
+
+  answer?.(Response.json({ items: [listed(1, 'Silt')], next: null }));
+
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
+});
+
 test('reaching the bar by keyboard leaves the page where it was', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
