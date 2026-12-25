@@ -365,12 +365,19 @@ describe('in a browser', () => {
     const { access_token } = (await exchanged.json()) as { access_token: string };
     const reached = await appServer.fetch('/mcp', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${access_token}` },
+      headers: {
+        Authorization: `Bearer ${access_token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'search_library', arguments: { text: 'invented words' } },
+      }),
     });
-    expect(await reached.json()).toEqual({
-      clientName: 'Example assistant',
-      scopes: ['library:read'],
-    });
+    expect(await reached.text()).toContain('Nothing in the library fits.');
     // Nothing listens at the app's address here.
     expect(problems.filter((problem) => !problem.includes('Failed to load'))).toEqual([]);
     expect(JSON.stringify(appServer.getLogs())).not.toMatch(

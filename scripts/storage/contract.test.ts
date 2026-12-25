@@ -996,6 +996,26 @@ describe.each(implementations)('%s', (_name, create) => {
       expect(next).toBeNull();
     });
 
+    test('a stub says how exact the date of its newest viewing is', async () => {
+      const title = make.title();
+      const stub = make.stub(title);
+      const viewings = [
+        make.viewing(stub, '2023-05-06'),
+        make.viewing(stub, '2024-01-01'),
+        make.viewing(stub, '2024-01-01', { datePrecision: 'year' }),
+      ];
+      const unwatched = make.title();
+      await save(
+        make.creation({ title, stub, viewings }),
+        make.creation({ title: unwatched, stub: make.stub(unwatched) }),
+      );
+
+      expect((await storage.library.listStubs({}, { limit: 5 })).items).toMatchObject([
+        { lastWatchedOn: '2024-01-01', lastWatchedPrecision: 'year' },
+        { lastWatchedOn: null, lastWatchedPrecision: 'unknown' },
+      ]);
+    });
+
     test('a page is stable when something newer arrives', async () => {
       const add = async (day: string) => {
         const title = make.title();
