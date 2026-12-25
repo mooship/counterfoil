@@ -10,6 +10,8 @@ type ButtonProps = {
   /** Stops a second press, but keeps focus where it is. */
   pending?: boolean;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
 };
 
 export function Button({
@@ -18,6 +20,8 @@ export function Button({
   type = 'button',
   pending = false,
   onClick,
+  onFocus,
+  onBlur,
 }: ButtonProps) {
   return (
     <BaseButton
@@ -27,6 +31,8 @@ export function Button({
       focusableWhenDisabled
       aria-busy={pending || undefined}
       onClick={onClick}
+      onFocus={onFocus}
+      onBlur={onBlur}
     >
       {children}
     </BaseButton>
