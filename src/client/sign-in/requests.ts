@@ -14,7 +14,7 @@ import { fetchWithSession } from '../server/session.ts';
 /** What the owner is told when something fails. The code is the server's, if it was the server that refused. */
 export type Failure = { message: string; code?: string };
 
-class RequestFailed extends Error {
+export class RequestFailed extends Error {
   readonly failure: Failure;
 
   constructor(failure: Failure) {
@@ -84,6 +84,46 @@ export async function proveForApp(query: string, access: Access): Promise<object
   );
   return startAuthentication({ optionsJSON });
 }
+
+/** The first of two steps, as the device asks twice: that it is the owner who adds a passkey. */
+export async function confirmAddition(): Promise<PublicKeyCredentialCreationOptionsJSON> {
+  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
+    '/api/passkeys/addition-options',
+  );
+  const proof = await startAuthentication({ optionsJSON });
+  return askFor('/api/passkeys/options', { proof });
+}
+
+/** The second: the new passkey itself, made with what the first step gave. */
+export async function addPasskey(
+  name: string,
+  optionsJSON: PublicKeyCredentialCreationOptionsJSON,
+): Promise<void> {
+  const answer = await startRegistration({ optionsJSON });
+  await send('POST', '/api/passkeys', { name, answer });
+}
+
+/** Takes a passkey, used now, and not only a session. */
+export async function removePasskey(id: string): Promise<void> {
+  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
+    '/api/passkeys/deletion-options',
+  );
+  const proof = await startAuthentication({ optionsJSON });
+  await send('DELETE', `/api/passkeys/${id}`, { proof });
+}
+
+/** What is not there any more is as good as ended, which is what was asked for. */
+async function end(path: string): Promise<void> {
+  try {
+    await send('DELETE', path);
+  } catch (error) {
+    if (!(error instanceof RequestFailed && error.failure.code === 'not_found')) throw error;
+  }
+}
+
+export const endSession = (id: string) => end(`/api/sessions/${id}`);
+
+export const disconnectApp = (id: string) => end(`/api/connected-apps/${id}`);
 
 export async function signOut(): Promise<void> {
   try {

@@ -1,0 +1,66 @@
+import type { ReactNode, Ref } from 'react';
+import * as styles from './rows.css.ts';
+
+/** A quiet list of things, each with what can be done about it. */
+export function Rows({ children }: { children: ReactNode }) {
+  return <ul className={styles.rows}>{children}</ul>;
+}
+
+type RowProps = {
+  name: string;
+  headingLevel: 2 | 3;
+  /** Set as on a stub, for the name of a title. */
+  isTitle?: boolean;
+  /** Takes focus when what had it in this row is gone. */
+  headingRef?: Ref<HTMLHeadingElement>;
+  /** What to say about it. */
+  children?: ReactNode;
+  /** What to do about it: a button. */
+  action?: ReactNode;
+};
+
+export function Row({
+  name,
+  headingLevel,
+  isTitle = false,
+  headingRef,
+  children,
+  action,
+}: RowProps) {
+  const Heading = `h${headingLevel}` as const;
+  return (
+    <li className={styles.row}>
+      <div className={styles.words}>
+        <Heading
+          ref={headingRef}
+          tabIndex={headingRef ? -1 : undefined}
+          className={isTitle ? styles.titleName : styles.name}
+        >
+          {name}
+        </Heading>
+        {children}
+      </div>
+      {action}
+    </li>
+  );
+}
+
+/** The smaller words of a row. */
+export function Detail({ children }: { children: ReactNode }) {
+  return <p className={styles.detail}>{children}</p>;
+}
+
+/** What is inside a link that is a row: give the link `rowLink` as its class. */
+export function RowLinkWords({ name, detail }: { name: string; detail: string }) {
+  return (
+    <>
+      <span className={styles.words}>
+        <span className={styles.name}>{name}</span>
+        <span className={styles.detail}>{detail}</span>
+      </span>
+      <span className={styles.onwards} aria-hidden="true" />
+    </>
+  );
+}
+
+export const rowLink = styles.link;

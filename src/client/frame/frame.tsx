@@ -48,6 +48,7 @@ export function Frame({
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
   const otherName = route?.options.staticData?.name;
   const Other = otherName && (route.options.component as OtherPage['Screen'] | undefined);
+  const above = tabs.find((tab) => tab.path === route?.options.staticData?.under);
   const name = current?.name() ?? otherName?.() ?? m.missing_title();
   useArrival(path, name, entranceRef);
 
@@ -63,7 +64,11 @@ export function Frame({
         <ul className={styles.tabs}>
           {tabs.map((tab) => (
             <li key={tab.path}>
-              <Link to={tab.path} className={styles.tab} activeOptions={{ exact: true }}>
+              <Link
+                to={tab.path}
+                className={styles.tab}
+                activeOptions={{ exact: tab.path === '/' }}
+              >
                 {tab.name()}
               </Link>
             </li>
@@ -82,7 +87,7 @@ export function Frame({
           </Activity>
         ))}
         {!current && (
-          <Page key={path} path={path} name={name} entries={entries}>
+          <Page key={path} path={path} name={name} above={above} entries={entries}>
             {Other ? (
               <Other params={match?.params as Record<string, string>} />
             ) : (
@@ -118,11 +123,13 @@ function useArrival(path: string, name: string, entranceRef: RefObject<boolean>)
 function Page({
   path,
   name,
+  above,
   entries,
   children,
 }: {
   path: string;
   name: string;
+  above?: Tab | undefined;
   entries: number;
   children: ReactNode;
 }) {
@@ -132,6 +139,11 @@ function Page({
   return (
     <div className={styles.page} data-page>
       <KeptPlace />
+      {above && (
+        <Link to={above.path} className={styles.above}>
+          {m.back_to({ page: above.name() })}
+        </Link>
+      )}
       <h1 id={headingId(path)} className={styles.heading} tabIndex={-1}>
         {name}
       </h1>

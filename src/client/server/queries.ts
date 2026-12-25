@@ -35,7 +35,8 @@ export function resetFailed(client: QueryClient): void {
 /** A refusal or a lost connection, as an error, which is how a query learns of one. */
 export class LoadFailure extends Error {}
 
-async function answered<Body>(request: Promise<Answer<Body>>) {
+/** The value of an answer, or its refusal as an error, for a query. */
+export async function answered<Body>(request: Promise<Answer<Body>>) {
   const answer = await request;
   // Every refusal has a message, which the types of one route's refusals do not all show.
   if (!answer.ok) {

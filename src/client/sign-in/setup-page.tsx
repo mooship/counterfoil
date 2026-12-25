@@ -1,23 +1,14 @@
 import { type FormEvent, useState } from 'react';
-import { LONGEST_PASSKEY_NAME } from '#domain/passkey-name.ts';
 import { Button } from '../components/button.tsx';
 import { BlankStub } from '../components/stub.tsx';
 import { TextField } from '../components/text-field.tsx';
 import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
+import { problemWithName } from './passkey-name.ts';
 import { setUp } from './requests.ts';
 import { useAttempt } from './use-attempt.ts';
 
 const recoveryGuide = 'https://github.com/mooship/counterfoil/blob/main/docs/recovering-access.md';
-
-/** Checked here as well, because a device asked for a passkey makes one, wanted or not. */
-function problemWith(name: string): string | undefined {
-  const { length } = name.normalize('NFC').trim();
-  if (length === 0) return m.setup_name_missing();
-  return length > LONGEST_PASSKEY_NAME
-    ? m.setup_name_too_long({ count: LONGEST_PASSKEY_NAME })
-    : undefined;
-}
 
 export function SetupPage() {
   const [isDone, setIsDone] = useState(false);
@@ -29,7 +20,7 @@ export function SetupPage() {
     const form = event.currentTarget;
     const fields = new FormData(form);
     const name = String(fields.get('name'));
-    const problem = problemWith(name);
+    const problem = problemWithName(name);
     setNameProblem(problem);
     if (problem) {
       form.querySelector<HTMLInputElement>('[name="name"]')?.focus();

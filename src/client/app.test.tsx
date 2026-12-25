@@ -71,6 +71,7 @@ function serve(server: Server = {}) {
       return new Response(null, { status: 204 });
     }
     if (!state.session) return signedOut();
+    if (path === '/api/preferences') return Response.json({ timeZone: 'Europe/London' });
     return state.library?.() ?? Response.json({ items: state.items, next: state.next });
   });
   vi.stubGlobal('fetch', fetch);
