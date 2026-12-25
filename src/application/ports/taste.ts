@@ -25,11 +25,23 @@ export type ProfileRecords = {
    */
   dropped: Listed<ProfiledStub & { viewingReaction: string | null; reactionSeason: number | null }>;
   /** Dated viewings only, newest first. */
-  recentViewings: Listed<{ title: TitleRef; viewing: Viewing }>;
+  recentViewings: Listed<{
+    title: TitleRef;
+    viewing: Pick<
+      Viewing,
+      'seasonNumber' | 'watchedOn' | 'datePrecision' | 'completed' | 'rating' | 'reaction'
+    >;
+  }>;
   /** Active ones, newest first, with who wrote each last. */
-  rules: Listed<{ rule: TasteRule; lastWrittenBy: { actor: Actor; clientName: string | null } }>;
+  rules: Listed<{
+    rule: Pick<TasteRule, 'id' | 'kind' | 'text'>;
+    lastWrittenBy: { actor: Actor; clientName: string | null };
+  }>;
   /** Titles whose last answer was a dismissal, with that suggestion, last answered first. */
-  dismissals: Listed<{ title: TitleRef; suggestion: Suggestion }>;
+  dismissals: Listed<{
+    title: TitleRef;
+    suggestion: Pick<Suggestion, 'id' | 'updatedAt' | 'reason' | 'outcomeReason'>;
+  }>;
 };
 
 export type ProfileLimits = Record<keyof ProfileRecords, number>;
@@ -38,7 +50,10 @@ type ListedSuggestion = { title: Title; suggestion: Suggestion };
 
 /** What was suggested and what the owner prefers. `Library.save` writes both. */
 export type Taste = {
-  /** Everything a taste profile is made of, as it is at one moment. */
+  /**
+   * Everything a taste profile is made of, as it is at one moment. A reaction or reason
+   * longer than `PROFILE_TEXT_LIMIT` may be cut to one letter more, to say that it was.
+   */
   readProfile(limits: ProfileLimits): Promise<ProfileRecords>;
   /** One result for each ID, in the same order. */
   findSuggestions(ids: readonly string[]): Promise<(Suggestion | null)[]>;

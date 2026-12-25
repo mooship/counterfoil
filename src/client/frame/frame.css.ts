@@ -21,20 +21,25 @@ export const frame = style({
   },
 });
 
-/** Before the page in the document, and below it on a phone. */
-export const nav = style({
+/** The tabs and what was last saved: before the page in the document, and below it on a phone. */
+export const foot = style({
   order: 1,
   position: 'sticky',
   bottom: 0,
   zIndex: 1,
+  // Each then has its own place beside the page.
+  '@media': { [media.wide]: { display: 'contents' } },
+});
+
+export const nav = style({
   backgroundColor: color.surface,
   paddingBottom: 'env(safe-area-inset-bottom)',
   paddingInline: 'env(safe-area-inset-left) env(safe-area-inset-right)',
   '@media': {
     [media.wide]: {
-      order: 0,
+      position: 'sticky',
       top: 0,
-      bottom: 'auto',
+      zIndex: 1,
       alignSelf: 'stretch',
       height: size.screen,
       overflowY: 'auto',

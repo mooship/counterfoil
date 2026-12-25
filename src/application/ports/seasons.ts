@@ -1,5 +1,6 @@
 import type { ProviderId } from '#domain/catalogue.ts';
 import type { Season } from '#domain/season.ts';
+import type { StubColour } from '#domain/stub-colour.ts';
 import type { Title } from '#domain/title.ts';
 import type { JobState } from './jobs.ts';
 import type { Page, PageRequest } from './page.ts';
@@ -21,7 +22,8 @@ export type RefreshStep = {
   now: Date;
 };
 
-type NewSeason = { title: Title; season: Season };
+/** With the stock that the owner chose for the stub, if any. */
+type NewSeason = { title: Title; colour: StubColour | null; season: Season };
 
 type TitleSeason = Season & { isNew: boolean };
 

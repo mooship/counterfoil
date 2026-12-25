@@ -145,7 +145,7 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
         return newSeasonsOf(state, entry).map(({ id, newFrom, season }) => ({
           id,
           newFrom,
-          item: { title: entry.title, season },
+          item: { title: entry.title, colour: entry.stub?.colour ?? null, season },
         }));
       });
       const { items, next } = pageOf(found, ({ id, newFrom }) => ({ sortedBy: newFrom, id }), page);
