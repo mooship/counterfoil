@@ -907,6 +907,22 @@ test('the current tab is marked all round, so that two rows cannot mislead', asy
   expect(right).toBeLessThan(window.innerWidth);
 });
 
+test('no part of a stub lies over the bar as the library scrolls under it', async () => {
+  await page.viewport(430, 800);
+  serve({ items: Array.from({ length: 12 }, (_, index) => listed(index + 1, `Title ${index}`)) });
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Title 0')).toBeVisible();
+  const bar = screen.getByRole('navigation').element();
+  const { top, bottom } = bar.getBoundingClientRect();
+  const ticket = document.querySelector('article') as Element;
+  const column = ticket.getBoundingClientRect().right - 4;
+
+  // Down the column where stubs have their ends, at every height of the bar.
+  for (let y = top + 2; y < bottom; y += 4) {
+    expect(bar.contains(document.elementFromPoint(column, y))).toBe(true);
+  }
+});
+
 async function loadThemeScript() {
   const script = document.createElement('script');
   script.src = '/theme.js';

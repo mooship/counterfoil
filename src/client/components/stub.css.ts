@@ -19,6 +19,8 @@ export const stub = style({
   gridTemplateColumns: `minmax(0, 1fr) ${space.xl}`,
   color: color.onCategory,
   height: '100%',
+  // The layers of its own two halves stay its own, under whatever scrolls over it.
+  isolation: 'isolate',
 });
 
 const column = { gridRow: 1, gridColumn: 2 } as const;
