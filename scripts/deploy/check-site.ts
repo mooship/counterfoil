@@ -16,8 +16,18 @@ type Look = {
   check: (response: Response, text: string) => string | false;
 };
 
+const A_YEAR = 365 * 24 * 60 * 60;
+
+/** The owner's whole domain may have a setting for this at Cloudflare, which replaces the Worker's. */
+const keepsToHttps = (header: string) =>
+  Number(/(?:^|;)\s*max-age="?(\d+)/i.exec(header)?.[1] ?? 0) >= A_YEAR;
+
 async function problemsAt(fetch: Fetch, origin: string, look: Look): Promise<string[]> {
-  const { 'Content-Security-Policy': strict, ...others } = securityHeaders;
+  const {
+    'Content-Security-Policy': strict,
+    'Strict-Transport-Security': _,
+    ...others
+  } = securityHeaders;
   const { path, status, cookie, policies = [strict], check } = look;
   try {
     const response = await fetch(`${origin}${path}`, {
@@ -35,12 +45,15 @@ async function problemsAt(fetch: Fetch, origin: string, look: Look): Promise<str
     }
     const problem = check(response, text);
     const headers = Object.entries({ 'Content-Security-Policy': policies, ...others });
-    const wrong = headers.filter(
-      ([name, allowed]) => ![allowed].flat().includes(response.headers.get(name) ?? ''),
-    );
+    const wrong = headers
+      .filter(([name, allowed]) => ![allowed].flat().includes(response.headers.get(name) ?? ''))
+      .map(([name]) => name);
+    if (!keepsToHttps(response.headers.get('Strict-Transport-Security') ?? '')) {
+      wrong.push('Strict-Transport-Security');
+    }
     return [
       ...(problem ? [`${path} ${problem}`] : []),
-      ...(wrong.length > 0 ? [`${path} lacks ${wrong.map(([name]) => name).join(', ')}`] : []),
+      ...(wrong.length > 0 ? [`${path} lacks ${wrong.join(', ')}`] : []),
     ];
   } catch {
     return [`${path} does not answer`];

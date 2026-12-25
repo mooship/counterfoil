@@ -2,10 +2,11 @@ import { globSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { securityHeaders } from '#api/security-headers.ts';
 import configuration from '../../cloudflare.config.ts';
 import { git, readMigrations } from '../migrations/history.ts';
 import { reasonsIn } from './cf.ts';
-import { waitForSite } from './check-site.ts';
+import { siteProblems, waitForSite } from './check-site.ts';
 import { createCloudflare } from './cloudflare.ts';
 import { plainEnvironment, type Run, run } from './commands.ts';
 import { checkLiveCode, databaseTests } from './live-tests.ts';
@@ -180,6 +181,20 @@ describe('Cloudflare', () => {
     const { cloudflare } = answering(ok({ deployments: [{ versions }] }));
     await expect(readLiveVersion(cloudflare, 'worker')).rejects.toThrow('Two versions');
   });
+});
+
+test.each([
+  ['the setting of the owner’s domain', 'max-age=31536000; includeSubDomains; preload', []],
+  ['a longer time', 'max-age=63072000', []],
+  ['another order', 'includeSubDomains; max-age=31536000', []],
+  ['a short time', 'max-age=86400', ['/healthz lacks Strict-Transport-Security']],
+  ['one that is switched off', 'max-age=0', ['/healthz lacks Strict-Transport-Security']],
+  ['no time', 'includeSubDomains', ['/healthz lacks Strict-Transport-Security']],
+])('browsers must keep to HTTPS for a year or more: %s', async (_, header, expected) => {
+  const headers = { ...securityHeaders, 'Strict-Transport-Security': header };
+  const answer = async () => Response.json({ status: 'ok' }, { headers });
+  const problems = await siteProblems(answer, 'https://stubs.example', []);
+  expect(problems.filter((problem) => problem.startsWith('/healthz'))).toEqual(expected);
 });
 
 test('the checks after going live need two passes in a row, and end in time', async () => {
