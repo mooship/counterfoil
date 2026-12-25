@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+import { acceptedIn, codesIn, createTestLibrary, owner, refusedIn } from './in-memory/use-cases.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
 
@@ -61,7 +61,7 @@ test('the rating of a film that came from its only viewing follows the correctio
 
 test('a rating that the owner gave the title is never changed', async () => {
   const { titleId, viewing } = await logOne();
-  await library.update([{ titleId, rating: 10 }]);
+  await library.update([{ titleId, rating: 10 }], owner);
 
   const edited = acceptedIn(await library.edit({ viewingId: viewing.id, rating: 3 }));
 
@@ -70,7 +70,7 @@ test('a rating that the owner gave the title is never changed', async () => {
 
 test('a rating that the owner cleared stays cleared', async () => {
   const { titleId, viewing } = await logOne();
-  await library.update([{ titleId, rating: null }]);
+  await library.update([{ titleId, rating: null }], owner);
 
   const edited = acceptedIn(await library.edit({ viewingId: viewing.id, rating: 3 }));
 
@@ -143,7 +143,7 @@ test('a date that has not come is refused', async () => {
 
 test('a stale version is refused with the current stub', async () => {
   const { titleId, viewing, stub: old } = await logOne();
-  const { stub } = acceptedIn(await library.update([{ titleId, rating: 3 }]));
+  const { stub } = acceptedIn(await library.update([{ titleId, rating: 3 }], owner));
 
   const refused = refusedIn(
     await library.edit({

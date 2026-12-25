@@ -11,7 +11,10 @@ const CACHE = PREFIX + VERSION;
 addEventListener('install', (event) => event.waitUntil(install()));
 addEventListener('activate', (event) => event.waitUntil(activate()));
 addEventListener('fetch', fetched);
-addEventListener('message', ({ data }) => {
+addEventListener('message', ({ data, origin }) => {
+  // Only pages of this origin can reach a worker. One that names no origin is still obeyed, as
+  // an update that cannot be accepted would be worse.
+  if (origin && origin !== location.origin) return;
   // Sent once the owner accepts the update, which alone may end the wait.
   if (data === 'update') skipWaiting();
 });
