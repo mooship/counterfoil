@@ -1,6 +1,6 @@
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
@@ -92,6 +92,30 @@ afterEach(async () => {
 function Broken(): never {
   throw new Error('an answer of another shape');
 }
+
+/** Keeps a task always waiting, so that the browser never counts itself as idle. */
+function keepBusy() {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    const end = performance.now() + 5;
+    while (performance.now() < end);
+    port2.postMessage(null);
+  };
+  port2.postMessage(null);
+  onTestFinished(() => port1.close());
+}
+
+test('offers the update on a page that is never idle', async () => {
+  vi.stubEnv('PROD', true);
+  vi.mocked(start).mockImplementation(() => {
+    register(fakeContainer({ waiting: true }).as);
+  });
+  keepBusy();
+
+  await openApp();
+
+  await expect.element(notice(), { timeout: 6000 }).toBeVisible();
+});
 
 // The case in which a new version matters most, as it may be what puts the screen right.
 test('a first screen that throws still offers the update', async () => {
