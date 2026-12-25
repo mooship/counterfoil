@@ -24,7 +24,7 @@ Do what the change calls for:
 
 - **API:** send real requests, including one that is invalid and one that is unauthenticated. Check the status, body, security headers and `Cache-Control`.
 - **Routing:** request new Worker paths as a browser opening a page would, with `curl -H 'Sec-Fetch-Mode: navigate'`. They must never return the app's HTML.
-- **Logs:** send private-looking values in the path, query, headers and body. None may appear in what the Worker logs. Wrangler's own local request lines do show the path.
+- **Logs:** send private-looking values in the path, query, headers and body. None may appear in what the Worker logs. The local server's own request lines do show the path.
 - **Interface:** drive a browser with a Playwright script, kept out of the repository, at 430 by 932 and 1440 by 900, in both themes. Open every screenshot and look at it. The console must be free of errors on port 8787, where the content policy applies.
 - **Accessibility:** use the keyboard alone, then try 200% text at 320 pixels wide, reduced motion, and forced colours in an installed Chrome. The headless test browser does not draw forced colours correctly.
 

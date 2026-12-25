@@ -5,7 +5,7 @@ const wrappers = new Set(
 );
 const shells = new Set(['bash', 'dash', 'eval', 'sh', 'zsh']);
 /** What a wrapper may start that the rules care about. */
-const watched = /^(gh|wrangler|npm|npx|pnpm|pnpx|yarn|bunx|bash|dash|eval|sh|zsh)$/;
+const watched = /^(gh|cf|wrangler|npm|npx|pnpm|pnpx|yarn|bunx|bash|dash|eval|sh|zsh)$/;
 
 type Heredoc = { delimiter: string; quoted: boolean; receiver: string[] };
 
