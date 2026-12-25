@@ -3,6 +3,8 @@ import type { StubColour } from '#domain/stub-colour.ts';
 import { Button } from '../components/button.tsx';
 import { Choice } from '../components/choice.tsx';
 import { RatingInput } from '../components/rating-input.tsx';
+import { Detail, Row, Rows } from '../components/rows.tsx';
+import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
 import { BlankStub, Stub } from '../components/stub.tsx';
 import { TextField } from '../components/text-field.tsx';
@@ -49,6 +51,7 @@ export function Gallery() {
   const [torn, setTorn] = useState(false);
   const [rating, setRating] = useState<number | null>(8);
   const [unrated, setUnrated] = useState<number | null>(null);
+  const [zone, setZone] = useState('Europe/London');
   const [access, setAccess] = useState('read');
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -126,6 +129,14 @@ export function Gallery() {
           description="A service, a cinema or a sofa."
         />
         <TextField label="Year" name="year" value="19980" error="Enter a year with four digits." />
+        <SelectField
+          label="Time zone"
+          name="zone"
+          description="One of many."
+          value={zone}
+          onValueChange={setZone}
+          options={['Europe/London', 'Asia/Tokyo'].map((value) => ({ value, label: value }))}
+        />
         <RatingInput label="Rating" name="rating" value={rating} onValueChange={setRating} />
         <RatingInput
           label="Not rated yet"
@@ -158,6 +169,19 @@ export function Gallery() {
           ]}
           error="Choose what the app may do."
         />
+      </section>
+
+      <section className={styles.narrow}>
+        <h2 className={styles.heading}>Rows</h2>
+        <Rows>
+          <Row name="Silt" isTitle headingLevel={3} action={<Button kind="quiet">Undo</Button>}>
+            <p>Marked as paused.</p>
+            <Detail>You, 23:42</Detail>
+          </Row>
+          <Row name="Laptop" headingLevel={3}>
+            <Detail>Not used yet.</Detail>
+          </Row>
+        </Rows>
       </section>
 
       <section className={styles.section}>

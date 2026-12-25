@@ -18,7 +18,13 @@ export const section = style({
 });
 
 /** Things as wide as their words. */
-export const actions = style({ display: 'flex', flexWrap: 'wrap', gap: space.sm });
+export const actions = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: space.sm,
+  // For the name of a time zone, which can be longer than a small phone is wide.
+  overflowWrap: 'anywhere',
+});
 
 export const heading = style({ fontSize: text.md, fontWeight: font.weightStrong });
 

@@ -27,6 +27,13 @@ Choose what happened:
 
 ## One device is lost
 
+In the app, under **Settings**:
+
+1. In **Passkeys and sessions**, remove the passkey of the lost device. That signs the device out too.
+2. In **Claude and other apps**, disconnect every app that ran on that device, that you do not know, or whose own account was open on it, as Claude's may be. Removing a passkey does not touch them.
+
+The same can be done in the dashboard, which is the only way if the lost device had your only passkey:
+
 1. List your passkeys, and copy the `id` of the one on the lost device.
 
    ```sql

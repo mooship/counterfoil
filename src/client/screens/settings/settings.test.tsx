@@ -331,6 +331,28 @@ test('the time zone of the device is offered if it is another, and taken with on
   await expect.element(screen.getByRole('heading', { name: 'Time zone' })).toHaveFocus();
 });
 
+test('a long time zone stays inside its button on a small phone with large text', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
+  serve();
+  const { resolvedOptions } = Intl.DateTimeFormat.prototype;
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (
+    this: Intl.DateTimeFormat,
+  ) {
+    return { ...resolvedOptions.call(this), timeZone: 'America/Argentina/ComodRivadavia' };
+  });
+  const { screen } = await open('/settings');
+
+  const offer = button(screen, /^Use this device/);
+  await expect.element(offer).toBeVisible();
+
+  const words = document.createRange();
+  words.selectNodeContents(offer.element());
+  const { left, right } = offer.element().getBoundingClientRect();
+  expect(words.getBoundingClientRect().left).toBeGreaterThanOrEqual(left);
+  expect(words.getBoundingClientRect().right).toBeLessThanOrEqual(right);
+});
+
 test('a time zone that was refused stays as it was, and it says why', async () => {
   const { instead } = serve();
   instead.set('PUT /api/preferences', () => Promise.reject(new TypeError('Failed to fetch')));

@@ -2,11 +2,16 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import type { D1Database } from '@cloudflare/workers-types';
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { createTestHarness, experimental_readRawConfig, type TestHarness } from 'wrangler';
 import { securityHeaders } from '#api/security-headers.ts';
+import { createUseCases } from '#application/in-memory/use-cases.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
+import { createD1Storage } from './storage/storage-under-test.ts';
 
 const vars = {
   INSTANCE_NAME: 'Stubs',
@@ -358,7 +363,7 @@ describe('in a browser', () => {
     await page.getByText('Setup is closed, or the token is not right.').waitFor();
   });
 
-  test('the owner lets an app in from the page, and the app then reaches the library', async () => {
+  test('the owner lets an app in, undoes what it did in Activity, and disconnects it', async () => {
     const appServer = await serve('connecting', vars);
     onTestFinished(() => appServer.close());
     const callback = 'http://127.0.0.1:3118/callback';
@@ -429,6 +434,43 @@ describe('in a browser', () => {
       }),
     });
     expect(await reached.text()).toContain('Nothing in the library fits.');
+
+    // The app writes, and the owner undoes that and then ends the connection.
+    const { DB } = (await appServer.getWorker().getEnv()) as { DB: D1Database };
+    const connected = await DB.prepare('SELECT id, client_name AS name FROM connected_apps').first<{
+      id: string;
+      name: string;
+    }>();
+    const { add } = createUseCases({
+      ...createD1Storage(DB),
+      newId: createUuidV7({
+        now: Date.now,
+        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      }),
+      now: () => new Date(),
+      hash: sha256,
+      configuredTimeZone: 'UTC',
+    });
+    await add(
+      { kind: 'film', name: 'Invented Lantern', year: 1998, isDifferent: true },
+      { actor: 'assistant', clientId: connected?.id ?? '', clientName: connected?.name ?? '' },
+    );
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/activity`);
+    await page.getByText(/^The app .*Example assistant/).waitFor();
+    await page.getByRole('button', { name: /^Undo this change to .*Invented Lantern/ }).click();
+    await page.getByText('Undone', { exact: true }).waitFor();
+    expect(await DB.prepare('SELECT count(*) AS left FROM titles').first('left')).toBe(0);
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/apps`);
+    await page.getByRole('button', { name: /^Disconnect .*Example assistant/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+    await page.getByText(/is disconnected\.$/).waitFor();
+    const refused = await appServer.fetch('/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(refused.status).toBe(401);
+
     // Nothing listens at the app's address here.
     expect(problems.filter((problem) => !problem.includes('Failed to load'))).toEqual([]);
     expect(JSON.stringify(appServer.getLogs())).not.toMatch(

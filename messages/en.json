@@ -348,7 +348,7 @@
   "passkey_remove": "Remove",
   "passkey_remove_label": "Remove the passkey {passkey}",
   "passkey_remove_title": "Remove {passkey}?",
-  "passkey_remove_what": "It can no longer sign in, and everything that signed in with it is signed out at once. This cannot be undone. Your device may go on offering it until you delete it there too.",
+  "passkey_remove_what": "It can no longer sign in, and everything that signed in with it is signed out at once. This cannot be undone. Apps stay connected. Your device may go on offering it until you delete it there too.",
   "passkey_remove_here": "That includes this browser.",
   "passkey_remove_confirm": "Remove with a passkey",
   "passkey_is_removed": "{passkey} is removed.",
