@@ -47,24 +47,33 @@ async function fromEmptyProblems(database: LocalDatabase, here: MigrationSet): P
   ];
 }
 
-/** Gives a library on main's schema the new migrations, as a release would. */
-export async function upgradeProblems(
+/** Gives a database with rows the new migrations, and looks for what they broke. */
+export async function migrationProblems(
   { d1, migrate }: LocalDatabase,
-  main: MigrationSet,
   here: MigrationFiles,
   destructive: readonly DestructiveSql[],
 ): Promise<string[]> {
-  await migrate(main.migrations);
-  await applySql(d1, main.seed);
   const before = await readLibrary(d1);
   const triggersAndViews = await readTriggersAndViews(d1);
   await migrate(here);
-  const problems = [
+  return [
     ...lossProblems(before, await readLibrary(d1), destructive),
     ...triggerAndViewProblems(triggersAndViews, await readTriggersAndViews(d1), destructive),
     ...(await foreignKeyProblems(d1)),
     ...(await searchProblems(d1)),
   ];
+}
+
+/** Gives a library on main's schema the new migrations, as a release would. */
+export async function upgradeProblems(
+  database: LocalDatabase,
+  main: MigrationSet,
+  here: MigrationFiles,
+  destructive: readonly DestructiveSql[],
+): Promise<string[]> {
+  await database.migrate(main.migrations);
+  await applySql(database.d1, main.seed);
+  const problems = await migrationProblems(database, here, destructive);
   return problems.map((problem) => `After upgrading a library from main: ${problem}`);
 }
 

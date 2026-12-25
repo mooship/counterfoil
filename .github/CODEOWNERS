@@ -7,3 +7,9 @@
 AGENTS.md @mooship
 CLAUDE.md @mooship
 /coverage-policy.ts @mooship
+/scripts/deploy/ @mooship
+/scripts/migrations/ @mooship
+/scripts/check-migrations.ts @mooship
+/scripts/deploy-production.ts @mooship
+/scripts/local-d1.ts @mooship
+/scripts/restore-backup.ts @mooship

@@ -1,0 +1,27 @@
+name: Release
+
+# Keeps a pull request with the next version and its changelog, for people who run their own
+# copy. Nothing waits for it: every merge deploys by itself, whatever the version.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Version and changelog
+    # Off until the owner lets GitHub Actions open pull requests, or every merge would fail here.
+    if: vars.RELEASE_PLEASE == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # to push its branch, and to tag a version once its pull request is merged
+      issues: write # to make the labels by which it knows its own pull requests
+      pull-requests: write # to open that pull request
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
