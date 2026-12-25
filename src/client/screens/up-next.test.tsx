@@ -386,27 +386,47 @@ test('what could not be refreshed is said to be out of date, and can be tried ag
   await expect.poll(() => screen.getByText(/could not be refreshed/).elements()).toEqual([]);
 });
 
+/**
+ * Waits in real time and moves the faked clock by `step` a turn. `expect.poll` would move it by
+ * 50 ms a try, and so run out a wait that is under test.
+ */
+async function turnUntil(done: () => boolean, step = 0) {
+  while (!done()) {
+    await vi.advanceTimersByTimeAsync(step);
+    await new Promise(requestAnimationFrame);
+  }
+}
+
+const shows = (name: string) => () =>
+  [...document.querySelectorAll('main h2, main h3')].some((each) => each.textContent === name);
+
+/** Opens the screen with a clock that only the test moves. Its wait has then barely begun. */
+async function openWithStillClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const opened = await open();
+  // React holds back a screen that was slow to fetch, by the same clock.
+  await turnUntil(shows('New seasons'), 20);
+  return opened;
+}
+
 test('the lists below new seasons wait for them, so that nothing is pushed down', async () => {
-  // They still run by themselves, so that the lists arrive as usual.
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   const { asked } = serve({ hold: 'seasons' });
-  const { screen } = await open();
-  await expect.element(region(screen, 'New seasons')).toBeVisible();
-  await expect.poll(() => asked.length).toBeGreaterThan(0);
-  expect(screen.getByRole('heading', { name: 'Watchlist' }).elements()).toEqual([]);
+  await openWithStillClock();
+  await turnUntil(() => asked.length > 0);
+  expect(shows('Watchlist')()).toBe(false);
 
   // But for no more than a moment.
   await vi.advanceTimersByTimeAsync(500);
 
-  await expect.element(watchlistOf(screen).getByText('Salt Orchard')).toBeVisible();
+  await turnUntil(shows('Salt Orchard'));
 });
 
 test.for(['seasons', 'watchlist', 'suggestions'] as const)(
   'a part that is slow holds up no other: %s',
   async (part) => {
     serve({ hold: part });
-
-    const { screen } = await open();
+    await openWithStillClock();
+    await vi.advanceTimersByTimeAsync(500);
 
     const shown = {
       seasons: 'Harbour Watch',
@@ -414,7 +434,7 @@ test.for(['seasons', 'watchlist', 'suggestions'] as const)(
       suggestions: 'Lantern Bay',
     };
     for (const [each, name] of Object.entries(shown)) {
-      if (each !== part) await expect.element(screen.getByText(name)).toBeVisible();
+      if (each !== part) await turnUntil(shows(name));
     }
   },
 );
