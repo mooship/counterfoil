@@ -3,9 +3,9 @@ import { type ExportPlace, readExportPart } from '#application/export/read-part.
 import { createUseCases } from '#application/in-memory/use-cases.ts';
 import { type ExportKind, libraryExportSchema } from '#domain/library-export.ts';
 import { createD1LibraryCopy } from '#infrastructure/d1/library-copy.ts';
-import { createExamples, saveAll } from '../storage/examples.ts';
-import { createD1Storage, createTestIds, openD1Storage } from '../storage/storage-under-test.ts';
-import { watch } from '../storage/watched-d1.ts';
+import { createExamples, saveAll } from './examples.ts';
+import { createD1Storage, createTestIds, openD1Storage } from './storage-under-test.ts';
+import { watch } from './watched-d1.ts';
 
 let local: Awaited<ReturnType<typeof openD1Storage>>;
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { exportKindSchema } from '#domain/library-export.ts';
-import type { Authenticator } from '../sign-in/authenticator.ts';
+import type { Authenticator } from './authenticator.ts';
 import {
   createInstance,
   errorCode,
@@ -8,7 +8,7 @@ import {
   newDevice,
   openDatabase,
   seedPasskey,
-} from '../sign-in/instance.ts';
+} from './instance.ts';
 
 let database: Awaited<ReturnType<typeof openDatabase>>;
 let instance: Instance;

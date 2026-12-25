@@ -1,6 +1,6 @@
 /** Without it, Excel takes the file for one in an old encoding, and spoils every accent. */
 export const BYTE_ORDER_MARK = '\uFEFF';
-export const CSV_LINE_END = '\r\n';
+const LINE_END = '\r\n';
 
 /**
  * What a spreadsheet can take for a formula: these signs, the wide ones that some turn into
@@ -21,6 +21,6 @@ export function csvLine(cells: readonly (string | number | null)[]): string {
         const text = formulaStart.test(cell) ? `'${cell}` : cell;
         return `"${text.replaceAll('"', '""')}"`;
       })
-      .join(',') + CSV_LINE_END
+      .join(',') + LINE_END
   );
 }
