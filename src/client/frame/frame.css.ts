@@ -2,7 +2,7 @@ import { globalStyle, style } from '@vanilla-extract/css';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, motion, radius, size, space, text } = tokens;
+const { color, font, motion, radius, shadow, size, space, text } = tokens;
 
 /** Around a tab's fill: room for the focus ring, and a gap between the two. */
 const tabEdge = `calc(${size.focus} + ${space.xxs})`;
@@ -88,7 +88,7 @@ export const tab = style({
   touchAction: 'manipulation',
   selectors: {
     // Filled, which no focus ring looks like, and unmistakable in one row or two.
-    '&[aria-current="page"]': { color: color.bg, backgroundColor: color.ink },
+    '&[aria-current]': { color: color.bg, backgroundColor: color.ink },
     '&:focus-visible': { outlineOffset: `calc(-1 * ${size.focus})` },
   },
   '@media': {
@@ -102,7 +102,7 @@ export const tab = style({
     [media.forcedColors]: {
       // A clear border is drawn there, and would box every tab heavily.
       borderWidth: 0,
-      selectors: { '&[aria-current="page"]': { textDecoration: 'underline' } },
+      selectors: { '&[aria-current]': { textDecoration: 'underline' } },
     },
   },
 });
@@ -122,10 +122,67 @@ export const main = style({
   '@media': { [media.wide]: { paddingInline: space.xl } },
 });
 
-export const page = style({
+/** A tab with a page beside it, each in a column of its own under the notice. */
+export const split = style([
+  main,
+  {
+    display: 'grid',
+    gridTemplateColumns: `minmax(${size.column}, 1fr) minmax(0, ${size.sheet})`,
+    gridTemplateRows: 'auto 1fr',
+    alignItems: 'start',
+    columnGap: space.xl,
+    maxWidth: `calc(${size.content} + ${size.sheet})`,
+    paddingBottom: 0,
+  },
+]);
+
+const stacked = {
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
+  alignContent: 'start',
   gap: space.md,
+} as const;
+
+export const page = style(stacked);
+
+globalStyle(`${split} > [role="status"]`, { gridColumn: '1 / -1' });
+globalStyle(`${split} > ${page}`, { gridRow: 2, gridColumn: 1, paddingBottom: space.xl });
+
+/** Stays while the list scrolls, and scrolls by itself. */
+export const aside = style({
+  ...stacked,
+  gridRow: 2,
+  gridColumn: 2,
+  position: 'sticky',
+  top: 0,
+  maxHeight: size.screen,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  // Room for focus rings, which the scrolling edge would cut.
+  padding: `0 ${space.xs} ${space.xl}`,
+});
+
+/** Heard and reached by keyboard, and drawn only while it has focus. */
+export const skip = style({
+  position: 'fixed',
+  clipPath: 'inset(50%)',
+  overflow: 'hidden',
+  whiteSpace: 'nowrap',
+  width: '1%',
+  selectors: {
+    '&:focus': {
+      clipPath: 'none',
+      width: 'auto',
+      zIndex: 2,
+      top: space.xs,
+      insetInlineStart: `calc(${size.rail} + ${space.xl})`,
+      padding: space.sm,
+      borderRadius: radius.control,
+      backgroundColor: color.surface,
+      color: color.accent,
+      boxShadow: shadow.raised,
+    },
+  },
 });
 
 export const heading = style({
@@ -178,5 +235,12 @@ globalStyle(`${main} :is(a, button, input, textarea, select, [tabindex])`, {
 
 globalStyle('::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*)', {
   animationDuration: motion.fast,
+  '@media': { [media.reducedMotion]: { animation: 'none' } },
+});
+
+/** A ticket that moves from the list to its page takes longer than a fade, to be followed. */
+globalStyle('::view-transition-group(.ticket)', {
+  animationDuration: motion.slow,
+  animationTimingFunction: motion.ease,
   '@media': { [media.reducedMotion]: { animation: 'none' } },
 });

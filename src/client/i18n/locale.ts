@@ -11,33 +11,23 @@ const formatWith = (options: Intl.DateTimeFormatOptions) => (date: Date) =>
   new Intl.DateTimeFormat(languageTag(), options).format(date);
 
 /** On this device's calendar and clock, like whoever reads it. */
-export const formatDate = formatWith({ dateStyle: 'long' });
+export const formatLocalDate = formatWith({ dateStyle: 'long' });
 export const formatDateTime = formatWith({ dateStyle: 'long', timeStyle: 'short' });
 export const formatTime = formatWith({ timeStyle: 'short' });
 
-const isToday = (date: Date) => formatDate(date) === formatDate(new Date());
+const isToday = (date: Date) => formatLocalDate(date) === formatLocalDate(new Date());
 
 /** The day of something that is over, or that it was today. Goes into a sentence. */
 export function formatDay(at: string): string {
   const date = new Date(at);
-  return isToday(date) ? m.today() : formatDate(date);
+  return isToday(date) ? m.today() : formatLocalDate(date);
 }
 
 /** The same, and the time as well if it was today. Before that the time says little. */
 export function formatWhen(at: string): string {
   const date = new Date(at);
-  return isToday(date) ? m.today_at({ time: formatTime(date) }) : formatDate(date);
+  return isToday(date) ? m.today_at({ time: formatTime(date) }) : formatLocalDate(date);
 }
-
-const watchedStyles = {
-  day: formatWith({ dateStyle: 'long', timeZone: 'UTC' }),
-  month: formatWith({ month: 'long', year: 'numeric', timeZone: 'UTC' }),
-  year: formatWith({ year: 'numeric', timeZone: 'UTC' }),
-};
-
-/** The day of a viewing, which has no time and so is the same day everywhere. */
-export const formatWatchedOn = (watchedOn: string, precision: keyof typeof watchedStyles) =>
-  watchedStyles[precision](new Date(`${watchedOn}T00:00:00Z`));
 
 /**
  * A name that somebody else chose, to put into a sentence. It is kept apart from the words
@@ -46,3 +36,15 @@ export const formatWatchedOn = (watchedOn: string, precision: keyof typeof watch
 export const isolated = (name: string) => `\u2068${name}\u2069`;
 
 export const formatNumber = (value: number) => new Intl.NumberFormat(languageTag()).format(value);
+
+const dateParts = {
+  day: { day: 'numeric', month: 'long', year: 'numeric' },
+  month: { month: 'long', year: 'numeric' },
+  year: { year: 'numeric' },
+} as const;
+
+/** A day, as in `2024-03-01`, said no more exactly than it is known. */
+export function formatDate(day: string, precision: keyof typeof dateParts): string {
+  const options = { ...dateParts[precision], timeZone: 'UTC' };
+  return new Intl.DateTimeFormat(languageTag(), options).format(new Date(`${day}T00:00:00Z`));
+}

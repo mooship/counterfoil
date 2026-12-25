@@ -34,7 +34,6 @@ const drawing = {
   height: size.mark,
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.5,
   pointerEvents: 'none',
 } as const;
 

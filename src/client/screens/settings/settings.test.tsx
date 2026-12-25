@@ -275,13 +275,37 @@ test.for(sections)('%s has a page of its own, and a way back', async ([name, add
   await expect.element(heading(screen, name)).toHaveFocus();
   expect(history.location.pathname).toBe(address);
   const tab = screen.getByRole('navigation').getByRole('link', { name: 'Settings' });
-  await expect.element(tab).toHaveAttribute('aria-current', 'page');
+  // Marked, though the page that is open is another.
+  await expect.element(tab).toHaveAttribute('aria-current', 'true');
+  const row = screen.getByRole('main').getByRole('link', { name: new RegExp(`^${name}`) });
   history.back();
-  await expect.element(heading(screen, 'Settings')).toHaveFocus();
+  await expect.element(row).toHaveFocus();
   history.forward();
   await expect.element(heading(screen, name)).toHaveFocus();
   await screen.getByRole('link', { name: 'Back to Settings' }).click();
-  await expect.element(heading(screen, 'Settings')).toHaveFocus();
+  await expect.element(row).toHaveFocus();
+  expect(history.location.pathname).toBe('/settings');
+});
+
+test('Back returns to Settings where it was', async () => {
+  await page.viewport(320, 400);
+  serve();
+  const { screen } = await open('/settings');
+  const about = screen.getByRole('main').getByRole('link', { name: /^About/ });
+  await expect.element(about).toBeVisible();
+  about.element().scrollIntoView({ block: 'center' });
+  const place = window.scrollY;
+  expect(place).toBeGreaterThan(0);
+  // The frame has been told of it.
+  await new Promise((done) => requestAnimationFrame(done));
+
+  (about.element() as HTMLElement).click();
+  await expect.element(heading(screen, 'About')).toHaveFocus();
+  expect(window.scrollY).toBe(0);
+  await screen.getByRole('link', { name: 'Back to Settings' }).click();
+
+  await expect.element(about).toHaveFocus();
+  expect(window.scrollY).toBe(place);
 });
 
 test('the pages of Settings are reached by keyboard', async () => {
@@ -299,7 +323,8 @@ test('the pages of Settings are reached by keyboard', async () => {
 
 test('the time zone is chosen from a list, and Back closes it without a change', async () => {
   const { state, sent } = serve();
-  const { screen, history } = await open('/settings');
+  const { screen, history, queryClient } = await open('/settings');
+  queryClient.setQueryData(['titles', 'silt'], {});
   await expect.element(screen.getByText('Time zone now: Pacific/Auckland')).toBeVisible();
   await button(screen, 'Change time zone').click();
   await screen.getByLabelText('Time zone', { exact: true }).selectOptions('America/New York');
@@ -315,6 +340,8 @@ test('the time zone is chosen from a list, and Back closes it without a change',
 
   await expect.element(screen.getByText('Time zone now: America/New York')).toBeVisible();
   await expect.element(screen.getByText('Saved.')).toBeVisible();
+  // Titles say which seasons are still to come, which goes by the day it is.
+  expect(queryClient.getQueryState(['titles', 'silt'])?.isInvalidated).toBe(true);
   await expect.element(button(screen, 'Change time zone')).toHaveFocus();
   expect(state.timeZone).toBe('America/New_York');
 });

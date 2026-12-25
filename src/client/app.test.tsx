@@ -89,6 +89,13 @@ function usePasskey() {
   } as unknown as Credential);
 }
 
+/** Scrolls, and waits until the page has been told of it, which is a frame later. */
+async function scrollPage(top: number) {
+  const told = new Promise((done) => addEventListener('scroll', done, { once: true }));
+  window.scrollTo(0, top);
+  await told;
+}
+
 async function open(address = '/', screens?: readonly Tab[], pages?: readonly Page[]) {
   const history = createMemoryHistory({ initialEntries: [address] });
   const router = createAppRouter({
@@ -557,7 +564,7 @@ test('offline, it says so, and that nothing has been loaded yet', async () => {
 test('that there is no network is said where it can be seen, however far down the page is', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
-  window.scrollTo(0, 400);
+  await scrollPage(400);
   await expect.poll(() => window.scrollY).toBe(400);
 
   onlineManager.setOnline(false);
@@ -765,7 +772,7 @@ test('each tab keeps what was in it, and its place', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
   await screen.getByLabelText('Note').fill('Half a thought');
-  window.scrollTo(0, 400);
+  await scrollPage(400);
   await expect.poll(() => window.scrollY).toBe(400);
 
   // The bar stays on screen however long the page is.
@@ -935,7 +942,7 @@ test('reaching the bar by keyboard leaves the page where it was', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
   await expect.element(screen.getByLabelText('Note')).toBeVisible();
-  window.scrollTo(0, 800);
+  await scrollPage(800);
   await expect.poll(() => window.scrollY).toBe(800);
 
   (tabLink(screen, 'Stubs').element() as HTMLElement).focus();
@@ -950,7 +957,7 @@ test('forward, like back, returns to the place that was left', async () => {
   const { screen, history } = await open('/up-next', withScreen('/add', Long));
   await goTo(screen, 'Add');
   await expect.element(heading(screen, 'Add')).toHaveFocus();
-  window.scrollTo(0, 400);
+  await scrollPage(400);
   await expect.poll(() => window.scrollY).toBe(400);
 
   history.back();

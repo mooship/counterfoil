@@ -14,6 +14,7 @@ const refusals = {
   too_many_attempts: m.refused_too_many_attempts,
   scope_needed: m.refused_scope_needed,
   not_found: m.refused_not_found,
+  image_failed: m.refused_image_failed,
   key_reused: m.refused_key_reused,
   not_all_saved: m.refused_not_all_saved,
   too_large: m.refused_too_large,

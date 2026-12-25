@@ -4,6 +4,7 @@ import { type ErrorCode, errorMessages } from '#application/error.ts';
 import { refusals } from '#application/refusals.ts';
 import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 import { type ApiEnvironment, failure, type statuses } from '../failure.ts';
+import { shownRecord } from './shown.ts';
 
 /** The status of each refusal. `refusals` has the messages, which MCP shares. */
 const refusalStatuses = {
@@ -33,6 +34,12 @@ const refusalStatuses = {
 } as const satisfies Record<RefusalCode, number>;
 
 type Refused = Extract<ItemReply, { ok: false }>;
+type Accepted = Extract<ItemReply, { ok: true }>;
+
+const accept = <Item extends Accepted>(item: Item) => ({
+  ...item,
+  records: item.records.map(shownRecord),
+});
 
 /** A failure whose type tells the client's types that an answer may be one. */
 async function failed<Code extends ErrorCode>(context: Context<ApiEnvironment>, code: Code) {
@@ -41,14 +48,15 @@ async function failed<Code extends ErrorCode>(context: Context<ApiEnvironment>, 
     TypedResponse<Body, (typeof statuses)[Code], 'json'>;
 }
 
-const withMessage = <Item extends { code: RefusalCode }>(item: Item) => ({
+const explain = <Item extends Omit<Refused, 'ok'>>(item: Item) => ({
   ...item,
+  current: item.current.map(shownRecord),
   message: refusals[item.code].message,
 });
 
 function answerRefusal(context: Context<ApiEnvironment>, { ok: _, ...refusal }: Refused) {
   context.set('errorCode', refusal.code);
-  return context.json({ error: withMessage(refusal) }, refusalStatuses[refusal.code]);
+  return context.json({ error: explain(refusal) }, refusalStatuses[refusal.code]);
 }
 
 export const answerNoTitle = (context: Context<ApiEnvironment>) =>
@@ -60,7 +68,7 @@ export async function answerItem(context: Context<ApiEnvironment>, result: Reque
   const [item] = result.items;
   if (!item) throw new Error('A request for one thing has one reply');
   if (!item.ok) return answerRefusal(context, item);
-  const { ok: _, ...reply } = item;
+  const { ok: _, ...reply } = accept(item);
   return context.json({ isRepeat: result.isRepeat, ...reply }, 200);
 }
 
@@ -73,13 +81,15 @@ export async function answerItems(context: Context<ApiEnvironment>, result: Requ
   if (!result.ok) return failed(context, result.code);
   const { isRepeat, items } = result;
   const accepted = items.flatMap((item) => (item.ok ? [item] : []));
-  if (accepted.length === items.length) return context.json({ isRepeat, items: accepted }, 200);
+  if (accepted.length === items.length) {
+    return context.json({ isRepeat, items: accepted.map(accept) }, 200);
+  }
   const [first] = items;
   if (first && !first.ok && items.length === 1) return answerRefusal(context, first);
 
   const code = 'not_all_saved';
   context.set('errorCode', code);
-  const each = items.map((item) => (item.ok ? item : withMessage(item)));
+  const each = items.map((item) => (item.ok ? accept(item) : explain(item)));
   const error = { code, message: errorMessages[code], isRepeat, items: each } as const;
   return context.json({ error }, 207);
 }

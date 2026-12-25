@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
+import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { acceptedIn, createTestLibrary } from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
 import { createApi, type LogEntry } from '../api.ts';
@@ -47,6 +48,7 @@ function createExample() {
       publicOrigin,
       library: {
         ...owned.ports,
+        seasons: owned.seasons,
         catalogues: {
           wikidata: createInMemoryCatalogue([record]),
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze', isDown: true }),
@@ -60,6 +62,7 @@ function createExample() {
         now: () => new Date(0),
       } as unknown as ConnectPorts,
       instanceName: 'Stubs',
+      images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',
       allowMcpRequest: async () => true,
@@ -149,8 +152,8 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
 const lists = ['GET /api/suggestions/open', 'GET /api/taste-rules', 'GET /api/changes'];
 const reads = [...lists, 'GET /api/stubs/labels', 'GET /api/titles/:id'];
 const aboutTheInstance = ['GET /api/preferences', 'GET /api/about'];
-/** Tested with signing in, in scripts/sign-in, and with connecting apps, in scripts/connect. */
-const testedElsewhere = /^\/api\/(auth|passkeys|sessions|sign-out|connected-apps)(\/|$)/;
+/** Tested with signing in, connecting apps and images: scripts/sign-in, scripts/connect, ../image. */
+const testedElsewhere = /^\/api\/(auth|passkeys|sessions|sign-out|connected-apps|image)(\/|$)/;
 /** What anyone may ask for. A route that is not here must be under /api, and so private. */
 const publicRoutes = [
   'GET /healthz',

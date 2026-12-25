@@ -33,14 +33,22 @@ export function resetFailed(client: QueryClient): void {
 }
 
 /** A refusal or a lost connection, as an error, which is how a query learns of one. */
-export class LoadFailure extends Error {}
+export class LoadFailure extends Error {
+  readonly code: string | undefined;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
 
 /** The value of an answer, or its refusal as an error, for a query. */
 export async function answered<Body>(request: Promise<Answer<Body>>) {
   const answer = await request;
   // Every refusal has a message, which the types of one route's refusals do not all show.
   if (!answer.ok) {
-    throw new LoadFailure(messageFor(answer.error as { code?: string; message: string }));
+    const error = answer.error as { code?: string; message: string };
+    throw new LoadFailure(messageFor(error), error.code);
   }
   return answer.value;
 }
@@ -51,6 +59,15 @@ export type ListedStub = Awaited<ReturnType<typeof firstStubs>>['items'][number]
 
 /** The first page of the library. */
 export const stubsQuery = queryOptions({ queryKey: ['stubs'], queryFn: firstStubs });
+
+const readTitle = (id: string) =>
+  // Encoded, so that no ID can lead to another address of the server.
+  answered(ask(api.titles[':id'].$get({ param: { id: encodeURIComponent(id) } })));
+
+export type TitleEntry = Awaited<ReturnType<typeof readTitle>>;
+
+export const titleQuery = (id: string) =>
+  queryOptions({ queryKey: ['titles', id], queryFn: () => readTitle(id) });
 
 export function createQueryClient(): QueryClient {
   // TanStack assumes a connection until the browser says that one was lost.

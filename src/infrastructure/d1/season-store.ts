@@ -27,6 +27,31 @@ const newFrom = sql`coalesce(seasons.premiered_on,
     then ${dayOf(sql`seasons.created_at`)} end)`;
 
 /**
+ * The one rule of which seasons are new to the owner, for each series that `viewings`
+ * and `series` leave in. Each series is looked at once for its highest season and the
+ * first day of that. SQLite takes `first_day` from the row that has the greatest season
+ * number, as it documents.
+ */
+const newSeasons = (viewings: SQL, series: SQL) => sql`
+  select seasons.id as season_id, ${newFrom} as new_from
+  from (
+    select stub_id, max(season_number) as highest, first_day
+    from (
+      select stub_id, season_number, min(${latestDay}) as first_day
+      from viewings where season_number > 0 and ${viewings}
+      group by stub_id, season_number
+    )
+    group by stub_id
+  ) as watched
+  cross join stubs on stubs.id = watched.stub_id
+  cross join season_refreshes on season_refreshes.title_id = stubs.title_id
+  cross join title_external_ids as link on link.provider = season_refreshes.provider
+    and link.external_id = season_refreshes.external_id and link.title_id = stubs.title_id
+  cross join seasons on seasons.title_id = stubs.title_id
+    and seasons.number > watched.highest
+  where new_from > watched.first_day and ${series}`;
+
+/**
  * Statements that act only if the job was saved just before them in the same batch, and
  * only for series that still have the link that was asked about.
  */
@@ -121,28 +146,10 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
     async listNew({ includeDropped }, page) {
       const { after } = page;
       const size = pageSize(page);
-      // Each series is looked at once for its highest season and the first day of that. SQLite
-      // takes `first_day` from the row that has the greatest season number, as it documents.
+      const listed = sql`${includeDropped ? sql`true` : sql`stubs.status <> 'dropped'`}
+        ${after ? sql`and (new_from, seasons.id) < (${after.sortedBy}, ${after.id})` : sql``}`;
       const newest = sql`(
-        select seasons.id as season_id, ${newFrom} as new_from
-        from (
-          select stub_id, max(season_number) as highest, first_day
-          from (
-            select stub_id, season_number, min(${latestDay}) as first_day
-            from viewings where season_number > 0
-            group by stub_id, season_number
-          )
-          group by stub_id
-        ) as watched
-        cross join stubs on stubs.id = watched.stub_id
-        cross join season_refreshes on season_refreshes.title_id = stubs.title_id
-        cross join title_external_ids as link on link.provider = season_refreshes.provider
-          and link.external_id = season_refreshes.external_id and link.title_id = stubs.title_id
-        cross join seasons on seasons.title_id = stubs.title_id
-          and seasons.number > watched.highest
-        where new_from > watched.first_day
-          and ${includeDropped ? sql`true` : sql`stubs.status <> 'dropped'`}
-          ${after ? sql`and (new_from, seasons.id) < (${after.sortedBy}, ${after.id})` : sql``}
+        ${newSeasons(sql`true`, listed)}
         order by new_from desc, seasons.id desc limit ${size + 1}
       ) as newest`;
       const rows = await db
@@ -173,6 +180,16 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
         })),
         next,
       };
+    },
+
+    async findSeasons(titleId) {
+      const own = sql`stub_id in (select id from stubs where title_id = ${titleId})`;
+      const rows = await db.all<{ isNew: number } & Record<string, unknown>>(sql`
+        select number, name, episode_count as episodeCount, premiered_on as premieredOn,
+          id in (select season_id from (${newSeasons(own, sql`true`)})) as isNew
+        from seasons where title_id = ${titleId}
+        order by number`);
+      return rows.map((row) => ({ ...seasonSchema.parse(row), isNew: row.isNew === 1 }));
     },
   });
 }

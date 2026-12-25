@@ -1,4 +1,4 @@
-import { formatNumber, formatWatchedOn, isolated } from '../../i18n/locale.ts';
+import { formatDate, formatNumber, isolated } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import type { ListedChange } from '../../server/settings.ts';
 
@@ -101,7 +101,7 @@ function loggedWords(viewing: RecordOf<'viewing'>): string[] {
   };
   const watched = () => {
     if (watchedOn === null) return [];
-    const day = formatWatchedOn(watchedOn, datePrecision);
+    const day = formatDate(watchedOn, datePrecision);
     return [datePrecision === 'day' ? m.did_watch_on({ day }) : m.did_watch_in({ period: day })];
   };
   return [

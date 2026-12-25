@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { z } from 'zod';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
+import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import { nameSetSchema } from '#domain/record.ts';
 import { createApi, type LogEntry } from './api.ts';
@@ -13,7 +14,7 @@ const signedIn = { Origin: 'https://stubs.example', Cookie: '__Host-session=exam
 function exampleApi() {
   const logs: LogEntry[] = [];
   let time = 1000;
-  const { ports, jobs } = createTestLibrary();
+  const { ports, jobs, seasons } = createTestLibrary();
   const api = createApi({
     instance: {
       instanceName: 'Stubs',
@@ -26,12 +27,14 @@ function exampleApi() {
       } as unknown as ConnectPorts,
       library: {
         ...ports,
+        seasons,
         catalogues: {
           wikidata: createInMemoryCatalogue([]),
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
         },
       },
       settings: { ...ports, jobs },
+      images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',
       allowAttempt: async () => true,

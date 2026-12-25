@@ -100,6 +100,16 @@ export function Gallery() {
           headingLevel={3}
           prominent
         />
+        {/* As in the library, where all of it opens the title. */}
+        <Stub
+          name="The Far Shore"
+          details="Film, 2004"
+          status="Watched"
+          colour={5}
+          torn
+          headingLevel={3}
+          link={(cover) => <a href="#far-shore" {...cover} />}
+        />
         <div className={styles.row}>
           <Button onClick={() => setTorn(!torn)}>{torn ? 'Mend' : 'Mark as watched'}</Button>
         </div>

@@ -2,7 +2,7 @@ import { useSuspenseInfiniteQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
-import { formatDate, formatDateTime, formatTime, isolated } from '../../i18n/locale.ts';
+import { formatDateTime, formatLocalDate, formatTime, isolated } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
 import { messageFor } from '../../server/refusals.ts';
@@ -18,12 +18,12 @@ function byDay(writes: readonly ListedWrite[], now: Date) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   const names = new Map([
-    [formatDate(yesterday), m.day_yesterday()],
-    [formatDate(now), m.day_today()],
+    [formatLocalDate(yesterday), m.day_yesterday()],
+    [formatLocalDate(now), m.day_today()],
   ]);
   const days = new Map<string, ListedWrite[]>();
   for (const write of writes) {
-    const day = formatDate(write.at);
+    const day = formatLocalDate(write.at);
     days.set(day, [...(days.get(day) ?? []), write]);
   }
   return [...days].map(([day, ofDay]) => ({ day: names.get(day) ?? day, writes: ofDay }));

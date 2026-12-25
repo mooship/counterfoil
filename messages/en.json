@@ -77,6 +77,7 @@
   "refused_too_many_attempts": "There have been too many attempts. Wait a minute, then try again.",
   "refused_scope_needed": "The owner has not allowed this app to do this.",
   "refused_not_found": "There is nothing at this address.",
+  "refused_image_failed": "The image could not be fetched.",
   "refused_key_reused": "This key came with another request before, so nothing was written.",
   "refused_not_all_saved": "Not everything was saved.",
   "refused_too_large": "The request is too large.",
@@ -466,5 +467,52 @@
   "theme_light": "Light",
   "theme_dark": "Dark",
   "account_heading": "Account",
-  "account_description": "Signing out clears what this app holds on this device."
+  "account_description": "Signing out clears what this app holds on this device.",
+
+  "title_page": "Title",
+  "back": "Back",
+  "close_title": "Close",
+  "title_missing_heading": "No title here",
+  "title_missing": "Nothing in your library is at this address. It may have been deleted.",
+  "status_none": "Not in your library",
+  "reaction_heading": "What you thought",
+  "tags_label": "Tags",
+  "where_watched": "Where: {place}",
+  "viewings_heading": "Viewings",
+  "viewings_none": "No viewings are logged yet.",
+  "viewing_unfinished": "Not finished",
+  "date_unknown": "Date not known",
+  "seasons_heading": "Seasons",
+  "season_number": "Season {number}",
+  "season_specials": "Specials",
+  "season_episodes": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": { "countPlural=one": "{shown} episode", "countPlural=*": "{shown} episodes" }
+    }
+  ],
+  "season_premiered": "Premiered {date}",
+  "season_due": "Due {date}",
+  "season_new": "New",
+  "season_watched": "Watched",
+  "suggestions_heading": "Suggested",
+  "skip_to_title": "Skip to the open title",
+  "outcome_open": "Not answered yet",
+  "outcome_accepted": "Added to Up next",
+  "outcome_dismissed": "Not for you",
+  "outcome_already_seen": "Already seen",
+  "suggestion_answer": "Your answer: {reason}",
+  "about_heading": "About",
+  "original_name": "Original title: {name}",
+  "runtime_minutes": "{minutes} min",
+  "poster_alt": "Poster for {name}",
+  "poster_failed": "The poster did not load.",
+  "sources_heading": "Sources",
+  "sources_manual": "Typed in by you.",
+  "source_changed": "Text from this source may have been shortened or changed."
 }

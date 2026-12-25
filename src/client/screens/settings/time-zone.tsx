@@ -68,6 +68,8 @@ function Chosen({ zone, onReplaced }: { zone: string; onReplaced: () => void }) 
       throw refusalOf(answer.error);
     }
     client.setQueryData(preferencesQuery.queryKey, answer.value);
+    // They say which seasons are still to come, which goes by the day it is.
+    client.invalidateQueries({ queryKey: ['titles'] });
     setNews(m.saved());
   }
 
