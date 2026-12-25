@@ -458,7 +458,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A setup token works once, and stays used even if its passkey is deleted.
 - Sessions use a random token stored only as a hash. The cookie is `__Host-`, `Secure`, `HttpOnly` and `SameSite=Lax`. `Strict` would drop it when Claude sends the owner to `/authorize`.
 - Sessions last 30 days, renewed on use, 90 days at most. Settings lists and revokes them.
-- Adding or deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. An export needs more than one request, so its check gives a ticket that is good for ten minutes, for that session and that kind of file. Deleting a passkey also ends its sessions, and the last passkey cannot be deleted.
+- Adding or deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. An export needs more than one request, so its check gives a ticket that is good for ten minutes, for that session and that kind of file. Deleting a passkey also ends its sessions and the exports it allowed, and the last passkey cannot be deleted.
 - On `http://localhost` only, the cookie is called `session` and is not `Secure`, because Safari refuses a `__Host-` cookie there.
 
 ### 7.2 OAuth for MCP

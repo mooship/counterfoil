@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { changeSchema } from './change.ts';
+import { losesFields } from './loses-fields.ts';
 import { preferencesSchema } from './preferences.ts';
 import { idSchema, timestampSchema } from './record.ts';
 import { seasonSchema } from './season.ts';
@@ -25,7 +26,10 @@ export const exportListSchema = z.enum([
 export type ExportList = z.infer<typeof exportListSchema>;
 
 export const EXPORT_FORMAT = 'counterfoil-library';
-/** One more whenever a file could no longer be read as docs/export-format.md says. */
+/**
+ * One more with every change to the shape of the file, be it one new field in a record. Readers
+ * refuse what they do not know, so that an import never drops anything unsaid.
+ */
 export const EXPORT_VERSION = 1;
 
 const writtenSchema = z.object({ createdAt: timestampSchema, updatedAt: timestampSchema });
@@ -37,11 +41,7 @@ const seasonsFromSchema = writtenSchema.extend({
   endYear: z.int().nullable(),
 });
 
-/**
- * The file that an export makes, which is what an import has to read. The records are those
- * of the library, with the same rules.
- */
-export const libraryExportSchema = z.strictObject({
+const fileSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
   version: z.literal(EXPORT_VERSION),
   exportedAt: timestampSchema,
@@ -62,3 +62,17 @@ export const libraryExportSchema = z.strictObject({
     ),
   ),
 } satisfies Record<ExportList, z.ZodType> & Record<string, z.ZodType>);
+
+/**
+ * The file that an export makes, which is what an import has to read. The records are those
+ * of the library, with the same rules, and a field that none of them has is refused at any depth.
+ */
+export const libraryExportSchema = z.unknown().transform((file, context) => {
+  const { data, error } = fileSchema.safeParse(file);
+  if (data && !losesFields(file, data)) return data;
+  const issues = error?.issues ?? [
+    { message: 'A field that this version does not have', path: [] },
+  ];
+  for (const { message, path } of issues) context.addIssue({ code: 'custom', message, path });
+  return z.NEVER;
+});
