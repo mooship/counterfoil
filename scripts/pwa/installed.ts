@@ -1,0 +1,222 @@
+// What the functions that run in the page are written against.
+/// <reference lib="dom" />
+/*
+ * The app as it is installed, against the built Worker in a browser that lets the service worker
+ * run. Called from the tests of the production build, which alone may build.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
+import { type Browser, chromium, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { createUseCases } from '#application/in-memory/use-cases.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import { addVirtualAuthenticator } from '../sign-in/browser.ts';
+import { createD1Storage } from '../storage/storage-under-test.ts';
+import { serveOnThisComputer } from './behind.ts';
+
+export function testTheInstalledApp(
+  built: () => BuildOutputWorker,
+  values: Record<string, string>,
+) {
+  describe('the installed app', () => {
+    let browser: Browser;
+    let server: Awaited<ReturnType<typeof serveOnThisComputer>>;
+    let page: Page;
+    const problems: string[] = [];
+
+    const file = (path: string) => readFileSync(join(built().assetsDir ?? '', path), 'utf8');
+    const precached = (): string[] =>
+      JSON.parse(/const PRECACHE = (\[.*\]);/.exec(file('sw.js'))?.[1] ?? '[]');
+    const cached = () =>
+      page.evaluate(async () => {
+        const all: Record<string, string[]> = {};
+        for (const name of await caches.keys()) {
+          const keys = await (await caches.open(name)).keys();
+          all[name] = keys.map(({ url }) => {
+            const { pathname, search } = new URL(url);
+            return pathname + search;
+          });
+        }
+        return all;
+      });
+    const open = (path: string) => page.goto(`${server.origin}${path}`);
+    const heading = (name: string) => page.getByRole('heading', { level: 1, name, exact: true });
+
+    beforeAll(async () => {
+      server = await serveOnThisComputer(built(), values);
+      browser = await chromium.launch();
+      page = await (await browser.newContext()).newPage();
+      page.on('pageerror', (error) => problems.push(error.message));
+      page.on('console', (message) => {
+        if (message.type() === 'error') problems.push(message.text());
+      });
+      // What the content policy refuses, a second Trusted Types policy among it.
+      await page.addInitScript(() => {
+        addEventListener('securitypolicyviolation', (event) => {
+          // biome-ignore lint/suspicious/noConsole: The test reads it.
+          console.error(`${event.violatedDirective} refused ${event.blockedURI} ${event.sample}`);
+        });
+      });
+      await addVirtualAuthenticator(page);
+      await open('/setup');
+      await page.getByLabel('Setup token').fill(values['SETUP_TOKEN'] ?? '');
+      await page.getByLabel('Name for this passkey').fill('Test phone');
+      await page.getByRole('button', { name: 'Add passkey' }).click();
+      await page.getByRole('link', { name: 'Go to sign in' }).click();
+      const DB = await server.database();
+      const { add, update } = createUseCases({
+        ...createD1Storage(DB),
+        newId: createUuidV7({
+          now: Date.now,
+          randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+        }),
+        now: () => new Date(),
+        hash: sha256,
+        configuredTimeZone: 'UTC',
+      });
+      const owner = { actor: 'owner', clientId: null, clientName: null } as const;
+      await add({ kind: 'film', name: 'Invented Lantern', year: 1998 }, owner);
+      const titleId = await DB.prepare('SELECT id FROM titles').first('id');
+      // Only a title with something said of it has a stub.
+      await update([{ titleId, status: 'want' }], owner);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    }, 30_000);
+
+    afterAll(async () => {
+      await browser.close();
+      await server.close();
+    });
+
+    test('keeps the files of the app and nothing else, however the app is used', async () => {
+      for (const [link, title] of [
+        ['Up next', 'Up next'],
+        ['Add', 'Add'],
+        ['Settings', 'Settings'],
+        ['Activity', 'Activity'],
+      ] as const) {
+        await page
+          .getByRole('link', { name: new RegExp(`^${link}`) })
+          .first()
+          .click();
+        await heading(title).waitFor();
+      }
+      await open('/');
+      await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+
+      const all = await cached();
+      expect(Object.keys(all)).toHaveLength(1);
+      expect(Object.values(all)[0]?.toSorted()).toEqual(precached().toSorted());
+      expect(precached().filter((path) => !/^\/(assets\/|theme\.js$|$)/.test(path))).toEqual([]);
+      expect(precached().some((path) => /archivo-latin-.*\.woff2$/.test(path))).toBe(true);
+    }, 30_000);
+
+    test.for(['/', '/up-next', '/add', '/settings', '/settings/passkeys', '/titles/example'])(
+      '%s opens from what is kept',
+      async (path) => {
+        const response = await open(path);
+
+        expect(response?.fromServiceWorker()).toBe(true);
+        expect(await response?.text()).toContain('<div id="root">');
+      },
+    );
+
+    test.for([
+      '/api/sessions',
+      '/api/auth/missing',
+      '/mcp',
+      '/authorize?client_id=example',
+      '/setup',
+      '/healthz',
+      '/privacy',
+      '/.well-known/oauth-authorization-server',
+      '/cdn-cgi/trace',
+      '/token',
+      '/register',
+      '/manifest.webmanifest',
+      '/robots.txt',
+      '/llms.txt',
+    ])('%s is left to the server', async (path) => {
+      const other = await page.context().newPage();
+
+      const response = await other.goto(`${server.origin}${path}`);
+
+      expect(response?.fromServiceWorker()).toBe(false);
+      await other.close();
+    });
+
+    test('the choice of theme also colours the bar above the app, from the first paint', async () => {
+      await open('/settings');
+      await page.getByText('Dark', { exact: true }).click();
+      await page.reload();
+
+      const media = await page
+        .locator('meta[name="theme-color"]')
+        .evaluateAll((metas) => metas.map((meta) => meta.getAttribute('media')));
+
+      expect(media).toEqual(['not all', 'all']);
+      await page.getByText('Automatic', { exact: true }).click();
+    });
+
+    test('after a deployment an open app still works, and takes the new version when asked', async () => {
+      await open('/');
+      await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+      await page.evaluate(() => {
+        document.documentElement.dataset['loaded'] = 'before';
+      });
+      server.deployNext();
+      // As coming back to the app does.
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.getByText('Update ready').waitFor();
+
+      // Code of the old build that was not yet fetched, and is gone from the server.
+      await page.getByRole('link', { name: 'Invented Lantern' }).click();
+      await heading('Invented Lantern').waitFor();
+      expect(await page.locator('html').getAttribute('data-loaded')).toBe('before');
+
+      await page.getByRole('button', { name: 'Update', exact: true }).click();
+      await page.waitForFunction(() => !document.documentElement.dataset['loaded']);
+
+      await heading('Invented Lantern').waitFor();
+      expect(await page.locator('script[type="module"]').getAttribute('src')).toMatch(
+        /^\/assets\/next-/,
+      );
+      // The one before is still there, for a tab that is open on it.
+      expect(Object.keys(await cached())).toHaveLength(2);
+    }, 30_000);
+
+    test('nothing was refused by the content policy, and nothing failed', () => {
+      // Asking a server that was not there for a page is reported by Chromium itself.
+      expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
+    });
+  });
+
+  test('the manifest and the page name icons that are built, and the colours of the themes', async () => {
+    const assets = built().assetsDir ?? '';
+    const png = (path: string) => readFileSync(join(assets, path));
+    const sizeOf = (path: string) => {
+      const header = png(path);
+      // Width, height and colour type, of which 2 has no transparency.
+      return [header.readUInt32BE(16), header.readUInt32BE(20), header[25]];
+    };
+    const html = readFileSync(join(assets, 'index.html'), 'utf8');
+    const bgOf = (theme: string) =>
+      /\bbg: '(#\w+)'/.exec(readFileSync(`src/client/design/themes/${theme}.ts`, 'utf8'))?.[1];
+    const server = await serveOnThisComputer(built(), values);
+    const { icons, theme_color, background_color } = (await (
+      await fetch(`${server.origin}/manifest.webmanifest`)
+    ).json()) as { icons: { src: string; sizes: string }[] } & Record<string, string>;
+    await server.close();
+
+    for (const { src, sizes } of icons) expect(sizeOf(src).slice(0, 2).join('x')).toBe(sizes);
+    expect(sizeOf('apple-touch-icon.png')).toEqual([180, 180, 2]);
+    expect(png('icon.svg').toString()).toContain('prefers-color-scheme: dark');
+    expect([theme_color, background_color]).toEqual([bgOf('light'), bgOf('light')]);
+    expect(
+      [...html.matchAll(/name="theme-color" content="([^"]+)"/g)].map(([, hex]) => hex),
+    ).toEqual([bgOf('light'), bgOf('dark')]);
+  });
+}

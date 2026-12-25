@@ -1,0 +1,227 @@
+import { createMemoryHistory } from '@tanstack/react-router';
+import axe from 'axe-core';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import { App } from '../app.tsx';
+import '../design/global.css.ts';
+import { createAppRouter } from '../frame/routes.tsx';
+import { createQueryClient } from '../server/queries.ts';
+import { register } from './register.ts';
+import { showUpdate } from './update-slot.tsx';
+
+/** A worker of a browser, as much of one as registering and updating look at. */
+function fakeWorker() {
+  return Object.assign(new EventTarget(), { state: 'installing', postMessage: vi.fn() });
+}
+
+function fakeContainer({ waiting = false, active = true } = {}) {
+  const registration = Object.assign(new EventTarget(), {
+    active: active ? fakeWorker() : null,
+    waiting: waiting ? fakeWorker() : null,
+    installing: null as ReturnType<typeof fakeWorker> | null,
+    update: vi.fn(async () => {}),
+  });
+  const container = Object.assign(new EventTarget(), {
+    register: vi.fn(async (_address: unknown) => registration),
+  });
+  return {
+    registration,
+    container,
+    as: container as unknown as ServiceWorkerContainer,
+    /** What the browser does while the app is open and a new version arrives. */
+    arrive() {
+      const worker = fakeWorker();
+      registration.installing = worker;
+      registration.dispatchEvent(new Event('updatefound'));
+      worker.state = 'installed';
+      registration.installing = null;
+      registration.waiting = worker;
+      worker.dispatchEvent(new Event('statechange'));
+    },
+    takeOver() {
+      container.dispatchEvent(new Event('controllerchange'));
+    },
+  };
+}
+
+const notice = () => page.getByText('Update ready');
+const update = () => page.getByRole('button', { name: 'Update', exact: true });
+
+function Library() {
+  return <p>The library</p>;
+}
+
+async function openApp() {
+  vi.stubGlobal('fetch', async () => Response.json({}));
+  const screen = await render(
+    <App
+      router={createAppRouter({
+        history: createMemoryHistory(),
+        tabs: [{ path: '/', name: () => 'Stubs', Screen: Library }],
+      })}
+      queryClient={createQueryClient()}
+    />,
+  );
+  await expect.element(page.getByText('The library')).toBeVisible();
+  return screen;
+}
+
+/** A field of some form, typed into as an owner does. */
+async function typeInto(element: 'input' | 'textarea', words: string) {
+  const field = document.body.appendChild(document.createElement(element));
+  field.setAttribute('aria-label', 'Reaction');
+  await page.getByRole('textbox', { name: 'Reaction' }).fill(words);
+  return field;
+}
+
+beforeEach(async () => {
+  await page.viewport(430, 932);
+});
+
+afterEach(() => {
+  showUpdate(null);
+  vi.unstubAllGlobals();
+  for (const field of document.querySelectorAll('body > input, body > textarea')) field.remove();
+});
+
+test('registers the worker at its one address, through Trusted Types', async () => {
+  const worker = fakeContainer();
+
+  await register(showUpdate, worker.as);
+
+  const [address] = worker.container.register.mock.calls[0] ?? [];
+  expect(String(address)).toBe('/sw.js');
+  // Not a plain string, which the content policy would refuse.
+  expect(Object.prototype.toString.call(address)).toBe('[object TrustedScriptURL]');
+});
+
+test('says nothing while there is no new version', async () => {
+  await openApp();
+
+  await register(showUpdate, fakeContainer().as);
+
+  await expect.element(notice()).not.toBeInTheDocument();
+});
+
+test('the first install is not an update', async () => {
+  await openApp();
+
+  await register(showUpdate, fakeContainer({ waiting: true, active: false }).as);
+
+  await expect.element(notice()).not.toBeInTheDocument();
+});
+
+test('says that a version which was waiting is ready', async () => {
+  const screen = await openApp();
+
+  await register(showUpdate, fakeContainer({ waiting: true }).as);
+
+  await expect.element(notice()).toBeVisible();
+  await expect.element(update()).toBeVisible();
+  expect((await axe.run(screen.container)).violations).toEqual([]);
+});
+
+test('says when a version arrives while the app is open', async () => {
+  await openApp();
+  const worker = fakeContainer();
+  await register(showUpdate, worker.as);
+
+  worker.arrive();
+
+  await expect.element(notice()).toBeVisible();
+});
+
+test('reloads only once the update is accepted, and the new worker has taken over', async () => {
+  await openApp();
+  const worker = fakeContainer({ waiting: true });
+  const reload = vi.fn();
+  await register(showUpdate, worker.as, reload);
+
+  worker.takeOver();
+  expect(reload).not.toHaveBeenCalled();
+
+  await update().click();
+  expect(worker.registration.waiting?.postMessage).toHaveBeenCalledWith('update');
+  expect(reload).not.toHaveBeenCalled();
+  worker.takeOver();
+
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+test('reloads at once when another tab has already let the new worker in', async () => {
+  await openApp();
+  const worker = fakeContainer({ waiting: true });
+  const reload = vi.fn();
+  await register(showUpdate, worker.as, reload);
+
+  worker.registration.waiting = null;
+  await update().click();
+
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+test.for(['input', 'textarea'] as const)(
+  'warns before unsaved words in an %s are lost',
+  async (element) => {
+    await openApp();
+    const worker = fakeContainer({ waiting: true });
+    await register(showUpdate, worker.as);
+    await typeInto(element, 'Slow, and worth it');
+
+    await update().click();
+
+    const warning = page.getByRole('dialog');
+    await expect.element(warning.getByText(/will be lost/)).toBeVisible();
+    await warning.getByRole('button', { name: 'Keep editing' }).click();
+    expect(worker.registration.waiting?.postMessage).not.toHaveBeenCalled();
+    await update().click();
+    await warning.getByRole('button', { name: 'Update anyway' }).click();
+    expect(worker.registration.waiting?.postMessage).toHaveBeenCalledWith('update');
+  },
+);
+
+test('does not warn about a field that is as it was, or has gone', async () => {
+  await openApp();
+  const worker = fakeContainer({ waiting: true });
+  await register(showUpdate, worker.as);
+  const field = await typeInto('input', 'gone');
+  field.remove();
+  await typeInto('textarea', 'and undone');
+  await page.getByRole('textbox', { name: 'Reaction' }).fill('');
+
+  await update().click();
+
+  expect(worker.registration.waiting?.postMessage).toHaveBeenCalledWith('update');
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('a search is not words to lose', async () => {
+  await openApp();
+  const worker = fakeContainer({ waiting: true });
+  await register(showUpdate, worker.as);
+  const field = document.body.appendChild(document.createElement('input'));
+  field.type = 'search';
+  field.setAttribute('aria-label', 'Search');
+  await page.getByRole('searchbox').fill('silt');
+
+  await update().click();
+
+  expect(worker.registration.waiting?.postMessage).toHaveBeenCalledWith('update');
+});
+
+test('looks for a new version when the app is come back to', async () => {
+  const worker = fakeContainer();
+  await register(showUpdate, worker.as);
+
+  document.dispatchEvent(new Event('visibilitychange'));
+
+  expect(worker.registration.update).toHaveBeenCalled();
+});
+
+test('does without a worker where one cannot be had', async () => {
+  const worker = fakeContainer();
+  worker.container.register.mockRejectedValue(new Error('not allowed'));
+
+  await expect(register(showUpdate, worker.as)).resolves.toBeUndefined();
+});

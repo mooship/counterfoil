@@ -10,6 +10,7 @@ import { createUseCases } from '#application/in-memory/use-cases.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { type BuiltServer, buildForProduction, serve } from './built-worker.ts';
+import { testTheInstalledApp } from './pwa/installed.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
 import { createD1Storage } from './storage/storage-under-test.ts';
 
@@ -496,3 +497,5 @@ describe('in a browser', () => {
     );
   }, 30_000);
 });
+
+testTheInstalledApp(() => worker, vars);
