@@ -122,8 +122,10 @@ test('longer words fit a small phone when something is wrong', async () => {
   await expect.element(stale.getByText('Silt')).toBeVisible();
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
   await queryClient.refetchQueries({ queryKey: ['stubs'] });
-  onlineManager.setOnline(false);
   await expect.element(stale.getByRole('button')).toBeVisible();
+  await fits(['Silt', '8']);
+  onlineManager.setOnline(false);
+  await expect.poll(() => stale.getByRole('button').elements()).toEqual([]);
   await fits(['Silt', '8']);
   onlineManager.setOnline(true);
   await stale.unmount();

@@ -7,7 +7,7 @@ import { m } from '../paraglide/messages.js';
 import * as styles from './states.css.ts';
 
 /** Whether the browser believes that it has a connection. */
-function useIsOnline(): boolean {
+export function useIsOnline(): boolean {
   return useSyncExternalStore(
     (onChange) => onlineManager.subscribe(onChange),
     () => onlineManager.isOnline(),
@@ -65,15 +65,17 @@ export function OfflineNotice() {
  */
 export function StaleNotice({ isStale, onRetry }: { isStale: boolean; onRetry: () => void }) {
   const place = useRef<HTMLDivElement>(null);
+  // Offline there is a notice of its own, and nothing to try.
+  const isSaid = useIsOnline() && isStale;
   function retry() {
     if (place.current) focusPageHeading(place.current);
     onRetry();
   }
 
   return (
-    <div ref={place} className={isStale ? styles.stale : styles.unsaid}>
-      <p role="status">{isStale && m.stale_notice()}</p>
-      {isStale && (
+    <div ref={place} className={isSaid ? styles.stale : styles.unsaid}>
+      <p role="status">{isSaid && m.stale_notice()}</p>
+      {isSaid && (
         <Button kind="quiet" onClick={retry}>
           {m.try_again()}
         </Button>
