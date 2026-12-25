@@ -28,6 +28,10 @@ The database and everything else is simulated on your computer. To use Cloudflar
 
 Open `/setup` first, and enter your `SETUP_TOKEN` to add a passkey. [Recovering access](docs/recovering-access.md) says how to get back in without one.
 
+## Deployment
+
+Every merge to `main` deploys by itself, once the owner has filled in the `production` environment. [Deploying](docs/deploying.md) says how, and what to do when a run fails.
+
 ## Licence
 
 [Apache-2.0](LICENSE). Data from film and television catalogues has its own licences and is not covered by it.
