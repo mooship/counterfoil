@@ -19,9 +19,10 @@ vi.mock('./frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 afterEach(() => {
   vi.useRealTimers();
+  // While the server is still the test's own: what was paused is sent when the network is back.
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  onlineManager.setOnline(true);
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.style.fontSize = '';
@@ -320,7 +321,16 @@ test('the library shows its stubs, with status and rating in words', async () =>
 });
 
 test('a library with more than a page says that it shows the newest', async () => {
-  serve({ items: [listed(1, 'Silt')], next: 'more' });
+  // Held back, so that the count stays as it is before the next page arrives.
+  let pages = 0;
+  serve({
+    library: () => {
+      pages += 1;
+      return pages === 1
+        ? Response.json({ items: [listed(1, 'Silt')], next: 'more' })
+        : new Promise(() => {});
+    },
+  });
 
   const { screen } = await open('/');
 

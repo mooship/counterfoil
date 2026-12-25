@@ -52,7 +52,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `RatingInput` | One to ten, as a radio group                                                                                          |
 | `Choice`      | One of a few, each with words that say what it means. Nothing is chosen beforehand if the choice gives something away |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
-| `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                         |
+| `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
 | `Segmented`   | One of two or three short choices, side by side                                                                       |
 | `CheckGroup`  | Any number of a few short choices                                                                                     |
 | `SelectField` | One of many, in the device's own list                                                                                 |
