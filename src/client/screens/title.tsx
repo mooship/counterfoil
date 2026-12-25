@@ -138,7 +138,7 @@ function Leave() {
   }
 
   const link = (
-    <Link to="/" className={isBeside ? styles.close : styles.back} onClick={back}>
+    <Link to="/" className={isBeside ? styles.close : frame.above} onClick={back}>
       {isBeside ? m.close_title() : m.back()}
     </Link>
   );

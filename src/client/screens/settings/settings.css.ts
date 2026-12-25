@@ -1,10 +1,13 @@
 import { style } from '@vanilla-extract/css';
 import { news } from '../../components/show-more.css.ts';
+import { sectionHeading } from '../../design/headings.ts';
 import { tokens } from '../../design/tokens.css.ts';
 
 export { answer, failure, news, status } from '../../components/show-more.css.ts';
 
 const { color, font, radius, size, space, text } = tokens;
+
+export const heading = style(sectionHeading);
 
 /** Parts of a page, well apart, and no wider than reads well. */
 export const screen = style({
@@ -29,12 +32,6 @@ export const actions = style({
   overflowWrap: 'anywhere',
 });
 
-/** Larger than the names in the rows under it, and wider than those of titles. */
-export const heading = style({
-  fontSize: `min(${text.lg}, ${size.headline})`,
-  fontWeight: font.weightStrong,
-});
-
 export const quiet = style({ color: color.muted });
 
 export const words = style({ display: 'grid', gap: space.sm, overflowWrap: 'anywhere' });
@@ -51,9 +48,10 @@ export const standingLink = style([
 
 export const steps = style({
   display: 'grid',
-  gap: space.md,
+  gap: space.sm,
   margin: 0,
-  paddingInlineStart: space.lg,
+  // Room for the numbers, which grow with the text.
+  paddingInlineStart: `calc(${text.md} * 1.5)`,
 });
 
 export const address = style({
@@ -96,7 +94,13 @@ export const more = style({
 export const blocked = style({ display: 'grid', gap: space.xs });
 
 /** Links that stand side by side where there is room. */
-export const links = style({ display: 'flex', flexWrap: 'wrap', columnGap: space.md });
+export const links = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  columnGap: space.md,
+  // As close to what is around them as their words look, and not as what can be pressed is.
+  marginBlock: `calc(-1 * ${space.xs})`,
+});
 
 export const current = style({ fontWeight: font.weightStrong, overflowWrap: 'anywhere' });
 

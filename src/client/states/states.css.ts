@@ -1,7 +1,10 @@
 import { keyframes, style } from '@vanilla-extract/css';
+import { sectionHeading } from '../design/headings.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, motion, radius, size, space, text } = tokens;
+const { color, motion, radius, size, space, text } = tokens;
+
+export const heading = style(sectionHeading);
 
 const appear = keyframes({ from: { opacity: 0 } });
 
@@ -25,13 +28,6 @@ export const panel = style({
 });
 
 export const words = style({ display: 'grid', gap: space.xs });
-
-export const heading = style({
-  fontSize: `min(${text.xl}, ${size.headline})`,
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
-});
 
 const stuck = {
   position: 'sticky',
