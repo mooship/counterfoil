@@ -25,7 +25,7 @@ export const option = style({
   cursor: 'pointer',
   // The dot is small, so the whole option shows that it has focus or is chosen.
   selectors: {
-    '&:has([data-checked])': { borderColor: color.accent },
+    '&:has(:checked)': { borderColor: color.accent },
     '&:has(:focus-visible)': {
       outline: `${size.focus} solid ${color.accent}`,
       outlineOffset: size.focus,
@@ -34,27 +34,34 @@ export const option = style({
 });
 
 export const circle = style({
+  appearance: 'none',
   display: 'grid',
   placeItems: 'center',
+  margin: 0,
   width: size.mark,
   height: size.mark,
   borderWidth: size.border,
   borderStyle: 'solid',
   borderColor: color.line,
   borderRadius: '50%',
+  cursor: 'pointer',
   selectors: {
-    '&[data-checked]': { borderColor: color.accent },
+    '&:checked': { borderColor: color.accent },
+    '&:checked::after': {
+      content: "''",
+      width: '50%',
+      height: '50%',
+      borderRadius: '50%',
+      backgroundColor: color.accent,
+    },
     '&:focus-visible': { outline: 'none' },
   },
-});
-
-export const dot = style({
-  width: '50%',
-  height: '50%',
-  borderRadius: '50%',
-  backgroundColor: color.accent,
   '@media': {
-    [media.forcedColors]: { forcedColorAdjust: 'none', backgroundColor: 'Highlight' },
+    [media.forcedColors]: {
+      selectors: {
+        '&:checked::after': { forcedColorAdjust: 'none', backgroundColor: 'Highlight' },
+      },
+    },
   },
 });
 

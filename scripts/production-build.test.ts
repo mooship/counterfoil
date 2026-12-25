@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
-
 import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import axe from 'axe-core';
-
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
@@ -23,6 +22,12 @@ const vars = {
   WEB_ANALYTICS: 'off',
   SETUP_TOKEN: 'an+invented+setup+token+for+the+tests+00001=',
 };
+
+/**
+ * The most JavaScript, in gzip, that a browser may fetch before the signed-in library is shown
+ * and can be used. What other screens fetch afterwards, when it is idle, does not count.
+ */
+const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
 let worker: BuildOutputWorker;
 let files: Map<string, string>;
@@ -512,6 +517,32 @@ describe('in a browser', () => {
     );
     // Asking whether anyone is signed in is answered with 401, which Chromium reports as an error.
     expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
+  }, 30_000);
+
+  test('the signed-in library needs no more JavaScript than its budget', async () => {
+    const budgetServer = await serve(worker, vars);
+    onTestFinished(() => budgetServer.close());
+    const { page, addresses } = await openPage(browser, budgetServer, vars.PUBLIC_ORIGIN);
+    await addVirtualAuthenticator(page);
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const library = page.getByRole('heading', { name: 'Your library is empty' });
+    await library.waitFor();
+    const before = addresses.length;
+
+    await page.reload();
+    await library.waitFor();
+
+    const scripts = [...new Set(addresses.slice(before))]
+      .map((address) => new URL(address).pathname.slice(1))
+      .filter((path) => path.endsWith('.js'));
+    const bytes = scripts.reduce((sum, path) => sum + gzipSync(files.get(path) ?? '').length, 0);
+    // All of them were measured, and the app was among them.
+    expect(scripts.filter((path) => !files.has(path))).toEqual([]);
+    expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
+    expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
   }, 30_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.

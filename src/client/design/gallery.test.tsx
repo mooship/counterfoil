@@ -67,7 +67,7 @@ test.for([320, 390, 900, 1280])(
     const sheet = screen.getByRole('dialog');
     await expect.element(sheet).toBeVisible();
 
-    const tooSmall = [...sheet.element().querySelectorAll<HTMLElement>('button, [role="radio"]')]
+    const tooSmall = [...sheet.element().querySelectorAll<HTMLElement>('button, label:has(input)')]
       .filter(({ offsetWidth, offsetHeight }) => Math.min(offsetWidth, offsetHeight) < 44)
       .map((control) => control.textContent);
 

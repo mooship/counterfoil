@@ -1,4 +1,11 @@
-import { onlineManager, QueryClient, queryOptions } from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  onlineManager,
+  QueryClient,
+  queryOptions,
+} from '@tanstack/react-query';
+import type { StubFilter } from '#domain/stub-filter.ts';
 import { isSignedIn } from '../sign-in/requests.ts';
 import { type Answer, api, ask } from './api.ts';
 import { clearDevice } from './device.ts';
@@ -52,12 +59,52 @@ async function answered<Body>(request: Promise<Answer<Body>>) {
   return answer.value;
 }
 
-const firstStubs = () => answered(ask(api.stubs.search.$post({ json: {} })));
+/** A search is a POST with everything in its body, as none of it belongs in an address. */
+const stubsPage = (filter: StubFilter, after: string | null, signal: AbortSignal) =>
+  answered(
+    ask(
+      api.stubs.search.$post(
+        { json: { ...filter, ...(after !== null && { after }) } },
+        // So that a search that has been overtaken is not waited for.
+        { init: { signal } },
+      ),
+    ),
+  );
 
-export type ListedStub = Awaited<ReturnType<typeof firstStubs>>['items'][number];
+export type ListedStub = Awaited<ReturnType<typeof stubsPage>>['items'][number];
 
-/** The first page of the library. */
-export const stubsQuery = queryOptions({ queryKey: ['stubs'], queryFn: firstStubs });
+const pagesOf = (filter: StubFilter) => ({
+  queryFn: ({ pageParam, signal }: { pageParam: string | null; signal: AbortSignal }) =>
+    stubsPage(filter, pageParam, signal),
+  initialPageParam: null as string | null,
+  getNextPageParam: ({ next }: { next: string | null }) => next,
+});
+
+/** The whole library, page by page. */
+export const stubsQuery = infiniteQueryOptions({ queryKey: ['stubs'], ...pagesOf({}) });
+
+/**
+ * What the server finds. The words that were typed are part of the key, so these answers
+ * must stay in memory, and out of anything that is kept on the device.
+ */
+export const searchQuery = (filter: StubFilter) =>
+  infiniteQueryOptions({
+    queryKey: ['stubs', 'search', filter],
+    ...pagesOf(filter),
+    placeholderData: keepPreviousData,
+    gcTime: 5 * 60 * 1000,
+  });
+
+/** Asked for on its own, as what is being watched may be far down a long library. */
+export const watchingQuery = queryOptions({
+  queryKey: ['stubs', 'watching'],
+  queryFn: ({ signal }) => stubsPage({ statuses: ['watching'] }, null, signal),
+});
+
+export const labelsQuery = queryOptions({
+  queryKey: ['stubs', 'labels'],
+  queryFn: () => answered(ask(api.stubs.labels.$get())),
+});
 
 const readTitle = (id: string) =>
   // Encoded, so that no ID can lead to another address of the server.

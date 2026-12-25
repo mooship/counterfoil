@@ -1,5 +1,3 @@
-import { Radio } from '@base-ui/react/radio';
-import { RadioGroup } from '@base-ui/react/radio-group';
 import { useId } from 'react';
 import { formatNumber } from '../i18n/locale.ts';
 import * as styles from './rating-input.css.ts';
@@ -21,19 +19,21 @@ export function RatingInput({ label, name, value, onValueChange }: RatingInputPr
       <p id={labelId} className={styles.label}>
         {label}
       </p>
-      <RadioGroup
-        className={styles.options}
-        aria-labelledby={labelId}
-        name={name}
-        value={value}
-        onValueChange={(rating) => onValueChange(Number(rating))}
-      >
+      <div className={styles.options} role="radiogroup" aria-labelledby={labelId}>
         {ratings.map((rating) => (
-          <Radio.Root key={rating} className={styles.option} value={rating}>
+          <label key={rating} className={styles.option}>
+            <input
+              type="radio"
+              className={styles.input}
+              name={name}
+              value={rating}
+              checked={value === rating}
+              onChange={() => onValueChange(rating)}
+            />
             {formatNumber(rating)}
-          </Radio.Root>
+          </label>
         ))}
-      </RadioGroup>
+      </div>
     </div>
   );
 }

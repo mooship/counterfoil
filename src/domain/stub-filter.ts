@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { MAX_RATING, MAX_SEARCH_LENGTH, MIN_RATING } from './bounds.ts';
 import { pageFields } from './page.ts';
 import { textSchema } from './record.ts';
 import { statusSchema } from './status.ts';
 import { titleKindSchema } from './title.ts';
 
-const ratingBoundSchema = z.int().min(1).max(10);
+const ratingBoundSchema = z.int().min(MIN_RATING).max(MAX_RATING);
 const nameSchema = textSchema(100);
 
 const stubFilterSchema = z.strictObject({
@@ -13,7 +14,7 @@ const stubFilterSchema = z.strictObject({
    * Of a title with very many viewings, not every reaction is searched.
    * Blank text filters nothing, and text with no letters or digits finds nothing.
    */
-  text: z.string().max(200).optional(),
+  text: z.string().max(MAX_SEARCH_LENGTH).optional(),
   statuses: z.array(statusSchema).min(1).max(statusSchema.options.length).readonly().optional(),
   kind: titleKindSchema.optional(),
   minRating: ratingBoundSchema.optional(),
