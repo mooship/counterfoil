@@ -2,7 +2,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { App } from '../app.tsx';
@@ -962,3 +962,44 @@ test.for([900, 1200, 1440])(
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   },
 );
+
+test('in a narrow list beside a title, no word of a row is broken', async () => {
+  await page.viewport(900, 900);
+  serve();
+  const { screen } = await open();
+  await screen.getByRole('radio', { name: 'List' }).click();
+  await screen.getByRole('link', { name: 'Silt' }).click();
+  await expect.element(screen.getByRole('link', { name: 'Close' })).toBeVisible();
+
+  const words = [...document.querySelectorAll('main ul article h2 ~ p, main ul article h3 ~ p')];
+  expect(words.length).toBeGreaterThan(0);
+  for (const each of words) {
+    // A word that is broken makes one line of text into two.
+    const line = Number.parseFloat(getComputedStyle(each).lineHeight);
+    expect((each as HTMLElement).offsetHeight, each.textContent ?? '').toBeLessThan(2 * line);
+  }
+});
+
+test('in forced colours the mark of the open title differs from focus in more than colour', async () => {
+  await page.viewport(1200, 900);
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'forced-colors', value: 'active' }],
+  });
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+  });
+  serve();
+  const { screen } = await open();
+  const link = screen.getByRole('link', { name: 'Silt' });
+  await link.click();
+  await expect.element(link).toHaveAttribute('aria-current', 'page');
+  const outline = () => getComputedStyle(link.element()).outlineStyle;
+
+  (document.activeElement as HTMLElement).blur();
+  await expect.poll(outline).toBe('dashed');
+
+  // With the keyboard on it, it is the ring of focus that shows.
+  await userEvent.tab();
+  (link.element() as HTMLElement).focus();
+  await expect.poll(outline).toBe('solid');
+});
