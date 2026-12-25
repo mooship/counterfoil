@@ -174,3 +174,74 @@ test('longer words fit a small phone at setup and when an app asks', async () =>
   );
   await fits(['Example assistant', 'claude.ai']);
 });
+
+test('longer words fit a small phone on a title and its absence', async () => {
+  await page.viewport(320, 640);
+  const entry = {
+    title: {
+      id: 'one',
+      kind: 'series',
+      name: 'Silt',
+      originalName: 'Limon',
+      year: 2019,
+      endYear: 2024,
+      runtimeMinutes: 48,
+      overview: null,
+      genres: [],
+      hasImage: true,
+    },
+    stub: { status: 'watching', rating: 8, reaction: null, tags: [], whereWatched: 'Home' },
+    viewings: [
+      {
+        id: 'v',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        watchedOn: null,
+        datePrecision: 'unknown',
+        seasonNumber: 1,
+        completed: false,
+        rating: 7,
+        reaction: null,
+      },
+    ],
+    suggestions: [
+      {
+        id: 's',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        reason: 'Sea',
+        outcome: 'dismissed',
+        outcomeReason: 'Later',
+      },
+    ],
+    seasons: [{ number: 2, name: null, episodeCount: 8, premieredOn: '2020-01-01', isNew: true }],
+    credits: [
+      { source: 'tvmaze', name: 'TVmaze', licence: 'CC-BY-SA-4.0', licenceUrl: '#', url: '#' },
+    ],
+  };
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path === '/api/sessions') return new Response(null, { status: 200 });
+    if (path === '/api/titles/one') return Response.json(entry);
+    if (path === '/api/titles/none') {
+      return Response.json({ error: { code: 'title_not_found', message: 'No.' } });
+    }
+    return Response.json({ items: [], next: null });
+  });
+  const at = (address: string) => (
+    <App
+      router={createAppRouter({ history: createMemoryHistory({ initialEntries: [address] }) })}
+      queryClient={createQueryClient()}
+    />
+  );
+  // What is the owner's or a catalogue's own, and so not in any message.
+  const own = ['Silt', '8', 'Sea', '7', 'TVmaze', 'CC BY-SA 4.0', '1 January 2026'];
+
+  const found = await render(at('/titles/one'));
+  await expect.element(found.getByRole('link', { name: 'TVmaze' })).toBeInTheDocument();
+  await document.fonts.ready;
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+  expect(otherWords().filter((word) => !own.includes(word))).toEqual([]);
+  await found.unmount();
+
+  const missing = await render(at('/titles/none'));
+  await expect.element(missing.getByRole('heading', { level: 1 })).toBeVisible();
+  await fits();
+});

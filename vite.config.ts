@@ -4,6 +4,16 @@ import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+/**
+ * The same paths that wrangler.jsonc sends to the Worker first, and /assets, because the page
+ * at /authorize comes from there and is the built app.
+ */
+export const devProxy = Object.fromEntries(
+  ['/assets', '/api', '/mcp', '/authorize', '/token', '/register', '/.well-known', '/healthz'].map(
+    (path) => [path, 'http://localhost:8787'],
+  ),
+);
+
 export default defineConfig({
   plugins: [
     paraglideVitePlugin({ project: './project.inlang', outdir: './src/client/paraglide' }),
@@ -13,20 +23,6 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset({ panicThreshold: 'all_errors' })] }),
   ],
   build: { outDir: 'dist/client' },
-  server: {
-    // The same paths that wrangler.jsonc sends to the Worker first, and /assets, because the
-    // page at /authorize comes from there and is the built app.
-    proxy: Object.fromEntries(
-      [
-        '/assets',
-        '/api',
-        '/mcp',
-        '/authorize',
-        '/token',
-        '/register',
-        '/.well-known',
-        '/healthz',
-      ].map((path) => [path, 'http://localhost:8787']),
-    ),
-  },
+  // Under Vitest there is none, so that nothing in a test can reach a server on this machine.
+  server: { proxy: process.env['VITEST'] ? {} : devProxy },
 });

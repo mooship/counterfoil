@@ -23,6 +23,8 @@ export type RefreshStep = {
 
 type NewSeason = { title: Title; season: Season };
 
+type TitleSeason = Season & { isNew: boolean };
+
 /**
  * The seasons of series. They are what a catalogue says and not what the owner did, so they
  * are in no audit trail, and no undo brings them back: a series that returns gets its
@@ -60,4 +62,9 @@ export type Seasons = {
    * it can have been, which is never after the day it was logged.
    */
   listNew(filter: { includeDropped: boolean }, page: PageRequest): Promise<Page<NewSeason>>;
+  /**
+   * Every season of one series, by number. New is as `listNew` has it, and is said of a
+   * dropped series too, which that list leaves out unless asked.
+   */
+  findSeasons(titleId: string): Promise<TitleSeason[]>;
 };
