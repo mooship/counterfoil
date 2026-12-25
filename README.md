@@ -21,6 +21,7 @@ To run it locally, in the browser and in the same runtime as production:
 ```sh
 cp .dev.vars.example .dev.vars   # then replace SETUP_TOKEN, as the file explains
 pnpm dev            # the app and the Worker on http://localhost:5173
+pnpm preview        # instead of it: the built app, with the headers it has when deployed
 ```
 
 The database and everything else is simulated on your computer. To use Cloudflare's tool for more of that, run it as `pnpm cf`, such as `pnpm cf d1 raw <the ID in cloudflare.config.ts> --local --sql "SELECT 1"`. Run in that way it has no login and cannot reach an account.

@@ -21,6 +21,7 @@
     "cf": "CI=true DO_NOT_TRACK=1 CLOUDFLARE_API_TOKEN=none CLOUDFLARE_API_BASE_URL=http://127.0.0.1:9 cf",
     "dev": "pnpm cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local && pnpm cf dev --strictPort",
     "build": "pnpm cf build",
+    "preview": "pnpm build && pnpm cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local && CLOUDFLARE_API_TOKEN=none CLOUDFLARE_API_BASE_URL=http://127.0.0.1:9 vite preview --port 5173 --strictPort",
     "check": "pnpm messages && pnpm run --no-bail \"/^check:.+/\"",
     "check:lint": "biome check --error-on-warnings",
     "check:migrations": "node scripts/check-migrations.ts",
