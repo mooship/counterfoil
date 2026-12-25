@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
-import { formatDate, formatDateTime } from '../../i18n/locale.ts';
+import { formatDate, formatDateTime, formatTime } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { appsQuery } from '../../server/settings.ts';
 import { disconnectApp } from '../../sign-in/requests.ts';
@@ -54,7 +54,7 @@ export function AppsScreen() {
 }
 
 function ConnectedApp({ app, onDisconnect }: { app: App; onDisconnect: () => Promise<void> }) {
-  const { id, clientName, redirectHost, scopes, createdAt, lastUsedAt } = app;
+  const { id, clientName, redirectHost, scopes, connectedAt, lastUsedAt, expiresAt } = app;
   const sheetName = `disconnect ${id}`;
   const sheet = useSheet(sheetName);
   const name = quoted(clientName);
@@ -71,12 +71,20 @@ function ConnectedApp({ app, onDisconnect }: { app: App; onDisconnect: () => Pro
     >
       <p>{m.app_address({ address: redirectHost })}</p>
       <Detail>{scopes.includes('library:write') ? m.app_writes() : m.app_reads()}</Detail>
-      <Detail>{m.app_connected({ when: formatDate(new Date(createdAt)) })}</Detail>
-      <Detail>
-        {lastUsedAt === null
-          ? m.app_not_used()
-          : m.app_used({ when: formatDateTime(new Date(lastUsedAt)) })}
-      </Detail>
+      {connectedAt === null ? (
+        <p>
+          <strong>{m.app_waiting({ time: formatTime(new Date(expiresAt)) })}</strong>
+        </p>
+      ) : (
+        <>
+          <Detail>{m.app_connected({ when: formatDate(new Date(connectedAt)) })}</Detail>
+          <Detail>
+            {lastUsedAt === null
+              ? m.app_not_used()
+              : m.app_used({ when: formatDateTime(new Date(lastUsedAt)) })}
+          </Detail>
+        </>
+      )}
       <ConfirmSheet
         name={sheetName}
         title={m.app_disconnect_title({ app: name })}

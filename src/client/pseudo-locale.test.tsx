@@ -95,7 +95,7 @@ const settingsAnswers: Record<string, object> = {
         clientName: 'Example assistant',
         redirectHost: 'claude.ai',
         scopes: ['library:read', 'library:write'],
-        createdAt: at,
+        connectedAt: at,
         lastUsedAt: null,
         expiresAt: at,
       },

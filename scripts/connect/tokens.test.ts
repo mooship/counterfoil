@@ -454,8 +454,6 @@ test('the owner sees which apps are connected, and can end one', async () => {
   const write = await registeredApp(instance, { client_name: 'Writer' });
   const reading = await read.connect(cookie, owner, 'read');
   const writing = await write.connect(cookie, owner);
-  // This one never collected its tokens, so it is not connected.
-  await (await registeredApp(instance)).approve(cookie, owner);
   await callMcp(instance, writing.access_token);
 
   const list = async () =>
@@ -473,7 +471,7 @@ test('the owner sees which apps are connected, and can end one', async () => {
       clientName: 'Writer',
       redirectHost: 'claude.ai',
       scopes: ['library:read', 'library:write'],
-      createdAt: at,
+      connectedAt: at,
       lastUsedAt: at,
       expiresAt: new Date(instance.now() + 30 * DAY).toISOString(),
     },
@@ -485,6 +483,37 @@ test('the owner sees which apps are connected, and can end one', async () => {
   expect(await statusWith(writing.access_token)).toBe(200);
   const again = await instance.send('DELETE', `/api/connected-apps/${both[1]?.id}`, { cookie });
   expect(again.status).toBe(404);
+});
+
+test('an app that was approved is listed before it connects, and ending it makes its code useless', async () => {
+  const app = await registeredApp(instance);
+  const code = await app.approve(cookie, owner);
+  const list = async () =>
+    (
+      (await (await instance.send('GET', '/api/connected-apps', { cookie })).json()) as {
+        connectedApps: { id: string }[];
+      }
+    ).connectedApps;
+  const [waiting] = await list();
+  expect(waiting).toMatchObject({
+    connectedAt: null,
+    expiresAt: new Date(instance.now() + 10 * MINUTE).toISOString(),
+  });
+
+  await instance.send('DELETE', `/api/connected-apps/${waiting?.id}`, { cookie });
+
+  expect(await list()).toEqual([]);
+  expect(await errorIn(await app.exchange(code))).toEqual([400, 'invalid_grant']);
+  expect(await rowCount()).toBe(0);
+});
+
+test('an app that did not connect in time is no longer listed', async () => {
+  await (await registeredApp(instance)).approve(cookie, owner);
+  pass(10 * MINUTE);
+
+  const response = await instance.send('GET', '/api/connected-apps', { cookie });
+
+  expect(await response.json()).toEqual({ connectedApps: [] });
 });
 
 test('use is noted once an hour, and not on every request', async () => {

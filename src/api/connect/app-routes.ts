@@ -17,12 +17,12 @@ export function connectedAppRoutes(ports: ConnectPorts) {
       const connected = await apps.list(now());
       return context.json({
         connectedApps: connected.map(
-          ({ id, clientName, redirectHost, scopes, createdAt, lastUsedAt, expiresAt }) => ({
+          ({ id, clientName, redirectHost, scopes, connectedAt, lastUsedAt, expiresAt }) => ({
             id,
             clientName,
             redirectHost,
             scopes,
-            createdAt,
+            connectedAt,
             lastUsedAt,
             expiresAt,
           }),

@@ -75,7 +75,7 @@ const app = (id: string, clientName: string, over: object = {}) => ({
   clientName,
   redirectHost: 'claude.ai',
   scopes: ['library:read', 'library:write'],
-  createdAt: ago(200),
+  connectedAt: ago(200),
   lastUsedAt: ago(1),
   expiresAt: ago(-200),
   ...over,
@@ -526,6 +526,23 @@ test('an app is disconnected after it was confirmed, at once, and focus is not l
   expect(button(screen, /^Disconnect .*Example/).elements()).toEqual([]);
 });
 
+test('an app that was approved and has not connected yet says so, and can be stopped', async () => {
+  const { state } = serve({
+    apps: [
+      app('waiting', 'Stranger', { connectedAt: null, lastUsedAt: null, expiresAt: ago(-0.1) }),
+    ],
+  });
+  const { screen } = await open('/settings/apps');
+  await expect.element(screen.getByText(/^Approved, but not connected yet/)).toBeVisible();
+  expect(screen.getByText('Not used yet.').elements()).toEqual([]);
+
+  await button(screen, /^Disconnect .*Stranger/).click();
+  await confirm(screen, 'Disconnect').click();
+
+  await expect.element(screen.getByText(/Stranger.* is disconnected\./)).toBeVisible();
+  expect(state.apps).toEqual([]);
+});
+
 test('an app that has gone already is as good as disconnected, and a failure is not', async () => {
   const { state, instead } = serve();
   const path = 'DELETE /api/connected-apps/app';
@@ -571,6 +588,10 @@ test('a passkey is removed only with a passkey used now', async () => {
   await expect.element(screen.getByText(/Laptop.* is removed\./)).toBeVisible();
   await expect.element(heading(screen, 'Passkeys and sessions')).toHaveFocus();
   expect(prompt).toHaveBeenCalledOnce();
+  expect(sent.at(-2)).toMatchObject({
+    path: '/api/passkeys/deletion-options',
+    body: { id: 'laptop' },
+  });
   expect(sent.at(-1)).toMatchObject({
     path: '/api/passkeys/laptop',
     body: { proof: { id: 'AQ' } },

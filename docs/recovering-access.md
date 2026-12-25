@@ -29,12 +29,12 @@ Choose what happened:
 
 In the app, under **Settings**:
 
-1. In **Passkeys and sessions**, remove the passkey of the lost device. That signs the device out too.
-2. In **Claude and other apps**, disconnect every app that ran on that device, that you do not know, or whose own account was open on it, as Claude's may be. Removing a passkey does not touch them.
+1. In **Passkeys and sessions**, remove the passkey of the lost device, and any that you do not know: whoever holds the device may have added one. That signs them out too.
+2. Then look at **Claude and other apps**, and disconnect every app that ran on that device, that you do not know, or whose own account was open on it, as Claude's may be. Removing a passkey does not touch them. One that was approved and has not connected yet is listed as well.
 
 The same can be done in the dashboard, which is the only way if the lost device had your only passkey:
 
-1. List your passkeys, and copy the `id` of the one on the lost device.
+1. List your passkeys, and copy the `id` of the one on the lost device. Take the steps below for any passkey that you do not know as well.
 
    ```sql
    SELECT id, name, datetime(created_at / 1000, 'unixepoch') AS added, datetime(last_used_at / 1000, 'unixepoch') AS last_used FROM passkeys ORDER BY id;
