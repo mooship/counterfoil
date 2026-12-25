@@ -1,9 +1,11 @@
 import type { Browser, Page } from 'playwright';
+import { onTestFinished } from 'vitest';
 import type { BuiltServer } from '../built-worker.ts';
 
 /**
  * A browser that finds the built Worker at `origin`, its real and secure address,
  * so that cookies and passkeys behave as they do for an owner. Nothing reaches the network.
+ * It is left when the test ends, so start the server first: what starts last ends first.
  */
 export async function openPage(browser: Browser, server: BuiltServer, origin: string) {
   const page = await (await browser.newContext()).newPage();
@@ -32,7 +34,16 @@ export async function openPage(browser: Browser, server: BuiltServer, origin: st
       body: Buffer.from(await response.arrayBuffer()),
     });
   });
-  return { page, addresses, problems };
+  /** A server that closed on a request would fail the run, though every test had passed. */
+  const leave = async () => {
+    if (page.isClosed()) return;
+    // An empty page asks for nothing more.
+    await page.goto('about:blank');
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.context().close();
+  };
+  onTestFinished(leave);
+  return { page, addresses, problems, leave };
 }
 
 /** A device that holds passkeys and always recognises its owner. */

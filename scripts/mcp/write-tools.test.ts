@@ -917,7 +917,9 @@ test('the descriptions say what an assistant may not do', async () => {
     for (const [field, { description }] of fields) {
       expect(description, `${name}.${field}`).toMatch(/\.$/);
       // A title is found first, and only add_title may name one.
-      if (name !== 'add_title') expect(field).not.toMatch(/name|title$/i);
+      if (name === 'add_title') continue;
+      expect(field).not.toMatch(/name/i);
+      expect(field).not.toMatch(/title$/i);
     }
   }
 });
