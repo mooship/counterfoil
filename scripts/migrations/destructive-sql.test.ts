@@ -97,11 +97,12 @@ test('finds what a new trigger does to rows, because a later migration could fir
   END;`;
 
   expect(findDestructiveSql(trigger)).toEqual([
-    { kind: 'delete', name: 'viewings', statement: 'DELETE FROM viewings' },
+    { kind: 'delete', name: 'viewings', statement: 'DELETE FROM viewings', byTrigger: true },
     {
       kind: 'update',
       name: 'stubs',
       statement: 'UPDATE stubs SET rating = CASE WHEN 1 THEN 2 END',
+      byTrigger: true,
     },
   ]);
 });
