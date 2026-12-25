@@ -1,5 +1,6 @@
 import { recordIdOf } from '#domain/change.ts';
 import { nameKey, wordsIn } from '#domain/search-text.ts';
+import type { Viewing } from '#domain/viewing.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
 import {
   type Library,
@@ -15,9 +16,22 @@ import { findRepeat, save } from './save.ts';
 import { byId, entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
 
+/** By day, and of one day by ID. */
+const sortKey = ({ watchedOn, id }: Viewing) => `${watchedOn} ${id}`;
+
 function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
-  const dates = viewings.flatMap(({ watchedOn }) => watchedOn ?? []).sort();
-  return stub ? [{ title, stub, lastWatchedOn: dates.at(-1) ?? null }] : [];
+  if (!stub) return [];
+  const [newest] = viewings
+    .filter(({ watchedOn }) => watchedOn !== null)
+    .sort((one, other) => (sortKey(one) < sortKey(other) ? 1 : -1));
+  return [
+    {
+      title,
+      stub,
+      lastWatchedOn: newest?.watchedOn ?? null,
+      lastWatchedPrecision: newest?.datePrecision ?? 'unknown',
+    },
+  ];
 }
 
 function nameKeysOf({ title }: LibraryEntry): string[] {

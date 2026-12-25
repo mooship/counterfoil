@@ -68,7 +68,12 @@ function matching(filter: StubFilter): SQL | undefined {
 function stubsByNewestViewing(db: DrizzleD1Database, filter: StubFilter, after: SQL | undefined) {
   return (
     db
-      .select({ title: titleColumns, stub: stubColumns, lastWatchedOn: viewings.watchedOn })
+      .select({
+        title: titleColumns,
+        stub: stubColumns,
+        lastWatchedOn: viewings.watchedOn,
+        lastWatchedPrecision: viewings.datePrecision,
+      })
       .from(viewings)
       // SQLite keeps to the order of a cross join, and would otherwise sort every stub.
       .crossJoin(stubs)
@@ -93,7 +98,12 @@ function stubsByNewestViewing(db: DrizzleD1Database, filter: StubFilter, after: 
 
 function stubsWithoutDate(db: DrizzleD1Database, filter: StubFilter, after: SQL | undefined) {
   return db
-    .select({ title: titleColumns, stub: stubColumns, lastWatchedOn: sql<null>`null` })
+    .select({
+      title: titleColumns,
+      stub: stubColumns,
+      lastWatchedOn: sql<null>`null`,
+      lastWatchedPrecision: sql<'unknown'>`'unknown'`,
+    })
     .from(stubs)
     .crossJoin(titles)
     .where(
@@ -138,10 +148,10 @@ export function createListings(
           : [];
 
       const items = [...dated, ...undated].map(
-        ({ title, stub, lastWatchedOn }): ListedStub => ({
+        ({ title, stub, ...lastWatched }): ListedStub => ({
           title: titleSchema.parse(title),
           stub: stubSchema.parse(stub),
-          lastWatchedOn,
+          ...lastWatched,
         }),
       );
       return toPage(items, size, ({ stub, lastWatchedOn }) => ({
