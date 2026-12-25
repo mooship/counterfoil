@@ -1,9 +1,11 @@
 import type { Browser, Page } from 'playwright';
+import { onTestFinished } from 'vitest';
 import type { BuiltServer } from '../built-worker.ts';
 
 /**
  * A browser that finds the built Worker at `origin`, its real and secure address,
  * so that cookies and passkeys behave as they do for an owner. Nothing reaches the network.
+ * It is left when the test ends, so start the server first: what starts last ends first.
  */
 export async function openPage(browser: Browser, server: BuiltServer, origin: string) {
   // A worker's own requests would not come by way of the interception below, and would fail.
@@ -21,24 +23,29 @@ export async function openPage(browser: Browser, server: BuiltServer, origin: st
     addresses.push(url.href);
     if (url.origin !== origin) return route.abort();
     const body = request.postData();
-    // A page left open may still ask after its test has closed the server.
-    const response = await server
-      .fetch(url.pathname + url.search, {
-        method: request.method(),
-        headers: await request.allHeaders(),
-        ...(body !== null && { body }),
-        // The browser is to follow it, or not.
-        redirect: 'manual',
-      })
-      .catch(() => null);
-    if (!response) return route.abort();
+    const response = await server.fetch(url.pathname + url.search, {
+      method: request.method(),
+      headers: await request.allHeaders(),
+      ...(body !== null && { body }),
+      // The browser is to follow it, or not.
+      redirect: 'manual',
+    });
     return route.fulfill({
       status: response.status,
       headers: Object.fromEntries(response.headers),
       body: Buffer.from(await response.arrayBuffer()),
     });
   });
-  return { page, addresses, problems };
+  /** A server that closed on a request would fail the run, though every test had passed. */
+  const leave = async () => {
+    if (page.isClosed()) return;
+    // An empty page asks for nothing more.
+    await page.goto('about:blank');
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.context().close();
+  };
+  onTestFinished(leave);
+  return { page, addresses, problems, leave };
 }
 
 /** A device that holds passkeys and always recognises its owner. */

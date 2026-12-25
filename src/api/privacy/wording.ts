@@ -54,7 +54,7 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
       {
         heading: 'What is stored',
         paragraphs: [
-          'The library, and a history of every change so it can be undone. Passkey names and public keys, never a fingerprint or face. Scrambled sign-in and setup codes. Details of connected apps. Cloudflare stores this in the owner’s account. This page cannot say in which country.',
+          'The library, and a history of every change, with which app made it, so it can be undone. Passkey names and public keys, never a fingerprint or face. Scrambled sign-in and setup codes. Details of connected apps. Cloudflare stores this in the owner’s account. This page cannot say in which country.',
         ],
       },
       {
@@ -66,7 +66,7 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
       {
         heading: 'Assistants',
         paragraphs: [
-          'The owner can connect an assistant, such as Claude. It can search the library but not change it. What it finds, including ratings, reactions and where and when things were watched, goes to the assistant’s company, under its terms. When an app asks to connect, the server may read what that app publishes about itself.',
+          'The owner can connect an assistant, such as Claude. It can search the library. It can change it only if the owner allows that when connecting it. What it finds, including ratings, reactions and where and when things were watched, goes to the assistant’s company, under its terms. When an app asks to connect, the server may read what that app publishes about itself.',
         ],
       },
       {
@@ -86,7 +86,7 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
         heading: 'How long it is kept',
         paragraphs: [
           'The library and its history stay until the owner removes them, including words since edited or deleted. Sign-ins end after 30 unused days, or 90 days at most. Passkeys stay until removed, and used setup codes for good.',
-          'An app’s connection ends after 30 unused days. Its details are cleared at the next sign-in, and other traces last up to 90 days. Catalogue answers and posters last up to 30 days, logs up to 7. Cloudflare can restore deleted data for up to 30 days.',
+          'An app’s connection ends after 30 unused days. Its details are cleared at the next sign-in, and other traces last up to 90 days. Catalogue answers and posters last up to 30 days, logs up to 7. Cloudflare can restore deleted data for up to 30 days. The history keeps the name and ID of an app that changed something.',
         ],
       },
       // #26 replaces this section with how to export and delete everything.

@@ -4,6 +4,12 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 
 /setup
+  ! Cache-Control
   Cache-Control: no-store, no-transform

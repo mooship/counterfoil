@@ -92,6 +92,7 @@ export function createExamples() {
     ({
       id: newId(),
       actor: 'assistant',
+      clientId: 'example',
       clientName: 'Example',
       operation: 'example',
       createdAt: now(),

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { providerIdSchema } from './catalogue.ts';
 import { libraryRecordSchema } from './library-record.ts';
 import { idSchema } from './record.ts';
+import { statusSchema } from './status.ts';
 
 /** Why one item of a request was refused. What each means is in `#application/refusals.ts`. */
 export const refusalCodeSchema = z.enum([
@@ -37,6 +38,10 @@ const acceptedSchema = z.object({
   outcome: z.enum(['saved', 'already_logged', 'unchanged']),
   /** What the item was about, as it was once the request was done. An undo shows only some viewings. */
   records: z.array(libraryRecordSchema),
+  /** What an undo took away, as it was until then, with only some viewings. Kept replies from before have none. */
+  removed: z.array(libraryRecordSchema).default([]),
+  /** The status that the request replaced with another, as logging a viewing does unasked. */
+  formerStatus: statusSchema.nullable().default(null),
   /**
    * What the item said that is not so in the library, now that the whole request is done. A
    * catalogue is named if its record could not be read, so that nothing came from it.
@@ -69,7 +74,7 @@ const refusedSchema = z.object({
 });
 
 /** What became of one item of a request. */
-const itemReplySchema = z.discriminatedUnion('ok', [acceptedSchema, refusedSchema]);
+export const itemReplySchema = z.discriminatedUnion('ok', [acceptedSchema, refusedSchema]);
 export type ItemReply = z.infer<typeof itemReplySchema>;
 
 /** What is kept to answer a repeated request: each reply, and which write it relies on. */
