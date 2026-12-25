@@ -47,6 +47,8 @@ function nextBuild(assetsDir: string): string {
 export async function serveOnThisComputer(
   worker: BuildOutputWorker,
   values: Record<string, string>,
+  /** Any that is free, unless one is wanted. */
+  port = 0,
 ) {
   let server: BuiltServer | undefined;
   let deployed: string | undefined;
@@ -90,15 +92,17 @@ export async function serveOnThisComputer(
     });
     return reply.end(Buffer.from(await response.arrayBuffer()));
   });
-  await new Promise<void>((resolve) => front.listen(0, 'localhost', resolve));
+  await new Promise<void>((resolve) => front.listen(port, 'localhost', resolve));
   const origin = `http://localhost:${(front.address() as AddressInfo).port}`;
   server = await serve(worker, { ...values, PUBLIC_ORIGIN: origin });
 
   return {
     origin,
     database: server.database,
-    deployNext() {
-      deployed = nextBuild(worker.assetsDir ?? '');
+    /** Deploys the build in `next`, which is removed with the server, or one made up from this. */
+    deployNext(next = nextBuild(deployed ?? worker.assetsDir ?? '')) {
+      if (deployed) rmSync(deployed, { recursive: true });
+      deployed = next;
     },
     async close() {
       front.closeAllConnections();

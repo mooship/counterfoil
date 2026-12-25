@@ -46,11 +46,13 @@ async function keep(cache, path) {
 }
 
 async function activate() {
-  const ours = (await caches.keys()).filter((name) => name.startsWith(PREFIX) && name !== CACHE);
-  // The one before stays, for a tab that is still open on it. They are listed oldest first.
-  await Promise.all(ours.slice(0, -1).map((name) => caches.delete(name)));
   // The first install takes on the page that asked for it.
   await clients.claim();
+  // A second window may be on any build before this one, and ask it for a file at any time.
+  const windows = await clients.matchAll({ includeUncontrolled: true });
+  if (windows.length > 1) return;
+  const old = (await caches.keys()).filter((name) => name.startsWith(PREFIX) && name !== CACHE);
+  await Promise.all(old.map((name) => caches.delete(name)));
 }
 
 function fetched(event) {
@@ -64,7 +66,7 @@ function fetched(event) {
   }
 }
 
-/** From this build's cache, then from an older one's for its files, then from the network. */
+/** From this build's cache, then from an older one that is still kept, then from the network. */
 async function kept(path, request) {
   const cache = await caches.open(CACHE);
   const options = { ignoreVary: true };

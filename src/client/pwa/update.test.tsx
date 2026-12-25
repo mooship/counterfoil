@@ -122,6 +122,20 @@ test('says that a version which was waiting is ready', async () => {
   expect((await axe.run(screen.container)).violations).toEqual([]);
 });
 
+test('keeps what has focus clear of the taller bar', async () => {
+  await openApp();
+  const heading = () => page.getByRole('heading', { name: 'Stubs' }).element();
+  const margin = () => Number.parseFloat(getComputedStyle(heading()).scrollMarginBottom);
+  const before = margin();
+
+  await register(showUpdate, fakeContainer({ waiting: true }).as);
+  await expect.element(notice()).toBeVisible();
+
+  expect(margin()).toBeGreaterThanOrEqual(
+    before + notice().element().getBoundingClientRect().height,
+  );
+});
+
 test('says when a version arrives while the app is open', async () => {
   await openApp();
   const worker = fakeContainer();

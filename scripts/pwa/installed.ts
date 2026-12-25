@@ -167,6 +167,14 @@ export function testTheInstalledApp(
       await page.evaluate(() => {
         document.documentElement.dataset['loaded'] = 'before';
       });
+      // A second tab, which is not asked to update and stays on the old build.
+      const other = await page.context().newPage();
+      await other.goto(`${server.origin}/`);
+      await other.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+      // Two deployments before anything is accepted, the first of which is never let in.
+      server.deployNext();
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.getByText('Update ready').waitFor();
       server.deployNext();
       // As coming back to the app does.
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -184,8 +192,10 @@ export function testTheInstalledApp(
       expect(await page.locator('script[type="module"]').getAttribute('src')).toMatch(
         /^\/assets\/next-/,
       );
-      // The one before is still there, for a tab that is open on it.
-      expect(Object.keys(await cached())).toHaveLength(2);
+      // What the other tab has not yet fetched is still there for it.
+      await other.getByRole('link', { name: 'Invented Lantern' }).click();
+      await other.getByRole('heading', { level: 1, name: 'Invented Lantern' }).waitFor();
+      await other.close();
     }, 30_000);
 
     test('nothing was refused by the content policy, and nothing failed', () => {
