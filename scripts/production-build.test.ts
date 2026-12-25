@@ -29,6 +29,19 @@ const vars = {
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
+/**
+ * Waits until no script has been asked for in half a second. Playwright's own `networkidle`
+ * never comes here, as the check of the session leaves its answer's body unread.
+ */
+async function noMoreScripts(page: Page) {
+  const another = () =>
+    page.waitForRequest(/\.js$/, { timeout: 500 }).then(
+      () => true,
+      () => false,
+    );
+  while (await another());
+}
+
 let worker: BuildOutputWorker;
 let files: Map<string, string>;
 let folder: string;
@@ -441,6 +454,7 @@ describe('in a browser', () => {
     await page.reload();
     await library.waitFor();
     await page.clock.fastForward(60_000);
+    await noMoreScripts(page);
 
     const scripts = [...new Set(addresses.slice(before))]
       .map((address) => new URL(address).pathname.slice(1))

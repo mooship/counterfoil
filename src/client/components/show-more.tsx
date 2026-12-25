@@ -1,7 +1,6 @@
 import { type RefObject, useEffect, useRef } from 'react';
-import { Button } from '../../components/button.tsx';
-import { m } from '../../paraglide/messages.js';
-import * as styles from './settings.css.ts';
+import { Button } from './button.tsx';
+import * as styles from './show-more.css.ts';
 
 /**
  * The next page of a list, if there is one. Focus then goes to the first row that is new,
@@ -11,12 +10,17 @@ export function ShowMore({
   list,
   place,
   rows = 'h3',
+  label,
+  loadingLabel,
 }: {
+  label: string;
+  loadingLabel: string;
   /** What holds the rows. */
   place: RefObject<HTMLElement | null>;
   /** What of each row takes the focus: its heading of the third level, unless said. */
   rows?: string;
   list: {
+    data: { pages: readonly unknown[] } | undefined;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
     isFetchNextPageError: boolean;
@@ -24,23 +28,30 @@ export function ShowMore({
     fetchNextPage: () => unknown;
   };
 }) {
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, error, fetchNextPage } = list;
-  /** How many there were when more were asked for, until they are here. */
-  const before = useRef<number>(null);
+  const { data, hasNextPage, isFetchingNextPage, isFetchNextPageError, error, fetchNextPage } =
+    list;
+  const pages = data?.pages.length ?? 0;
+  /** How much there was when more was asked for, until it is here. */
+  const before = useRef<{ rows: number; pages: number }>(null);
 
   // After any change, as rows that were held back arrive without a page being fetched.
   useEffect(() => {
-    if (isFetchingNextPage || isFetchNextPageError || before.current === null) return;
+    const asked = before.current;
+    if (!asked || isFetchingNextPage) return;
     const all = [...(place.current?.querySelectorAll<HTMLElement>(rows) ?? [])];
-    if (all.length <= before.current && hasNextPage) return;
-    (all[before.current] ?? all.at(-1))?.focus();
+    const added = all.length > asked.rows;
+    if (!added && hasNextPage && pages === asked.pages && !isFetchNextPageError) return;
+    // A failure, or a page that adds nothing, ends the wait: focus must not jump later.
+    if (!isFetchNextPageError && (added || !hasNextPage)) {
+      (all[asked.rows] ?? all.at(-1))?.focus();
+    }
     before.current = null;
   });
 
   return (
     <div className={styles.answer}>
       <p role="status" className={styles.status}>
-        {isFetchingNextPage && m.loading()}
+        {isFetchingNextPage && loadingLabel}
       </p>
       <p role="alert" className={styles.failure}>
         {isFetchNextPageError && error?.message}
@@ -50,11 +61,11 @@ export function ShowMore({
           kind="quiet"
           pending={isFetchingNextPage}
           onClick={() => {
-            before.current = place.current?.querySelectorAll(rows).length ?? 0;
+            before.current = { rows: place.current?.querySelectorAll(rows).length ?? 0, pages };
             fetchNextPage();
           }}
         >
-          {m.show_earlier()}
+          {label}
         </Button>
       )}
     </div>

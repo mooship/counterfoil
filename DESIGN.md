@@ -96,7 +96,7 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 
 ## Up next
 
-New seasons as rows, then the watchlist as tickets, then what Claude suggested. Each keeps its heading while it is asked for, and says on a blank stub when it has nothing. The watchlist shows six tickets and offers the rest, and its tickets carry no status. A suggestion is a stacked row with its counterfoil under it: the reason, and two answers of equal weight. Each list waits and fails on its own. An answered card leaves at once, comes back if saving fails, and passes the focus to the next one.
+New seasons as rows, then the watchlist as tickets, then what Claude suggested. Each keeps its heading while it is asked for, and says on a blank stub when it has nothing. The watchlist shows six tickets and offers the rest, and its tickets carry no status. A suggestion is a stacked row with its counterfoil under it: the reason, and two answers of equal weight. Each list waits and fails on its own, but the two below new seasons are not drawn until those have answered, or for a moment at most, so that nothing is pushed down. An answered card leaves at once, comes back if saving fails, and passes the focus to the next one.
 
 ## Saved, with Undo
 

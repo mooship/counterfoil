@@ -11,6 +11,9 @@ import { createAppRouter } from '../frame/routes.tsx';
 import { createQueryClient } from '../server/queries.ts';
 
 beforeEach(() => page.viewport(430, 932));
+afterEach(() => {
+  vi.useRealTimers();
+});
 afterEach(async () => {
   await cleanup();
   vi.unstubAllGlobals();
@@ -169,6 +172,10 @@ type Screen = Awaited<ReturnType<typeof open>>['screen'];
 const region = (screen: Screen, name: string) => screen.getByRole('region', { name, exact: true });
 const watchlistOf = (screen: Screen) => region(screen, 'Watchlist');
 const suggestedOf = (screen: Screen) => region(screen, 'Suggested by Claude');
+/** Long enough for what watches sizes to have been told. */
+const frames = () =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
 /** The alerts that say something, among the places that are kept for one. */
 const said = (screen: Screen) => screen.getByRole('alert').filter({ hasText: /./ });
 
@@ -377,6 +384,21 @@ test('what could not be refreshed is said to be out of date, and can be tried ag
   await screen.getByRole('button', { name: 'Try again' }).click();
 
   await expect.poll(() => screen.getByText(/could not be refreshed/).elements()).toEqual([]);
+});
+
+test('the lists below new seasons wait for them, so that nothing is pushed down', async () => {
+  // They still run by themselves, so that the lists arrive as usual.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  const { asked } = serve({ hold: 'seasons' });
+  const { screen } = await open();
+  await expect.element(region(screen, 'New seasons')).toBeVisible();
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  expect(screen.getByRole('heading', { name: 'Watchlist' }).elements()).toEqual([]);
+
+  // But for no more than a moment.
+  await vi.advanceTimersByTimeAsync(500);
+
+  await expect.element(watchlistOf(screen).getByText('Salt Orchard')).toBeVisible();
 });
 
 test.for(['seasons', 'watchlist', 'suggestions'] as const)(
@@ -616,6 +638,22 @@ test('the lower half of a card has a line round it for forced colours to draw', 
     'solid',
     'solid',
   ]);
+});
+
+test('a strip that changes size leaves the page where the person has scrolled it', async () => {
+  await page.viewport(320, 640);
+  serve();
+  const { screen } = await open();
+  await press(screen, 'Lantern Bay', 'Add to Up next');
+  const strip = screen.getByRole('region', { name: 'Last change' });
+  await expect.element(strip).toBeVisible();
+  await frames();
+  window.scrollTo(0, 0);
+
+  (strip.element().parentElement as HTMLElement).style.minHeight = '12rem';
+  await frames();
+
+  expect(window.scrollY).toBe(0);
 });
 
 test('a suggestion keeps the title above the rest, where the screen is wide', async () => {

@@ -1,12 +1,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ShowMore } from '../components/show-more.tsx';
 import { BlankStub } from '../components/stub.tsx';
 import { m } from '../paraglide/messages.js';
 import { itemsOf, type ListedStub } from '../server/queries.ts';
 import { newSeasonsQuery, suggestionsQuery, watchlistQuery } from '../server/up-next-queries.ts';
 import { StaleNotice } from '../states/states.tsx';
 import { NewSeasons } from './new-seasons.tsx';
-import { ShowMore } from './settings/show-more.tsx';
 import { StubList } from './stub-list.tsx';
 import { Suggested } from './suggested.tsx';
 import * as styles from './up-next.css.ts';
@@ -30,6 +30,8 @@ function Watchlist({ list }: { list: List<ListedStub> }) {
         <ShowMore
           place={place}
           rows="article a"
+          label={m.show_earlier()}
+          loadingLabel={m.loading()}
           list={{
             ...list,
             hasNextPage: isCut || list.hasNextPage,
@@ -57,11 +59,27 @@ function Watchlist({ list }: { list: List<ListedStub> }) {
   );
 }
 
+/** As long as what is asked for may take before it is said to be loading. */
+const MOMENT = 500;
+
+/** True until `isPending` has once been false, or a moment has passed, and never again. */
+function useHeld(isPending: boolean): boolean {
+  const [isOver, setOver] = useState(!isPending);
+  if (!isOver && !isPending) setOver(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setOver(true), MOMENT);
+    return () => clearTimeout(timer);
+  }, []);
+  return !isOver;
+}
+
 export function UpNextScreen() {
   const seasons = useInfiniteQuery(newSeasonsQuery);
   const watchlist = useInfiniteQuery(watchlistQuery);
   const suggestions = useInfiniteQuery(suggestionsQuery);
   const all = [seasons, watchlist, suggestions];
+  // New seasons are above the rest, which they would push down if they came after it.
+  const isHeld = useHeld(seasons.isPending);
 
   return (
     <div className={styles.screen}>
@@ -72,8 +90,12 @@ export function UpNextScreen() {
         }}
       />
       <NewSeasons list={seasons} />
-      <Watchlist list={watchlist} />
-      <Suggested list={suggestions} />
+      {!isHeld && (
+        <>
+          <Watchlist list={watchlist} />
+          <Suggested list={suggestions} />
+        </>
+      )}
     </div>
   );
 }

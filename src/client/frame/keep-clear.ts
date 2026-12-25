@@ -6,12 +6,16 @@ export function keepClearOfStrip(foot: HTMLElement | null) {
   const strip = foot?.firstElementChild;
   if (!strip) return;
   const root = document.documentElement;
+  let isThere = false;
   const observer = new ResizeObserver(() => {
     const { height, top } = strip.getBoundingClientRect();
     root.style.scrollPaddingBottom = height > 0 ? `${window.innerHeight - top}px` : '';
-    // It may have come over what already had the focus.
+    // As it appears it may come over what already has the focus. Later changes of its size
+    // leave the page where the person has scrolled it, and the browser sees to new focus.
     const focused = document.activeElement;
-    if (height > 0 && focused?.closest('main')) focused.scrollIntoView({ block: 'nearest' });
+    const appeared = height > 0 && !isThere;
+    isThere = height > 0;
+    if (appeared && focused?.closest('main')) focused.scrollIntoView({ block: 'nearest' });
   });
   observer.observe(strip);
   return () => {
