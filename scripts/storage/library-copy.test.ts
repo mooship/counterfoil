@@ -154,25 +154,132 @@ const exported: Rows = {
   },
 };
 
-/** Of rows that are written as a name or a list in the record they belong to. */
-const columnsLeftOut = [
-  'title_external_ids.created_at',
-  'genres.id',
-  'genres.created_at',
-  'genres.updated_at',
-  'title_genres.genre_id',
-  'title_genres.created_at',
-  'seasons.id',
-  'tags.id',
-  'tags.created_at',
-  'tags.updated_at',
-  'stub_tags.tag_id',
-  'stub_tags.created_at',
-  // There is one row, which has no name of its own and nothing but the choice itself.
-  'preferences.id',
-  'preferences.created_at',
-  'preferences.updated_at',
-];
+/**
+ * Where each column is in the file. Null for one that is left out on purpose: of rows that are
+ * written as a name or in a list of the record they belong to, and of the preferences, which
+ * are one row with no name of its own.
+ */
+const fields: Record<string, Record<string, string | null>> = {
+  titles: {
+    id: 'titles.0.id',
+    kind: 'titles.0.kind',
+    name: 'titles.0.name',
+    original_name: 'titles.0.originalName',
+    alternative_names: 'titles.0.alternativeNames',
+    year: 'titles.0.year',
+    end_year: 'titles.0.endYear',
+    runtime_minutes: 'titles.0.runtimeMinutes',
+    original_language: 'titles.0.originalLanguage',
+    overview: 'titles.0.overview',
+    image_ref: 'titles.0.imageRef',
+    source: 'titles.0.source',
+    source_licence: 'titles.0.sourceLicence',
+    refreshed_at: 'titles.0.refreshedAt',
+    created_at: 'titles.0.createdAt',
+    updated_at: 'titles.0.updatedAt',
+  },
+  title_external_ids: {
+    title_id: 'titles.0.id',
+    provider: 'titles.0.externalIds.0.provider',
+    external_id: 'titles.0.externalIds.0.externalId',
+    created_at: null,
+  },
+  genres: { id: null, name: 'titles.0.genres.0', created_at: null, updated_at: null },
+  title_genres: { title_id: 'titles.0.id', genre_id: null, created_at: null },
+  seasons: {
+    id: null,
+    title_id: 'titles.0.id',
+    number: 'titles.0.seasons.0.number',
+    name: 'titles.0.seasons.0.name',
+    episode_count: 'titles.0.seasons.0.episodeCount',
+    premiered_on: 'titles.0.seasons.0.premieredOn',
+    created_at: 'titles.0.seasons.0.createdAt',
+    updated_at: 'titles.0.seasons.0.updatedAt',
+  },
+  season_refreshes: {
+    title_id: 'titles.0.id',
+    provider: 'titles.0.seasonsFrom.provider',
+    external_id: 'titles.0.seasonsFrom.externalId',
+    end_year: 'titles.0.seasonsFrom.endYear',
+    created_at: 'titles.0.seasonsFrom.createdAt',
+    updated_at: 'titles.0.seasonsFrom.updatedAt',
+  },
+  stubs: {
+    id: 'stubs.0.id',
+    title_id: 'stubs.0.titleId',
+    status: 'stubs.0.status',
+    rating: 'stubs.0.rating',
+    reaction: 'stubs.0.reaction',
+    where_watched: 'stubs.0.whereWatched',
+    colour: 'stubs.0.colour',
+    version: 'stubs.0.version',
+    created_at: 'stubs.0.createdAt',
+    updated_at: 'stubs.0.updatedAt',
+  },
+  viewings: {
+    id: 'viewings.0.id',
+    stub_id: 'viewings.0.stubId',
+    season_number: 'viewings.0.seasonNumber',
+    watched_on: 'viewings.0.watchedOn',
+    date_precision: 'viewings.0.datePrecision',
+    completed: 'viewings.0.completed',
+    rating: 'viewings.0.rating',
+    reaction: 'viewings.0.reaction',
+    created_at: 'viewings.0.createdAt',
+    updated_at: 'viewings.0.updatedAt',
+  },
+  tags: { id: null, name: 'stubs.0.tags.0', created_at: null, updated_at: null },
+  stub_tags: { stub_id: 'stubs.0.id', tag_id: null, created_at: null },
+  suggestions: {
+    id: 'suggestions.0.id',
+    title_id: 'suggestions.0.titleId',
+    reason: 'suggestions.0.reason',
+    outcome: 'suggestions.0.outcome',
+    outcome_reason: 'suggestions.0.outcomeReason',
+    created_at: 'suggestions.0.createdAt',
+    updated_at: 'suggestions.0.updatedAt',
+  },
+  taste_rules: {
+    id: 'tasteRules.0.id',
+    kind: 'tasteRules.0.kind',
+    text: 'tasteRules.0.text',
+    active: 'tasteRules.0.active',
+    created_at: 'tasteRules.0.createdAt',
+    updated_at: 'tasteRules.0.updatedAt',
+  },
+  preferences: {
+    id: null,
+    time_zone: 'preferences.timeZone',
+    created_at: null,
+    updated_at: null,
+  },
+  changes: {
+    id: 'changes.0.id',
+    actor: 'changes.0.actor',
+    client_name: 'changes.0.clientName',
+    operation: 'changes.0.operation',
+    entity: 'changes.0.entity',
+    entity_id: 'changes.0.after.id',
+    before: 'changes.0.before',
+    after: 'changes.0.after',
+    undone_at: 'changes.0.undoneAt',
+    created_at: 'changes.0.createdAt',
+    write_id: 'changes.0.writeId',
+    client_id: 'changes.0.clientId',
+  },
+};
+
+/** What a stored value is in the file. */
+function inFile(column: string, value: string | number): unknown {
+  if (column.endsWith('_at')) return new Date(value).toISOString();
+  if (['completed', 'active'].includes(column)) return value === 1;
+  if (['alternative_names', 'before', 'after'].includes(column)) return JSON.parse(String(value));
+  return value;
+}
+
+/** What is at a path, such as `titles.0.name`. */
+const at = (file: unknown, path: string) =>
+  path.split('.').reduce<unknown>((part, key) => Object(part)[key], file);
 
 /** Who may get in, and what is of no use anywhere else. */
 const leftOut: Rows = {
@@ -283,26 +390,24 @@ test('the file holds every value of the library, and none of who may get in', as
   const csv = await read('viewings');
   await emptySignIn();
 
-  const asWritten = (value: string | number) =>
-    typeof value === 'number' && value > 1_000_000 ? new Date(value).toISOString() : value;
-  const missing = Object.entries(exported).flatMap(([table, row]) =>
-    Object.entries(row)
-      // The two that are true or false, and are looked at below.
-      .filter(([column]) => !['completed', 'active'].includes(column))
-      .filter(([, value]) => !text.includes(String(asWritten(value))))
-      .map(([column]) => `${table}.${column}`),
+  const file: unknown = JSON.parse(text);
+  for (const [table, row] of Object.entries(exported)) {
+    for (const [column, value] of Object.entries(row)) {
+      const path = fields[table]?.[column];
+      // A column that is missing here, and not null, is one that nobody decided about.
+      expect(path, `${table}.${column}`).not.toBeUndefined();
+      if (path) expect([path, at(file, path)]).toEqual([path, inFile(column, value)]);
+    }
+  }
+  expect(csv.split('\r\n')[1]).toBe(
+    '"the name","series",1931,138,"1937-08-09","day","yes",9,"the reaction to the viewing",' +
+      '"the place",7,"the reaction to the title","the tag"',
   );
-  expect(missing.toSorted()).toEqual(columnsLeftOut.toSorted());
-  expect(JSON.parse(text)).toMatchObject({
-    viewings: [{ completed: true }],
-    tasteRules: [{ active: false }],
-  });
 
-  for (const row of Object.values(leftOut)) {
-    for (const value of Object.values(row)) {
-      const written = String(asWritten(value));
-      expect(text).not.toContain(written);
-      expect(csv).not.toContain(written);
+  for (const [column, value] of Object.values(leftOut).flatMap(Object.entries)) {
+    for (const file of [text, csv]) {
+      expect(file).not.toContain(String(value));
+      if (column.endsWith('_at')) expect(file).not.toContain(new Date(value).toISOString());
     }
   }
   expect(text + csv).not.toMatch(/secret|passkey|session|token|challenge/i);
@@ -497,9 +602,19 @@ test('each kind of write is noticed, even one that adds no change', async () => 
       .run(),
   );
   await after(() => local.d1.prepare('UPDATE seasons SET updated_at = 6').run());
+  await after(() =>
+    local.d1
+      .prepare("INSERT INTO season_refreshes VALUES (?, 'tvmaze', '12', NULL, 5, 5)")
+      .bind(titleId)
+      .run(),
+  );
+  await after(() => local.d1.prepare('UPDATE season_refreshes SET updated_at = 6').run());
+  await after(() => local.d1.prepare('DELETE FROM season_refreshes').run());
   await after(() => local.d1.prepare('DELETE FROM seasons').run());
 
-  expect(new Set(marks).size).toBe(marks.length - 1);
-  expect(marks.at(-1)).toBe(marks.at(-4));
+  // Those of the refreshes, and then of the seasons, end where they began.
+  expect(marks.at(-2)).toBe(marks.at(-5));
+  expect(marks.at(-1)).toBe(marks.at(-7));
+  expect(new Set(marks).size).toBe(marks.length - 2);
   expect(await copy.readMark()).toBe(marks.at(-1));
 });
