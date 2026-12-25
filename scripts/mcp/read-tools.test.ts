@@ -217,7 +217,8 @@ function strict(schema: unknown): unknown {
 }
 
 test('there is a tool for each in SPEC.md 5.3', () => {
-  expect(tools.map(({ name }) => name)).toEqual(Object.keys(examples));
+  const readers = tools.filter(({ scope }) => scope === 'library:read');
+  expect(readers.map(({ name }) => name)).toEqual(Object.keys(examples));
 });
 
 describe.each(generations)('an app that speaks %s', (generation) => {

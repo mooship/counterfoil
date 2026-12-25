@@ -1,0 +1,62 @@
+import { errorMessages, nextSteps } from '#application/error.ts';
+import { refusals } from '#application/refusals.ts';
+import type { RefusalCode } from '#domain/item-reply.ts';
+
+/** Why a call can be refused as a whole. Each has words for what it means and what to do next. */
+export type Refusal = keyof typeof nextSteps | RefusalCode;
+
+/**
+ * What an assistant is to do where that is not what the owner does in the app. It names the
+ * tools, and whatever only the owner can know is asked of them and never tried again with a
+ * guess.
+ */
+const nextStepsHere: Partial<Record<Refusal, string>> = {
+  internal:
+    'Send exactly the same once more, with the same key if it has one, so that nothing is written twice. If it fails again, tell the owner that Counterfoil has a problem.',
+  title_not_found:
+    'Look the title up with find_title, and use the titleId that comes back. If it has none, the library does not have it, and add_title puts it there.',
+  viewing_not_found: 'Read the title with get_stub to see the viewings it has.',
+  change_not_found: 'Call list_changes, and use the ID of one of them.',
+  suggestion_not_found: 'Read the title with get_stub, and use the ID of one of its suggestions.',
+  season_needed:
+    'Ask the owner which season it was, unless they said, and send it as a new request. Season 0 holds specials.',
+  season_not_allowed:
+    'Check that this is the title that the owner means. If it is, leave the season out in a new request.',
+  date_in_future:
+    'Ask the owner for the date, or leave it out if they do not know it, and send it as a new request.',
+  status_needed:
+    'Send a status too if the owner said how it stands, and ask the owner if they did not. If they watched it, use log_viewings.',
+  title_exists:
+    'Use the titleId of a title given here if it is the one that is meant. If that is not certain, ask the owner. Send isDifferent in a new request only if it is another one.',
+  dismissed_before:
+    'Leave it out, or tell the owner what they said then. Send it as a new request with despiteHistory only if the owner wants it all the same.',
+  seen_before:
+    'Leave it out. Send it as a new request with despiteHistory only if the owner asked for something to watch again or to go back to.',
+  already_resolved:
+    'Leave it as it is. Only if the owner says that they have changed their mind, undo the earlier answer with undo_change, and then send the new one.',
+  rule_not_found:
+    'Read the rules there are with get_taste_profile. If the one that is meant is not there, tell the owner, and do not add it again unasked.',
+  too_many_rules:
+    'Ask the owner which rule no longer holds. Deactivate that one, and send this as a new request.',
+  conflict:
+    'Read it as it is now. If what changed bears on this, ask the owner what they want, and only then send it as a new request, with a new key.',
+  already_undone:
+    'Read the title with get_stub to see how it is now, and tell the owner. If a change is named here, that one brought it back, and can be undone instead if the owner wants that.',
+  newer_change:
+    'Tell the owner what is in the way. Undo the newer change that is named here first, or answer the open suggestion, only if the owner wants that.',
+  record_not_found: 'Search again with find_title, and send the records of a match as they are.',
+  catalogue_failed:
+    'Tell the owner. Send it again in a few minutes as a new request, or add the title by hand if the owner does not want to wait.',
+  held_by_another: 'Use the titleId of the title given here.',
+};
+
+export function wordsFor(code: Refusal): { message: string; nextStep: string } {
+  const { message, nextStep } =
+    code in nextSteps
+      ? {
+          message: errorMessages[code as keyof typeof nextSteps],
+          nextStep: nextSteps[code as keyof typeof nextSteps],
+        }
+      : refusals[code as RefusalCode];
+  return { message, nextStep: nextStepsHere[code] ?? nextStep };
+}

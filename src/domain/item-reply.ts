@@ -69,7 +69,7 @@ const refusedSchema = z.object({
 });
 
 /** What became of one item of a request. */
-const itemReplySchema = z.discriminatedUnion('ok', [acceptedSchema, refusedSchema]);
+export const itemReplySchema = z.discriminatedUnion('ok', [acceptedSchema, refusedSchema]);
 export type ItemReply = z.infer<typeof itemReplySchema>;
 
 /** What is kept to answer a repeated request: each reply, and which write it relies on. */
