@@ -1026,7 +1026,7 @@ Claude works on its own by default. What limits it is how hard a mistake is to u
 | **Go carefully** | Auth, OAuth, MCP writes, migrations, deployment code, a new dependency; merging these, which deploys them | All of the above, plus `security-reviewer`, a fresh backup, read back and checked, before any migration, and a note in the weekly summary |
 | **Ask first** | Spending money or changing plans; secrets, accounts and permissions; any deletion of the owner's data other than by a reviewed migration; settled decisions; licence and privacy wording; merging outside contributors' work; the guardrails below | The owner approves in the issue |
 
-**Guardrails Claude may propose but not merge on its own review:** `AGENTS.md`, `CLAUDE.md`, `.claude/`, CI workflows, rulesets, `CODEOWNERS`, coverage floors, performance budgets, lint rules being loosened, and sections 14 and 18 of this document. An agent that can lower the bar will eventually find a good reason to.
+**Guardrails Claude may propose but not merge on its own review:** `AGENTS.md`, `CLAUDE.md`, `.claude/`, CI workflows, the scripts that deploy and migrate, rulesets, `CODEOWNERS`, coverage floors, performance budgets, lint rules being loosened, and sections 14 and 18 of this document. An agent that can lower the bar will eventually find a good reason to.
 
 **Making choices.** When the spec is silent, take the simplest reversible option, record it on the pull request and continue. Write an ADR if it would be costly to undo. Batch questions into one `needs-owner` issue with a recommendation and a default, and work on something else meanwhile.
 
