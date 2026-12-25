@@ -268,6 +268,17 @@ describe.each(implementations)('%s', (_name, create) => {
   });
 
   describe('new seasons', () => {
+    test('come with the stock that the owner gave the stub', async () => {
+      const { title } = await addSeries('1', {
+        stub: { colour: 4 },
+        viewings: [['2025-05-20', { watchedOn: '2025-05-20', datePrecision: 'day' }]],
+      });
+      await refresh('2026-01-02', answer(title, season(2, { premieredOn: '2027-02-01' })));
+
+      const { items } = await storage.seasons.listNew({ includeDropped: false }, { limit: 10 });
+      expect(items).toMatchObject([{ colour: 4 }]);
+    });
+
     test('premiered after the owner last watched, or are still to come', async () => {
       const { title } = await addSeries('1', {
         viewings: [
@@ -290,9 +301,10 @@ describe.each(implementations)('%s', (_name, create) => {
 
       const { items } = await storage.seasons.listNew({ includeDropped: false }, { limit: 10 });
       expect(items).toEqual([
-        { title, season: season(5, { premieredOn: '2027-02-01' }) },
+        { title, colour: null, season: season(5, { premieredOn: '2027-02-01' }) },
         {
           title,
+          colour: null,
           season: season(4, { premieredOn: '2025-05-21', name: 'Winter', episodeCount: 6 }),
         },
       ]);

@@ -701,7 +701,12 @@ test('get_stub gives all of one title in its text too', async () => {
       whereWatched: 'At the Rex',
     },
     { viewingId: viewing.id, watchedOn: '2024-02-03', completed: false, reaction: seen },
-    { suggestionId: suggestion.id, reason: 'r'.repeat(900), answer: 'w'.repeat(900) },
+    {
+      suggestionId: suggestion.id,
+      suggestedAt: suggestion.createdAt.toISOString(),
+      reason: 'r'.repeat(900),
+      answer: 'w'.repeat(900),
+    },
   ]);
 });
 
@@ -749,7 +754,7 @@ test('check_titles says how many fit, what was watched and why one was turned do
   expect(lines[1].titles[0]).toMatchObject({ seasonsWatched: [1, 2] });
   expect(lines[2].titles[0]).toMatchObject({ turnedDownBecause: 'Too bleak' });
   expect(lines[3]).toMatchObject({ outcome: 'unknown', total: 9 });
-  expect(heading).toContain('find_title lists them all');
+  expect(heading).toContain('find_title lists more of them');
 });
 
 test('search_library, list_changes and the profile keep what tells their items apart', async () => {

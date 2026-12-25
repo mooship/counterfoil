@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageFields } from './page.ts';
 import { textSchema } from './record.ts';
 
 /** What a catalogue says of a season. Null is what it does not know. */
@@ -11,6 +12,9 @@ export const seasonSchema = z.object({
   premieredOn: z.iso.date().nullable(),
 });
 export type Season = z.infer<typeof seasonSchema>;
+
+/** Which page of the new seasons. Sorted by a day, so it is asked for in a body. */
+export const listNewSeasonsSchema = z.strictObject(pageFields);
 
 /** It premieres later than the day that is today for the owner. */
 export const isDue = ({ premieredOn }: Season, today: string): boolean =>

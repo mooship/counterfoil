@@ -133,6 +133,7 @@ test('no request of the app needs more than half of the queries allowed', async 
   await ask('POST /api/stubs/search', { text: 'title', tag: 'cosy', limit: 50 });
   await ask(`GET /api/titles/${titleId}`, undefined, 'GET /api/titles/:id');
   await ask('GET /api/stubs/labels');
+  await ask('POST /api/new-seasons/search', {});
   await ask('GET /api/changes?limit=50');
   const one = { viewings: [{ titleId, seasonNumber: 2 }] };
   const { items } = await ask('POST /api/viewings', one, 'POST /api/viewings, one');
@@ -155,6 +156,7 @@ test('no request of the app needs more than half of the queries allowed', async 
     'PATCH /api/suggestions': 16,
     'POST /api/catalogue/search': 6,
     'POST /api/changes/undo': 19,
+    'POST /api/new-seasons/search': 4,
     'POST /api/stubs/search': 4,
     'POST /api/taste-rules': 9,
     'POST /api/titles': 11,

@@ -94,7 +94,7 @@ function headingOf(results: readonly TitleCheck[], notAnswered: number): string 
     ? ' Where one is ambiguous, ask the owner which they mean.'
     : '';
   const more = results.some(isShort)
-    ? ' Where there are more titles than are given here, find_title lists them all.'
+    ? ' Where there are more titles than are given here, find_title lists more of them.'
     : '';
   return `Titles checked: ${results.length}. get_stub gives all of one.${unsure}${more}${rest}`;
 }

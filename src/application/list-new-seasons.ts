@@ -2,6 +2,7 @@ import { isDue } from '#domain/season.ts';
 import { todayIn } from '#domain/viewing-date.ts';
 import type { PageRequest } from './ports/page.ts';
 import type { Seasons } from './ports/seasons.ts';
+import { readTimeZone, type TimeZonePorts } from './preferences.ts';
 
 /**
  * What has come since the owner last watched a series, newest first. A dropped one is left
@@ -10,15 +11,15 @@ import type { Seasons } from './ports/seasons.ts';
 export async function listNewSeasons(
   {
     seasons,
-    timeZone,
     now,
-  }: { seasons: Pick<Seasons, 'listNew'>; timeZone: string; now: () => Date },
+    ...timeZonePorts
+  }: TimeZonePorts & { seasons: Pick<Seasons, 'listNew'>; now: () => Date },
   { includeDropped = false, ...page }: PageRequest & { includeDropped?: boolean },
 ) {
-  const { items, next } = await seasons.listNew({ includeDropped }, page);
+  const [{ items, next }, timeZone] = await Promise.all([
+    seasons.listNew({ includeDropped }, page),
+    readTimeZone(timeZonePorts),
+  ]);
   const today = todayIn(timeZone, now());
-  return {
-    next,
-    items: items.map((item) => ({ ...item, isDue: isDue(item.season, today) })),
-  };
+  return { next, items: items.map((item) => ({ ...item, isDue: isDue(item.season, today) })) };
 }
