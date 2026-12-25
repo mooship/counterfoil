@@ -50,6 +50,12 @@ const nextStepsHere: Partial<Record<Refusal, string>> = {
   held_by_another: 'Use the titleId of the title given here.',
 };
 
+/** What went wrong, where the words of the app would say something that may not be so here. */
+const messagesHere: Partial<Record<Refusal, string>> = {
+  // Refused too when the assistant did not say what it had read, and then nothing has changed.
+  conflict: 'Nothing was written.',
+};
+
 export function wordsFor(code: Refusal): { message: string; nextStep: string } {
   const { message, nextStep } =
     code in nextSteps
@@ -58,5 +64,8 @@ export function wordsFor(code: Refusal): { message: string; nextStep: string } {
           nextStep: nextSteps[code as keyof typeof nextSteps],
         }
       : refusals[code as RefusalCode];
-  return { message, nextStep: nextStepsHere[code] ?? nextStep };
+  return {
+    message: messagesHere[code] ?? message,
+    nextStep: nextStepsHere[code] ?? nextStep,
+  };
 }

@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import type { CallingApp } from '#application/ports/connected-apps.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
+import { wordsFor } from './refusal-words.ts';
 import { defineTool, type McpPorts, type ToolAnswer, withinSize } from './tool.ts';
 
 const app: CallingApp = { clientId: 'app', clientName: 'App', scopes: ['library:write'] };
@@ -146,4 +147,11 @@ test.each([
 
   expect(read.mock.calls.map(([kept]) => kept)).toEqual(asked);
   expect(items).toHaveLength(asked.at(-1) ?? 0);
+});
+
+test('a refused replacement is not blamed on a change that may not have happened', () => {
+  const { message, nextStep } = wordsFor('conflict');
+
+  expect(message).toBe('Nothing was written.');
+  expect(nextStep).toContain('or you did not send how you read it');
 });
