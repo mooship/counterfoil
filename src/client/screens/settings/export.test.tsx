@@ -15,7 +15,10 @@ const proof = {
   getClientExtensionResults: () => ({}),
 } as unknown as Credential;
 
-type Part = { text: string; next?: object } | 'library_changed';
+type Refusal = { status: number; code?: string };
+type Part = { text: string; next?: object } | Refusal | 'unreachable' | 'cut off';
+
+const changed: Refusal = { status: 409, code: 'library_changed' };
 
 /** A server that gives these parts one after another, and what was asked of it. */
 function serve(parts: Part[]) {
@@ -25,8 +28,15 @@ function serve(parts: Part[]) {
     if (path === '/api/export/options') return Response.json({ options: { challenge: 'AAAA' } });
     if (path === '/api/export') return Response.json({ ticket: 'a-ticket', fileName });
     const part = parts.shift();
-    if (!part || part === 'library_changed') {
-      return Response.json({ error: { code: part, message: 'It changed.' } }, { status: 409 });
+    if (!part || part === 'unreachable') throw new TypeError('Failed to fetch');
+    if (part === 'cut off') {
+      const body = new ReadableStream({ pull: (stream) => stream.error(new TypeError('Lost')) });
+      return new Response(body);
+    }
+    if ('status' in part) {
+      const { status, code } = part;
+      if (!code) return new Response('<h1>Bad gateway</h1>', { status });
+      return Response.json({ error: { code, message: 'No.' } }, { status });
     }
     return new Response(part.text, {
       headers: { ...(part.next && { 'Next-Part': JSON.stringify(part.next) }) },
@@ -64,6 +74,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   for (const name of ['standalone', 'canShare', 'share']) Reflect.deleteProperty(navigator, name);
@@ -118,7 +129,7 @@ test('viewings are asked for by their own name', async () => {
 
 test('a library that changes meanwhile is read again from the start, without another check', async () => {
   const next = { mark: 'a mark', section: 1, after: 'a row' };
-  const sent = serve([{ text: 'torn', next }, 'library_changed', { text: 'whole' }]);
+  const sent = serve([{ text: 'torn', next }, changed, { text: 'whole' }]);
   const asked = usePasskey();
   const files = watchDownloads();
   await render(<ExportScreen />);
@@ -132,7 +143,7 @@ test('a library that changes meanwhile is read again from the start, without ano
 });
 
 test('a library that never stops changing gives no file, and says so', async () => {
-  const sent = serve(['library_changed', 'library_changed', 'library_changed', { text: 'late' }]);
+  const sent = serve([changed, changed, changed, { text: 'late' }]);
   usePasskey();
   await render(<ExportScreen />);
 
@@ -141,7 +152,77 @@ test('a library that never stops changing gives no file, and says so', async () 
   await expect
     .element(page.getByText('The library kept changing while it was copied.', { exact: false }))
     .toBeVisible();
-  expect(sent.filter(({ path }) => path === '/api/export/part')).toHaveLength(3);
+  expect(partsAsked(sent)).toBe(3);
+  expect(page.getByRole('button', { name: 'Save file' }).elements()).toEqual([]);
+});
+
+const partsAsked = (sent: { path: string }[]) =>
+  sent.filter(({ path }) => path === '/api/export/part').length;
+
+/**
+ * Ends the wait that follows each of these requests for a part, and checks that nothing is
+ * asked for before that. Not with `expect.poll`, which moves a faked clock on at each try.
+ */
+async function endWaits(sent: { path: string }[], requests: number[]) {
+  const frame = () => new Promise(requestAnimationFrame);
+  for (const count of requests) {
+    while (partsAsked(sent) < count || vi.getTimerCount() === 0) await frame();
+    expect(partsAsked(sent)).toBe(count);
+    vi.advanceTimersToNextTimer();
+  }
+}
+
+test('a part that fails on the way is asked for again, and the others are kept', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const next = { mark: 'a mark', section: 1, after: 'a row' };
+  const failing: Part[] = ['unreachable', { status: 503 }, 'cut off'];
+  const sent = serve([
+    { text: 'one ', next },
+    ...failing,
+    { text: 'two ', next },
+    { status: 500, code: 'unexpected' },
+    { text: 'three' },
+  ]);
+  const asked = usePasskey();
+  const files = watchDownloads();
+  await render(<ExportScreen />);
+
+  await press('Export everything');
+  await endWaits(sent, [2, 3, 4, 6]);
+  await press('Save file');
+
+  expect(asked).toHaveBeenCalledOnce();
+  expect(sent.slice(3).map(({ body }) => body['from'])).toEqual(Array(6).fill(next));
+  expect(await (await files[0]?.file)?.text()).toBe('one two three');
+});
+
+test('a part that keeps failing ends the export, and says why', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const sent = serve([]);
+  usePasskey();
+  await render(<ExportScreen />);
+
+  await press('Export everything');
+  await endWaits(sent, [1, 2, 3]);
+
+  await expect.element(page.getByText('could not be reached', { exact: false })).toBeVisible();
+  expect(partsAsked(sent)).toBe(4);
+});
+
+test.for([
+  [{ status: 403, code: 'export_expired' }, 'The export took too long. Start it again.'],
+  [{ status: 429 }, ''],
+  [{ status: 400, code: 'invalid_input' }, ''],
+] as const)('%j is not asked for again', async ([refusal, message]) => {
+  const sent = serve([refusal, { text: 'late' }]);
+  usePasskey();
+  await render(<ExportScreen />);
+
+  await press('Export everything');
+
+  const alerts = page.getByRole('alert').filter({ hasText: message || /./ });
+  await expect.element(alerts).toBeVisible();
+  expect(partsAsked(sent)).toBe(1);
   expect(page.getByRole('button', { name: 'Save file' }).elements()).toEqual([]);
 });
 
