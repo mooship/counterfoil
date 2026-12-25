@@ -1,15 +1,12 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-
   "app_name": "Counterfoil",
   "page_title": "{page} · Counterfoil",
-
   "tabs_label": "Sections",
   "tab_stubs": "Stubs",
   "tab_up_next": "Up next",
   "tab_add": "Add",
   "tab_settings": "Settings",
-
   "waiting_session": "Checking whether you are signed in.",
   "loading": "Loading.",
   "try_again": "Try again",
@@ -23,7 +20,6 @@
   "stale_notice": "This could not be refreshed, so it may be out of date.",
   "missing_title": "There is no page here",
   "missing_back": "Go to your stubs",
-
   "sign_in": "Sign in",
   "sign_in_prompt": "Sign in with your passkey to open your library.",
   "sign_in_again": "Your session has ended. Sign in again to carry on where you were.",
@@ -32,7 +28,6 @@
   "privacy": "Privacy",
   "privacy_detail": "What is kept, where, and who can see it",
   "signing_out": "Signing out.",
-
   "setup_title": "Set up Counterfoil",
   "setup_intro": "Add the first passkey for this instance, or a new one after losing the others.",
   "setup_token_label": "Setup token",
@@ -59,7 +54,6 @@
   "setup_done": "Setup is now closed. Use the passkey to sign in.",
   "setup_to_sign_in": "Go to sign in",
   "setup_recover": "How to recover access",
-
   "failure_unreachable": "The server could not be reached. Check your connection, then try again.",
   "failure_bad_answer": "The server is not answering as it should. Try again in a few minutes.",
   "failure_no_passkey_support": "This browser cannot use passkeys. Update it, or open this page in another browser.",
@@ -67,7 +61,6 @@
   "failure_already_registered": "This device already has a passkey for this site. Sign in with it instead.",
   "failure_no_passkey_used": "No passkey was used. Try again when you are ready.",
   "failure_unknown": "Something went wrong. Please try again.",
-
   "refused_invalid_input": "The request is not valid.",
   "refused_wrong_origin": "The request did not come from this app.",
   "refused_not_signed_in": "Sign in to continue.",
@@ -85,12 +78,10 @@
   "refused_too_large": "The request is too large.",
   "refused_misconfigured": "This instance is not configured correctly. Its owner can check the configuration.",
   "refused_internal": "Something went wrong on the server.",
-
   "unreachable_title": "The server cannot be reached",
   "unreachable": "Check your connection, then try again.",
   "clear_device": "Clear this device",
   "clear_unfinished": "This device is cleared, but the server could not be reached, so it may still be signed in. When you have a connection, sign in and then sign out.",
-
   "consent_title": "Connect an app to {instance}",
   "consent_sign_in_first": "An app asks to use your library. Sign in to see which one.",
   "consent_answered_title": "You have already answered this",
@@ -115,7 +106,6 @@
   "consent_connect": "Connect with passkey",
   "consent_decline": "Do not connect",
   "consent_telling": "Telling the app.",
-
   "kind_film": "Film",
   "kind_film_year": "Film, {year}",
   "kind_series": "Series",
@@ -128,7 +118,6 @@
   "status_dropped": "Dropped",
   "rating_label": "Rated {rating} out of 10",
   "rating_out_of": "/10",
-
   "stubs_count": [
     {
       "declarations": [
@@ -240,13 +229,11 @@
   "chip_rating_most": "Rated {rating} or less",
   "chip_genre": "Genre: {name}",
   "chip_tag": "Tag: {name}",
-
   "empty_title": "Your library is empty",
   "empty_add_heading": "Add something",
   "empty_add": "Log a film or a series that you have watched, or keep one for later.",
   "empty_connect_heading": "Connect Claude",
   "empty_connect": "Claude can search your library at this address.",
-
   "new_seasons_heading": "New seasons",
   "new_seasons_none": "No new seasons just now. One that comes after what you have watched will be listed here.",
   "watchlist_heading": "Watchlist",
@@ -271,7 +258,6 @@
   "load_done_seasons": "All new seasons are shown",
   "load_more_suggestions": "Load more suggestions",
   "load_done_suggestions": "All suggestions are shown",
-
   "add_heading": "Add a title",
   "log_viewing_of_title": "Log a viewing",
   "edit_viewing": "Edit",
@@ -353,7 +339,6 @@
   "refused_held_by_another": "Your library has this title already.",
   "refused_record_not_found": "The catalogue no longer has this. You can add it by hand.",
   "refused_catalogue_failed": "The catalogue did not answer, so nothing was saved. Try again, or add it by hand.",
-
   "saved_label": "Last change",
   "undo": "Undo",
   "undoing": "Undoing.",
@@ -362,7 +347,6 @@
   "refused_change_not_found": "This change is not there any more.",
   "refused_already_undone": "This was undone already, so nothing was changed.",
   "refused_newer_change": "Nothing was undone, because something newer depends on it.",
-
   "back_to": "Back to {page}",
   "show_earlier": "Show more",
   "taste_rules_title": "Taste rules",
@@ -653,14 +637,12 @@
   "about_font_licence": "Licence of the typeface: {licence}",
   "refused_rule_not_found": "This rule is not there any more, so nothing was saved.",
   "refused_too_many_rules": "No more than 50 rules can be on at once. Turn one off first.",
-
   "theme_label": "Theme",
   "theme_system": "Automatic",
   "theme_light": "Light",
   "theme_dark": "Dark",
   "account_heading": "Account",
   "account_description": "Signing out clears what this app holds on this device.",
-
   "title_page": "Title",
   "back": "Back",
   "close_title": "Close",
@@ -685,7 +667,10 @@
         "local shown = count: number"
       ],
       "selectors": ["countPlural"],
-      "match": { "countPlural=one": "{shown} episode", "countPlural=*": "{shown} episodes" }
+      "match": {
+        "countPlural=one": "{shown} episode",
+        "countPlural=*": "{shown} episodes"
+      }
     }
   ],
   "season_premiered": "Premiered {date}",
@@ -707,7 +692,6 @@
   "sources_heading": "Sources",
   "sources_manual": "Typed in by you.",
   "source_changed": "Text from this source may have been shortened or changed.",
-
   "reload_unsaved": "Reloading will lose what you have not saved.",
   "update_ready": "Update ready",
   "update_action": "Update",
@@ -721,8 +705,126 @@
   "said_edited_rated": "Saved the changes to a viewing of {name}. Its rating is now {rating} out of 10.",
   "said_edited_unrated": "Saved the changes to a viewing of {name}. Its rating is now empty.",
   "added_only": "{name} was added to your library.",
-  "saved_without_change": "{name} was already saved, without your last change. Open it to correct it.",
-  "maybe_logged": "A viewing of {name} may have been logged. Look on its page or in Activity.",
-  "maybe_logged_unwanted": "A viewing of {name} may have been logged, so it was not added to Up next. Look on its page or in Activity.",
-  "nothing_saved": "Nothing of {name} was saved."
+  "waiting_title": "Not saved yet",
+  "waiting_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} change is waiting to be sent.",
+        "countPlural=*": "{shown} changes are waiting to be sent."
+      }
+    }
+  ],
+  "waiting_need_you": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} change needs you.",
+        "countPlural=*": "{shown} changes need you."
+      }
+    }
+  ],
+  "waiting_not_kept": "This browser cannot keep them. If you close the app before they are sent, they are lost.",
+  "waiting_see": "See what waits",
+  "waiting_intro": "These changes are only on this device. They are sent by themselves when the app is open and has a connection.",
+  "waiting_none": "Nothing is waiting. All you did is in your library.",
+  "waiting_send": "Send now",
+  "waiting_sending": "Sending.",
+  "waiting_unnamed": "An earlier change",
+  "waiting_state": "Waiting to be sent.",
+  "waiting_state_tried": "Sent, but not answered. It will be sent again, and is not done twice.",
+  "waiting_state_behind": "Waits for another change to this title, which needs you.",
+  "waiting_state_expired": "This was sent more than four weeks ago and never answered. It may be in your library already, so look there before you send it again.",
+  "waiting_state_unknown": "A newer version of the app made this. Reload the app to send it.",
+  "waiting_logged": "A viewing of {name} is waiting to be sent.",
+  "waiting_wanted": "{name} is waiting to be added to Up next.",
+  "waiting_edited": "The changes to a viewing of {name} are waiting to be sent.",
+  "waiting_deleted": "A viewing of {name} is waiting to be deleted.",
+  "waiting_answered": "Your answer about {name} is waiting to be sent.",
+  "undo_waiting": "The undo is waiting to be sent.",
+  "change_add": "Add this title",
+  "change_log": "Log a viewing",
+  "change_want": "Add to Up next",
+  "change_edit": "Correct a viewing",
+  "change_delete": "Delete a viewing",
+  "change_answer": "Answer a suggestion",
+  "change_undo": "Undo a change",
+  "change_correct": "Change",
+  "change_correct_label": "Change the viewing of {name}",
+  "change_again": "Send again",
+  "change_remove": "Remove",
+  "change_remove_label": "Remove: {what}, {name}",
+  "change_remove_title": "Remove this change?",
+  "change_remove_what": "It is taken off this device, and not saved.",
+  "change_remove_tried": "It may have reached your library already. If it did, it is undone there.",
+  "change_remove_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} other change relies on it, and goes with it.",
+        "countPlural=*": "{shown} other changes rely on it, and go with it."
+      }
+    }
+  ],
+  "version_mine": "Yours",
+  "version_library": "In your library now",
+  "version_deleted": "Deleted",
+  "version_none": "It is not there any more.",
+  "keep_mine": "Keep mine",
+  "keep_library": "Keep what is in the library",
+  "conflict_choose": "This was changed somewhere else too. Choose which to keep.",
+  "conflict_offline": "You can choose once there is a connection.",
+  "no_reaction": "No reaction",
+  "quoted": "“{text}”",
+  "status_unsent": "{status}, change not sent yet",
+  "viewing_unsent": "Not sent yet",
+  "refused_already_logged": "This viewing was logged already, without all that you said here. Choose which to keep.",
+  "refused_already_resolved": "This suggestion was answered already.",
+  "refused_suggestion_not_found": "This suggestion is not there any more.",
+  "refused_other_library": "This was made for another library than the one you are signed in to, so it cannot be sent.",
+  "unsent_title": "Sign out and lose what was not sent?",
+  "unsent_warning": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} change on this device was not sent yet, and would be lost.",
+        "countPlural=*": "{shown} changes on this device were not sent yet, and would be lost."
+      }
+    }
+  ],
+  "unsent_sign_out": "Sign out and lose them",
+  "clear_device_anyway": "Clear it and lose them",
+  "link_open": "Find it in the catalogues",
+  "link_heading": "Find it in the catalogues",
+  "link_intro": "Choose the same title, to fill in what is missing here. What you typed stays.",
+  "link_none": "The catalogues have nothing of this kind by that name.",
+  "link_done": "{name} now has what the catalogues know of it.",
+  "link_offline": "The catalogues need a connection.",
+  "linking": "Filling it in.",
+  "refused_link_kind": "That is a film and this a series, or the other way round. Choose another.",
+  "refused_link_linked": "This title is linked to another one of that catalogue already.",
+  "refused_link_held": "Another title in your library is that one already.",
+  "refused_link_imdb": "That is another title, as their IMDb numbers differ. Choose another.",
+  "refused_link_failed": "The catalogue did not answer, so nothing was changed. Try again.",
+  "refused_link_gone": "The catalogue no longer has this. Choose another."
 }

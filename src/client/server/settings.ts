@@ -1,14 +1,8 @@
-import {
-  infiniteQueryOptions,
-  type QueryClient,
-  queryOptions,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
-import { RequestFailed } from '../sign-in/requests.ts';
 import { api, ask } from './api.ts';
-import { answered, sessionQuery } from './queries.ts';
-import { messageFor } from './refusals.ts';
+import { answered } from './queries.ts';
+import { refreshLibrary } from './write.ts';
 
 const firstPage = null as string | null;
 
@@ -68,17 +62,12 @@ export const changesQuery = infiniteQueryOptions({
   getNextPageParam: ({ next }) => next,
 });
 
-/** After a write that can have changed anything. What is on the screen is asked for again now. */
-const refreshLibrary = (client: QueryClient): Promise<void> =>
-  client.invalidateQueries({
-    predicate: ({ queryKey }) => queryKey[0] !== sessionQuery.queryKey[0],
-  });
-
 /** These say nothing of whether the write was done, so it may be sent again as the same one. */
 const undecided = new Set<string>(['unreachable', 'bad_answer', 'internal']);
 
 /**
- * Sends a write with a key, so that one whose answer was lost is not done twice when the owner
+ * For what is done only with a connection, such as a taste rule. What is done to the library
+ * itself goes through the queue. Sends a write with a key, so that one whose answer was lost is not done twice when the owner
  * tries again. Once the server has decided, done or refused, the library is read again.
  */
 export function useWrite() {
@@ -99,10 +88,4 @@ export function useWrite() {
     }
     return answer;
   };
-}
-
-/** For an answer that is needed. A refusal is thrown in the words of this app. */
-export function refusalOf(error: unknown): RequestFailed {
-  const refusal = error as { code: string; message: string };
-  return new RequestFailed({ ...refusal, message: messageFor(refusal) });
 }

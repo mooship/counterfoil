@@ -1,4 +1,5 @@
 import { createContext, type RefCallback, use } from 'react';
+import type { About } from '../offline/change.ts';
 import type { Tab } from './tabs.ts';
 
 /** What the frame gives to a page that draws its own heading. */
@@ -33,8 +34,13 @@ export const ShownPathContext = createContext('/');
 export type Saved = {
   /** What was done, already translated, such as "Viewing logged.". */
   message: string;
-  /** The writes that Undo takes back, newest first. With none, there is no Undo. */
+  /**
+   * The writes that Undo takes back, newest first. One that is still to be sent is named by its
+   * change. With none, there is no Undo.
+   */
   writeIds: readonly string[];
+  /** The title that it is about, to name an undo by that has to wait. */
+  about?: About | undefined;
   /** Told once all of them have been taken back. */
   onUndone?: () => void;
 };

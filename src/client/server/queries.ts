@@ -6,6 +6,9 @@ import {
   queryOptions,
 } from '@tanstack/react-query';
 import type { StubFilter } from '#domain/stub-filter.ts';
+import { restoreLibrary } from '../offline/kept-library.ts';
+import { readOwner } from '../offline/owner.ts';
+import { forgetDevice } from '../offline/queue.ts';
 import { isSignedIn } from '../sign-in/requests.ts';
 import { type Answer, api, ask } from './api.ts';
 import { clearDevice } from './device.ts';
@@ -16,7 +19,25 @@ export type Session = 'in' | 'out' | 'ended';
 
 export const sessionQuery = queryOptions({
   queryKey: ['session'],
-  queryFn: async (): Promise<Session> => ((await isSignedIn()) ? 'in' : 'out'),
+  queryFn: async ({ client, queryKey }): Promise<Session> => {
+    const asked = isSignedIn();
+    // Handled below, but perhaps only once the device has answered.
+    asked.catch(() => {});
+    const owner = await readOwner();
+    // The library was left open here, and is shown without waiting for the server.
+    if (owner && !owner.hasEnded && (await restoreLibrary(client))) {
+      asked.then(
+        (isIn) =>
+          !isIn && client.setQueryData<Session>(queryKey, (now) => (now === 'in' ? 'ended' : now)),
+        // No answer says nothing about the session.
+        () => {},
+      );
+      return 'in';
+    }
+    if (await asked) return 'in';
+    // What waits here is kept behind the sign-in, which offers to clear it.
+    return owner ? 'ended' : 'out';
+  },
   // Changed only by signing in, signing out and a refusal, never by asking again.
   staleTime: Number.POSITIVE_INFINITY,
   // Asked even offline, so that the page does not wait for a connection to show anything.
@@ -25,11 +46,15 @@ export const sessionQuery = queryOptions({
   refetchOnReconnect: true,
 });
 
-/** Signed out, and nothing of the library or of the owner's choices left behind. */
-export function leaveSession(client: QueryClient): void {
+/**
+ * Signed out, and nothing of the library or of the owner's choices left behind. What can be seen
+ * goes at once, and what is on the device by the time that this is done.
+ */
+export function leaveSession(client: QueryClient): Promise<void> {
   client.setQueryData(sessionQuery.queryKey, 'out');
   client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== sessionQuery.queryKey[0] });
   clearDevice();
+  return forgetDevice();
 }
 
 /** Forgets the failures, so that they are asked for again. What did load is kept. */
