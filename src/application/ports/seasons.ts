@@ -48,12 +48,13 @@ export type Seasons = {
    */
   saveStep(step: RefreshStep): Promise<boolean>;
   /**
-   * Seasons that came after the owner last watched the series, newest first. A season
-   * counts if the owner has watched the series but not that season, and it premiered, or
-   * will, after the last day that the owner can have watched any of it. One with no date
-   * counts from the day it was announced, if it was not there when the seasons were first
-   * asked for. A viewing with an inexact date is taken to be as late as it can have been,
-   * which is never after the day it was logged.
+   * Seasons that came after the latest one that the owner has watched, newest first. That
+   * is the one with the highest number, and a special is neither watched nor listed here. A
+   * season counts if its number is higher and it premiered, or will, after the day that the
+   * owner first watched the latest one, so that watching an old one again hides nothing.
+   * One with no date counts from the day it was announced, if it was not there when the
+   * seasons were first asked for. A viewing with an inexact date is taken to be as late as
+   * it can have been, which is never after the day it was logged.
    */
   listNew(filter: { includeDropped: boolean }, page: PageRequest): Promise<Page<NewSeason>>;
 };

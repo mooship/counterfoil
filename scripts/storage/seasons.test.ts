@@ -242,6 +242,51 @@ describe.each(implementations)('%s', (_name, create) => {
       ]);
     });
 
+    test.each<[string, [string, object][]]>([
+      ['season 1 again', [['2026-01-01', { watchedOn: '2025-12-30', datePrecision: 'day' }]]],
+      ['season 1 at some time', [['2026-01-01', { seasonNumber: 1 }]]],
+      [
+        'a special',
+        [['2026-01-01', { seasonNumber: 0, watchedOn: '2025-12-30', datePrecision: 'day' }]],
+      ],
+      [
+        'season 2 again',
+        [['2026-01-01', { seasonNumber: 2, watchedOn: '2025-12-30', datePrecision: 'day' }]],
+      ],
+    ])('stay new after %s', async (_what, later) => {
+      const second = { seasonNumber: 2, watchedOn: '2025-01-15', datePrecision: 'day' };
+      const { title } = await addSeries('1', { viewings: [['2025-01-15', second], ...later] });
+      await refresh('2026-01-02', answer(title, season(3, { premieredOn: '2025-06-01' })));
+
+      expect(await listNew()).toEqual([['Series 1', 3]]);
+    });
+
+    test('come after the highest that was watched, though a lower one was skipped', async () => {
+      const third = { seasonNumber: 3, watchedOn: '2025-01-15', datePrecision: 'day' };
+      const { title } = await addSeries('1', { viewings: [['2025-01-15', third]] });
+      await refresh('2026-01-02', answer(title, season(1), season(3)));
+      const late = { premieredOn: '2026-05-01' };
+      await refresh('2026-01-09', answer(title, season(1, late), season(2), season(4)));
+
+      expect(await listNew()).toEqual([['Series 1', 4]]);
+    });
+
+    test('do not include one that was already there when the last was watched', async () => {
+      const second = { seasonNumber: 2, watchedOn: '2025-07-15', datePrecision: 'day' };
+      const { title } = await addSeries('1', { viewings: [['2025-07-15', second]] });
+      await refresh('2026-01-02', answer(title, season(3, { premieredOn: '2025-06-01' })));
+
+      expect(await listNew()).toEqual([]);
+    });
+
+    test('are none for a series of which only a special was watched', async () => {
+      const special = { seasonNumber: 0, watchedOn: '2025-01-15', datePrecision: 'day' };
+      const { title } = await addSeries('1', { viewings: [['2025-01-15', special]] });
+      await refresh('2026-01-02', answer(title, season(1, { premieredOn: '2025-06-01' })));
+
+      expect(await listNew()).toEqual([]);
+    });
+
     test('with no date are new once they were announced after the first look', async () => {
       const { title } = await addSeries('1', {
         viewings: [['2026-01-10', { watchedOn: '2026-01-10', datePrecision: 'day' }]],

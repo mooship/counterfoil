@@ -120,24 +120,27 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
     async listNew({ includeDropped }, page) {
       const { after } = page;
       const size = pageSize(page);
-      // Each series is looked at once for its last day, and then only its own seasons are read.
+      // Each series is looked at once for its highest season and the first day of that. SQLite
+      // takes `first_day` from the row that has the greatest season number, as it documents.
       const newest = sql`(
         select seasons.id as season_id, ${newFrom} as new_from
         from (
-          select stubs.id as stub_id, stubs.title_id, stubs.status, max(${latestDay}) as last_day
-          from viewings join stubs on stubs.id = viewings.stub_id
-          group by viewings.stub_id
-        ) as watched
-        cross join season_refreshes on season_refreshes.title_id = watched.title_id
-        cross join title_external_ids as link on link.provider = season_refreshes.provider
-          and link.external_id = season_refreshes.external_id and link.title_id = watched.title_id
-        cross join seasons on seasons.title_id = watched.title_id
-        where new_from > watched.last_day
-          and ${includeDropped ? sql`true` : sql`watched.status <> 'dropped'`}
-          and not exists (
-            select 1 from viewings where viewings.stub_id = watched.stub_id
-            and viewings.season_number = seasons.number
+          select stub_id, max(season_number) as highest, first_day
+          from (
+            select stub_id, season_number, min(${latestDay}) as first_day
+            from viewings where season_number > 0
+            group by stub_id, season_number
           )
+          group by stub_id
+        ) as watched
+        cross join stubs on stubs.id = watched.stub_id
+        cross join season_refreshes on season_refreshes.title_id = stubs.title_id
+        cross join title_external_ids as link on link.provider = season_refreshes.provider
+          and link.external_id = season_refreshes.external_id and link.title_id = stubs.title_id
+        cross join seasons on seasons.title_id = stubs.title_id
+          and seasons.number > watched.highest
+        where new_from > watched.first_day
+          and ${includeDropped ? sql`true` : sql`stubs.status <> 'dropped'`}
           ${after ? sql`and (new_from, seasons.id) < (${after.sortedBy}, ${after.id})` : sql``}
         order by new_from desc, seasons.id desc limit ${size + 1}
       ) as newest`;

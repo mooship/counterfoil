@@ -511,7 +511,7 @@ test('both versions know the same seasons after any run of refreshes, viewings a
     fc.record({
       do: fc.constant('watch'),
       which,
-      seasonNumber: fc.integer({ min: 1, max: 4 }),
+      seasonNumber: fc.integer({ min: 0, max: 4 }),
       watchedOn: day,
       datePrecision: fc.constantFrom('day', 'month', 'year', 'unknown'),
       createdAt: day,

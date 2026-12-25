@@ -426,7 +426,9 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads one row. A run of 2,000 series takes about three days.
 - A step is written down before it starts. After one that was cut short, the next asks about one series, and passes it over if that is cut short too.
 - The run stores when it started and finished, how many series were refreshed and how many failed, and a code if a step broke off. It stores no names.
-- A season is **new** if the owner has watched the series but not that season, and it premiered, or will, after the last day that the owner can have watched any of the series. A viewing with an inexact date counts as late as it can have been, and never later than the day it was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
+- A season is **new** if its number is above the highest season that the owner has watched, and it premiered, or will, after the day that the owner first watched that highest season. Watching an older season again, or a special, changes nothing. Specials (season 0) are never listed, and a series of which only specials were watched has no new seasons.
+- A season that had already premiered when the owner first watched the one before is not listed, because it was there to go on with.
+- A viewing with an inexact date counts as late as it can have been, and never later than the day it was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
 - A series that is linked to another record gets that record's seasons in place of the old ones.
 - The end year that a catalogue gives is kept beside the seasons, and the title's own is left as the owner has it.
 

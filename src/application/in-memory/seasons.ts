@@ -120,16 +120,20 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
       const state = read();
       const found = entriesIn(state).flatMap(({ title, stub, viewings }) => {
         const known = state.seasons.get(title.id);
-        const lastDay = viewings.map(latestDay).sort().at(-1);
-        if (!known || !lastDay || (stub?.status === 'dropped' && !includeDropped)) return [];
+        const highest = Math.max(0, ...viewings.map(({ seasonNumber }) => seasonNumber ?? 0));
+        if (!known || highest === 0 || (stub?.status === 'dropped' && !includeDropped)) return [];
         if (!title.externalIds.some((id) => externalIdKey(id) === externalIdKey(known.link))) {
           return [];
         }
+        const firstDay =
+          viewings
+            .filter(({ seasonNumber }) => seasonNumber === highest)
+            .map(latestDay)
+            .sort()[0] ?? '';
         return known.seasons.flatMap(({ id, createdAt, ...season }) => {
           const announced = createdAt > known.createdAt ? dayOf(createdAt) : null;
           const newFrom = season.premieredOn ?? announced;
-          const isWatched = viewings.some(({ seasonNumber }) => seasonNumber === season.number);
-          return newFrom === null || newFrom <= lastDay || isWatched
+          return newFrom === null || newFrom <= firstDay || season.number <= highest
             ? []
             : [{ id, newFrom, item: { title, season } }];
         });
