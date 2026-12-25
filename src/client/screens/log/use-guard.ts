@@ -31,7 +31,8 @@ export function useGuard(sheet: SheetState, isDirty: boolean, onDiscard: () => v
 
   // The history no longer has the sheet, which only Back does to one that is held.
   const popped = useEffectEvent(() => {
-    if (!isHeld) return;
+    // Not held, so closed at once. What an untouched form has sent is still to be seen to.
+    if (!isHeld) return isLeft ? undefined : onDiscard();
     if (isAsking) return discard();
     setIsAsking(true);
     sheet.onOpenChange(true);

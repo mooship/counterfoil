@@ -1263,6 +1263,25 @@ test('a discard that cannot reach the server says that a viewing may have been l
   await expect.element(screen.getByText(MAYBE)).toBeVisible();
 });
 
+test('Back from an untouched form after a lost answer says that it may have been logged', async () => {
+  await phone();
+  serve({
+    entries: [lamp()],
+    write: () => {
+      throw new TypeError('offline');
+    },
+  });
+  const { screen, history } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: 'Log a viewing' }).click();
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog.getByRole('alert')).not.toHaveTextContent('');
+
+  history.back();
+
+  await expect.element(screen.getByText(MAYBE)).toBeVisible();
+});
+
 test('a day picked over one that has since been forgotten elsewhere is kept', async () => {
   await phone();
   const series = bay();
