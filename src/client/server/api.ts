@@ -1,7 +1,6 @@
 import { hc } from 'hono/client';
 import type { Api, ApiError } from '#api/client-type.ts';
 import { m } from '../paraglide/messages.js';
-import { messageFor } from './refusals.ts';
 import { fetchWithSession } from './session.ts';
 
 /** What went wrong before the server could say anything itself. */
@@ -36,8 +35,6 @@ export async function ask<Reply extends { json(): Promise<unknown> }>(
   // Something in front of the server may answer for it, with a page of its own.
   const body = await response.json().catch(() => null);
   if (typeof body !== 'object' || body === null) return failed('bad_answer');
-  if (!('error' in body)) return { ok: true, value: body as never };
-  const error = body.error as { code?: string; message: string };
-  const answer = { ok: false, error: { ...error, message: messageFor(error) } };
+  const answer = 'error' in body ? { ok: false, error: body.error } : { ok: true, value: body };
   return answer as Answer<Awaited<ReturnType<Reply['json']>>>;
 }

@@ -2,6 +2,7 @@ import { onlineManager, QueryClient, queryOptions } from '@tanstack/react-query'
 import { isSignedIn } from '../sign-in/requests.ts';
 import { type Answer, api, ask } from './api.ts';
 import { clearDevice } from './device.ts';
+import { messageFor } from './refusals.ts';
 
 /** `out` until someone signs in, and `ended` when the server stops knowing who did. */
 export type Session = 'in' | 'out' | 'ended';
@@ -37,7 +38,9 @@ export class LoadFailure extends Error {}
 async function answered<Body>(request: Promise<Answer<Body>>) {
   const answer = await request;
   // Every refusal has a message, which the types of one route's refusals do not all show.
-  if (!answer.ok) throw new LoadFailure((answer.error as { message: string }).message);
+  if (!answer.ok) {
+    throw new LoadFailure(messageFor(answer.error as { code?: string; message: string }));
+  }
   return answer.value;
 }
 
