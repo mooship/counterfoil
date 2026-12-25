@@ -7,7 +7,7 @@ import * as styles from './stub-row.css.ts';
 type StubRowProps = {
   name: string;
   details: string;
-  status: string;
+  status?: string;
   rating?: { value: number | string; outOf: string; label: string } | undefined;
   colour: StubColour;
   headingLevel: 1 | 2 | 3;
@@ -37,7 +37,7 @@ export function StubRow({
             {name}
           </Heading>
           <p className={styles.details}>{details}</p>
-          <p className={styles.status}>{status}</p>
+          {status !== undefined && <p className={styles.status}>{status}</p>}
         </div>
         <p className={styles.rating}>
           {rating && (

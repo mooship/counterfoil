@@ -86,7 +86,12 @@ function serve(server: Server = {}) {
       return new Response(null, { status: 204 });
     }
     if (!state.session) return signedOut();
-    return state.library?.() ?? Response.json({ items: state.items, next: state.next });
+    // The library's stubs are no seasons and no suggestions, of which there are none here.
+    const isStubs = path === '/api/stubs/search';
+    return (
+      state.library?.() ??
+      Response.json(isStubs ? { items: state.items, next: state.next } : { items: [], next: null })
+    );
   });
   vi.stubGlobal('fetch', fetch);
   return { state, fetch };
@@ -1119,6 +1124,8 @@ test.for(['light', 'dark'] as const)(
     for (const name of ['Up next', 'Add', 'Settings']) {
       await goTo(screen, name);
       await expect.element(heading(screen, name)).toHaveFocus();
+      // What still says that it is loading would go while its animation is waited for.
+      await expect.poll(() => document.body.textContent).not.toContain('Loading');
       expect(await problems()).toEqual([]);
     }
     state.session = false;

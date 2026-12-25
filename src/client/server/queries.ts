@@ -49,7 +49,7 @@ export class LoadFailure extends Error {
   }
 }
 
-async function answered<Body>(request: Promise<Answer<Body>>) {
+export async function answered<Body>(request: Promise<Answer<Body>>) {
   const answer = await request;
   // Every refusal has a message, which the types of one route's refusals do not all show.
   if (!answer.ok) {
@@ -73,7 +73,7 @@ const stubsPage = (filter: StubFilter, after: string | null, signal: AbortSignal
 
 export type ListedStub = Awaited<ReturnType<typeof stubsPage>>['items'][number];
 
-const pagesOf = (filter: StubFilter) => ({
+export const pagesOf = (filter: StubFilter) => ({
   queryFn: ({ pageParam, signal }: { pageParam: string | null; signal: AbortSignal }) =>
     stubsPage(filter, pageParam, signal),
   initialPageParam: null as string | null,

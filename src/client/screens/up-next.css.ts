@@ -1,0 +1,80 @@
+import { style } from '@vanilla-extract/css';
+import { tokens } from '../design/tokens.css.ts';
+
+const { color, font, size, space, text } = tokens;
+
+export const screen = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gap: space.xl,
+});
+
+export const part = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  alignContent: 'start',
+  gap: space.sm,
+});
+
+export const failed = style({ display: 'grid', justifyItems: 'start', gap: space.xs });
+
+export const blank = style({ maxWidth: size.sheet });
+
+export const cards = style({
+  display: 'grid',
+  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, calc(${size.column} * 1.5)), 1fr))`,
+  gap: space.md,
+  margin: 0,
+  padding: 0,
+  listStyle: 'none',
+  selectors: { '&[hidden]': { display: 'none' } },
+});
+
+/** A ticket, with its counterfoil under it: why it is suggested, and what to answer. */
+export const card = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gridTemplateRows: 'auto 1fr auto',
+  overflowWrap: 'anywhere',
+  selectors: { '&[hidden]': { display: 'none' } },
+});
+
+const counterfoil = {
+  paddingInline: space.md,
+  backgroundColor: color.surface,
+} as const;
+
+export const why = style({
+  ...counterfoil,
+  display: 'grid',
+  alignContent: 'start',
+  gap: space.xxs,
+  paddingBlock: space.sm,
+  borderTopWidth: size.focus,
+  borderTopStyle: 'dashed',
+  borderTopColor: color.bg,
+});
+
+export const label = style({ color: color.muted, fontSize: text.sm });
+
+export const foot = style({
+  ...counterfoil,
+  display: 'grid',
+  gap: space.xs,
+  paddingBottom: space.md,
+});
+
+const sideBySide = {
+  display: 'grid',
+  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${size.tab} * 1.5)), 1fr))`,
+  gap: space.sm,
+} as const;
+
+export const actions = style(sideBySide);
+
+export const form = style({ display: 'grid', gap: space.md });
+
+/** Skipping is as easy to press as saving. */
+export const answers = style(sideBySide);
+
+export const failure = style({ color: color.danger, fontWeight: font.weightStrong });
