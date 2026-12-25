@@ -32,11 +32,16 @@ const analytics = (isOn: boolean): PrivacySection => ({
 });
 
 export function privacyWording({ instanceName, webAnalytics }: Instance): PrivacyWording {
+  // An instance under the app's own name would otherwise be said to run on itself.
+  const runsOn =
+    instanceName === 'Counterfoil'
+      ? 'It is a free app that anyone can host for themselves.'
+      : 'It runs on Counterfoil, a free app.';
   return {
     title: `Privacy · ${instanceName}`,
     heading: 'Privacy',
     intro: [
-      `${instanceName} is one person’s private record of the films and series they watch. Only they, the owner, can sign in. It runs on Counterfoil, a free app.`,
+      `${instanceName} is one person’s private record of the films and series they watch. Only they, the owner, can sign in. ${runsOn}`,
     ],
     contact: 'To reach the owner:',
     sections: [

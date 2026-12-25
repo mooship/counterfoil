@@ -5,6 +5,7 @@ import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import { createApi } from '../api.ts';
 import { securityHeaders } from '../security-headers.ts';
+import { privacyWording } from './wording.ts';
 
 const SCRIPT_HOST = 'https://static.cloudflareinsights.com';
 const strict = securityHeaders['Content-Security-Policy'];
@@ -86,6 +87,17 @@ describe.for([
 
     expect(response.headers.get('Content-Security-Policy')).not.toContain('cloudflare');
   });
+});
+
+test.for([
+  ['Counterfoil', 'It is a free app that anyone can host for themselves.'],
+  ['Stubs', 'It runs on Counterfoil, a free app.'],
+] as const)('an instance named %s ends its introduction to suit', ([instanceName, ending]) => {
+  const { intro } = privacyWording({ instanceName, webAnalytics: false });
+
+  expect(intro).toEqual([
+    `${instanceName} is one person’s private record of the films and series they watch. Only they, the owner, can sign in. ${ending}`,
+  ]);
 });
 
 test('the privacy page needs no session, and takes the look and the chosen theme of the app', async () => {
