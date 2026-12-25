@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { searchStubs, unite } from './search-stubs.ts';
+import { isPrepared, prepareStubs, searchStubs, unite } from './search-stubs.ts';
 
 const stubbed = (
   id: string,
@@ -67,17 +67,37 @@ function invented(seed: number) {
   return (count: number) => Array.from({ length: count }, word).join(' ');
 }
 
-test('searches 2,000 titles in under 50 milliseconds, the first time and after', () => {
+const invent = (count: number) => {
   const words = invented(7);
-  const library = Array.from({ length: 2000 }, (_, index) =>
+  return Array.from({ length: count }, (_, index) =>
     stubbed(String(index), words(4), { reaction: words(30), tags: [words(1), words(1)] }),
   );
+};
 
-  const times = ['l', 'la', 'lam vu', 'ôs', 'nothing at all'].map((text) => {
-    const from = performance.now();
-    searchStubs(library, { text });
-    return performance.now() - from;
-  });
+function millisecondsFor(work: () => void): number {
+  const from = performance.now();
+  work();
+  return performance.now() - from;
+}
 
-  expect(Math.max(...times)).toBeLessThan(50);
+test('takes in a page and then searches 2,000 titles, each in under 50 milliseconds', () => {
+  const library = invent(2000);
+  prepareStubs(library.slice(0, 1950));
+
+  const page = millisecondsFor(() => prepareStubs(library.slice(1950)));
+  // The first search among them, which has nothing left to prepare.
+  const searches = ['l', 'la', 'lam vu', 'ôs', 'nothing at all'].map((text) =>
+    millisecondsFor(() => searchStubs(library, { text })),
+  );
+
+  expect(library.every(isPrepared)).toBe(true);
+  expect(page).toBeLessThan(50);
+  expect(Math.max(...searches)).toBeLessThan(50);
+});
+
+test('a stub that was missed is prepared when it is searched', () => {
+  const missed = stubbed('1', 'Silt');
+
+  expect(names(searchStubs([missed], { text: 'sil' }))).toEqual(['Silt']);
+  expect(isPrepared(missed)).toBe(true);
 });

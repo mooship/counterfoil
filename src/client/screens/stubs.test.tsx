@@ -8,8 +8,8 @@ import type { StubFilter } from '#domain/stub-filter.ts';
 import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
-import { searchStubs } from '../search/search-stubs.ts';
-import { createQueryClient } from '../server/queries.ts';
+import { isPrepared, searchStubs } from '../search/search-stubs.ts';
+import { createQueryClient, stubsQuery } from '../server/queries.ts';
 
 const RealObserver = window.IntersectionObserver;
 
@@ -140,7 +140,7 @@ async function open(address = '/') {
   const router = createAppRouter({ history });
   const queryClient = createQueryClient();
   const screen = await render(<App router={router} queryClient={queryClient} />);
-  return { screen, history, router };
+  return { screen, history, router, queryClient };
 }
 
 type Screen = Awaited<ReturnType<typeof open>>['screen'];
@@ -225,6 +225,21 @@ test('with the whole library here, filters need no server', async () => {
   await expect.poll(names).toEqual(['Shōgun Winter', 'The Lamp Room']);
   await expect.poll(() => history.location.state.sheet).toBeUndefined();
   expect(searches).toEqual([{}]);
+});
+
+test('every page is prepared for searching as it arrives, before anything is typed', async () => {
+  holdTheEnd();
+  serve({ size: 3 });
+  const { screen, queryClient } = await open();
+  const loaded = () =>
+    queryClient.getQueryData(stubsQuery.queryKey)?.pages.flatMap((each) => each.items) ?? [];
+  await expect.element(screen.getByText('The newest 3 titles')).toBeVisible();
+  await expect.poll(() => loaded().every(isPrepared)).toBe(true);
+
+  await button(screen, 'Load more titles').click();
+
+  await expect.poll(() => loaded().length).toBe(5);
+  await expect.poll(() => loaded().every(isPrepared)).toBe(true);
 });
 
 test('what is typed stays out of the address, and out of storage', async () => {

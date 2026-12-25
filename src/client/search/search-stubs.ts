@@ -18,7 +18,7 @@ export type Searchable = {
   lastWatchedOn: string | null;
 };
 
-/** Made once for each stub, as folding words is most of the work of a search. */
+/** Made once for each stub, as folding its words is nearly all of the work of a search. */
 const indexes = new WeakMap<Searchable, string>();
 
 function indexOf(item: Searchable): string {
@@ -30,6 +30,17 @@ function indexOf(item: Searchable): string {
     indexes.set(item, index);
   }
   return index;
+}
+
+/** Whether a stub's words have been made ready to search. */
+export const isPrepared = (item: Searchable): boolean => indexes.has(item);
+
+/**
+ * Makes stubs ready as they arrive, so that the first letter typed only has to look. A stub
+ * that was missed is made ready when it is searched.
+ */
+export function prepareStubs(items: readonly Searchable[]): void {
+  for (const item of items) indexOf(item);
 }
 
 export function searchStubs<Item extends Searchable>(

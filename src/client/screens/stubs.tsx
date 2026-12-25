@@ -10,7 +10,7 @@ import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
-import { searchStubs, unite } from '../search/search-stubs.ts';
+import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
 import { type ListedStub, searchQuery, stubsQuery, watchingQuery } from '../server/queries.ts';
 import { StaleNotice } from '../states/states.tsx';
 import { chipsOf, type Filters } from './filters.ts';
@@ -47,6 +47,14 @@ const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
   one.length === other.length && one.every((item, at) => item === other[at]);
 
 /**
+ * Makes the stubs that have arrived ready to search, before anything is typed. An effect
+ * runs once they are drawn, so it holds nothing up.
+ */
+function usePrepared(data: Parameters<typeof itemsOf>[0]) {
+  useEffect(() => prepareStubs(itemsOf(data)), [data]);
+}
+
+/**
  * What fits: at once from what is on the device, and then from the server, whose answer is
  * the whole of it. What is typed stays in this screen, never in the address or in storage.
  */
@@ -55,6 +63,7 @@ function useFound(text: string, filters: Filters) {
   const loaded = itemsOf(library.data);
   const isWhole = !library.hasNextPage;
   const watched = useQuery({ ...watchingQuery, enabled: !isWhole }).data;
+  usePrepared(watched && { pages: [watched] });
 
   // Typing comes first, and the list follows when there is time.
   const shown = filterFor(useDeferredValue(text), useDeferredValue(filters));
@@ -63,6 +72,8 @@ function useFound(text: string, filters: Filters) {
   const needsServer = (filter: StubFilter) =>
     narrows(filter) && (!isWhole || filter.text !== undefined);
   const search = useInfiniteQuery({ ...searchQuery(asked), enabled: needsServer(asked) });
+  usePrepared(library.data);
+  usePrepared(search.data);
 
   const isAsked = JSON.stringify(asked) === JSON.stringify(shown);
   const fromServer = itemsOf(search.data);
