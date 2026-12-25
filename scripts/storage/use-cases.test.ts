@@ -56,11 +56,7 @@ test('no request of 25 items needs more than half of the queries allowed', async
   const watched = watch(local.d1);
   const actor = inD1(watched.d1);
   const { library, changeLog } = actor.ports;
-  const titleIds: string[] = [];
-  for (let place = 0; place < 25; place += 1) {
-    const { title } = acceptedIn(await actor.add({ kind: 'series', name: `Title ${place}` }));
-    titleIds.push(title?.id ?? '');
-  }
+  const titleIds = (await seedTitles(actor, 'series')).map(({ id }) => id);
   const [firstId] = titleIds;
   const viewings = titleIds.map((titleId) => ({ titleId, seasonNumber: 1, rating: 8 }));
   const counts: Record<string, number> = {};
@@ -132,10 +128,12 @@ test('no request of 25 items needs more than half of the queries allowed', async
   for (const each of Object.values(counts)) expect(each).toBeLessThanOrEqual(QUERY_LIMIT / 2);
 });
 
-/** 25 films, saved at once. */
-async function seedFilms(actor: Actor) {
+/** 25 titles, saved at once. */
+async function seedTitles(actor: Actor, kind: 'film' | 'series') {
   const make = createExamples();
-  const titles = Array.from({ length: 25 }, (_, place) => make.title({ name: `Title ${place}` }));
+  const titles = Array.from({ length: 25 }, (_, place) =>
+    make.title({ kind, name: `Title ${place}` }),
+  );
   await saveAll(
     actor.ports.library,
     titles.map((title) => make.creation({ title })),
@@ -175,7 +173,7 @@ test.each(['in memory', 'in D1'])(
 test('suggestions, rules, the profile and a check of 25 titles stay well within the queries', async () => {
   const watched = watch(local.d1);
   const actor = inD1(watched.d1);
-  const titles = await seedFilms(actor);
+  const titles = await seedTitles(actor, 'film');
   const titleIds = titles.map(({ id }) => id);
   const counts: Record<string, number> = {};
   const count = async <Result>(name: string, request: () => Promise<Result>) => {

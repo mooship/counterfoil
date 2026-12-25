@@ -8,7 +8,7 @@ It is a single-user service with two ways in: an MCP server, so that an AI assis
 
 ## Development
 
-You need Node 26 and pnpm 12. No Cloudflare account is needed.
+You need Node 24 or 26, and pnpm 12. Both are tested. No Cloudflare account is needed.
 
 ```sh
 pnpm install
