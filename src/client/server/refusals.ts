@@ -16,6 +16,7 @@ const refusals = {
   not_found: m.refused_not_found,
   image_failed: m.refused_image_failed,
   key_reused: m.refused_key_reused,
+  library_changed: m.refused_library_changed,
   not_all_saved: m.refused_not_all_saved,
   too_large: m.refused_too_large,
   misconfigured: m.refused_misconfigured,

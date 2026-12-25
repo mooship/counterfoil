@@ -14,6 +14,7 @@ export const statuses = {
   not_found: 404,
   last_passkey: 409,
   key_reused: 409,
+  library_changed: 409,
   not_all_saved: 207,
   too_large: 413,
   too_many_attempts: 429,
