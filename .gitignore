@@ -3,6 +3,9 @@ node_modules/
 dist/
 coverage/
 .wrangler/
+# Compiled from messages/ by `pnpm messages`
+src/client/paraglide/
+project.inlang/cache/
 playwright-report/
 test-results/
 

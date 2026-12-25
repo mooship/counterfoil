@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { Access } from '#domain/access.ts';
 import { Button } from '../components/button.tsx';
 import { Choice } from '../components/choice.tsx';
+import { m } from '../paraglide/messages.js';
 import * as page from '../sign-in/page.css.ts';
 import { checkConnection, proveForApp, signIn } from '../sign-in/requests.ts';
 import { useAttempt } from '../sign-in/use-attempt.ts';
@@ -16,19 +17,9 @@ export type ConsentPageProps<Kind extends ConsentView['kind'] = ConsentView['kin
   reload: () => void;
 };
 
-const choices: { value: Access; label: string; description: string }[] = [
-  {
-    value: 'write',
-    label: 'Read and change',
-    description:
-      'It sees every title, rating, date and note in your library, and can add, change and delete them.',
-  },
-  {
-    value: 'read',
-    label: 'Read only',
-    description:
-      'It sees every title, rating, date and note in your library, and can change nothing.',
-  },
+const choices = (): { value: Access; label: string; description: string }[] => [
+  { value: 'write', label: m.consent_write_label(), description: m.consent_write_description() },
+  { value: 'read', label: m.consent_read_label(), description: m.consent_read_description() },
 ];
 
 export function ConsentPage(props: ConsentPageProps) {
@@ -38,22 +29,19 @@ export function ConsentPage(props: ConsentPageProps) {
   if (consent.kind === 'answered') {
     return (
       <main className={page.page}>
-        <h1 className={page.heading}>You have already answered this</h1>
-        <p>
-          If the app says that it is connected, there is nothing more to do. If not, ask it to
-          connect again.
-        </p>
+        <h1 className={page.heading}>{m.consent_answered_title()}</h1>
+        <p>{m.consent_answered()}</p>
       </main>
     );
   }
   return (
     <main className={page.page}>
-      <h1 className={page.heading}>The app was not connected</h1>
+      <h1 className={page.heading}>{m.consent_problem_title()}</h1>
       <p>{consent.message}</p>
       {consent.retry && (
         <div className={page.actions}>
           <a className={page.link} href={consent.retry}>
-            Try again
+            {m.try_again()}
           </a>
         </div>
       )}
@@ -66,14 +54,14 @@ function SignInFirst({ consent, reload }: ConsentPageProps<'signed_out'>) {
 
   return (
     <main className={page.page}>
-      <h1 className={styles.heading}>Connect an app to {consent.instanceName}</h1>
-      <p>An app asks to use your library. Sign in to see which one.</p>
+      <h1 className={styles.heading}>{m.consent_title({ instance: consent.instanceName })}</h1>
+      <p>{m.consent_sign_in_first()}</p>
       <div className={page.actions}>
         <Button pending={isPending} onClick={() => attempt(() => signIn().then(reload))}>
-          Sign in
+          {m.sign_in()}
         </Button>
       </div>
-      <p role="status">{isPending && 'Follow the prompt from your device.'}</p>
+      <p role="status">{isPending && m.device_prompt()}</p>
       <p role="alert" className={page.failure}>
         {failure?.message}
       </p>
@@ -102,7 +90,7 @@ function Ask({ consent, query }: ConsentPageProps<'ask'>) {
       choice.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
       return;
     }
-    setPending('Follow the prompt from your device.');
+    setPending(m.device_prompt());
     attempt(async () => {
       const proof = JSON.stringify(await proveForApp(query, access));
       await leave({ decision: 'connect', access, proof });
@@ -110,7 +98,7 @@ function Ask({ consent, query }: ConsentPageProps<'ask'>) {
   }
 
   function decline() {
-    setPending('Telling the app.');
+    setPending(m.consent_telling());
     attempt(async () => {
       await checkConnection();
       await leave({ decision: 'cancel' });
@@ -119,54 +107,45 @@ function Ask({ consent, query }: ConsentPageProps<'ask'>) {
 
   return (
     <main className={page.page}>
-      <h1 className={styles.heading}>Connect an app to {instanceName}</h1>
+      <h1 className={styles.heading}>{m.consent_title({ instance: instanceName })}</h1>
       <dl className={styles.facts}>
         <div>
-          <dt className={styles.term}>It calls itself</dt>
+          <dt className={styles.term}>{m.consent_calls_itself()}</dt>
           <dd className={styles.fact}>
             {/* Apart from the text around it, which a name that runs right to left would reorder. */}
             <bdi>{clientName}</bdi>
           </dd>
         </div>
         <div>
-          <dt className={styles.term}>Its details are published by</dt>
-          <dd className={styles.fact}>{publishedBy ?? 'Nobody. It registered itself.'}</dd>
+          <dt className={styles.term}>{m.consent_published_by()}</dt>
+          <dd className={styles.fact}>{publishedBy ?? m.consent_nobody()}</dd>
         </div>
         <div>
-          <dt className={styles.term}>The key to your library goes to</dt>
-          {isLocal && <dd className={styles.fact}>A program on this device</dd>}
+          <dt className={styles.term}>{m.consent_key_goes_to()}</dt>
+          {isLocal && <dd className={styles.fact}>{m.consent_local_program()}</dd>}
           <dd className={isLocal ? styles.address : styles.fact}>{redirectHost}</dd>
         </div>
       </dl>
-      <p>
-        An app chooses its own name, and nobody has checked it.
-        {isLocal && ' Any program on your device could be the one that asks.'} Connect it only if
-        you have just started this yourself, in that app.
-      </p>
-      <p className={styles.warning}>
-        Never connect from a link that someone sent you. It could open your library to them.
-      </p>
+      <p>{isLocal ? m.consent_unchecked_local() : m.consent_unchecked()}</p>
+      <p className={styles.warning}>{m.consent_warning()}</p>
       {wantsToWrite ? (
         <div ref={choice}>
           <Choice
-            label="What it may do"
+            label={m.consent_access_label()}
             name="access"
-            options={choices}
+            options={choices()}
             value={access}
             onValueChange={(chosen) => {
               setAccess(chosen);
               setIsMissing(false);
             }}
-            error={isMissing ? 'Choose what the app may do.' : undefined}
+            error={isMissing ? m.consent_access_missing() : undefined}
           />
         </div>
       ) : (
-        <p>
-          It asks to see every title, rating, date and note in your library. It cannot change
-          anything.
-        </p>
+        <p>{m.consent_read_only()}</p>
       )}
-      <p>It stays connected until it has not been used for about 30 days.</p>
+      <p>{m.consent_lasts()}</p>
       <div>
         {/* Before the buttons, so that it is not below the bottom of the screen. */}
         <p role="status" className={styles.news}>
@@ -177,10 +156,10 @@ function Ask({ consent, query }: ConsentPageProps<'ask'>) {
         </p>
         <div className={styles.answers}>
           <Button pending={isPending} onClick={connect}>
-            Connect with passkey
+            {m.consent_connect()}
           </Button>
           <Button kind="quiet" pending={isPending} onClick={decline}>
-            Do not connect
+            {m.consent_decline()}
           </Button>
         </div>
       </div>

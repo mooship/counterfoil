@@ -1,0 +1,11 @@
+# Counterfoil
+
+> A single-user record of what somebody watched, what they thought of it and why.
+
+Each running copy belongs to one person, who signs in with a passkey. There is no public
+content and no sign-up. An assistant may reach a library only after its owner has connected
+it, through the MCP server at /mcp with OAuth.
+
+## Source
+
+- [Repository](https://github.com/mooship/counterfoil): the code, the specification and how to run a copy

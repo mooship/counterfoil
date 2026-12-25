@@ -4,8 +4,12 @@ import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, motion, shadow, size, space, text } = tokens;
 
+// Above whatever of the page is stuck to its edges, such as the bar of tabs.
+const ABOVE_PAGE = 2;
+
 export const backdrop = style({
   position: 'fixed',
+  zIndex: ABOVE_PAGE,
   inset: 0,
   backgroundColor: color.scrim,
   transitionProperty: 'opacity',
@@ -15,6 +19,7 @@ export const backdrop = style({
 
 export const sheet = style({
   position: 'fixed',
+  zIndex: ABOVE_PAGE,
   insetInline: 0,
   bottom: 0,
   maxHeight: size.sheetHeight,
