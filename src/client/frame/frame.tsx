@@ -63,6 +63,7 @@ export function Frame({
   const [opened, setOpened] = useState<readonly Tab[]>([]);
   if (current && !opened.includes(current)) setOpened([...opened, current]);
   const name = tab?.name() ?? otherName?.() ?? m.missing_title();
+  useKeptPlaces(current?.path ?? path, current !== undefined);
   const awaitedRef = useArrival(path, name, tab !== undefined, hasPanes, entranceRef);
 
   useEffect(() => {
@@ -142,6 +143,23 @@ export function Frame({
       </main>
     </div>
   );
+}
+
+/**
+ * One window scrolls for every page, so the place in each tab is noted, and gone back to. This
+ * belongs to the frame and not to a page: React may run the effects of a page again while it is
+ * being read, which would carry a reader back to the place that was noted last.
+ */
+function useKeptPlaces(shown: string, isTab: boolean) {
+  const places = useRef(new Map<string, number>());
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, places.current.get(shown) ?? 0);
+    if (!isTab) return;
+    const note = () => places.current.set(shown, window.scrollY);
+    addEventListener('scroll', note, { passive: true });
+    return () => removeEventListener('scroll', note);
+  }, [shown, isTab]);
 }
 
 /** A link to `path` that can be seen in the pages, such as the stub of a title. */
@@ -231,7 +249,6 @@ function Page({
       data-page
       {...(isBeside && { 'aria-labelledby': headingId(path) })}
     >
-      {!isBeside && <KeptPlace />}
       {!ownHeading && heading}
       <CatchBoundary
         getResetKey={() => `${failures} ${entries}`}
@@ -285,21 +302,4 @@ function Fault() {
       onAction={reloadPage}
     />
   );
-}
-
-/** One window scrolls for every tab, so each notes where it was and goes back there. */
-function KeptPlace() {
-  const place = useRef(0);
-
-  // Effects of a hidden tab are cleaned up, and run again when it is shown.
-  useLayoutEffect(() => {
-    window.scrollTo(0, place.current);
-    const note = () => {
-      place.current = window.scrollY;
-    };
-    addEventListener('scroll', note, { passive: true });
-    return () => removeEventListener('scroll', note);
-  }, []);
-
-  return null;
 }

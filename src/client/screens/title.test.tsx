@@ -152,6 +152,13 @@ function serve(entries: readonly Entry[], answer?: () => Response | Promise<Resp
   return fetch;
 }
 
+/** Scrolls, and waits until the page has been told of it, which is a frame later. */
+async function scrollPage(top: number) {
+  const told = new Promise((done) => addEventListener('scroll', done, { once: true }));
+  window.scrollTo(0, top);
+  await told;
+}
+
 async function open(address: string, pages?: readonly Page[]) {
   const history = createMemoryHistory({ initialEntries: [address] });
   const router = createAppRouter({ history, ...(pages && { pages }) });
@@ -353,7 +360,7 @@ test('on a phone it is a page of its own, and Back returns to the same place', a
   const { screen } = await open('/');
   const link = screen.getByRole('link', { name: 'Title 20', exact: true });
   await expect.element(link).toBeInTheDocument();
-  window.scrollTo(0, 1500);
+  await scrollPage(1500);
   await expect.poll(() => window.scrollY).toBe(1500);
 
   (link.element() as HTMLElement).click();
@@ -372,7 +379,7 @@ test('from 900px it opens beside the list, which stays where it was', async () =
   const { screen, history } = await open('/');
   const link = screen.getByRole('link', { name: 'Title 20', exact: true });
   await expect.element(link).toBeInTheDocument();
-  window.scrollTo(0, 600);
+  await scrollPage(600);
   await expect.poll(() => window.scrollY).toBe(600);
 
   (link.element() as HTMLElement).click();
@@ -723,7 +730,7 @@ test.for([
     const { screen } = await open('/');
     const link = screen.getByRole('link', { name: 'Title 20' });
     await expect.element(link).toBeInTheDocument();
-    window.scrollTo(0, 1500);
+    await scrollPage(1500);
     (link.element() as HTMLElement).focus({ preventScroll: true });
     await userEvent.keyboard('{Enter}');
     await expect.element(screen.getByRole('heading', { name: 'Title 20', level: 1 })).toHaveFocus();
