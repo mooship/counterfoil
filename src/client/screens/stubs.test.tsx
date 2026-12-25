@@ -777,7 +777,8 @@ test('nothing is asked until typing pauses, and what is shown is for what is typ
   await searchBox(screen).fill('silt');
 
   // The answer for the old words is still the only one there is, and is not shown for the new.
-  await expect.poll(names).toEqual(['Silt']);
+  // Not with `expect.poll`, which moves a faked clock on at each try.
+  while (names().join() !== 'Silt') await frame();
   vi.advanceTimersByTime(299);
   // Or a request made too soon would not have been sent yet when it is counted.
   await frame();
