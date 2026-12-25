@@ -1,5 +1,7 @@
 const word = /[\p{L}\p{N}\p{Co}\p{M}]+/gu;
 
+const ascii = /^[\p{ASCII}]*$/u;
+
 /** The marks that FTS5 leaves out wherever they stand. It keeps every other mark. */
 const ignoredMarks =
   /[\u0300-\u0304\u0306-\u030c\u030f\u0311\u031b\u0323-\u0328\u032d\u032e\u0330\u0331]/g;
@@ -11,6 +13,8 @@ const ignoredMarks =
  * was written, are folded here and not there.
  */
 export function foldWord(text: string): string {
+  // Most words, and folded quickly: a library is searched again at every letter typed.
+  if (ascii.test(text)) return text.toLowerCase();
   return text
     .normalize('NFC')
     .toLowerCase()
