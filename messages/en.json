@@ -73,6 +73,7 @@
   "refused_app_refused": "This app asked in a way that is not allowed. Start again from the app, and if that does not help, ask its maker.",
   "refused_consent_expired": "This page was open for too long, or something about the app has changed.",
   "refused_too_many_attempts": "There have been too many attempts. Wait a minute, then try again.",
+  "refused_scope_needed": "The owner has not allowed this app to do this.",
   "refused_not_found": "There is nothing at this address.",
   "refused_key_reused": "This key came with another request before, so nothing was written.",
   "refused_not_all_saved": "Not everything was saved.",

@@ -18,7 +18,7 @@ import { takeOverConsole } from '#infrastructure/log.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
-import { answerMcp } from '#mcp/answer.ts';
+import { createMcp } from '#mcp/answer.ts';
 
 declare global {
   namespace Cloudflare {
@@ -66,6 +66,7 @@ function createInstance(configuration: Configuration) {
   const { instanceName, publicOrigin, redirectUris } = configuration;
   const now = () => new Date();
   const apps = createD1ConnectedAppStore(env.DB);
+  const library = createLibraryPorts(configuration);
   const oauth = createOAuth({
     publicOrigin,
     kv: env.OAUTH_KV,
@@ -73,7 +74,7 @@ function createInstance(configuration: Configuration) {
     redirectUris,
     now,
     hash: sha256,
-    answerMcp,
+    answerMcp: createMcp(library),
   });
   return {
     instanceName,
@@ -90,7 +91,7 @@ function createInstance(configuration: Configuration) {
       newId,
       now,
     },
-    library: createLibraryPorts(configuration),
+    library,
     allowAttempt: async (key: string) => (await env.AUTH_LIMITER.limit({ key })).success,
     allowMcpRequest: async (key: string) => (await env.MCP_LIMITER.limit({ key })).success,
   };

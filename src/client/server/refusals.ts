@@ -12,6 +12,7 @@ const refusals: Record<ApiError['code'] | 'not_all_saved', () => string> = {
   app_refused: m.refused_app_refused,
   consent_expired: m.refused_consent_expired,
   too_many_attempts: m.refused_too_many_attempts,
+  scope_needed: m.refused_scope_needed,
   not_found: m.refused_not_found,
   key_reused: m.refused_key_reused,
   not_all_saved: m.refused_not_all_saved,
