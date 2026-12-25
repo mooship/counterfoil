@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { combinedSource, creditsOf } from './credits.ts';
+import { catalogueCredits, combinedSource, creditsOf } from './credits.ts';
 
 const externalIds = [
   { provider: 'imdb', externalId: 'tt9900001' },
@@ -42,4 +42,11 @@ test('credits no source for what only it has an ID for', () => {
 
 test("links to the source's front page when the title has no ID there", () => {
   expect(creditsOf({ source: 'tvmaze', externalIds: [] })[0]?.url).toBe('https://www.tvmaze.com/');
+});
+
+test('credits every catalogue with its licence and its front page', () => {
+  expect(catalogueCredits.map(({ name, licence, url }) => [name, licence, url])).toEqual([
+    ['Wikidata', 'CC0-1.0', 'https://www.wikidata.org/'],
+    ['TVmaze', 'CC-BY-SA-4.0', 'https://www.tvmaze.com/'],
+  ]);
 });

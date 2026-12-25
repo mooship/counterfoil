@@ -45,3 +45,7 @@ Workers Free allows 10 ms of CPU time for a request. This is how long the Worker
 The figures come from a profiler that looked every 0.1 ms, and any wait longer than two looks was left out. Cloudflare's computers may well be slower, so a full batch can go over 10 ms there, and one with very long reactions probably does. Nothing stands out as slow: the time goes to reading and checking records. It grows with the viewings that the titles have already, which were up to 30 each. **What a full batch takes on Cloudflare has not been measured.** Look at the CPU time of `/mcp` in the Worker's metrics after the first real batches.
 
 If Cloudflare stops a request, either all of it was saved or nothing was. Sent again with the same key, it gives the right answer in both cases. If nothing was saved and it is stopped again, the batch is too large: send it in smaller parts, each with a new key. Send it once more with the old key first, so that nothing is logged twice.
+
+## Seasons still to come
+
+`list_new_seasons` and the app's Up next screen share one use case. Both say whether a season is still to come by the day in the owner's time zone: the one chosen in Settings, or else the instance's own.

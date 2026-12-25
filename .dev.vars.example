@@ -3,7 +3,7 @@ INSTANCE_NAME="Stubs"
 PUBLIC_ORIGIN="http://localhost:5173"
 CONTACT_URL="https://example.com/contact"
 WEB_ANALYTICS="off"
-# Yours, such as "Europe/London". It decides what day it is, and is UTC if left out.
+# Yours, such as "Europe/London". It decides what day it is until you choose another in Settings, and is UTC if left out.
 TIME_ZONE="UTC"
 # Only for an app that returns to an address of its own. Claude and local tools need no entry.
 # One looks like https://app.example/callback.

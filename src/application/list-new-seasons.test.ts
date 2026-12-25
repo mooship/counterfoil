@@ -1,71 +1,51 @@
 import { expect, test } from 'vitest';
-import { titleSchema } from '#domain/title.ts';
+import { createTestLibrary } from './in-memory/use-cases.ts';
 import { listNewSeasons } from './list-new-seasons.ts';
 import type { Seasons } from './ports/seasons.ts';
 
-const at = new Date(Date.UTC(2026, 11, 24, 23, 30));
-const title = titleSchema.parse({
-  id: '01a2a558-f400-7001-8000-000000000001',
-  createdAt: at,
-  updatedAt: at,
-  kind: 'series',
-  name: 'Paper Harbour',
-  originalName: null,
-  alternativeNames: [],
-  year: 2020,
-  endYear: null,
-  runtimeMinutes: null,
-  originalLanguage: null,
-  overview: 'Private words of a catalogue',
-  imageRef: null,
-  genres: [],
-  externalIds: [],
-  source: 'tvmaze',
-  sourceLicence: null,
-  refreshedAt: null,
-});
-const season = (number: number, premieredOn: string | null) => ({
-  title,
-  season: { number, name: null, episodeCount: 8, premieredOn },
+const season = { number: 2, name: null, episodeCount: 6, premieredOn: '2027-01-01' };
+const next = { sortedBy: '2027-01-01', id: '01a2a558-f400-7001-8000-000000000001' };
+
+async function seasonsOf(premieredOn: string | null) {
+  const owned = createTestLibrary();
+  const title = await owned.addTitle({ kind: 'series' });
+  const asked: unknown[] = [];
+  const seasons: Pick<Seasons, 'listNew'> = {
+    listNew: async (filter, page) => {
+      asked.push(filter, page);
+      return { items: [{ title, colour: 3, season: { ...season, premieredOn } }], next };
+    },
+  };
+  return { owned, seasons, asked };
+}
+
+test('leaves out dropped series unless they are asked for', async () => {
+  const { owned, seasons, asked } = await seasonsOf(null);
+  const ports = { ...owned.ports, seasons };
+
+  const found = await listNewSeasons(ports, { limit: 50 });
+  await listNewSeasons(ports, { includeDropped: true, limit: 2 });
+
+  expect(asked).toEqual([
+    { includeDropped: false },
+    { limit: 50 },
+    { includeDropped: true },
+    { limit: 2 },
+  ]);
+  expect(found).toMatchObject({ items: [{ colour: 3, isDue: false }], next });
 });
 
 test.for([
-  ['UTC', true],
-  // It is the 25th there already.
   ['Pacific/Auckland', false],
-])('says which of the new seasons are still to come, by the day in %s', async ([zone, isDue]) => {
-  const asked: unknown[] = [];
-  const next = { sortedBy: '2026-12-25', id: title.id };
-  const seasons: Pick<Seasons, 'listNew'> = {
-    async listNew(filter, page) {
-      asked.push(filter, page);
-      return { items: [season(2, '2026-12-25'), season(3, null)], next };
-    },
-  };
+  ['America/Los_Angeles', true],
+])('in %s a season of 1 January is still to come: %s', async ([timeZone, isDue]) => {
+  const { owned, seasons } = await seasonsOf('2027-01-01');
+  const now = () => new Date('2026-12-31T20:00:00Z');
+  // The one chosen in the app, whatever the instance was set up with.
+  await owned.ports.preferences.save({ timeZone: timeZone as string }, now());
+  const ports = { ...owned.ports, seasons, now };
 
-  const found = await listNewSeasons(
-    { seasons, timeZone: String(zone), now: () => at },
-    { includeDropped: true, limit: 2 },
-  );
+  const found = await listNewSeasons(ports, { limit: 50 });
 
-  expect(asked).toEqual([{ includeDropped: true }, { limit: 2 }]);
-  expect(found.next).toEqual(next);
-  expect(found.items).toEqual([
-    { ...season(2, '2026-12-25'), isDue },
-    { ...season(3, null), isDue: false },
-  ]);
-});
-
-test('leaves out dropped series unless they are asked for', async () => {
-  const asked: unknown[] = [];
-  const seasons: Pick<Seasons, 'listNew'> = {
-    async listNew(filter) {
-      asked.push(filter);
-      return { items: [], next: null };
-    },
-  };
-
-  await listNewSeasons({ seasons, timeZone: 'UTC', now: () => at }, { limit: 2 });
-
-  expect(asked).toEqual([{ includeDropped: false }]);
+  expect(found.items).toMatchObject([{ isDue }]);
 });

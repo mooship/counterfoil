@@ -119,8 +119,8 @@ function linesOf({ title, stub, viewings, suggestions }: z.input<typeof output>)
       rating: viewing.rating,
       reaction: viewing.reaction,
     })),
-    ...suggestions.items.map(({ suggestionId, outcome, reason, outcomeReason }) => {
-      return { suggestionId, outcome, reason, answer: outcomeReason };
+    ...suggestions.items.map(({ suggestionId, suggestedAt, outcome, reason, outcomeReason }) => {
+      return { suggestionId, suggestedAt, outcome, reason, answer: outcomeReason };
     }),
   ];
 }

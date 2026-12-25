@@ -36,12 +36,20 @@ export const cover = style({
   inset: 0,
   zIndex: 2,
   touchAction: 'manipulation',
+  // Scrolled into sight, it keeps its ring clear of the edge.
+  scrollMarginBlock: space.xs,
   selectors: {
     '&[aria-current="page"]': {
       outline: `${size.focus} solid ${color.ink}`,
       outlineOffset: size.focus,
     },
     '&:focus-visible': { outline: `${size.focus} solid ${color.accent}` },
+  },
+  // The system's colours may not tell the mark of the open title from focus, so its line does.
+  '@media': {
+    [media.forcedColors]: {
+      selectors: { '&[aria-current="page"]:not(:focus-visible)': { outlineStyle: 'dashed' } },
+    },
   },
 });
 

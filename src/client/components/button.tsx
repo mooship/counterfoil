@@ -1,4 +1,3 @@
-import { Button as BaseButton } from '@base-ui/react/button';
 import type { MouseEvent, ReactNode } from 'react';
 import * as styles from './button.css.ts';
 
@@ -10,6 +9,11 @@ type ButtonProps = {
   /** Stops a second press, but keeps focus where it is. */
   pending?: boolean;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onPointerEnter?: () => void;
+  /** The ID of what says more, such as which of many the button is for. */
+  describedBy?: string;
 };
 
 export function Button({
@@ -18,17 +22,29 @@ export function Button({
   type = 'button',
   pending = false,
   onClick,
+  onFocus,
+  onBlur,
+  onPointerEnter,
+  describedBy,
 }: ButtonProps) {
   return (
-    <BaseButton
+    <button
       className={styles.button({ kind, pending })}
-      type={type}
-      disabled={pending}
-      focusableWhenDisabled
+      type={type === 'submit' ? 'submit' : 'button'}
+      // Not `disabled`, which would drop the focus.
+      aria-disabled={pending || undefined}
       aria-busy={pending || undefined}
-      onClick={onClick}
+      aria-describedby={describedBy}
+      onClick={(event) => {
+        // Also stops the form, which Enter in a field sends by pressing this.
+        if (pending) event.preventDefault();
+        else onClick?.(event);
+      }}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onPointerEnter={onPointerEnter}
     >
       {children}
-    </BaseButton>
+    </button>
   );
 }

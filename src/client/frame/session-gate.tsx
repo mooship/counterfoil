@@ -6,10 +6,11 @@ import { fetchWithSession, onSessionEnded } from '../server/session.ts';
 import { announceSignOut, onSignedOutElsewhere } from '../server/sign-out-channel.ts';
 import * as page from '../sign-in/page.css.ts';
 import { signOut } from '../sign-in/requests.ts';
-import { SignInPage } from '../sign-in/sign-in-page.tsx';
 import { UnreachablePage } from '../sign-in/unreachable-page.tsx';
 import { Frame } from './frame.tsx';
+import { loadSignInPage } from './load-sign-in-page.ts';
 import type { Tab } from './tabs.ts';
+import { useFetched } from './use-fetched.ts';
 
 /**
  * Sign-in stands in front of the page that was asked for, at its address, so there is no
@@ -27,6 +28,8 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
   const [hasBeenIn, setHasBeenIn] = useState(session === 'in');
   if (session === 'in' && !hasBeenIn) setHasBeenIn(true);
   useSessionWatch();
+  // Whoever is signed in does not wait for it.
+  const signInPage = useFetched(session === 'out' || session === 'ended', loadSignInPage);
 
   function enter() {
     entranceRef.current = true;
@@ -49,7 +52,11 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
         <p className={page.waiting}>{m.waiting_session()}</p>
       </main>
     ) : (
-      <UnreachablePage onRetry={() => refetch()} />
+      <UnreachablePage
+        title={m.unreachable_title()}
+        message={m.unreachable()}
+        onRetry={() => refetch()}
+      />
     );
   }
 
@@ -60,14 +67,27 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
           <Frame tabs={tabs} entries={entries} entranceRef={entranceRef} />
         </Activity>
       )}
-      {session !== 'in' && (
-        <SignInPage
-          hasEnded={session === 'ended'}
-          takesFocus={hasBeenIn}
-          onSignedIn={enter}
-          onClear={session === 'ended' ? clear : undefined}
-        />
-      )}
+      {session !== 'in' &&
+        (signInPage.value ? (
+          <signInPage.value
+            hasEnded={session === 'ended'}
+            takesFocus={hasBeenIn}
+            onSignedIn={enter}
+            onClear={session === 'ended' ? clear : undefined}
+          />
+        ) : signInPage.hasFailed ? (
+          // In its place, so that what is kept behind it stays.
+          <UnreachablePage
+            title={m.problem_title()}
+            message={m.sign_in_failed()}
+            takesFocus={hasBeenIn}
+            onRetry={signInPage.prepare}
+          />
+        ) : (
+          <main className={page.page}>
+            <p className={page.waiting}>{m.loading()}</p>
+          </main>
+        ))}
     </>
   );
 }

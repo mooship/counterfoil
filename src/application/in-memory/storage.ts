@@ -12,8 +12,10 @@ import {
   MAX_NAME_MATCHES,
 } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
+import type { PreferenceStore } from '../ports/preferences.ts';
 import type { Seasons } from '../ports/seasons.ts';
 import type { Taste } from '../ports/taste.ts';
+import { createInMemoryPreferences } from './preferences.ts';
 import { readProfile, refOf } from './profile.ts';
 import { findRepeat, save } from './save.ts';
 import { createInMemoryJobs, createInMemorySeasons } from './seasons.ts';
@@ -73,6 +75,7 @@ export function createInMemoryStorage(newId: NewId): {
   taste: Taste;
   seasons: Seasons;
   jobs: Jobs;
+  preferences: PreferenceStore;
 } {
   let state: InMemoryState = {
     records: new Map(),
@@ -232,5 +235,6 @@ export function createInMemoryStorage(newId: NewId): {
     taste,
     seasons: createInMemorySeasons(store, newId),
     jobs: createInMemoryJobs(store),
+    preferences: createInMemoryPreferences(),
   };
 }

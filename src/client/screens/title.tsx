@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { type MouseEvent, type ReactNode, useEffect, ViewTransition } from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
@@ -7,7 +7,7 @@ import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as frame from '../frame/frame.css.ts';
 import { usePageFrame } from '../frame/page-context.ts';
 import { m } from '../paraglide/messages.js';
-import { LoadFailure, stubsQuery, titleQuery } from '../server/queries.ts';
+import { type ListedStub, LoadFailure, stubsQuery, titleQuery } from '../server/queries.ts';
 import { Problem, StaleNotice, Waiting } from '../states/states.tsx';
 import { detailsOf, ratingOf, statuses } from './stub-face.ts';
 import * as styles from './title.css.ts';
@@ -24,11 +24,10 @@ type TitleScreenProps = {
 /** Everything about one title, under its ticket. */
 export function TitleScreen({ params, action }: TitleScreenProps) {
   const id = params['id'] ?? '';
-  const { headingProps } = usePageFrame();
+  const { headingProps, isBeside } = usePageFrame();
   const { data, error, isRefetchError, refetch } = useQuery(titleQuery(id));
   // What the list already knows is printed at once, so that the stub can be carried over.
-  const { data: listed } = useQuery({ ...stubsQuery, enabled: false });
-  const sketch = listed?.items.find((item) => item.title.id === id);
+  const sketch = useListed(id);
   const title = data?.title ?? sketch?.title;
   const stub = data ? data.stub : sketch?.stub;
   const isMissing = error instanceof LoadFailure && NOT_FOUND.has(error.code ?? '');
@@ -43,7 +42,7 @@ export function TitleScreen({ params, action }: TitleScreenProps) {
 
   return (
     <>
-      <Leave />
+      {!isBeside && <Leave />}
       <StaleNotice isStale={isRefetchError} onRetry={() => refetch()} />
       {title ? (
         <ViewTransition name={`stub-${id}`} share="ticket" default="none">
@@ -66,6 +65,7 @@ export function TitleScreen({ params, action }: TitleScreenProps) {
           {name}
         </h1>
       )}
+      {isBeside && <Leave />}
       {title && action && <div className={styles.action}>{action(title.name)}</div>}
       {data ? (
         <>
@@ -83,6 +83,18 @@ export function TitleScreen({ params, action }: TitleScreenProps) {
       )}
     </>
   );
+}
+
+/** A title as any list has it: the library, what is being watched, or what a search found. */
+function useListed(id: string): ListedStub | undefined {
+  // Watched, so that a library which arrives after the page does is printed from too.
+  useInfiniteQuery({ ...stubsQuery, enabled: false });
+  type Held = { pages?: { items: ListedStub[] }[]; items?: ListedStub[] };
+
+  return useQueryClient()
+    .getQueriesData<Held>({ queryKey: stubsQuery.queryKey })
+    .flatMap(([, held]) => held?.pages?.flatMap((page) => page.items) ?? held?.items ?? [])
+    .find((item) => item.title.id === id);
 }
 
 /** Back to where one came from, which on a wide screen is beside this already. */
@@ -103,7 +115,7 @@ function Leave() {
       {isBeside ? m.close_title() : m.back()}
     </Link>
   );
-  return isBeside ? <div className={styles.closeRow}>{link}</div> : link;
+  return link;
 }
 
 function Missing() {

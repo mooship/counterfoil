@@ -39,6 +39,7 @@ async function setUp(stored: Parameters<typeof createInMemoryImages>[0] = { [add
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
         },
       },
+      settings: { ...owned.ports, jobs: owned.jobs },
       images: createInMemoryImages(stored),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',

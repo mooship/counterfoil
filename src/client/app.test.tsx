@@ -2,12 +2,13 @@ import { onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { lazy, type ReactNode, useEffect, useState } from 'react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
 import './design/global.css.ts';
+import { loadSignInPage } from './frame/load-sign-in-page.ts';
 import { reloadPage } from './frame/reload.ts';
 import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
@@ -15,6 +16,7 @@ import { useSheet } from './frame/use-sheet.ts';
 import { api, ask } from './server/api.ts';
 import { createQueryClient, LoadFailure } from './server/queries.ts';
 
+vi.mock('./frame/load-sign-in-page.ts', { spy: true });
 vi.mock('./frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 afterEach(() => {
@@ -33,8 +35,23 @@ const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, 
 /** An invented title, as the library lists it. */
 function listed(end: number, name: string, over: { status?: string; rating?: number } = {}) {
   return {
-    title: { id: id(end), name, kind: 'film', year: 1998, endYear: null },
-    stub: { id: id(end + 100), status: over.status ?? 'want', rating: over.rating ?? null },
+    title: {
+      id: id(end),
+      name,
+      originalName: null,
+      alternativeNames: [],
+      genres: [],
+      kind: 'film',
+      year: 1998,
+      endYear: null,
+    },
+    stub: {
+      id: id(end + 100),
+      status: over.status ?? 'want',
+      rating: over.rating ?? null,
+      reaction: null,
+      tags: [],
+    },
     lastWatchedOn: null,
   };
 }
@@ -71,7 +88,13 @@ function serve(server: Server = {}) {
       return new Response(null, { status: 204 });
     }
     if (!state.session) return signedOut();
-    return state.library?.() ?? Response.json({ items: state.items, next: state.next });
+    if (path === '/api/preferences') return Response.json({ timeZone: 'Europe/London' });
+    // The library's stubs are no seasons and no suggestions, of which there are none here.
+    const isStubs = path === '/api/stubs/search';
+    return (
+      state.library?.() ??
+      Response.json(isStubs ? { items: state.items, next: state.next } : { items: [], next: null })
+    );
   });
   vi.stubGlobal('fetch', fetch);
   return { state, fetch };
@@ -246,6 +269,29 @@ test('a refused request leads to sign-in, and loses nothing that was typed', asy
   await expect.element(heading(screen, 'Add')).toHaveFocus();
 });
 
+test('if sign-in cannot be fetched that is said, what was typed is kept, and it can be tried again', async () => {
+  const { state } = serve();
+  usePasskey();
+  const { screen } = await open('/add', withScreen('/add', Draft));
+  await screen.getByLabelText('Note').fill('Half a thought');
+  // Every time until tried again, as strict mode asks twice.
+  vi.mocked(loadSignInPage).mockRejectedValue(new TypeError('Failed to fetch'));
+  onTestFinished(() => {
+    vi.mocked(loadSignInPage).mockRestore();
+  });
+
+  state.session = false;
+  await screen.getByRole('button', { name: 'Ask' }).click();
+
+  await expect.element(screen.getByText('The sign-in page did not load.')).toBeVisible();
+  await expect.element(heading(screen, 'This did not load')).toHaveFocus();
+  vi.mocked(loadSignInPage).mockRestore();
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
+});
+
 test('a library that was refused is asked for again after signing in', async () => {
   const { state } = serve({ items: [listed(1, 'Silt')] });
   usePasskey();
@@ -284,7 +330,10 @@ test('signing out works even if the session has already ended', async () => {
   const { state } = serve();
   const { screen } = await open('/settings');
   await expect.element(heading(screen, 'Settings')).toBeVisible();
+  // What the page asks for has arrived, or its refusal would sign out before the button does.
+  await expect.element(screen.getByText('Time zone now: Europe/London')).toBeVisible();
 
+  localStorage.setItem('layout', 'list');
   state.session = false;
   await screen.getByRole('button', { name: 'Sign out' }).click();
 
@@ -292,6 +341,8 @@ test('signing out works even if the session has already ended', async () => {
     .element(screen.getByRole('status'))
     .toHaveTextContent('Sign in with your passkey to open your library.');
   await expect.element(screen.getByRole('alert')).toBeEmptyDOMElement();
+  // The choice of grid or list goes with the rest of what the device held.
+  expect(localStorage.getItem('layout')).toBeNull();
 });
 
 test('the library shows its stubs, with status and rating in words', async () => {
@@ -302,7 +353,7 @@ test('the library shows its stubs, with status and rating in words', async () =>
   const { screen } = await open('/');
 
   await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
-  await expect.element(screen.getByText('2 titles')).toBeVisible();
+  await expect.element(screen.getByText('2 titles').first()).toBeVisible();
   await expect.element(screen.getByText('Watched', { exact: true })).toBeVisible();
   await expect.element(screen.getByText('Rated 8 out of 10')).toBeInTheDocument();
   await expect.element(screen.getByText('Film, 1998').first()).toBeVisible();
@@ -312,11 +363,22 @@ test('the library shows its stubs, with status and rating in words', async () =>
 });
 
 test('a library with more than a page says that it shows the newest', async () => {
-  serve({ items: [listed(1, 'Silt')], next: 'more' });
+  // Held back, so that the count stays as it is before the next page arrives.
+  let pages = 0;
+  serve({
+    library: () => {
+      pages += 1;
+      return pages === 1
+        ? Response.json({ items: [listed(1, 'Silt')], next: 'more' })
+        : new Promise(() => {});
+    },
+  });
 
   const { screen } = await open('/');
 
-  await expect.element(screen.getByText('The newest 1 title', { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText('The newest 1 title', { exact: true }).first())
+    .toBeVisible();
 });
 
 test('an empty library offers only what works today, and says what is coming', async () => {
@@ -909,15 +971,55 @@ test('a screen whose code could not be fetched offline says so, and offers to lo
   expect(reloadPage).toHaveBeenCalledOnce();
 });
 
-test('the code of the other tabs is fetched before it is asked for', async () => {
-  serve();
-  const load = vi.fn(async () => ({ default: () => null }));
-  const screens = tabs.map((tab) => (tab.path === '/add' ? { ...tab, load } : tab));
+/** The other three tabs, each with a watch on the fetching of its code. */
+function watchTabs() {
+  const loads = new Map(
+    ['/up-next', '/add', '/settings'].map((path) => [
+      path,
+      vi.fn(async () => ({ default: () => null })),
+    ]),
+  );
+  const screens = tabs.map((tab) => {
+    const load = loads.get(tab.path);
+    return load ? { ...tab, load } : tab;
+  });
+  const fetched = () =>
+    [...loads].filter(([, load]) => load.mock.calls.length > 0).map(([at]) => at);
+  return { screens, fetched };
+}
 
-  await open('/', screens);
+test('the code of another tab is not fetched until it is reached for, however long it takes', async () => {
+  serve({ items: [listed(1, 'Silt')] });
+  const { screens, fetched } = watchTabs();
+  // They still run by themselves, so that the library arrives as usual.
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestIdleCallback', 'cancelIdleCallback'],
+    shouldAdvanceTime: true,
+  });
+  const { screen } = await open('/', screens);
+  await expect.element(screen.getByText('Silt')).toBeVisible();
 
-  await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(fetched()).toEqual([]);
 });
+
+test.for(['pointer down', 'hover', 'focus'] as const)(
+  'the code of a tab is fetched on %s on its link',
+  async (reach) => {
+    serve();
+    const { screens, fetched } = watchTabs();
+    const { screen } = await open('/', screens);
+    await expect.element(tabLink(screen, 'Add')).toBeVisible();
+    const link = tabLink(screen, 'Add').element() as HTMLElement;
+
+    if (reach === 'hover') await userEvent.hover(link);
+    else if (reach === 'focus') link.focus();
+    else link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+
+    await expect.poll(fetched).toEqual(['/add']);
+  },
+);
 
 test('reaching the bar by keyboard leaves the page where it was', async () => {
   serve();
@@ -1013,7 +1115,7 @@ test('the theme follows the system unless one is chosen, and is kept', async () 
   serve();
   const { screen } = await open('/settings');
   const option = (name: string) => screen.getByRole('radio', { name });
-  await expect.element(option('Same as this device')).toBeChecked();
+  await expect.element(option('Automatic')).toBeChecked();
 
   await option('Dark').click();
   expect(document.documentElement.dataset['theme']).toBe('dark');
@@ -1023,7 +1125,7 @@ test('the theme follows the system unless one is chosen, and is kept', async () 
   await loadThemeScript();
   expect(document.documentElement.dataset['theme']).toBe('dark');
 
-  await option('Same as this device').click();
+  await option('Automatic').click();
   expect(document.documentElement.dataset['theme']).toBeUndefined();
   await loadThemeScript();
   expect(document.documentElement.dataset['theme']).toBeUndefined();
@@ -1093,6 +1195,7 @@ test.for(['light', 'dark'] as const)(
     for (const name of ['Up next', 'Add', 'Settings']) {
       await goTo(screen, name);
       await expect.element(heading(screen, name)).toHaveFocus();
+      await expect.poll(() => document.body.textContent).not.toContain('Loading');
       expect(await problems()).toEqual([]);
     }
     state.session = false;

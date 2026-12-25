@@ -21,20 +21,25 @@ export const frame = style({
   },
 });
 
-/** Before the page in the document, and below it on a phone. */
-export const nav = style({
+/** The tabs and what was last saved: before the page in the document, and below it on a phone. */
+export const foot = style({
   order: 1,
   position: 'sticky',
   bottom: 0,
   zIndex: 1,
+  // Each then has its own place beside the page.
+  '@media': { [media.wide]: { display: 'contents' } },
+});
+
+export const nav = style({
   backgroundColor: color.surface,
   paddingBottom: 'env(safe-area-inset-bottom)',
   paddingInline: 'env(safe-area-inset-left) env(safe-area-inset-right)',
   '@media': {
     [media.wide]: {
-      order: 0,
+      position: 'sticky',
       top: 0,
-      bottom: 'auto',
+      zIndex: 1,
       alignSelf: 'stretch',
       height: size.screen,
       overflowY: 'auto',
@@ -203,6 +208,29 @@ export const link = style({
   minHeight: size.target,
   color: color.accent,
 });
+
+/** The way back from a page that belongs to a tab, as an installed app has no button for it. */
+export const above = style([
+  link,
+  {
+    gap: space.xs,
+    marginBlockEnd: `calc(-1 * ${space.sm})`,
+    textDecoration: 'none',
+    fontWeight: font.weightStrong,
+    selectors: {
+      '&::before': {
+        content: '',
+        width: space.xs,
+        height: space.xs,
+        marginInlineStart: size.border,
+        borderStyle: 'solid',
+        borderWidth: `0 0 ${size.focus} ${size.focus}`,
+        borderColor: 'currentColor',
+        transform: 'rotate(45deg) scale(0.8)',
+      },
+    },
+  },
+]);
 
 // Keeps what has focus in the page from hiding behind the bar. Not set as padding on the
 // window, which would also scroll the page to reach the bar itself.

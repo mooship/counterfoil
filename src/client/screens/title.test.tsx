@@ -51,6 +51,8 @@ function entry(end: number, over: Over = {}) {
       kind,
       name,
       originalName: 'Baie des Lanternes',
+      alternativeNames: [] as string[],
+      originalLanguage: null,
       year: 2013,
       endYear: 2015,
       runtimeMinutes: 48,
@@ -136,6 +138,7 @@ const listedFrom = ({ title, stub }: Entry) => ({
 function serve(entries: readonly Entry[], answer?: () => Response | Promise<Response>) {
   const fetch = vi.fn(async (path: string) => {
     if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') {
       return Response.json({ items: entries.map(listedFrom), next: null });
     }
@@ -166,6 +169,12 @@ async function open(address: string, pages?: readonly Page[]) {
   const screen = await render(<App router={router} queryClient={queryClient} />);
   return { screen, history, queryClient };
 }
+
+/**
+ * What is near the screen has been drawn, and is no longer only taken to be some height, so
+ * that it can be tapped and a place among it can be kept.
+ */
+const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
 const phone = () => page.viewport(430, 800);
 const wide = () => page.viewport(1200, 800);
@@ -332,6 +341,7 @@ test('each stub in the list is one link, and can be tapped anywhere', async () =
 
   const stubs = screen.getByRole('main').getByRole('link');
   expect(stubs.elements()).toHaveLength(2);
+  await drawn();
   for (const article of document.querySelectorAll('article')) {
     const link = article.querySelector('a');
     const { left, right, top, bottom } = article.getBoundingClientRect();
@@ -360,8 +370,11 @@ test('on a phone it is a page of its own, and Back returns to the same place', a
   const { screen } = await open('/');
   const link = screen.getByRole('link', { name: 'Title 20', exact: true });
   await expect.element(link).toBeInTheDocument();
+  await drawn();
   await scrollPage(1500);
-  await expect.poll(() => window.scrollY).toBe(1500);
+  await drawn();
+  // Where the reader is, which the browser may have nudged while drawing what is above.
+  const place = window.scrollY;
 
   (link.element() as HTMLElement).click();
 
@@ -370,7 +383,7 @@ test('on a phone it is a page of its own, and Back returns to the same place', a
   await expect.element(screen.getByRole('heading', { name: 'Stubs' })).not.toBeInTheDocument();
   await screen.getByRole('link', { name: 'Back' }).click();
 
-  await expect.poll(() => window.scrollY).toBe(1500);
+  await expect.poll(() => window.scrollY).toBe(place);
 });
 
 test('from 900px it opens beside the list, which stays where it was', async () => {
@@ -379,7 +392,9 @@ test('from 900px it opens beside the list, which stays where it was', async () =
   const { screen, history } = await open('/');
   const link = screen.getByRole('link', { name: 'Title 20', exact: true });
   await expect.element(link).toBeInTheDocument();
+  await drawn();
   await scrollPage(600);
+  await drawn();
   await expect.poll(() => window.scrollY).toBe(600);
 
   (link.element() as HTMLElement).click();
@@ -387,7 +402,7 @@ test('from 900px it opens beside the list, which stays where it was', async () =
   const heading = screen.getByRole('heading', { level: 1, name: 'Title 20' });
   await expect.element(heading).toHaveFocus();
   await expect.element(screen.getByRole('heading', { level: 1, name: 'Stubs' })).toBeVisible();
-  expect(window.scrollY).toBe(600);
+  await expect.poll(() => window.scrollY).toBe(600);
   await expect.element(link).toHaveAttribute('aria-current', 'page');
   const list = link.element().getBoundingClientRect();
   const beside = heading.element().getBoundingClientRect();
@@ -731,12 +746,14 @@ test.for([
     const link = screen.getByRole('link', { name: 'Title 20' });
     await expect.element(link).toBeInTheDocument();
     await scrollPage(1500);
+    await drawn();
+    const left = window.scrollY;
     (link.element() as HTMLElement).focus({ preventScroll: true });
     await userEvent.keyboard('{Enter}');
     await expect.element(screen.getByRole('heading', { name: 'Title 20', level: 1 })).toHaveFocus();
 
     // A phone's list was out of sight, and a wide screen's is as it stands.
-    const before = way === 'Back' ? 1500 : window.scrollY;
+    const before = way === 'Back' ? left : window.scrollY;
     await screen.getByRole('link', { name: way }).click();
 
     await expect.element(screen.getByRole('link', { name: 'Title 20' })).toHaveFocus();
@@ -812,7 +829,7 @@ test.for([
         const name = screen.getByRole('link', { name: 'Lantern Bay' });
         await expect.element(name).toBeVisible();
         const article = name.element().closest('article') as HTMLElement;
-        const heading = article.querySelector('h2') as HTMLElement;
+        const heading = article.querySelector('h2, h3') as HTMLElement;
         // One word to a line at the least, and no word cut in two.
         const lines =
           heading.offsetHeight / Number.parseFloat(getComputedStyle(heading).lineHeight);
@@ -830,25 +847,34 @@ test('stubs side by side are as tall as one another', async () => {
   const { screen } = await open('/');
   await expect.element(screen.getByRole('link', { name: 'Silt' })).toBeVisible();
 
-  const [one, other] = [...document.querySelectorAll('article')].map(
-    (article) => article.getBoundingClientRect().height,
-  );
-  expect(other).toBe(one);
+  // Until a row is drawn, it is only taken to be some height.
+  await expect
+    .poll(() => {
+      const [one, other] = [...document.querySelectorAll('article')].map(
+        (article) => article.getBoundingClientRect().height,
+      );
+      return Math.round((other ?? 0) - (one ?? 0));
+    })
+    .toBe(0);
 });
 
-test.for([900, 1440])('at %ipx the two tickets start on one line', async (width) => {
-  await page.viewport(width, 800);
-  serve([entry(1)]);
-  const { screen } = await open(`/titles/${id(1)}`);
-  await expect.element(screen.getByRole('link', { name: 'Lantern Bay' })).toBeVisible();
-  await document.fonts.ready;
+test.for([900, 1440])(
+  'at %ipx the ticket of the pane starts on the line of the list’s heading',
+  async (width) => {
+    await page.viewport(width, 800);
+    serve([entry(1)]);
+    const { screen } = await open(`/titles/${id(1)}`);
+    await expect.element(screen.getByRole('link', { name: 'Lantern Bay' })).toBeVisible();
+    await document.fonts.ready;
+    const top = (element: Element) => element.getBoundingClientRect().top;
+    const listed = screen.getByRole('heading', { name: 'Stubs', level: 1 }).element();
+    const opened = screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }).element();
 
-  const tops = [...document.querySelectorAll('article')].map(
-    (article) => article.getBoundingClientRect().top,
-  );
-  expect(tops).toHaveLength(2);
-  expect(Math.abs((tops[0] ?? 0) - (tops[1] ?? 0))).toBeLessThanOrEqual(1);
-});
+    expect(Math.abs(top(opened.closest('article') as Element) - top(listed))).toBeLessThanOrEqual(
+      1,
+    );
+  },
+);
 
 test('the pane is a region named by the title, and the list has a way to skip to it', async () => {
   await wide();

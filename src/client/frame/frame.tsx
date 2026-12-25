@@ -6,7 +6,6 @@ import {
   type RefObject,
   Suspense,
   useDeferredValue,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -18,11 +17,16 @@ import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
+import { keepClearOfStrip } from './keep-clear.ts';
 import { ListTabContext, PageFrameContext, ShownPathContext } from './page-context.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
+import { type Saved, SavedContext, SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
 import { useHasPanes } from './use-is-wide.ts';
+
+/** A failure here is met, and said, when the tab is opened. */
+const fetchCodeOf = (tab: Tab) => void tab.load?.().catch(() => {});
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -59,38 +63,44 @@ export function Frame({
   const list = fallback ? tabs.find((each) => each.path === (from ?? fallback)) : undefined;
   const beside = hasPanes ? list : undefined;
   const current = tab ?? beside;
+  const above = tabs.find((each) => each.path === route?.options.staticData?.under);
   // A tab is made when it is first opened, and then kept.
   const [opened, setOpened] = useState<readonly Tab[]>([]);
   if (current && !opened.includes(current)) setOpened([...opened, current]);
   const name = tab?.name() ?? otherName?.() ?? m.missing_title();
   useKeptPlaces(current?.path ?? path, current !== undefined);
   const awaitedRef = useArrival(path, name, tab !== undefined, hasPanes, entranceRef);
-
-  useEffect(() => {
-    // A failure here is met, and said, when the tab is opened.
-    for (const each of tabs) each.load?.().catch(() => {});
-  }, [tabs]);
+  const [saved, setSaved] = useState<(Saved & { number: number }) | null>(null);
+  const say = (next: Saved) => setSaved((last) => ({ ...next, number: (last?.number ?? 0) + 1 }));
 
   return (
     <div className={styles.frame}>
-      <nav className={styles.nav} aria-label={m.tabs_label()}>
-        <p className={styles.wordmark}>{m.app_name()}</p>
-        <ul className={styles.tabs}>
-          {tabs.map((each) => (
-            <li key={each.path}>
-              <Link
-                to={each.path}
-                className={styles.tab}
-                activeOptions={{ exact: true }}
-                // Marked, though not the page: what is open was opened from it.
-                {...(!tab && each === list && { 'aria-current': 'true' })}
-              >
-                {each.name()}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {/* What is at the foot of a phone, before the page so that it is soon got to. */}
+      <div ref={keepClearOfStrip} className={styles.foot}>
+        <SavedMessage saved={saved} onDone={() => setSaved(null)} />
+        <nav className={styles.nav} aria-label={m.tabs_label()}>
+          <p className={styles.wordmark}>{m.app_name()}</p>
+          <ul className={styles.tabs}>
+            {tabs.map((each) => (
+              <li key={each.path}>
+                <Link
+                  to={each.path}
+                  className={styles.tab}
+                  activeOptions={{ exact: true }}
+                  // Its code is fetched once it is reached for, and not before.
+                  onPointerDown={() => fetchCodeOf(each)}
+                  onPointerEnter={() => fetchCodeOf(each)}
+                  onFocus={() => fetchCodeOf(each)}
+                  // Marked, though not the page: what is open was opened from it, or is under it.
+                  {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
+                >
+                  {each.name()}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
       <main className={beside ? styles.split : styles.main}>
         <OfflineNotice />
         {beside && (
@@ -105,41 +115,44 @@ export function Frame({
             {m.skip_to_title()}
           </a>
         )}
-        <ShownPathContext value={path}>
-          {opened.map((each) => (
-            <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
-              <ViewTransition default="none" enter="auto" exit="auto">
-                <Page path={each.path} name={each.name()} entries={entries}>
-                  <ListTabContext value={each.path}>
-                    <each.Screen />
-                  </ListTabContext>
-                </Page>
-              </ViewTransition>
-            </Activity>
-          ))}
-          {!tab && (
-            <Page
-              key={path}
-              path={path}
-              name={name}
-              entries={entries}
-              isBeside={beside !== undefined}
-              awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
-            >
-              {Other ? (
-                <Other params={match?.params as Record<string, string>} />
-              ) : (
-                <div className={styles.ticket}>
-                  <BlankStub>
-                    <Link to="/" className={styles.link}>
-                      {m.missing_back()}
-                    </Link>
-                  </BlankStub>
-                </div>
-              )}
-            </Page>
-          )}
-        </ShownPathContext>
+        <SavedContext value={say}>
+          <ShownPathContext value={path}>
+            {opened.map((each) => (
+              <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
+                <ViewTransition default="none" enter="auto" exit="auto">
+                  <Page path={each.path} name={each.name()} entries={entries}>
+                    <ListTabContext value={each.path}>
+                      <each.Screen />
+                    </ListTabContext>
+                  </Page>
+                </ViewTransition>
+              </Activity>
+            ))}
+            {!tab && (
+              <Page
+                key={path}
+                path={path}
+                name={name}
+                above={above}
+                entries={entries}
+                isBeside={beside !== undefined}
+                awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
+              >
+                {Other ? (
+                  <Other params={match?.params as Record<string, string>} />
+                ) : (
+                  <div className={styles.ticket}>
+                    <BlankStub>
+                      <Link to="/" className={styles.link}>
+                        {m.missing_back()}
+                      </Link>
+                    </BlankStub>
+                  </div>
+                )}
+              </Page>
+            )}
+          </ShownPathContext>
+        </SavedContext>
       </main>
     </div>
   );
@@ -204,6 +217,7 @@ function useArrival(
 function Page({
   path,
   name,
+  above,
   entries,
   isBeside = false,
   awaitedRef,
@@ -211,6 +225,8 @@ function Page({
 }: {
   path: string;
   name: string;
+  /** The tab that the page is under. */
+  above?: Tab | undefined;
   entries: number;
   isBeside?: boolean;
   /** Given for a page that draws its own heading. */
@@ -249,6 +265,11 @@ function Page({
       data-page
       {...(isBeside && { 'aria-labelledby': headingId(path) })}
     >
+      {above && (
+        <Link to={above.path} className={styles.above}>
+          {m.back_to({ page: above.name() })}
+        </Link>
+      )}
       {!ownHeading && heading}
       <CatchBoundary
         getResetKey={() => `${failures} ${entries}`}

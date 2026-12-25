@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
@@ -33,11 +33,15 @@ afterEach(() => {
 function otherWords(): string[] {
   const found: string[] = [];
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  // Words that may break part way are several texts in one box, and are read as the one they are.
+  const read = new Set<Element>();
   while (texts.nextNode()) {
-    const text = texts.currentNode.textContent?.trim();
-    if (text && !text.startsWith('[') && texts.currentNode.parentElement?.checkVisibility()) {
-      found.push(text);
-    }
+    const box = texts.currentNode.parentElement;
+    if (!box || read.has(box)) continue;
+    const isBroken = box.querySelector(':scope > wbr') !== null;
+    if (isBroken) read.add(box);
+    const text = (isBroken ? box : texts.currentNode).textContent?.trim();
+    if (text && !text.startsWith('[') && box.checkVisibility()) found.push(text);
   }
   for (const labelled of document.querySelectorAll('[aria-label]')) {
     const label = labelled.getAttribute('aria-label') ?? '';
@@ -54,16 +58,127 @@ async function fits(expectedOthers: string[] = []) {
 
 const items = [
   {
-    title: { id: 'one', name: 'Silt', kind: 'series', year: 2019, endYear: 2024 },
-    stub: { id: 'two', status: 'watched', rating: 8 },
+    title: {
+      id: 'one',
+      name: 'Silt',
+      originalName: null,
+      alternativeNames: [],
+      genres: [],
+      kind: 'series',
+      year: 2019,
+      endYear: 2024,
+    },
+    stub: { id: 'two', status: 'watched', rating: 8, reaction: null, tags: [] },
     lastWatchedOn: null,
   },
 ];
 
+const at = '2026-12-20T18:30:00.000Z';
+const spokenTime = expect.any(String);
+
+/** What Settings shows, all of it invented. */
+const settingsAnswers: Record<string, object> = {
+  '/api/preferences': { timeZone: 'UTC' },
+  '/api/about': {
+    version: '0.0.0',
+    sources: [
+      {
+        source: 'tvmaze',
+        name: 'TVmaze',
+        licence: 'CC-BY-SA-4.0',
+        licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+        url: 'https://www.tvmaze.com/',
+      },
+    ],
+    jobs: [
+      {
+        name: 'season_refresh',
+        startedAt: at,
+        finishedAt: at,
+        done: 12,
+        failed: 1,
+        errorCode: 'internal',
+      },
+    ],
+  },
+  '/api/connected-apps': {
+    connectedApps: [
+      {
+        id: 'app',
+        clientName: 'Example assistant',
+        redirectHost: 'claude.ai',
+        scopes: ['library:read', 'library:write'],
+        connectedAt: at,
+        lastUsedAt: null,
+        expiresAt: at,
+      },
+    ],
+  },
+  '/api/passkeys': {
+    passkeys: [{ id: 'phone', name: 'Phone', createdAt: at, lastUsedAt: at }],
+  },
+  '/api/sessions': {
+    sessions: [
+      {
+        id: 'here',
+        passkeyId: 'phone',
+        createdAt: at,
+        lastUsedAt: at,
+        expiresAt: at,
+        isCurrent: true,
+      },
+    ],
+  },
+  '/api/taste-rules': {
+    items: [
+      {
+        id: 'rule',
+        kind: 'avoid',
+        text: 'no heists',
+        active: true,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ],
+    next: null,
+  },
+  '/api/changes': {
+    items: [
+      {
+        id: 'change',
+        writeId: 'write',
+        actor: 'assistant',
+        clientId: 'app',
+        clientName: 'Example assistant',
+        operation: 'update_stub',
+        entity: 'stub',
+        entityId: 'two',
+        before: null,
+        after: {
+          status: 'watched',
+          rating: 8,
+          reaction: 'Slow.',
+          whereWatched: 'A sofa',
+          tags: ['calm'],
+          colour: null,
+        },
+        createdAt: at,
+        undoneAt: null,
+        title: { titleId: 'one', name: 'Silt', kind: 'series', year: 2019 },
+      },
+    ],
+    next: null,
+  },
+};
+
 async function open(address: string, { session = true, library = items } = {}) {
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/api/sessions') return new Response(null, { status: session ? 200 : 401 });
-    return Response.json({ items: library, next: null });
+    if (path === '/api/sessions' && !session) return new Response(null, { status: 401 });
+    const answer = settingsAnswers[path.split('?')[0] ?? ''];
+    if (answer) return Response.json(answer);
+    // There are no seasons and no suggestions, which the stubs are not.
+    const isStubs = path === '/api/stubs/search';
+    return Response.json({ items: isStubs ? library : [], next: null });
   });
   const history = createMemoryHistory({ initialEntries: [address] });
   return render(<App router={createAppRouter({ history })} queryClient={createQueryClient()} />);
@@ -91,8 +206,46 @@ test('longer words fit a small phone on every screen', async () => {
     await screen.unmount();
   }
 
+  for (const [address, others] of [
+    // Once among those that are on, and once among those that are off.
+    ['/settings/taste-rules', ['no heists', 'no heists']],
+    ['/settings/activity', [spokenTime, 'Silt']],
+    ['/settings/apps', ['\u2068“Example assistant”\u2069', `${location.origin}/mcp`]],
+    ['/settings/passkeys', ['Phone']],
+    ['/settings/about', ['TVmaze', 'www.tvmaze.com']],
+  ] as const) {
+    screen = await open(address);
+    await expect
+      .element(screen.getByRole('main').getByRole('heading', { level: 2 }).first())
+      .toBeVisible();
+    await fits([...others]);
+    await screen.unmount();
+  }
+
   screen = await open('/', { session: false });
   await expect.element(screen.getByRole('button')).toBeVisible();
+  await fits();
+});
+
+test('longer words fit a small phone when searching and filtering', async () => {
+  await page.viewport(320, 640);
+  const screen = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+
+  await screen.getByRole('button').first().click();
+  const sheet = screen.getByRole('dialog');
+  await expect.element(sheet).toBeVisible();
+  await sheet.getByRole('checkbox').first().click();
+  const popup = sheet.element();
+  expect(popup.scrollWidth).toBeLessThanOrEqual(popup.clientWidth);
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => screen.getByRole('dialog').elements()).toEqual([]);
+  // A chip for what was chosen, and nothing that fits it.
+  await expect.poll(() => document.querySelectorAll('article')).toHaveLength(0);
+  await fits();
+
+  await screen.getByRole('radio').nth(1).click();
+  await screen.getByRole('searchbox').fill('zzz');
   await fits();
 });
 
@@ -125,7 +278,9 @@ test('longer words fit a small phone when something is wrong', async () => {
   await expect.element(stale.getByRole('button')).toBeVisible();
   await fits(['Silt', '8']);
   onlineManager.setOnline(false);
-  await expect.poll(() => stale.getByRole('button').elements()).toEqual([]);
+  await expect
+    .poll(() => stale.getByRole('button', { name: m.try_again() }).elements())
+    .toEqual([]);
   await fits(['Silt', '8']);
   onlineManager.setOnline(true);
   await stale.unmount();
@@ -244,4 +399,34 @@ test('longer words fit a small phone on a title and its absence', async () => {
   const missing = await render(at('/titles/none'));
   await expect.element(missing.getByRole('heading', { level: 1 })).toBeVisible();
   await fits();
+});
+
+test('longer words fit a small phone on what is up next', async () => {
+  await page.viewport(320, 640);
+  const title = { id: 'one', name: 'Silt', kind: 'film', year: 2019, endYear: null };
+  const answers: Record<string, object> = {
+    '/api/new-seasons/search': {
+      title,
+      season: { number: 2, premieredOn: null },
+      isDue: false,
+    },
+    '/api/stubs/search': { title, stub: { id: 'two', status: 'want', rating: null } },
+    '/api/suggestions/open': { title, suggestion: { id: 's', reason: 'Sea' } },
+  };
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path === '/api/sessions') return new Response(null, { status: 200 });
+    return Response.json({ items: [answers[path.split('?')[0] ?? '']], next: null });
+  });
+  const history = createMemoryHistory({ initialEntries: ['/up-next'] });
+  const screen = await render(
+    <App router={createAppRouter({ history })} queryClient={createQueryClient()} />,
+  );
+  await expect.element(screen.getByText('Sea')).toBeVisible();
+  await expect.poll(() => document.querySelectorAll('article')).toHaveLength(3);
+  await fits(['Silt', 'Silt', 'Silt', 'Sea']);
+
+  await screen.getByRole('listitem').getByRole('button').nth(1).click();
+  const sheet = screen.getByRole('dialog');
+  await expect.element(sheet).toBeVisible();
+  expect(sheet.element().scrollWidth).toBeLessThanOrEqual(sheet.element().clientWidth);
 });
