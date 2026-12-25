@@ -91,6 +91,10 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 - A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
 - Leaving it returns focus to the link that opened it, without moving the list.
 
+## Saved, with Undo
+
+A change made in the app is sent with `useWrite`, which gives it a key and reads the library again, and is said with `useSaved`: a strip torn along its top, at the foot of the screen, with Undo. It is announced without taking the focus, stays for 15 seconds, and longer while it holds the focus or the pointer.
+
 ## The title page
 
 The ticket first, at its larger size, then what is the owner's: the poster to know it by, the reaction marked in the ticket's colour, and the tags. Then the viewings, seasons, suggestions and what the catalogue says, parted by dashed rules. Sources come last, each with its licence.

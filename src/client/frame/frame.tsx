@@ -21,6 +21,7 @@ import * as styles from './frame.css.ts';
 import { ListTabContext, PageFrameContext, ShownPathContext } from './page-context.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
+import { type Saved, SavedContext, SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
 import { useHasPanes } from './use-is-wide.ts';
 
@@ -65,6 +66,8 @@ export function Frame({
   const name = tab?.name() ?? otherName?.() ?? m.missing_title();
   useKeptPlaces(current?.path ?? path, current !== undefined);
   const awaitedRef = useArrival(path, name, tab !== undefined, hasPanes, entranceRef);
+  const [saved, setSaved] = useState<(Saved & { number: number }) | null>(null);
+  const say = (next: Saved) => setSaved((last) => ({ ...next, number: (last?.number ?? 0) + 1 }));
 
   useEffect(() => {
     // A failure here is met, and said, when the tab is opened.
@@ -73,24 +76,28 @@ export function Frame({
 
   return (
     <div className={styles.frame}>
-      <nav className={styles.nav} aria-label={m.tabs_label()}>
-        <p className={styles.wordmark}>{m.app_name()}</p>
-        <ul className={styles.tabs}>
-          {tabs.map((each) => (
-            <li key={each.path}>
-              <Link
-                to={each.path}
-                className={styles.tab}
-                activeOptions={{ exact: true }}
-                // Marked, though not the page: what is open was opened from it.
-                {...(!tab && each === list && { 'aria-current': 'true' })}
-              >
-                {each.name()}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {/* What is at the foot of a phone, before the page so that it is soon got to. */}
+      <div className={styles.foot}>
+        <SavedMessage saved={saved} onDone={() => setSaved(null)} />
+        <nav className={styles.nav} aria-label={m.tabs_label()}>
+          <p className={styles.wordmark}>{m.app_name()}</p>
+          <ul className={styles.tabs}>
+            {tabs.map((each) => (
+              <li key={each.path}>
+                <Link
+                  to={each.path}
+                  className={styles.tab}
+                  activeOptions={{ exact: true }}
+                  // Marked, though not the page: what is open was opened from it.
+                  {...(!tab && each === list && { 'aria-current': 'true' })}
+                >
+                  {each.name()}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
       <main className={beside ? styles.split : styles.main}>
         <OfflineNotice />
         {beside && (
@@ -105,41 +112,43 @@ export function Frame({
             {m.skip_to_title()}
           </a>
         )}
-        <ShownPathContext value={path}>
-          {opened.map((each) => (
-            <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
-              <ViewTransition default="none" enter="auto" exit="auto">
-                <Page path={each.path} name={each.name()} entries={entries}>
-                  <ListTabContext value={each.path}>
-                    <each.Screen />
-                  </ListTabContext>
-                </Page>
-              </ViewTransition>
-            </Activity>
-          ))}
-          {!tab && (
-            <Page
-              key={path}
-              path={path}
-              name={name}
-              entries={entries}
-              isBeside={beside !== undefined}
-              awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
-            >
-              {Other ? (
-                <Other params={match?.params as Record<string, string>} />
-              ) : (
-                <div className={styles.ticket}>
-                  <BlankStub>
-                    <Link to="/" className={styles.link}>
-                      {m.missing_back()}
-                    </Link>
-                  </BlankStub>
-                </div>
-              )}
-            </Page>
-          )}
-        </ShownPathContext>
+        <SavedContext value={say}>
+          <ShownPathContext value={path}>
+            {opened.map((each) => (
+              <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
+                <ViewTransition default="none" enter="auto" exit="auto">
+                  <Page path={each.path} name={each.name()} entries={entries}>
+                    <ListTabContext value={each.path}>
+                      <each.Screen />
+                    </ListTabContext>
+                  </Page>
+                </ViewTransition>
+              </Activity>
+            ))}
+            {!tab && (
+              <Page
+                key={path}
+                path={path}
+                name={name}
+                entries={entries}
+                isBeside={beside !== undefined}
+                awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
+              >
+                {Other ? (
+                  <Other params={match?.params as Record<string, string>} />
+                ) : (
+                  <div className={styles.ticket}>
+                    <BlankStub>
+                      <Link to="/" className={styles.link}>
+                        {m.missing_back()}
+                      </Link>
+                    </BlankStub>
+                  </div>
+                )}
+              </Page>
+            )}
+          </ShownPathContext>
+        </SavedContext>
       </main>
     </div>
   );

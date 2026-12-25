@@ -247,6 +247,15 @@
   "add_title": "Coming soon",
   "add_empty": "You will be able to add titles here and through Claude. We are still building both.",
 
+  "saved_label": "Last change",
+  "undo": "Undo",
+  "undoing": "Undoing.",
+  "undone": "Undone",
+  "refused_conflict": "The library has changed, so nothing was saved. Look at how it is now, then try again.",
+  "refused_change_not_found": "This change is not there any more.",
+  "refused_already_undone": "This was undone already, so nothing was changed.",
+  "refused_newer_change": "Nothing was undone, because something newer depends on it.",
+
   "theme_label": "Theme",
   "theme_system": "Same as this device",
   "theme_light": "Light",
