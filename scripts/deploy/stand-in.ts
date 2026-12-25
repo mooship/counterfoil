@@ -67,7 +67,7 @@ type Options = {
   worker: string;
   origin: string;
   /** The IDs of what exists in the account. */
-  resources: readonly string[];
+  resources: string[];
 };
 
 /**
@@ -372,6 +372,7 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
           id,
           number,
           ...(message && { annotations: { 'workers/message': message } }),
+          resources: { bindings: version.upload.bindings },
         });
       }
       const answer = answers[`${request.method} ${path}`];

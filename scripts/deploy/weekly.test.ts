@@ -4,6 +4,7 @@ import { backedUp, leftOut, readBackup, readLibraryRows } from './backup.ts';
 import { createCloudflare } from './cloudflare.ts';
 import { changeOneRow, openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
 import { restore } from './restore.ts';
+import { Refusal } from './stand-in.ts';
 
 // Each backup starts a database of its own, which takes seconds on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -61,6 +62,8 @@ test('it only reads the database, and asks for nothing but that and the storage'
   const paths = [
     `POST /d1/database/${secrets.D1_DATABASE_ID}/query`,
     `GET /d1/database/${secrets.D1_DATABASE_ID}/time_travel/bookmark`,
+    'GET /workers/scripts/counterfoil/deployments?per_page=20',
+    'GET /workers/scripts/counterfoil/versions/00000000-0000-4000-8000-000000000001',
   ];
   const storage = `/storage/kv/namespaces/${secrets.BACKUPS_KV_ID}/`;
   expect(
@@ -88,6 +91,8 @@ test('the owner restores a weekly backup into an empty database, and it is the s
       print: (line) => printed.push(line),
     });
 
+  // One that did not pass is not offered.
+  target.kv.set('weekly/2026-12-25T02-37-00.000Z-abc1234/manifest', '{}');
   await restoreNamed();
   expect(printed).toEqual([expect.stringMatching(/^weekly\/2026-12-24T/)]);
   await restoreNamed(printed[0]);
@@ -157,11 +162,34 @@ test('nothing old is removed until the new one was read back and is right', asyn
   expect(await world.backUpWeekly()).toEqual({ ok: false });
   expect(said()).toContain('A part of the backup has changed');
   expect(left(earlier)).toEqual(earlier);
+  // Whole, but never said to be right.
+  const added = [...world.kv.keys()].filter((key) => key.startsWith('weekly/2026-12-'));
+  expect(added).toContainEqual(expect.stringMatching(/\/manifest$/));
+  expect(added).not.toContainEqual(expect.stringMatching(/\/checked$/));
 
   world.faults.changeStored = (_, value) => value;
   world.faults.storePart = (key) => key.endsWith('/manifest');
   expect(await world.backUpWeekly()).toEqual({ ok: false });
   expect(left(earlier)).toEqual(earlier);
+});
+
+test('a table that cannot be read does not pass for an empty one', async () => {
+  world.faults.duringRead = async (sql) => {
+    if (sql.includes('FROM "viewings"')) throw new Refusal(400, 7500, 'Not possible');
+  };
+
+  expect(await world.backUpWeekly()).toEqual({ ok: false });
+  expect(said()).toContain('Cloudflare refused to read the database (400). Not possible [7500]');
+  expect(whole('weekly')).toEqual([]);
+});
+
+test('a database that the live version does not use is not copied', async () => {
+  const another = '99999999-4b5a-4978-8695-a4b3c2d1e0f9';
+  world.addDatabase(another);
+
+  expect(await world.backUpWeekly({ D1_DATABASE_ID: another })).toEqual({ ok: false });
+  expect(said()).toContain('D1_DATABASE_ID is not the database that the live version uses');
+  expect(whole('weekly')).toEqual([]);
 });
 
 test('those that were never found to be right cannot push out one that was', async () => {
@@ -245,7 +273,10 @@ test('each deployment says how old the newest weekly backup is, and warns if tha
   expect(await deploy()).toMatch(/^Days since the newest weekly backup: 7\.$/m);
   expect(said()).not.toContain('::warning::');
 
-  world.pass(2 * week);
+  world.pass(week / 7);
+  expect(await deploy()).toContain('::warning::Days since the newest weekly backup: 8.');
+
+  world.pass((13 * week) / 7);
   expect(await deploy()).toContain('::warning::Days since the newest weekly backup: 21.');
 
   // One that was never found to be right does not count.

@@ -110,7 +110,8 @@ async function readTable(query: Query, table: string): Promise<string[]> {
       last ? key.map(({ name }) => last?.[name]) : [],
     );
     lines.push(...page.map((row) => JSON.stringify([table, row])));
-    last = page.length === ROWS_PER_PAGE ? page.at(-1) : undefined;
+    // A short page may only be all that the database would give at once. An empty one is the end.
+    last = page.at(-1);
   } while (last);
   return lines;
 }
@@ -126,7 +127,8 @@ async function readOnce(query: Query): Promise<string[]> {
   }
   const lines: string[] = [];
   for (const table of backedUp.filter((name) => present.includes(name))) {
-    lines.push(...(await readTable(query, table)));
+    // One at a time, because a function takes only so many parameters.
+    for (const line of await readTable(query, table)) lines.push(line);
   }
   return lines;
 }
@@ -299,13 +301,18 @@ export const removeOldBackups = (storage: Storage): Promise<void> =>
 const checkedOnly = (whole: readonly string[], keys: readonly string[]) =>
   whole.filter((name) => keys.includes(checkedKey(name)));
 
+/** The weekly ones that are known to be right, the oldest first. */
+export async function listCheckedWeekly(storage: Storage): Promise<string[]> {
+  const keys = await storage.list('weekly/');
+  return checkedOnly(wholeIn(keys), keys);
+}
+
 /** Keeps the latest that are known to be right, which others cannot push out. */
 export const removeOldWeekly = (storage: Storage): Promise<void> =>
   removeOld(storage, 'weekly', (whole, keys) => checkedOnly(whole, keys).slice(-WEEKLY_KEPT));
 
 /** The day on which the newest weekly backup that is known to be right was taken, in UTC. */
 export async function newestWeekly(storage: Storage): Promise<Date | undefined> {
-  const keys = await storage.list('weekly/');
-  const day = checkedOnly(wholeIn(keys), keys).at(-1)?.slice('weekly/'.length).split('T')[0];
+  const day = (await listCheckedWeekly(storage)).at(-1)?.slice('weekly/'.length).split('T')[0];
   return day ? new Date(day) : undefined;
 }

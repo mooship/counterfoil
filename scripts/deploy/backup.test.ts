@@ -17,7 +17,7 @@ import {
   tablesPresent,
   writeBackup,
 } from './backup.ts';
-import type { Storage } from './cloudflare.ts';
+import type { Query, Storage } from './cloudflare.ts';
 import { openRehearsal, secrets } from './rehearsal.ts';
 import { restore } from './restore.ts';
 
@@ -115,6 +115,25 @@ test('a backup in parts gives the same library back, search included', async () 
   await loadRows(queryLocally(d1), backup.lines);
   expect(await readLibraryRows(queryLocally(d1))).toEqual(lines);
   expect(await searchProblems(d1)).toEqual([]);
+});
+
+test('a database that gives fewer rows than it is asked for still gives them all', async () => {
+  const query = queryLocally(databases().LIBRARY.d1);
+  const stingy: Query = async (sql, parameters) => (await query(sql, parameters)).slice(0, 900);
+
+  expect(await readLibraryRows(stingy)).toEqual(await readLibraryRows(query));
+});
+
+test('a table of more rows than a function takes parameters is read whole', async () => {
+  const count = 130_000;
+  const query: Query = async (sql, [last = 0] = []) => {
+    if (sql === 'PRAGMA table_list') return [{ name: 'tags', type: 'table' }];
+    if (sql.startsWith('PRAGMA')) return [{ name: 'id', pk: 1 }];
+    const left = Math.min(1_000, count - Number(last));
+    return Array.from({ length: left }, (_, index) => ({ id: Number(last) + index + 1 }));
+  };
+
+  expect(await readLibraryRows(query)).toHaveLength(count);
 });
 
 test('a backup from before they were compressed can still be read', async () => {

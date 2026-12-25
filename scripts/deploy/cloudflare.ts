@@ -12,7 +12,13 @@ type Answer = {
 };
 
 type Deployment = { versions: { version_id: string; percentage: number }[] };
-type Version = { id: string; number: number; annotations?: Record<string, string> };
+type Version = {
+  id: string;
+  number: number;
+  annotations?: Record<string, string>;
+  /** `id` is the older name of the same. */
+  resources?: { bindings?: { type: string; database_id?: string; id?: string }[] };
+};
 type Account = { accountId: string; token: string };
 type Network = { fetch: typeof fetch; wait: (milliseconds: number) => Promise<void> };
 

@@ -1,10 +1,12 @@
 import { join } from 'node:path';
+import configuration from '../../cloudflare.config.ts';
 import { readMigrations } from '../migrations/history.ts';
 import { markChecked, newestWeekly, removeOldWeekly } from './backup.ts';
-import { createCloudflare, type Storage } from './cloudflare.ts';
+import { type Cloudflare, createCloudflare, type Storage } from './cloudflare.ts';
 import { appliedMigrations, copyLibrary, requireKnown } from './database.ts';
 import { workInPublic } from './in-public.ts';
 import type { Outcome, World } from './job.ts';
+import { servingVersion } from './live-version.ts';
 import { readBackupSettings, requireReady } from './settings.ts';
 import { Stopped } from './stopped.ts';
 
@@ -13,6 +15,18 @@ type Surroundings = Pick<World, 'environment' | 'repository' | 'fetch' | 'wait' 
 const DAY = 24 * 60 * 60_000;
 /** One week, and a day in case GitHub is late. */
 const DAYS_BETWEEN = 8;
+
+/** An old database would give a good copy of the wrong library, every week. */
+async function requireLiveDatabase(cloudflare: Cloudflare, databaseId: string): Promise<void> {
+  const worker = configuration.worker.name;
+  const versionId = await servingVersion(cloudflare, worker);
+  if (!versionId) throw new Stopped('Nothing is live, so nothing says which database is in use.');
+  const { resources } = await cloudflare.version(worker, versionId);
+  const database = resources?.bindings?.find(({ type }) => type === 'd1');
+  if ((database?.database_id ?? database?.id) !== databaseId) {
+    throw new Stopped('D1_DATABASE_ID is not the database that the live version uses.');
+  }
+}
 
 /**
  * Copies the library to the owner's own storage, checks the copy, and then removes the oldest.
@@ -35,6 +49,7 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
       );
     }
     requireKnown(migrations, applied);
+    await requireLiveDatabase(cloudflare, settings.D1_DATABASE_ID);
 
     const commit = world.repository.head();
     const source = { world, settings, say, cloudflare, storage, commit, migrations };

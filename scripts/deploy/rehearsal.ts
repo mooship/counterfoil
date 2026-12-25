@@ -108,12 +108,13 @@ function asUploaded([name, { type, id, value }]: [string, WorkerConfig['env'][st
  */
 export function openRehearsal({ d1, migrate }: LocalDatabase) {
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-rehearsal-'));
+  const resources = [secrets.D1_DATABASE_ID, secrets.OAUTH_KV_ID, secrets.BACKUPS_KV_ID];
   const cloudflare = createStandIn({
     d1,
     token: secrets.CLOUDFLARE_API_TOKEN,
     worker: configuration.worker.name,
     origin: secrets.PUBLIC_ORIGIN,
-    resources: [secrets.D1_DATABASE_ID, secrets.OAUTH_KV_ID, secrets.BACKUPS_KV_ID],
+    resources,
   });
   const { kv, versions, deployed, events, site, query } = cloudflare;
   const issues: { title: string; state: 'open' | 'closed' }[] = [];
@@ -327,6 +328,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     async useRealCf(): Promise<void> {
       listening = await cloudflare.listen();
     },
+    /** One more in the account, with the same rows. */
+    addDatabase: (id: string) => resources.push(id),
     site,
     faults,
     fetch: fetch as typeof globalThis.fetch,
@@ -352,7 +355,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       const annotations = { 'workers/message': messageFor({ commit, settings }) };
       const token = { name: 'SETUP_TOKEN', type: 'secret_text', text: secrets.SETUP_TOKEN };
       const headers = { config: { _headers: readFileSync('public/_headers', 'utf8') } };
-      const upload = { bindings: [token], annotations, assets: headers };
+      const database = { name: 'DB', type: 'd1', database_id: secrets.D1_DATABASE_ID };
+      const upload = { bindings: [token, database], annotations, assets: headers };
       const { id: versionId, number } = cloudflare.addVersion(upload, page(commit));
       deployed.unshift(number);
       kv.set('passed', JSON.stringify({ commit, settings, versionId, number }));
