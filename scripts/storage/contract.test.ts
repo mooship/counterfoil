@@ -5,6 +5,8 @@ import { MAX_LABELS, MAX_NAME_MATCHES, MAX_SEARCHED_VIEWINGS } from '#applicatio
 import type { Page, PageRequest } from '#application/ports/page.ts';
 import { MAX_PAGE_SIZE } from '#domain/page.ts';
 import { idSchema } from '#domain/record.ts';
+import { PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
+import type { Title } from '#domain/title.ts';
 import { createExamples, saveAll } from './examples.ts';
 import {
   createD1Storage,
@@ -903,6 +905,84 @@ describe.each(implementations)('%s', (_name, create) => {
       ]);
     });
 
+    test('cuts long texts, to one letter more than a profile gives', async () => {
+      const title = make.title();
+      const stub = make.stub(title, { rating: 9, reaction: 'x'.repeat(4000) });
+      const viewings = [make.viewing(stub, '2024-05-06', { reaction: 'y'.repeat(4000) })];
+      const reason = 'z'.repeat(1000);
+      const suggestions = [
+        make.suggestion(title, { reason, outcome: 'dismissed', outcomeReason: reason }),
+      ];
+      await save(make.creation({ title, stub, viewings, suggestions }));
+
+      const found = await storage.taste.readProfile(all);
+
+      const kept = PROFILE_TEXT_LIMIT + 1;
+      expect(found.liked.items[0]?.reaction).toHaveLength(kept);
+      expect(found.recentViewings.items[0]?.viewing.reaction).toHaveLength(kept);
+      expect(found.dismissals.items[0]?.suggestion.reason).toHaveLength(kept);
+      expect(found.dismissals.items[0]?.suggestion.outcomeReason).toHaveLength(kept);
+    });
+
+    test('says of each title what a check needs, and no more', async () => {
+      const title = make.title({ kind: 'series', name: 'Salt Road', runtimeMinutes: 50 });
+      const stub = make.stub(title, { status: 'watching', rating: 6, reaction: 'Slow' });
+      const viewings = [2, 1, 2].map((seasonNumber, place) =>
+        make.viewing(stub, place === 2 ? null : `2024-0${place + 1}-06`, { seasonNumber }),
+      );
+      const suggestion = make.suggestion(title, { outcome: 'dismissed', outcomeReason: 'No' });
+      await save(make.creation({ title, stub, viewings, suggestions: [suggestion] }));
+
+      const { id, kind, name, year, endYear, runtimeMinutes } = title;
+      const { outcome, outcomeReason, updatedAt } = suggestion;
+      const checked = {
+        title: { id, kind, name, year, endYear, runtimeMinutes },
+        stub: { status: 'watching', rating: 6 },
+        watched: { times: 3, seasons: [1, 2], lastOn: '2024-02-06' },
+        suggestions: [{ id: suggestion.id, outcome, outcomeReason, updatedAt }],
+      };
+      expect(await storage.library.findChecked([make.newId(), id])).toEqual([null, checked]);
+      expect(await storage.library.matchChecked(['salt road', 'nothing'])).toEqual([
+        { entries: [checked], isCutShort: false },
+        { entries: [], isCutShort: false },
+      ]);
+    });
+
+    test('finds names that hold the words, and no reaction', async () => {
+      const add = async (values: Partial<Title>, reaction: string | null = null) => {
+        const title = make.title(values);
+        await save(make.creation({ title, stub: make.stub(title, { reaction }) }));
+        return title.id;
+      };
+      const plural = await add({ name: 'The Red Lanterns' });
+      const other = await add({ name: 'Harbour', alternativeNames: ['Lantern Harbour'] });
+      await add({ name: 'Paper Boats' }, 'That lantern!');
+      const series = await add({ name: 'Lantern', kind: 'series' });
+      const ids = async (query: { text: string; kind?: 'series' }, limit = 10) => {
+        const { entries, isCutShort } = await storage.library.searchNames(query, limit);
+        return { ids: entries.map(({ title }) => title.id).sort(), isCutShort };
+      };
+
+      expect(await ids({ text: 'lantern' })).toEqual({
+        ids: [plural, other, series].sort(),
+        isCutShort: false,
+      });
+      expect(await ids({ text: 'lantern', kind: 'series' })).toEqual({
+        ids: [series],
+        isCutShort: false,
+      });
+      expect((await ids({ text: 'lantern' }, 2)).isCutShort).toBe(true);
+      expect(await ids({ text: '+' })).toEqual({ ids: [], isCutShort: false });
+
+      // The words are of one name, and not some of one and some of another.
+      const two = await add({ name: 'Quay', alternativeNames: ['Red Road', 'Safe Haven'] });
+      const one = await add({ name: 'Pier', alternativeNames: ['The Red Haven'] });
+      expect(await ids({ text: 'red haven' })).toEqual({ ids: [one], isCutShort: false });
+      expect((await ids({ text: 'haven' })).ids).toEqual([two, one].sort());
+      // Those that were left out do not take the place of one that fits.
+      expect(await ids({ text: 'red haven' }, 1)).toEqual({ ids: [one], isCutShort: false });
+    });
+
     test('orders each list, caps it and counts all there are', async () => {
       const at = new Date(10);
       const titles = [10, 8, 8, 7, 5, 4, 1, 1, null].map((rating, place) => {
@@ -950,7 +1030,10 @@ describe.each(implementations)('%s', (_name, create) => {
       const lastWrittenBy = { actor: 'assistant', clientName: 'Example' };
       expect(found.rules).toEqual({
         total: 2,
-        items: [rules[1], rules[0]].map((rule) => ({ rule, lastWrittenBy })),
+        items: [rules[1], rules[0]].map((rule) => ({
+          rule: { id: rule?.id, kind: rule?.kind, text: rule?.text },
+          lastWrittenBy,
+        })),
       });
       expect(found.dismissals.total).toBe(9);
       expect(names(found.dismissals.items)).toEqual([8, 7, 6, 5, 4, 3, 2, 1, 0]);

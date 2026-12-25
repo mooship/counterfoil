@@ -218,7 +218,7 @@ test('long reasons are cut too, and say so', async () => {
 
   const [item] = (await library.profile()).dismissals.items;
 
-  expect(PROFILE_TEXT_LIMIT).toBe(300);
+  expect(PROFILE_TEXT_LIMIT).toBe(150);
   expect(item).toMatchObject({
     reason: long.slice(1),
     isReasonCut: true,

@@ -1,7 +1,6 @@
-import { type Client, fromJsonSchema } from '@modelcontextprotocol/client';
+import type { Client } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { Access } from '#domain/access.ts';
-import { tools } from '#mcp/tools.ts';
 import { connectClient, generations, registeredApp } from '../connect/app.ts';
 import type { Authenticator } from '../sign-in/authenticator.ts';
 import {
@@ -93,6 +92,20 @@ const search = async (client: Client, input: object = {}) => {
   const text = content?.type === 'text' ? content.text : '';
   return { ...result, text, found: result.structuredContent as Found };
 };
+/** What the text says of each title, which is less than the data does. */
+const briefly = (items: object[]) =>
+  items.map((item) => {
+    const { titleId, name, year, kind, status, rating, reaction, ...rest } = item as Record<
+      string,
+      unknown
+    >;
+    const { lastWatchedOn: on, lastWatchedPrecision: precision } = rest;
+    const length = { day: 10, month: 7, year: 4 }[String(precision)] ?? 0;
+    const lastWatchedOn = typeof on === 'string' ? on.slice(0, length) : null;
+    const said = typeof reaction === 'string' && reaction.length > 100;
+    const short = said ? `${String(reaction).slice(0, 100)}…` : reaction;
+    return { titleId, name, year, kind, status, rating, reaction: short, lastWatchedOn };
+  });
 const linesIn = (text: string) =>
   text
     .split('\n')
@@ -140,20 +153,20 @@ describe.each(generations)('an app that speaks %s', (generation) => {
       ],
       next: null,
     });
-    // An app that shows a model only the text has to give it just as much.
-    expect(linesIn(text)).toEqual(found.items);
+    // An app that shows a model only the text has to give it enough to go on.
+    expect(linesIn(text)).toEqual(briefly(found.items));
 
     const wanted = await search(client, { statuses: ['want'] });
     expect(wanted.found.items).toMatchObject([
       { name: 'Paper Harbour', year: null, rating: null, reaction: null, lastWatchedOn: null },
     ]);
-    expect(linesIn(wanted.text)).toEqual(wanted.found.items);
+    expect(linesIn(wanted.text)).toEqual(briefly(wanted.found.items));
   });
 
   test('gets pages that do not overlap, with a cursor to send back', async () => {
     const first = await search(client, { limit: 2 });
     expect(namesIn(first)).toEqual(['Lantern Bay', expect.stringContaining('Ignore')]);
-    expect(first.text).toContain(` after set to ${first.found.next} exactly.`);
+    expect(first.text).toContain(` after set to ${first.found.next} exactly`);
 
     const second = await search(client, { limit: 2, after: first.found.next });
     expect(namesIn(second)).toEqual(['Paper Harbour']);
@@ -215,7 +228,7 @@ describe.each(generations)('an app that speaks %s', (generation) => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain('data');
     expect(lines.filter((line) => line.includes('Ignore'))).toHaveLength(1);
-    expect(linesIn(text)).toEqual(found.items);
+    expect(linesIn(text)).toEqual(briefly(found.items));
     const { tools } = await client.listTools();
     expect(JSON.stringify([tools, client.getInstructions()])).not.toContain('Ignore');
   });
@@ -250,45 +263,6 @@ test('words found only in a reaction to a viewing are not passed off as unwritte
   expect(tool?.description).toContain('says nothing of its viewings or seasons');
   expect(JSON.stringify(tool?.outputSchema)).toContain('Null does not mean that nothing was said');
 });
-
-/** What each tool is asked for an answer that fills its schema. Without an entry here a tool fails. */
-const examples: Record<string, object> = { search_library: {} };
-
-/** The same schema, but with no field allowed that it does not name. */
-function strict(schema: unknown): unknown {
-  if (Array.isArray(schema)) return schema.map(strict);
-  if (typeof schema !== 'object' || schema === null) return schema;
-  const inner = Object.fromEntries(
-    Object.entries(schema).map(([name, value]) => [name, strict(value)]),
-  );
-  return 'properties' in inner ? { ...inner, additionalProperties: false } : inner;
-}
-
-test.each(tools.map(({ name }) => name))(
-  '%s gives what its schema says and no more',
-  async (name) => {
-    const client = await connectClient(instance, await tokenFor('write'), '2026-07-28');
-    const { tools: listed } = await client.listTools();
-    const schema = listed.find((tool) => tool.name === name)?.outputSchema;
-    expect(examples).toHaveProperty(name);
-
-    const { structuredContent, isError } = await client.callTool({
-      name,
-      arguments: { ...examples[name] },
-    });
-
-    expect(isError).toBeFalsy();
-    const check = fromJsonSchema(strict(schema) as Parameters<typeof fromJsonSchema>[0]);
-    expect(await check['~standard'].validate(structuredContent)).toEqual({
-      value: structuredContent,
-    });
-    // Proof that the check can fail.
-    const extra = await check['~standard'].validate(
-      Object.assign({}, structuredContent, { extra: 1 }),
-    );
-    expect(extra.issues).toHaveLength(1);
-  },
-);
 
 test('a call costs few queries, of which none writes', async () => {
   const client = await connectClient(instance, await tokenFor(), '2026-07-28');

@@ -2,10 +2,11 @@ import { expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import type { CallingApp } from '#application/ports/connected-apps.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
-import { defineTool, type McpPorts, type ToolAnswer } from './tool.ts';
+import { defineTool, type McpPorts, type ToolAnswer, withinSize } from './tool.ts';
 
 const app: CallingApp = { clientId: 'app', clientName: 'App', scopes: ['library:write'] };
 const output = z.object({ saved: z.int() });
+const { signal } = new AbortController();
 
 /** An invented tool that writes, with an input that the library has. */
 function createExample(answer: ToolAnswer<{ saved: number }> = { ok: false, code: 'key_reused' }) {
@@ -28,7 +29,7 @@ function createExample(answer: ToolAnswer<{ saved: number }> = { ok: false, code
   });
   const ports = {} as McpPorts;
   const call = async (sent: unknown) => {
-    const { content, ...result } = await tool.call(ports, { app, note }, sent);
+    const { content, ...result } = await tool.call(ports, { app, note }, sent, signal);
     const [first] = content;
     return { ...result, text: first?.type === 'text' ? first.text : '' };
   };
@@ -51,6 +52,7 @@ test('a tool is told who calls', async () => {
     ports,
     { viewings: [expect.objectContaining({ titleId, rating: null })] },
     app,
+    signal,
   );
   expect(note).not.toHaveBeenCalled();
 });
@@ -60,7 +62,10 @@ test.each([
     'key_reused',
     /^key_reused: This key came with another request before.* send it again with a new key/,
   ],
-  ['title_not_found', /^title_not_found: No title in the library has this ID\. Look the title up/],
+  [
+    'title_not_found',
+    /^title_not_found: No title in the library has this ID\. Look the title up with find_title/,
+  ],
 ] as const)('a tool can refuse with %s, which is told and noted', async (code, words) => {
   const { call, note } = createExample({ ok: false, code });
 
@@ -111,7 +116,12 @@ test('a key that was made up is not repeated when it is part of a path', async (
     run: async () => ({ ok: true, structured: { saved: 0 }, text: '' }),
   });
 
-  const result = await call({} as McpPorts, { app, note }, { marks: { private: { rating: 'x' } } });
+  const result = await call(
+    {} as McpPorts,
+    { app, note },
+    { marks: { private: { rating: 'x' } } },
+    signal,
+  );
 
   expect(JSON.stringify(result.content)).toContain('Not valid: marks.');
   expect(JSON.stringify(result.content)).not.toContain('private');
@@ -123,4 +133,17 @@ test('a thousand mistakes do not make a long answer', async () => {
   const { text } = await call({ viewings: Array(1000).fill({ titleId: 'x', rating: 11 }) });
 
   expect(text.length).toBeLessThan(1500);
+});
+
+test.each([
+  [10, 1000, [10]],
+  [10, 6000, [10, 7, 5]],
+  [10, 90_000, [10, 7, 5, 3, 2, 1]],
+])('of %i items of %i characters, as many are read as fit', async (count, size, asked) => {
+  const read = vi.fn((kept: number) => ({ items: Array(kept).fill('x'.repeat(size)) }));
+
+  const { items } = await withinSize(count, 1, read);
+
+  expect(read.mock.calls.map(([kept]) => kept)).toEqual(asked);
+  expect(items).toHaveLength(asked.at(-1) ?? 0);
 });

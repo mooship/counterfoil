@@ -12,7 +12,7 @@ import { stubColumns, titleColumns, valuesOf } from './columns.ts';
 import { genres, stubs, stubTags, tags, titleGenres, titles, viewings } from './schema.ts';
 
 /** Each word is quoted, so nothing that was typed can be read as FTS5 syntax. */
-function searchExpression(text: string): string | null {
+export function searchExpression(text: string): string | null {
   const words = wordsIn(text).map((word) => `"${word}"`);
   return words.length > 0 ? `${words.join(' ')}*` : null;
 }
