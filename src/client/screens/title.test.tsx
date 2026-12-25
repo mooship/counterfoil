@@ -739,6 +739,25 @@ test.for([
   },
 );
 
+test('on a wide screen the stub is in sight when its title closes, though the list is laid out anew', async () => {
+  await page.viewport(1440, 900);
+  serve(many);
+  const { screen } = await open('/');
+  await screen.getByRole('link', { name: 'Title 1', exact: true }).click();
+  await expect.element(screen.getByRole('heading', { name: 'Title 1', level: 1 })).toHaveFocus();
+  const link = screen.getByRole('link', { name: 'Title 14' });
+  link.element().scrollIntoView({ block: 'start' });
+  await link.click();
+  await expect.element(screen.getByRole('heading', { name: 'Title 14', level: 1 })).toHaveFocus();
+
+  await screen.getByRole('link', { name: 'Close' }).click();
+
+  await expect.element(link).toHaveFocus();
+  const { top, bottom } = link.element().getBoundingClientRect();
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+});
+
 test('closing after a second title returns to the stub of that one', async () => {
   await wide();
   serve(wideList());

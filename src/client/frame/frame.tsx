@@ -63,7 +63,7 @@ export function Frame({
   const [opened, setOpened] = useState<readonly Tab[]>([]);
   if (current && !opened.includes(current)) setOpened([...opened, current]);
   const name = tab?.name() ?? otherName?.() ?? m.missing_title();
-  const awaitedRef = useArrival(path, name, tab !== undefined, entranceRef);
+  const awaitedRef = useArrival(path, name, tab !== undefined, hasPanes, entranceRef);
 
   useEffect(() => {
     // A failure here is met, and said, when the tab is opened.
@@ -154,7 +154,13 @@ const linkTo = (path: string) =>
  * After a change of page, focus goes to its heading, which says where one is. Back at a
  * list, it goes to what led away from it, and the list is left where it was.
  */
-function useArrival(path: string, name: string, isTab: boolean, entranceRef: RefObject<boolean>) {
+function useArrival(
+  path: string,
+  name: string,
+  isTab: boolean,
+  hasPanes: boolean,
+  entranceRef: RefObject<boolean>,
+) {
   const last = useRef(path);
   // The path whose heading is still to come, and is to be focused when it does.
   const awaitedRef = useRef<string | null>(null);
@@ -168,7 +174,10 @@ function useArrival(path: string, name: string, isTab: boolean, entranceRef: Ref
     const target = led ?? document.getElementById(headingId(path));
     awaitedRef.current = target ? null : path;
     target?.focus({ preventScroll: true });
-  }, [path, name, isTab, entranceRef]);
+    // A list beside a title gets its columns back when that closes, which can carry the stub
+    // out of sight. A phone's list was not laid out anew, and stays where it was.
+    if (hasPanes) led?.scrollIntoView({ block: 'nearest' });
+  }, [path, name, isTab, hasPanes, entranceRef]);
 
   return awaitedRef;
 }
