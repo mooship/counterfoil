@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { createApi, type LogEntry } from '#api/api.ts';
 import type { LibraryPorts } from '#api/library/routes.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
+import { createInMemoryImages } from '#application/in-memory/images.ts';
 import type { CallingApp } from '#application/ports/connected-apps.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
@@ -9,6 +10,7 @@ import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
 import { createD1Taste } from '#infrastructure/d1/taste.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
@@ -75,6 +77,7 @@ export function createInstance(
     library: createD1Library(d1, newId),
     changeLog: createD1ChangeLog(d1),
     taste: createD1Taste(d1),
+    seasons: createD1SeasonStore(d1, newId),
     catalogues: options.catalogues ?? {
       wikidata: createInMemoryCatalogue([]),
       tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
@@ -102,6 +105,7 @@ export function createInstance(
       instanceName: 'Stubs',
       publicOrigin: origin,
       library,
+      images: createInMemoryImages(),
       oauth,
       loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),
       ports: {

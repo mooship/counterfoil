@@ -12,10 +12,10 @@ import { formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import { type ListedStub, labelsQuery } from '../server/queries.ts';
 import { type Filters, tidied } from './filters.ts';
-import { statusWords } from './stub-words.ts';
+import { statuses } from './stub-face.ts';
 import * as styles from './stubs.css.ts';
 
-const statuses = Object.keys(statusWords) as Status[];
+const everyStatus = Object.keys(statuses) as Status[];
 const ratings = Array.from({ length: MAX_RATING - MIN_RATING + 1 }, (_, at) => MIN_RATING + at);
 
 export function FilterSheet({
@@ -60,7 +60,7 @@ export function FilterSheet({
     <Sheet open={open} onOpenChange={onOpenChange} title={m.filters_title()} closeLabel={m.close()}>
       <CheckGroup
         label={m.filter_status()}
-        options={statuses.map((value) => ({ value, label: statusWords[value]() }))}
+        options={everyStatus.map((value) => ({ value, label: statuses[value]() }))}
         value={filters.statuses ?? []}
         onValueChange={(chosen) => change({ statuses: chosen })}
       />

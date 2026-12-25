@@ -12,7 +12,7 @@ Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effect
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | ![The library on a phone in the light theme: ticket stubs above the tab bar](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same library in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
 
-`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Settings, the sheet and the desktop. The titles are invented.
+`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
 
 ## Tokens
 
@@ -66,6 +66,8 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 
 A torn stub keeps a pale trace of its own colour where its end was, so that a column of stubs stays straight and still reads as torn. It has no words, and forced colours leave it out.
 
+A stub that opens its title is one link, laid over both halves and named by the title. It cannot sit inside a half: the perforation's mask cuts off presses as well as paint. The title that is open beside a list is ringed in `ink`.
+
 A blank stub is notched where it tears, with a dashed line between its halves, which shows in both themes.
 
 Headings stop growing at `size.masthead`, and those on a ticket at `size.headline`, so that large text on a narrow screen does not cut a word in two, even where the app's condensed face has not arrived.
@@ -80,12 +82,20 @@ A long list is shown as a grid of stubs or as a list of rows, and the choice is 
 
 ## The frame
 
-Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`.
+Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`, unless its page asks to, as a title's does, where the name is printed on the ticket.
 
 - The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is filled with `ink` and lettered in `bg`, so that it cannot be taken for the focus ring, which is drawn clear of the fill. Content stops growing at `size.content`.
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
 - A sheet opened with `useSheet` is closed by the browser's Back.
+- A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
+- Leaving it returns focus to the link that opened it, without moving the list.
+
+## The title page
+
+The ticket first, at its larger size, then what is the owner's: the poster to know it by, the reaction marked in the ticket's colour, and the tags. Then the viewings, seasons, suggestions and what the catalogue says, parted by dashed rules. Sources come last, each with its licence.
+
+A date says no more than is known. A poster's place keeps the catalogue's proportion before it arrives and if it never does, and a title without one has no gap where it would be.
 
 ## States
 
@@ -93,7 +103,7 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 
 ## Motion
 
-The tear is the one flourish. It plays once, when `torn` becomes true, and never on arrival. With reduced motion it is instant. Give nothing else a flourish. A change of page is only a short cross-fade, and none with reduced motion.
+The tear is the one flourish. It plays once, when `torn` becomes true, and never on arrival. With reduced motion it is instant. Give nothing else a flourish. A change of page is only a short cross-fade. The one thing carried from page to page is the ticket that was opened, which moves from the list to the head of its page. With reduced motion there is neither.
 
 ## Adding a component
 

@@ -1,6 +1,7 @@
 import { externalIdKey } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { Jobs } from '../ports/jobs.ts';
+import type { LibraryEntry } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import type { RefreshedSeries, Seasons } from '../ports/seasons.ts';
 import { entriesIn, type InMemoryState, pageOf, type SeasonsOfSeries } from './state.ts';
@@ -55,6 +56,26 @@ function merged(
     endYear,
     seasons: [...byNumber.values()],
   };
+}
+
+/** The seasons of a series that are new to the owner, each with the day it counts from. */
+function newSeasonsOf(state: InMemoryState, { title, viewings }: LibraryEntry) {
+  const known = state.seasons.get(title.id);
+  const highest = Math.max(0, ...viewings.map(({ seasonNumber }) => seasonNumber ?? 0));
+  if (!known || highest === 0) return [];
+  if (!title.externalIds.some((id) => externalIdKey(id) === externalIdKey(known.link))) return [];
+  const firstDay =
+    viewings
+      .filter(({ seasonNumber }) => seasonNumber === highest)
+      .map(latestDay)
+      .sort()[0] ?? '';
+  return known.seasons.flatMap(({ id, createdAt, ...season }) => {
+    const announced = createdAt > known.createdAt ? dayOf(createdAt) : null;
+    const newFrom = season.premieredOn ?? announced;
+    return newFrom === null || newFrom <= firstDay || season.number <= highest
+      ? []
+      : [{ id, newFrom, season }];
+  });
 }
 
 export function createInMemoryJobs({ read, write }: Store): Jobs {
@@ -119,28 +140,25 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
 
     async listNew({ includeDropped }, page) {
       const state = read();
-      const found = entriesIn(state).flatMap(({ title, stub, viewings }) => {
-        const known = state.seasons.get(title.id);
-        const highest = Math.max(0, ...viewings.map(({ seasonNumber }) => seasonNumber ?? 0));
-        if (!known || highest === 0 || (stub?.status === 'dropped' && !includeDropped)) return [];
-        if (!title.externalIds.some((id) => externalIdKey(id) === externalIdKey(known.link))) {
-          return [];
-        }
-        const firstDay =
-          viewings
-            .filter(({ seasonNumber }) => seasonNumber === highest)
-            .map(latestDay)
-            .sort()[0] ?? '';
-        return known.seasons.flatMap(({ id, createdAt, ...season }) => {
-          const announced = createdAt > known.createdAt ? dayOf(createdAt) : null;
-          const newFrom = season.premieredOn ?? announced;
-          return newFrom === null || newFrom <= firstDay || season.number <= highest
-            ? []
-            : [{ id, newFrom, item: { title, season } }];
-        });
+      const found = entriesIn(state).flatMap((entry) => {
+        if (entry.stub?.status === 'dropped' && !includeDropped) return [];
+        return newSeasonsOf(state, entry).map(({ id, newFrom, season }) => ({
+          id,
+          newFrom,
+          item: { title: entry.title, season },
+        }));
       });
       const { items, next } = pageOf(found, ({ id, newFrom }) => ({ sortedBy: newFrom, id }), page);
       return { items: items.map(({ item }) => item), next };
+    },
+
+    async findSeasons(titleId) {
+      const state = read();
+      const entry = entriesIn(state).find(({ title }) => title.id === titleId);
+      const isNew = new Set(entry && newSeasonsOf(state, entry).map(({ id }) => id));
+      return [...(state.seasons.get(titleId)?.seasons ?? [])]
+        .sort((one, other) => one.number - other.number)
+        .map(({ id, createdAt, ...season }) => ({ ...season, isNew: isNew.has(id) }));
     },
   };
 }

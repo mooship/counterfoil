@@ -66,6 +66,8 @@ const room = `calc(${size.focus} * 2)`;
 
 /** What is far off the screen is not drawn, and is taken to be about this tall until it is. */
 const unseen = {
+  // So that the stub fills it, and those side by side end on one line.
+  display: 'grid',
   contentVisibility: 'auto',
   minWidth: 0,
   padding: room,

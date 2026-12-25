@@ -8,6 +8,7 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import type { ComponentType } from 'react';
+import { m } from '../paraglide/messages.js';
 import { SessionGate } from './session-gate.tsx';
 import { tabs as appTabs, type Tab } from './tabs.ts';
 
@@ -15,6 +16,9 @@ declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
     /** The heading of a page that is not a tab. */
     name?: () => string;
+    /** The tab that the page stands beside on a wide screen. */
+    beside?: Tab['path'] | undefined;
+    ownHeading?: boolean | undefined;
   }
   interface Register {
     router: ReturnType<typeof createAppRouter>;
@@ -31,9 +35,20 @@ export type Page = {
   path: string;
   name: () => string;
   Screen: ComponentType<{ params: Readonly<Record<string, string>> }>;
+  beside?: Tab['path'];
+  /** The page draws the `h1` itself, with what `usePageFrame` gives. `name` is for until then. */
+  ownHeading?: boolean;
 };
 
-const appPages: readonly Page[] = [];
+const appPages: readonly Page[] = [
+  {
+    path: 'titles/$id',
+    name: m.title_page,
+    beside: '/',
+    ownHeading: true,
+    Screen: lazyRouteComponent(() => import('../screens/title.tsx'), 'TitleScreen'),
+  },
+];
 
 /**
  * The addresses of the app. The four tabs have no component of their own: the frame draws
@@ -78,12 +93,12 @@ export function createAppRouter({
         under('up-next'),
         under('add'),
         under('settings'),
-        ...pages.map(({ path, name, Screen }) =>
+        ...pages.map(({ path, name, Screen, beside, ownHeading }) =>
           createRoute({
             getParentRoute: () => signedIn,
             path,
             component: Screen as RouteComponent,
-            staticData: { name },
+            staticData: { name, beside, ownHeading },
           }),
         ),
         // Any other address, which the frame says is not there.

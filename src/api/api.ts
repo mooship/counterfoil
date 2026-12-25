@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import type { LoggedCode } from '#application/error.ts';
+import type { Images } from '#application/ports/images.ts';
 import {
   limitAttempts,
   refuseOtherSites,
@@ -17,6 +18,7 @@ import { consentRoutes } from './connect/consent-routes.ts';
 import { sendOAuthFailure } from './connect/oauth-failure.ts';
 import { type LoadPage, sendProblem } from './connect/page.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
+import { imageRoutes } from './image/routes.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { securityHeaders } from './security-headers.ts';
 
@@ -37,6 +39,8 @@ type Instance = {
   publicOrigin: string;
   ports: ConnectPorts;
   library: LibraryPorts;
+  /** What the providers' images are read through. */
+  images: Images;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
   oauth: {
     /** `note` is told why a tool refused, which an app is told in an answer with status 200. */
@@ -104,7 +108,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
   if (instance) {
     const { instanceName, publicOrigin, ports, library, oauth, loadPage } = instance;
-    const { allowAttempt, allowMcpRequest } = instance;
+    const { allowAttempt, allowMcpRequest, images } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
     api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
@@ -117,6 +121,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.route('/api/connected-apps', connectedAppRoutes(ports));
     api.route('/api', ownerRoutes(ports, cookie));
     api.route('/api', libraryRoutes(library));
+    api.route('/api/image', imageRoutes({ library: library.library, images }));
 
     api.use('/authorize', requireOwnOrigin(publicOrigin), limitAttempts(allowAttempt, 'authorize'));
     api.route('/authorize', consentRoutes({ instanceName, ports, cookie, loadPage, allowAttempt }));

@@ -703,6 +703,8 @@ test('a keyboard can search, choose a layout and open the filters', async () => 
 
 test('the filters are not fetched until they are about to be used', async () => {
   serve();
+  // The pointer of the test before may rest where Filters is about to be drawn.
+  await page.elementLocator(document.documentElement).hover({ position: { x: 1, y: 1 } });
   const { screen } = await open();
   await expect.element(screen.getByText('Silt')).toBeVisible();
   expect(loadFilterSheet).not.toHaveBeenCalled();
@@ -846,3 +848,111 @@ test('what the server found is searched again while the next answer is on its wa
 
   expect(names()).toEqual(['Silt']);
 });
+
+test('narrowing the list starts no view transition, which would hold up typing', async () => {
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  const started = vi.spyOn(document, 'startViewTransition');
+
+  await searchBox(screen).fill('lamp');
+  await expect.poll(names).toEqual(['The Lamp Room']);
+  await searchBox(screen).fill('');
+  await expect.poll(() => names().length).toBe(5);
+
+  expect(started).not.toHaveBeenCalled();
+});
+
+test.for([
+  ['a phone', 430, 'Back'],
+  ['a wide screen', 1200, 'Close'],
+] as const)(
+  'on %s closing a title returns to its stub, with the search and the filter as they were',
+  async ([, width, way]) => {
+    await page.viewport(width, 900);
+    serve();
+    const { screen } = await open();
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+    await button(screen, 'Filters').click();
+    await screen.getByRole('dialog').getByText('Watched', { exact: true }).click();
+    await screen.getByRole('button', { name: 'Show 2 titles' }).click();
+    await searchBox(screen).fill('lamp');
+    await expect.poll(names).toEqual(['The Lamp Room']);
+
+    const stub = screen.getByRole('link', { name: 'The Lamp Room' });
+    await stub.click();
+    await screen.getByRole('link', { name: way }).click();
+
+    await expect.element(stub).toHaveFocus();
+    await expect.element(searchBox(screen)).toHaveValue('lamp');
+    await expect.element(button(screen, 'Remove filter: Watched')).toBeVisible();
+    expect(names()).toEqual(['The Lamp Room']);
+  },
+);
+
+test('the row of the open title is marked, and the whole row is the link', async () => {
+  await page.viewport(1200, 900);
+  serve();
+  const { screen } = await open();
+  await screen.getByRole('radio', { name: 'List' }).click();
+  const link = screen.getByRole('link', { name: 'Silt' });
+
+  await link.click();
+
+  await expect.element(link).toHaveAttribute('aria-current', 'page');
+  const row = link.element().closest('article') as HTMLElement;
+  const [over, under] = [link.element(), row].map((each) => each.getBoundingClientRect());
+  expect([over?.width, over?.height]).toEqual([under?.width, under?.height]);
+  expect(getComputedStyle(link.element()).outlineStyle).toBe('solid');
+});
+
+test('closing a title that no longer fits the filter leaves focus on the heading', async () => {
+  const { state } = serve();
+  const { screen, queryClient } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await button(screen, 'Filters').click();
+  await screen.getByRole('dialog').getByText('Watched', { exact: true }).click();
+  await screen.getByRole('button', { name: 'Show 2 titles' }).click();
+  await screen.getByRole('link', { name: 'The Lamp Room' }).click();
+  await expect.element(screen.getByRole('link', { name: 'Back' })).toBeVisible();
+
+  // Changed elsewhere while the title is open, as an assistant might.
+  state.items = library.map((item) =>
+    item.title.name === 'The Lamp Room'
+      ? { ...item, stub: { ...item.stub, status: 'dropped' } }
+      : item,
+  );
+  await queryClient.invalidateQueries({ queryKey: stubsQuery.queryKey });
+  await screen.getByRole('link', { name: 'Back' }).click();
+
+  await expect.element(screen.getByRole('heading', { name: 'Stubs', level: 1 })).toHaveFocus();
+  await expect.element(button(screen, 'Remove filter: Watched')).toBeVisible();
+  await expect.poll(names).toEqual(['Shōgun Winter']);
+});
+
+test.for([900, 1200])(
+  'beside a title at %ipx, the toolbar fits the narrower list',
+  async (width) => {
+    await page.viewport(width, 800);
+    serve();
+    const { screen } = await open();
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+    await screen.getByRole('link', { name: 'Silt' }).click();
+    await expect.element(screen.getByRole('link', { name: 'Close' })).toBeVisible();
+
+    const list = (document.querySelector('search') as HTMLElement).getBoundingClientRect();
+    const pane = screen.getByRole('region', { name: 'Silt' }).element().getBoundingClientRect();
+    for (const control of [
+      searchBox(screen).element(),
+      button(screen, 'Filters').element(),
+      screen.getByRole('radiogroup').element(),
+      ...document.querySelectorAll('main ul article'),
+    ]) {
+      const box = control.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(list.left - 1);
+      expect(box.right).toBeLessThanOrEqual(list.right + 1);
+    }
+    expect(list.right).toBeLessThan(pane.left);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  },
+);

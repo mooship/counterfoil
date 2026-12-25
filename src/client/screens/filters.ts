@@ -1,7 +1,7 @@
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
-import { statusWords } from './stub-words.ts';
+import { statuses } from './stub-face.ts';
 
 /** What the sheet narrows the library by. The words that are typed are kept apart. */
 export type Filters = Pick<
@@ -36,7 +36,7 @@ export function chipsOf(filters: Filters, onChange: (filters: Filters) => void) 
   return [
     ...chosen.map((status) => ({
       key: status,
-      label: statusWords[status](),
+      label: statuses[status](),
       onRemove: without({ statuses: chosen.filter((each) => each !== status) }),
     })),
     ...(kind

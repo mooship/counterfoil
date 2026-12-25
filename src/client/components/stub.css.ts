@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 import { recipe } from '@vanilla-extract/recipes';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
@@ -21,6 +21,30 @@ export const stub = style({
   height: '100%',
   // The layers of its own two halves stay its own, under whatever scrolls over it.
   isolation: 'isolate',
+  position: 'relative',
+});
+
+/** A title's own ticket: a wider end, and room to read it. */
+export const large = style({
+  gridTemplateColumns: `minmax(0, 1fr) ${space.xxl}`,
+  minHeight: `calc(${size.target} * 4)`,
+});
+
+/** A link over the whole stub, above the end that falls in front of its trace. */
+export const cover = style({
+  position: 'absolute',
+  inset: 0,
+  zIndex: 2,
+  touchAction: 'manipulation',
+  // Scrolled into sight, it keeps its ring clear of the edge.
+  scrollMarginBlock: space.xs,
+  selectors: {
+    '&[aria-current="page"]': {
+      outline: `${size.focus} solid ${color.ink}`,
+      outlineOffset: size.focus,
+    },
+    '&:focus-visible': { outline: `${size.focus} solid ${color.accent}` },
+  },
 });
 
 const column = { gridRow: 1, gridColumn: 2 } as const;
@@ -224,3 +248,5 @@ export const rating = style({
   fontVariantNumeric: 'tabular-nums',
   lineHeight: font.leadingDisplay,
 });
+
+globalStyle(`${large} > div:first-child`, { paddingBlock: space.lg, gap: space.sm });

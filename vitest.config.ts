@@ -1,8 +1,26 @@
+import type { ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { playwright } from '@vitest/browser-playwright';
+import type { Plugin } from 'vite';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import { coverageExclusions, coverageFloors } from './coverage-policy.ts';
 import viteConfig from './vite.config.ts';
+
+/**
+ * An image is asked for by the page itself, where no test can stand in for `fetch`. It is
+ * left unanswered, so that it loads or fails only when a test says so. A browser holds few
+ * connections to one server, so the oldest are let go.
+ */
+const unansweredImages: Plugin = {
+  name: 'unanswered-images',
+  configureServer(server) {
+    const held: ServerResponse[] = [];
+    server.middlewares.use('/api/image', (_request, response) => {
+      held.push(response);
+      if (held.length > 3) held.shift()?.destroy();
+    });
+  },
+};
 
 export default mergeConfig(
   viteConfig,
@@ -34,6 +52,7 @@ export default mergeConfig(
         },
         {
           extends: true,
+          plugins: [unansweredImages],
           // Vite cannot see these before it runs, and would reload the tests when it finds them.
           optimizeDeps: {
             entries: ['src/client/**/*.{ts,tsx}'],

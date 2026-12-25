@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import * as fc from 'fast-check';
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { RequestResult, Sender } from '#application/answer-request.ts';
 import { createInMemoryStorage } from '#application/in-memory/storage.ts';
 import { acceptedIn, codesIn, createUseCases } from '#application/in-memory/use-cases.ts';
@@ -249,13 +249,13 @@ test('suggestions, rules, the profile and a check of 25 titles stay well within 
   for (const each of Object.values(counts)) expect(each).toBeLessThanOrEqual(QUERY_LIMIT / 2);
 });
 
-test.each(['東', '"'])(
-  'the largest suggestions, profile and check, all %s, stay below 1 MB',
-  async (letter) => {
-    const watched = watch(local.d1);
-    const actor = inD1(watched.d1);
+describe.each(['東', '"'])('with the longest text everywhere, all %s', (letter) => {
+  const long = (length: number) => letter.repeat(length);
+  let titleIds: string[];
+
+  // Most of the work is to fill the library, and none of it is under test.
+  beforeEach(async () => {
     const make = createExamples();
-    const long = (length: number) => letter.repeat(length);
     const several = (count: number, length: number) =>
       Array.from({ length: count }, (_, place) => `${place}`.padEnd(length, letter));
     /** Every list of the profile is full, and every title can be asked for by one name. */
@@ -278,14 +278,19 @@ test.each(['東', '"'])(
     });
     // In parts, as one value of a save holds less than all of them.
     for (let from = 0; from < seeded.length; from += 10) {
-      await saveAll(actor.ports.library, seeded.slice(from, from + 10).map(make.creation));
+      await saveAll(inD1(local.d1).ports.library, seeded.slice(from, from + 10).map(make.creation));
     }
-    await saveAll(actor.ports.library, [
+    await saveAll(inD1(local.d1).ports.library, [
       make.creation({
         tasteRules: Array.from({ length: 101 }, () => make.tasteRule({ text: long(300) })),
       }),
     ]);
-    const titleIds = seeded.slice(0, 25).map(({ title }) => title.id);
+    titleIds = seeded.slice(0, 25).map(({ title }) => title.id);
+  });
+
+  test('suggestions, the profile and a check stay below 1 MB', async () => {
+    const watched = watch(local.d1);
+    const actor = inD1(watched.d1);
     const sizes: Record<string, number> = {};
     const measure = <Result>(name: string, result: Result) => {
       sizes[name] = Math.max(sizes[name] ?? 0, bytesIn(JSON.stringify(result)));
@@ -328,8 +333,8 @@ test.each(['東', '"'])(
     expect(Math.max(...values)).toBeLessThanOrEqual(LARGEST_VALUE);
     expect(Object.keys(sizes)).toHaveLength(7);
     for (const size of Object.values(sizes)) expect(size).toBeLessThanOrEqual(1_000_000);
-  },
-);
+  });
+});
 
 /**
  * https://developers.cloudflare.com/d1/platform/limits/, read when it was last updated on

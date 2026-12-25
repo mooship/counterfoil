@@ -143,7 +143,7 @@ test('no request of the app needs more than half of the queries allowed', async 
     'GET /api/stubs/labels': 5,
     'GET /api/suggestions/open?limit=50': 3,
     'GET /api/taste-rules?limit=50': 3,
-    'GET /api/titles/:id': 6,
+    'GET /api/titles/:id': 7,
     'PATCH /api/stubs': 15,
     'PATCH /api/suggestions': 16,
     'POST /api/catalogue/search': 6,

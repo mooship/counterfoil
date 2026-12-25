@@ -8,6 +8,9 @@ const { color, font, size, space, text } = tokens;
 const holes = `radial-gradient(circle at right, transparent ${space.xxs}, currentColor calc(${space.xxs} * 1.12))`;
 
 export const row = style({
+  // For the link that lies over it.
+  position: 'relative',
+  isolation: 'isolate',
   display: 'grid',
   gridTemplateColumns: `${space.md} minmax(0, 1fr)`,
   height: '100%',

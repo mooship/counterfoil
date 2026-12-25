@@ -4,7 +4,7 @@ import axe from 'axe-core';
 import { lazy, type ReactNode, useEffect, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { cleanup, render } from 'vitest-browser-react';
+import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
 import './design/global.css.ts';
@@ -17,14 +17,11 @@ import { createQueryClient, LoadFailure } from './server/queries.ts';
 
 vi.mock('./frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
-afterEach(async () => {
+afterEach(() => {
   vi.useRealTimers();
-  // Unmounted first, while the server is still the test's own: a screen left standing would
-  // send what was paused when the network comes back.
-  await cleanup();
-  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  onlineManager.setOnline(true);
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.style.fontSize = '';
@@ -104,6 +101,13 @@ function usePasskey() {
     response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes },
     getClientExtensionResults: () => ({}),
   } as unknown as Credential);
+}
+
+/** Scrolls, and waits until the page has been told of it, which is a frame later. */
+async function scrollPage(top: number) {
+  const told = new Promise((done) => addEventListener('scroll', done, { once: true }));
+  window.scrollTo(0, top);
+  await told;
 }
 
 async function open(address = '/', screens?: readonly Tab[], pages?: readonly Page[]) {
@@ -585,7 +589,7 @@ test('offline, it says so, and that nothing has been loaded yet', async () => {
 test('that there is no network is said where it can be seen, however far down the page is', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
-  window.scrollTo(0, 400);
+  await scrollPage(400);
   await expect.poll(() => window.scrollY).toBe(400);
 
   onlineManager.setOnline(false);
@@ -793,7 +797,7 @@ test('each tab keeps what was in it, and its place', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
   await screen.getByLabelText('Note').fill('Half a thought');
-  window.scrollTo(0, 400);
+  await scrollPage(400);
   await expect.poll(() => window.scrollY).toBe(400);
 
   // The bar stays on screen however long the page is.
@@ -945,7 +949,7 @@ test('reaching the bar by keyboard leaves the page where it was', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
   await expect.element(screen.getByLabelText('Note')).toBeVisible();
-  window.scrollTo(0, 800);
+  await scrollPage(800);
   await expect.poll(() => window.scrollY).toBe(800);
 
   (tabLink(screen, 'Stubs').element() as HTMLElement).focus();
@@ -960,7 +964,7 @@ test('forward, like back, returns to the place that was left', async () => {
   const { screen, history } = await open('/up-next', withScreen('/add', Long));
   await goTo(screen, 'Add');
   await expect.element(heading(screen, 'Add')).toHaveFocus();
-  window.scrollTo(0, 400);
+  await scrollPage(400);
   await expect.poll(() => window.scrollY).toBe(400);
 
   history.back();
