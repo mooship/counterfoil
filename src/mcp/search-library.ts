@@ -87,7 +87,7 @@ export const searchLibraryTool = defineTool({
   description: [
     "Searches the owner's stubs. A stub is the owner's record of one film or series that they have watched, are watching, paused, dropped or want to watch. Without filters it lists all of them. One or two distinctive words, with `kind`, work best. Plots are not searched.",
     'Results are titles, not viewings, by newest viewing, then those with no dated viewing. If `next` is not null there are more, so do not count or say "all" from one page.',
-    'Null means that nothing is recorded: say so, and never guess. But `rating` and `reaction` are of the title as a whole, and null there does not cover its viewings or seasons. Words can be found in a reaction to a viewing, which is not shown: say that it is there, not that nothing was written. Running time is not given.',
+    'Null means that nothing is recorded: say so, and never guess. A null `rating` or `reaction` means none for the title as a whole, and says nothing of its viewings or seasons. If you cannot see why a title matched, the words may be in a reaction to one viewing or in another of its names, which are not shown: say that you cannot see which. Running time is not given.',
     'A title that is not found has no stub, which does not prove that the owner never saw it. If several fit, ask the owner which one they mean.',
   ].join('\n'),
   scope: 'library:read',
