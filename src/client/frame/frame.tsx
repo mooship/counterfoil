@@ -17,9 +17,11 @@ import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
+import { PageFrameContext, ShownPathContext } from './page-context.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
 import type { Tab } from './tabs.ts';
+import { useIsWide } from './use-is-wide.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -38,22 +40,27 @@ export function Frame({
   // Deferred, so that React renders a change of page as a transition. That is what
   // `<ViewTransition>` answers to, and the router's own store cannot be read in one.
   const path = useDeferredValue(pathname);
-  const current = tabs.find((tab) => tab.path === path);
-  // A tab is made when it is first opened, and then kept.
-  const [opened, setOpened] = useState<readonly Tab[]>([]);
-  if (current && !opened.includes(current)) setOpened([...opened, current]);
+  const tab = tabs.find((each) => each.path === path);
   // A page that is not a tab: what the router matched, held back with the path.
   const router = useRouter();
   const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
   const otherName = route?.options.staticData?.name;
   const Other = otherName && (route.options.component as OtherPage['Screen'] | undefined);
-  const name = current?.name() ?? otherName?.() ?? m.missing_title();
-  useArrival(path, name, entranceRef);
+  const isWide = useIsWide();
+  const beside = isWide
+    ? tabs.find((each) => each.path === route?.options.staticData?.beside)
+    : undefined;
+  const current = tab ?? beside;
+  // A tab is made when it is first opened, and then kept.
+  const [opened, setOpened] = useState<readonly Tab[]>([]);
+  if (current && !opened.includes(current)) setOpened([...opened, current]);
+  const name = tab?.name() ?? otherName?.() ?? m.missing_title();
+  const awaitedRef = useArrival(path, name, entranceRef);
 
   useEffect(() => {
     // A failure here is met, and said, when the tab is opened.
-    for (const tab of tabs) tab.load?.().catch(() => {});
+    for (const each of tabs) each.load?.().catch(() => {});
   }, [tabs]);
 
   return (
@@ -70,32 +77,41 @@ export function Frame({
           ))}
         </ul>
       </nav>
-      <main className={styles.main}>
+      <main className={beside ? styles.split : styles.main}>
         <OfflineNotice />
-        {opened.map((tab) => (
-          <Activity key={tab.path} mode={tab === current ? 'visible' : 'hidden'}>
-            <ViewTransition default="none" enter="auto" exit="auto">
-              <Page path={tab.path} name={tab.name()} entries={entries}>
-                <tab.Screen />
-              </Page>
-            </ViewTransition>
-          </Activity>
-        ))}
-        {!current && (
-          <Page key={path} path={path} name={name} entries={entries}>
-            {Other ? (
-              <Other params={match?.params as Record<string, string>} />
-            ) : (
-              <div className={styles.ticket}>
-                <BlankStub>
-                  <Link to="/" className={styles.link}>
-                    {m.missing_back()}
-                  </Link>
-                </BlankStub>
-              </div>
-            )}
-          </Page>
-        )}
+        <ShownPathContext value={path}>
+          {opened.map((each) => (
+            <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
+              <ViewTransition default="none" enter="auto" exit="auto">
+                <Page path={each.path} name={each.name()} entries={entries}>
+                  <each.Screen />
+                </Page>
+              </ViewTransition>
+            </Activity>
+          ))}
+          {!tab && (
+            <Page
+              key={path}
+              path={path}
+              name={name}
+              entries={entries}
+              isBeside={beside !== undefined}
+              awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
+            >
+              {Other ? (
+                <Other params={match?.params as Record<string, string>} />
+              ) : (
+                <div className={styles.ticket}>
+                  <BlankStub>
+                    <Link to="/" className={styles.link}>
+                      {m.missing_back()}
+                    </Link>
+                  </BlankStub>
+                </div>
+              )}
+            </Page>
+          )}
+        </ShownPathContext>
       </main>
     </div>
   );
@@ -104,14 +120,20 @@ export function Frame({
 /** After a change of page, focus goes to its heading, which says where one is. */
 function useArrival(path: string, name: string, entranceRef: RefObject<boolean>) {
   const last = useRef(path);
+  // The path whose heading is still to come, and is to be focused when it does.
+  const awaitedRef = useRef<string | null>(null);
 
   useLayoutEffect(() => {
     document.title = m.page_title({ page: name });
     if (last.current === path && !entranceRef.current) return;
     last.current = path;
     entranceRef.current = false;
-    document.getElementById(headingId(path))?.focus({ preventScroll: true });
+    const heading = document.getElementById(headingId(path));
+    awaitedRef.current = heading ? null : path;
+    heading?.focus({ preventScroll: true });
   }, [path, name, entranceRef]);
+
+  return awaitedRef;
 }
 
 /** A screen under its heading. Whatever fails inside it leaves the tabs standing. */
@@ -119,41 +141,75 @@ function Page({
   path,
   name,
   entries,
+  isBeside = false,
+  awaitedRef,
   children,
 }: {
   path: string;
   name: string;
   entries: number;
+  isBeside?: boolean;
+  /** Given for a page that draws its own heading. */
+  awaitedRef?: RefObject<string | null> | undefined;
   children: ReactNode;
 }) {
   const client = useQueryClient();
   const [failures, setFailures] = useState(0);
+  const ownHeading = awaitedRef !== undefined;
+
+  /** Focuses a heading that arrives late, or in place of one that had focus. */
+  function headingRef(heading: HTMLElement | null) {
+    if (!heading || !awaitedRef) return;
+    if (awaitedRef.current === path) {
+      awaitedRef.current = null;
+      heading.focus({ preventScroll: true });
+    }
+    return () => {
+      if (document.activeElement === heading) awaitedRef.current = path;
+    };
+  }
+  const headingProps = { id: headingId(path), tabIndex: -1, ref: headingRef } as const;
+  const heading = (
+    <h1 {...headingProps} className={styles.heading}>
+      {name}
+    </h1>
+  );
 
   return (
-    <div className={styles.page} data-page>
-      <KeptPlace />
-      <h1 id={headingId(path)} className={styles.heading} tabIndex={-1}>
-        {name}
-      </h1>
+    <div className={isBeside ? styles.aside : styles.page} data-page>
+      {!isBeside && <KeptPlace />}
+      {!ownHeading && heading}
       <CatchBoundary
         getResetKey={() => `${failures} ${entries}`}
-        errorComponent={({ error }) =>
-          error instanceof LoadFailure ? (
-            <Problem
-              message={error.message}
-              action={m.try_again()}
-              onAction={() => {
-                document.getElementById(headingId(path))?.focus({ preventScroll: true });
-                resetFailed(client);
-                setFailures((count) => count + 1);
-              }}
-            />
-          ) : (
-            <Fault />
-          )
-        }
+        errorComponent={({ error }) => (
+          <>
+            {ownHeading && heading}
+            {error instanceof LoadFailure ? (
+              <Problem
+                message={error.message}
+                action={m.try_again()}
+                onAction={() => {
+                  document.getElementById(headingId(path))?.focus({ preventScroll: true });
+                  resetFailed(client);
+                  setFailures((count) => count + 1);
+                }}
+              />
+            ) : (
+              <Fault />
+            )}
+          </>
+        )}
       >
-        <Suspense fallback={<Waiting />}>{children}</Suspense>
+        <Suspense
+          fallback={
+            <>
+              {ownHeading && heading}
+              <Waiting />
+            </>
+          }
+        >
+          <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
+        </Suspense>
       </CatchBoundary>
     </div>
   );

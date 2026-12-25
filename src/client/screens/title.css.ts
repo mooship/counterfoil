@@ -1,0 +1,215 @@
+import { style } from '@vanilla-extract/css';
+import { recipe } from '@vanilla-extract/recipes';
+import { media } from '../design/media.ts';
+import { tokens } from '../design/tokens.css.ts';
+
+const { color, font, size, space, text } = tokens;
+
+export const link = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: size.target,
+  minWidth: size.target,
+  color: color.accent,
+  fontWeight: font.weightStrong,
+});
+
+export const back = style([link, { justifySelf: 'start' }]);
+export const close = style([link, { justifySelf: 'end', justifyContent: 'flex-end' }]);
+
+/** One main button, as wide as the ticket above it. */
+export const action = style({ display: 'grid' });
+
+export const keepsake = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'flex-start',
+  gap: space.md,
+  paddingTop: space.xs,
+});
+
+/** The proportion of the catalogue's posters, held whatever is in it. */
+export const poster = style({
+  position: 'relative',
+  display: 'grid',
+  placeItems: 'center',
+  flex: '0 0 auto',
+  width: '36%',
+  maxWidth: `calc(${size.tab} * 2)`,
+  aspectRatio: '210 / 295',
+  overflow: 'hidden',
+  backgroundColor: color.surface,
+  borderWidth: size.border,
+  borderStyle: 'solid',
+  borderColor: color.line,
+});
+
+export const image = style({
+  position: 'absolute',
+  inset: 0,
+  width: '100%',
+  height: '100%',
+  objectFit: 'cover',
+});
+
+export const noPoster = style({
+  padding: space.xs,
+  color: color.muted,
+  fontSize: text.sm,
+  textAlign: 'center',
+  overflowWrap: 'anywhere',
+});
+
+export const words = style({
+  display: 'grid',
+  gap: space.sm,
+  // Beside the poster while there is room for a line of words, and under it otherwise.
+  flex: `1 1 calc(${size.tab} * 2.5)`,
+  minWidth: 0,
+  overflowWrap: 'anywhere',
+});
+
+const edge = (colour: string) => ({ borderInlineStartColor: colour });
+
+/** What the owner said, marked with the colour of its ticket. */
+export const reaction = recipe({
+  base: {
+    display: 'grid',
+    gap: space.xxs,
+    margin: 0,
+    paddingInlineStart: space.sm,
+    borderInlineStartWidth: space.xxs,
+    borderInlineStartStyle: 'solid',
+  },
+  variants: {
+    colour: {
+      1: edge(color.category1),
+      2: edge(color.category2),
+      3: edge(color.category3),
+      4: edge(color.category4),
+      5: edge(color.category5),
+      6: edge(color.category6),
+    },
+  },
+});
+
+export const label = style({ color: color.muted, fontSize: text.sm });
+
+export const quote = style({ margin: 0, fontSize: text.lg, whiteSpace: 'pre-line' });
+
+export const tags = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: space.xs,
+  margin: 0,
+  padding: 0,
+  listStyle: 'none',
+});
+
+export const tag = style({
+  paddingInline: space.xs,
+  borderWidth: size.border,
+  borderStyle: 'solid',
+  borderColor: color.line,
+  fontSize: text.sm,
+});
+
+/** Parted as the halves of a ticket are. */
+export const section = style({
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gap: space.xs,
+  paddingTop: space.md,
+  borderTopWidth: size.focus,
+  borderTopStyle: 'dashed',
+  borderTopColor: color.line,
+  overflowWrap: 'anywhere',
+});
+
+export const heading = style({
+  fontSize: `min(${text.xl}, ${size.headline})`,
+  fontWeight: font.weightDisplay,
+  fontStretch: font.stretchDisplay,
+  lineHeight: font.leadingDisplay,
+});
+
+export const rows = style({ margin: 0, padding: 0, listStyle: 'none' });
+
+export const row = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  columnGap: space.md,
+  paddingBlock: space.sm,
+  selectors: {
+    '& + &': {
+      borderTopWidth: size.border,
+      borderTopStyle: 'solid',
+      borderTopColor: color.line,
+    },
+    '&:last-child': { paddingBottom: 0 },
+  },
+});
+
+export const rowWords = style({ display: 'grid', flex: '1 1 0', minWidth: 0 });
+
+export const strong = style({
+  fontWeight: font.weightStrong,
+  fontVariantNumeric: 'tabular-nums',
+});
+
+export const muted = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  columnGap: space.sm,
+  color: color.muted,
+  fontSize: text.sm,
+  fontVariantNumeric: 'tabular-nums',
+});
+
+export const said = style({ flexBasis: '100%', paddingTop: space.xxs, whiteSpace: 'pre-line' });
+
+/** Filled, so that it is found at a glance, and boxed where backgrounds go. */
+export const fresh = style({
+  marginInlineStart: space.xs,
+  paddingInline: space.xs,
+  backgroundColor: color.ink,
+  color: color.bg,
+  fontSize: text.xs,
+  borderWidth: size.border,
+  borderStyle: 'solid',
+  borderColor: 'transparent',
+  '@media': { [media.forcedColors]: { borderColor: color.ink } },
+});
+
+export const score = style({
+  fontSize: text.xl,
+  fontWeight: font.weightDisplay,
+  fontStretch: font.stretchDisplay,
+  fontVariantNumeric: 'tabular-nums',
+  lineHeight: font.leadingDisplay,
+});
+
+export const outOf = style({ color: color.muted, fontSize: text.sm });
+
+export const prose = style({ maxWidth: size.sheet });
+
+export const sources = style({
+  display: 'grid',
+  gap: space.sm,
+  margin: 0,
+  padding: 0,
+  listStyle: 'none',
+});
+
+export const links = style({ display: 'flex', flexWrap: 'wrap', columnGap: space.lg });
+
+export const missing = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
+
+export const missingHeading = style({
+  fontSize: `min(${text.xl}, ${size.headline})`,
+  fontWeight: font.weightDisplay,
+  fontStretch: font.stretchDisplay,
+  lineHeight: font.leadingDisplay,
+});

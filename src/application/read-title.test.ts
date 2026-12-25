@@ -11,7 +11,9 @@ test('gives the entry of a series with its seasons and credits', async () => {
 
   const read = await readTitle(ports, id);
 
-  expect(read).toMatchObject({ title: { id }, seasons: [season], credits: [] });
+  expect(read).toMatchObject({ title: { id }, seasons: [season] });
+  // Whoever gave the seasons is credited, though the title was typed by hand.
+  expect(read?.credits).toMatchObject([{ source: 'tvmaze', licence: 'CC-BY-SA-4.0' }]);
   expect(read?.viewings).toEqual([]);
 });
 

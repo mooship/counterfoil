@@ -123,10 +123,44 @@ export const main = style({
   '@media': { [media.wide]: { paddingInline: space.xl } },
 });
 
-export const page = style({
+/** A tab with a page beside it, each in a column of its own under the notice. */
+export const split = style([
+  main,
+  {
+    display: 'grid',
+    gridTemplateColumns: `minmax(min(${size.column}, 40%), 1fr) minmax(0, ${size.sheet})`,
+    gridTemplateRows: 'auto 1fr',
+    alignItems: 'start',
+    columnGap: space.xl,
+    maxWidth: `calc(${size.content} + ${size.sheet})`,
+    paddingBottom: 0,
+  },
+]);
+
+const stacked = {
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
+  alignContent: 'start',
   gap: space.md,
+} as const;
+
+export const page = style(stacked);
+
+globalStyle(`${split} > [role="status"]`, { gridColumn: '1 / -1' });
+globalStyle(`${split} > ${page}`, { gridRow: 2, gridColumn: 1, paddingBottom: space.xl });
+
+/** Stays while the list scrolls, and scrolls by itself. */
+export const aside = style({
+  ...stacked,
+  gridRow: 2,
+  gridColumn: 2,
+  position: 'sticky',
+  top: 0,
+  maxHeight: size.screen,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  // Room for focus rings, which the scrolling edge would cut.
+  padding: `${space.xs} ${space.xs} ${space.xl}`,
 });
 
 export const heading = style({
@@ -156,5 +190,12 @@ globalStyle(`${main} :is(a, button, input, textarea, select, [tabindex])`, {
 
 globalStyle('::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*)', {
   animationDuration: motion.fast,
+  '@media': { [media.reducedMotion]: { animation: 'none' } },
+});
+
+/** A ticket that moves from the list to its page takes longer than a fade, to be followed. */
+globalStyle('::view-transition-group(.ticket)', {
+  animationDuration: motion.slow,
+  animationTimingFunction: motion.ease,
   '@media': { [media.reducedMotion]: { animation: 'none' } },
 });

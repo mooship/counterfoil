@@ -12,9 +12,8 @@ export async function readTitle(
 ) {
   const [entry] = await library.findEntries([titleId]);
   if (!entry) return null;
-  return {
-    ...entry,
-    seasons: entry.title.kind === 'series' ? await seasons.findSeasons(titleId) : [],
-    credits: creditsOf(entry.title),
-  };
+  const found = entry.title.kind === 'series' ? await seasons.findSeasons(titleId) : [];
+  // Seasons come from TVmaze, even to a title whose other facts do not.
+  const source = found.length > 0 ? `${entry.title.source}+tvmaze` : entry.title.source;
+  return { ...entry, seasons: found, credits: creditsOf({ ...entry.title, source }) };
 }

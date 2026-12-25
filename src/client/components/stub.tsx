@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useId } from 'react';
 import type { StubColour } from '#domain/stub-colour.ts';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as styles from './stub.css.ts';
@@ -18,6 +18,13 @@ type StubProps = {
   headingLevel: 1 | 2 | 3;
   /** The larger size, for a title's own page. */
   prominent?: boolean;
+  headingProps?: Omit<ComponentProps<'h1'>, 'className' | 'children'>;
+  /**
+   * Makes all of the stub a link, the only one in it. It is given what covers the stub and
+   * names the link after the title. It lies outside both halves, whose perforation would
+   * cut off a press as well as the paint.
+   */
+  link?: (cover: { className: string; 'aria-labelledby': string }) => ReactNode;
 };
 
 export function Stub({
@@ -29,14 +36,26 @@ export function Stub({
   torn,
   headingLevel,
   prominent = false,
+  headingProps,
+  link,
 }: StubProps) {
   const Heading = `h${headingLevel}` as const;
+  const nameId = useId();
   const stock = styles.stock({ colour });
 
   return (
-    <article className={styles.stub} data-torn={torn || undefined}>
+    <article
+      className={prominent ? `${styles.stub} ${styles.large}` : styles.stub}
+      data-torn={torn || undefined}
+    >
       <div className={`${styles.ticket} ${stock}`}>
-        <Heading className={styles.title({ size: titleSizeFor(name), prominent })}>{name}</Heading>
+        <Heading
+          id={link && nameId}
+          {...headingProps}
+          className={styles.title({ size: titleSizeFor(name), prominent })}
+        >
+          {name}
+        </Heading>
         <p className={styles.details}>{details}</p>
         <div className={styles.foot}>
           <p>{status}</p>
@@ -53,6 +72,7 @@ export function Stub({
       </div>
       <div className={`${styles.end} ${stock}`} aria-hidden="true" />
       <span className={`${styles.trace} ${stock}`} aria-hidden="true" data-trace />
+      {link?.({ className: styles.cover, 'aria-labelledby': nameId })}
     </article>
   );
 }
