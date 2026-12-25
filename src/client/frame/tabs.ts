@@ -12,12 +12,19 @@ export type Tab = {
   load?: () => Promise<unknown>;
   /** Fetches what it opens with, when it is about to be pressed. */
   prepare?: () => void;
+  /** Does what the tab does, when it is pressed while its screen is already there. */
+  again?: () => void;
 };
 
 function screenOf(load: () => Promise<ComponentType>) {
   const asModule = async () => ({ default: await load() });
   return { load: asModule, Screen: lazy(asModule) };
 }
+
+/** Heard by the Add screen, which opens its form again. */
+export const ADD_AGAIN = 'counterfoil:add';
+
+const loadAdd = () => import('../screens/add.tsx');
 
 export const tabs: readonly Tab[] = [
   {
@@ -33,9 +40,14 @@ export const tabs: readonly Tab[] = [
   {
     path: '/add',
     name: m.tab_add,
-    // A failure here is met, and said, when the form is asked for.
-    prepare: () => void loadLogSheet().catch(() => {}),
-    ...screenOf(async () => (await import('../screens/add.tsx')).AddScreen),
+    // Not fetched ahead of need, as the first load has no room for it.
+    Screen: lazy(async () => ({ default: (await loadAdd()).AddScreen })),
+    // A failure here is met, and said, when the tab or its form is opened.
+    prepare: () => {
+      loadAdd().catch(() => {});
+      loadLogSheet().catch(() => {});
+    },
+    again: () => dispatchEvent(new Event(ADD_AGAIN)),
   },
   {
     path: '/settings',

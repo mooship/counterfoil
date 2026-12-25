@@ -534,11 +534,16 @@ test('what can be followed on the page is reached by keyboard, in order', async 
     .toHaveFocus();
 
   const reached: string[] = [];
-  for (let press = 0; press < 2; press += 1) {
+  for (let press = 0; press < 4; press += 1) {
     await userEvent.tab();
     reached.push(document.activeElement?.textContent ?? '');
   }
-  expect(reached).toEqual(['TVmaze', 'CC BY-SA 4.0']);
+  expect(reached).toEqual([
+    'Log a viewing',
+    'EditEdit the viewing of 24 December 2026',
+    'TVmaze',
+    'CC BY-SA 4.0',
+  ]);
 
   const back = screen.getByRole('link', { name: 'Back' }).element() as HTMLElement;
   back.focus();

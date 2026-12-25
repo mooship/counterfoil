@@ -87,6 +87,12 @@ export function Frame({
                   activeOptions={{ exact: true }}
                   onPointerDown={each.prepare}
                   onFocus={each.prepare}
+                  onClick={(event) => {
+                    if (each !== tab || !each.again) return;
+                    // Or the link would go to where it is, and close what this opens.
+                    event.preventDefault();
+                    each.again();
+                  }}
                   // Marked, though not the page: what is open was opened from it.
                   {...(!tab && each === list && { 'aria-current': 'true' })}
                 >

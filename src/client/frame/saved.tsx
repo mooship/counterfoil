@@ -1,10 +1,8 @@
-import { createContext, use, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Button } from '../components/button.tsx';
+import { createContext, use, useEffect, useEffectEvent, useState } from 'react';
 import { m } from '../paraglide/messages.js';
-import { api } from '../server/api.ts';
-import { refusalOf, useWrite } from '../server/write.ts';
-import { useAttempt } from '../sign-in/use-attempt.ts';
 import * as styles from './saved.css.ts';
+import type { UndoState } from './saved-actions.tsx';
+import { usePart } from './use-part.ts';
 
 export type Saved = {
   /** What was done, already translated, such as "Viewing logged.". */
@@ -12,6 +10,8 @@ export type Saved = {
   /** The writes that Undo takes back, newest first. With none, there is no Undo. */
   writeIds: readonly string[];
 };
+
+const loadActions = () => import('./saved-actions.tsx');
 
 /** Long enough to be read, and to get to with a thumb. */
 export const SHOWN_FOR = 15_000;
@@ -45,15 +45,12 @@ export function SavedMessage({
 }
 
 function Shown({ saved, onDone }: { saved: Saved; onDone: () => void }) {
-  // What is still to be undone, so that a second try does not repeat what was done.
-  const [left, setLeft] = useState(saved.writeIds);
-  const [isUndone, setIsUndone] = useState(false);
+  const [undo, setUndo] = useState<UndoState>('none');
   const [isPointed, setIsPointed] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
-  const write = useWrite();
-  const { failure, isPending, attempt } = useAttempt();
-  const close = useRef<HTMLDivElement>(null);
-  const isHeld = isPointed || isFocused || isPending;
+  // Fetched when there is first something to take back, so that the first load is not.
+  const actions = usePart(loadActions, true).part;
+  const isHeld = isPointed || isFocused || undo === 'undoing';
 
   const goAway = useEffectEvent(onDone);
   useEffect(() => {
@@ -62,25 +59,7 @@ function Shown({ saved, onDone }: { saved: Saved; onDone: () => void }) {
     return () => clearTimeout(timer);
   }, [isHeld]);
 
-  function undo() {
-    attempt(async () => {
-      let rest = left;
-      for (const writeId of left) {
-        const json = { writeId };
-        const answer = await write(json, (header) => api.changes.undo.$post({ json, header }));
-        if (!answer.ok) throw refusalOf(answer.error);
-        rest = rest.slice(1);
-        setLeft(rest);
-      }
-      // The button is about to go, and focus with it.
-      if (close.current?.parentElement?.contains(document.activeElement)) {
-        close.current.querySelector('button')?.focus();
-      }
-      setIsUndone(true);
-    });
-  }
-
-  const said = isPending ? m.undoing() : isUndone ? m.undone() : saved.message;
+  const said = undo === 'undoing' ? m.undoing() : undo === 'undone' ? m.undone() : saved.message;
 
   return (
     <section
@@ -93,24 +72,12 @@ function Shown({ saved, onDone }: { saved: Saved; onDone: () => void }) {
         if (!event.currentTarget.contains(event.relatedTarget)) setIsFocused(false);
       }}
     >
-      <div className={styles.words}>
-        <p role="status">{said}</p>
-        <p role="alert" className={styles.failure}>
-          {failure?.message}
-        </p>
-      </div>
-      <div className={styles.actions}>
-        {!isUndone && left.length > 0 && (
-          <Button kind="quiet" pending={isPending} onClick={undo}>
-            {m.undo()}
-          </Button>
-        )}
-        <div ref={close}>
-          <Button kind="quiet" onClick={onDone}>
-            {m.close()}
-          </Button>
-        </div>
-      </div>
+      <p role="status" className={styles.words}>
+        {said}
+      </p>
+      {actions && (
+        <actions.SavedActions writeIds={saved.writeIds} onUndo={setUndo} onClose={onDone} />
+      )}
     </section>
   );
 }

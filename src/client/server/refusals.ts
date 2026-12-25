@@ -25,15 +25,6 @@ const refusals = {
   change_not_found: m.refused_change_not_found,
   already_undone: m.refused_already_undone,
   newer_change: m.refused_newer_change,
-  title_not_found: m.refused_title_not_found,
-  viewing_not_found: m.refused_viewing_not_found,
-  season_needed: m.refused_season_needed,
-  season_not_allowed: m.refused_season_not_allowed,
-  date_in_future: m.refused_date_in_future,
-  title_exists: m.refused_title_exists,
-  held_by_another: m.refused_held_by_another,
-  record_not_found: m.refused_record_not_found,
-  catalogue_failed: m.refused_catalogue_failed,
 } satisfies Record<ApiError['code'] | 'not_all_saved', () => string> & Record<string, () => string>;
 
 /** By the code where this app knows it, and as the server said it where it does not. */

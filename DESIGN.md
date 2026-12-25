@@ -52,6 +52,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `RatingInput` | One to ten, as a radio group                                                                                          |
 | `Choice`      | One of a few, each with words that say what it means. Nothing is chosen beforehand if the choice gives something away |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
+| `TextArea`    | Words of any length, such as a reaction. It grows with them                                                           |
 | `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
 | `Segmented`   | One of two or three short choices, side by side                                                                       |
 | `CheckGroup`  | Any number of a few short choices                                                                                     |
@@ -94,6 +95,12 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 ## Saved, with Undo
 
 A change made in the app is sent with `useWrite`, which gives it a key and reads the library again, and is said with `useSaved`: a strip torn along its top, at the foot of the screen, with Undo. It is announced without taking the focus, stays for 15 seconds, and longer while it holds the focus or the pointer.
+
+## The log form
+
+One form adds a title, logs a viewing and corrects one, in a sheet. The title comes first: what the library has at once, then what the catalogues answer under their own heading, then adding it by hand. Once chosen it is a stub, or a blank ticket if the library does not have it yet, and only then do the other fields show, so that the choice and Save are close together. Save stays at the bottom of the sheet, under a thumb. With something typed, closing or Back asks once, in place of Save.
+
+The Add tab opens the form, and keeps what was just saved on its page, where its stub tears. From a title's page the form is filled in, and the stub tears when the sheet has gone.
 
 ## The title page
 

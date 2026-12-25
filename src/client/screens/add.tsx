@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { Stub } from '../components/stub.tsx';
+import { ADD_AGAIN } from '../frame/tabs.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './add.css.ts';
 import type { Logged } from './log/log-sheet.tsx';
@@ -25,6 +26,13 @@ export function AddScreen() {
   });
   // Effects run again when a tab that was kept is shown.
   useEffect(() => arrive(), []);
+
+  const again = useEffectEvent(() => form.open({ mode: 'add' }));
+  useEffect(() => {
+    const pressed = () => again();
+    addEventListener(ADD_AGAIN, pressed);
+    return () => removeEventListener(ADD_AGAIN, pressed);
+  }, []);
 
   return (
     <div className={styles.add}>

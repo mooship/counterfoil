@@ -609,3 +609,35 @@ test.for([
   await dialog.getByRole('radio', { name: '5' }).click();
   fits();
 });
+
+test('pressing the Add tab again opens the form again', async () => {
+  await phone();
+  serve();
+  const { screen } = await open();
+  await screen.getByRole('button', { name: 'Close' }).click();
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+
+  await screen.getByRole('navigation').getByRole('link', { name: 'Add' }).click();
+
+  await expect.element(screen.getByRole('dialog', { name: 'Add a title' })).toBeVisible();
+});
+
+test.for([
+  ['no-preference', false],
+  ['reduce', true],
+])('with motion set to %s, the tear is %s an instant change', async ([motion, isInstant]) => {
+  await phone();
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: String(motion) }],
+  });
+  serve({ entries: [lamp()] });
+  const { screen } = await open();
+  await userEvent.keyboard('lamp');
+  await screen.getByRole('button', { name: 'The Lamp Room' }).click();
+  await screen.getByRole('button', { name: 'Log viewing' }).click();
+
+  const stub = screen.getByRole('region', { name: 'Just saved' }).getByRole('article');
+  await expect.element(stub).toHaveAttribute('data-torn');
+  const end = stub.element().querySelector('article > [aria-hidden]') as Element;
+  expect(getComputedStyle(end).transitionProperty === 'none').toBe(isInstant);
+});

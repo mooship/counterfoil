@@ -18,6 +18,7 @@ import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
 import { type CatalogueMatch, type TitleEntry, titleQuery } from '../../server/queries.ts';
 import { refusalOf, useWrite } from '../../server/write.ts';
+import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Problem, Waiting } from '../../states/states.tsx';
 import { detailsOf, ratingOf, statuses } from '../stub-face.ts';
@@ -26,6 +27,25 @@ import { dayBefore, dayOf } from './dates.ts';
 import * as styles from './log.css.ts';
 import { TitleSearch } from './title-search.tsx';
 import { useGuard } from './use-guard.ts';
+
+/** Why a write of this form was refused, in words that are fetched with it. */
+const words: Record<string, () => string> = {
+  title_not_found: m.refused_title_not_found,
+  viewing_not_found: m.refused_viewing_not_found,
+  season_needed: m.refused_season_needed,
+  season_not_allowed: m.refused_season_not_allowed,
+  date_in_future: m.refused_date_in_future,
+  title_exists: m.refused_title_exists,
+  held_by_another: m.refused_held_by_another,
+  record_not_found: m.refused_record_not_found,
+  catalogue_failed: m.refused_catalogue_failed,
+};
+
+function refused(error: unknown) {
+  const { code } = error as { code: string };
+  const own = Object.hasOwn(words, code) ? words[code] : undefined;
+  return own ? new RequestFailed({ code, message: own() }) : refusalOf(error);
+}
 
 /** What the form was opened for. Each opening has a number of its own, and starts afresh. */
 export type LogRequest = { number: number } & (
@@ -298,7 +318,7 @@ function Form({
           isDifferent: (error as { code: string }).code === 'title_exists',
         });
       }
-      throw refusalOf(error);
+      throw refused(error);
     }
     const made = answer.value.records.find((each) => each.entity === 'title');
     if (!made) throw new Error('An added title comes back');
@@ -333,7 +353,7 @@ function Form({
     if (values.watched === 'no') {
       const json = { stubs: [{ titleId: id, status: 'want' as const }] };
       const answer = await write(json, (header) => api.stubs.$patch({ json, header }));
-      if (!answer.ok) throw refusalOf(answer.error);
+      if (!answer.ok) throw refused(answer.error);
       const [item] = answer.value.items;
       return finish(
         { what: 'wanted', titleId: id, status: 'want', rating: null },
@@ -353,7 +373,7 @@ function Form({
         ...changes,
       };
       const answer = await write(json, (header) => api.viewings.$patch({ json, header }));
-      if (!answer.ok) throw refusalOf(answer.error);
+      if (!answer.ok) throw refused(answer.error);
       const now = answer.value.records.find((each) => each.entity === 'stub')?.record;
       return finish(
         {
@@ -387,7 +407,7 @@ function Form({
       ],
     };
     const answer = await write(json, (header) => api.viewings.$post({ json, header }));
-    if (!answer.ok) throw refusalOf(answer.error);
+    if (!answer.ok) throw refused(answer.error);
     const [item] = answer.value.items;
     if (!item) throw new Error('A viewing has one reply');
     const stub = item.records.find((each) => each.entity === 'stub')?.record;
@@ -430,7 +450,7 @@ function Form({
     attempt(async () => {
       const json = { viewingId: request.viewingId, seen: { id: stub.id, version: stub.version } };
       const answer = await write(json, (header) => api.viewings.$delete({ json, header }));
-      if (!answer.ok) throw refusalOf(answer.error);
+      if (!answer.ok) throw refused(answer.error);
       finish(
         { what: 'deleted', titleId: stub.titleId, status: stub.status, rating: stub.rating },
         m.said_deleted({ name: nameOf(chosen) }),
