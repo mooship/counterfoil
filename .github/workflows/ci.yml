@@ -8,7 +8,10 @@ on:
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  # On main the runs wait for each other from the start, in the order of the merges. GitHub keeps
+  # only the last one that waits, so that is always the newest commit. If only the deployments
+  # waited, it could be an older commit whose checks took longer, and the newest would be dropped.
+  group: ci-${{ github.event.pull_request.number || 'main' }}
   # Never on main, where a run may be in the middle of a deployment.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -100,10 +103,9 @@ jobs:
     needs: [check, workflows, secrets]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90 # a test compares this with scripts/deploy/limits.ts
     environment: production
-    # One at a time, and never stopped part-way. Of those that wait only the latest is kept,
-    # which is enough, because each is compared with what is live.
+    # One at a time, and never stopped part-way, whatever starts it.
     concurrency:
       group: production
       cancel-in-progress: false
@@ -125,7 +127,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      # The only step that sees a secret. It hands them to nothing but Wrangler.
+      # The only step that is given a secret. It gives them to no program but Wrangler.
       - name: Deploy
         id: deploy
         run: node scripts/deploy-production.ts

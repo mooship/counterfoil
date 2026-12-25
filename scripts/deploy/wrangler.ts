@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MigrationFiles } from '../migrations/history.ts';
 import type { CommandResult, Run } from './commands.ts';
+import { limits } from './limits.ts';
 
 type Options = {
   repository: string;
@@ -17,6 +18,7 @@ type Options = {
 export function createWrangler({ repository, account, configure, run, environment }: Options) {
   async function wrangler(
     args: readonly string[],
+    minutes: number,
     files: { migrations?: MigrationFiles; secrets?: Record<string, string> } = {},
   ): Promise<CommandResult> {
     const folder = mkdtempSync(join(tmpdir(), 'counterfoil-deploy-'));
@@ -35,6 +37,7 @@ export function createWrangler({ repository, account, configure, run, environmen
         [...args, '--config', config, ...(files.secrets ? ['--secrets-file', secrets] : [])],
         {
           cwd: repository,
+          minutes,
           env: {
             ...environment,
             CLOUDFLARE_API_TOKEN: account.token,
@@ -44,19 +47,19 @@ export function createWrangler({ repository, account, configure, run, environmen
         },
       );
     } finally {
-      rmSync(folder, { recursive: true });
+      rmSync(folder, { recursive: true, force: true });
     }
   }
 
   return {
     /** Applies those that the database does not have yet, one at a time, and stops at a failure. */
     migrate: (migrations: MigrationFiles) =>
-      wrangler(['d1', 'migrations', 'apply', 'DB', '--remote'], { migrations }),
+      wrangler(['d1', 'migrations', 'apply', 'DB', '--remote'], limits.migrate, { migrations }),
     /** `secrets` only for a Worker that has none. Those that it has are kept. */
     deploy: (message: string, secrets?: Record<string, string>) =>
-      wrangler(['deploy', '--message', message], secrets ? { secrets } : {}),
+      wrangler(['deploy', '--message', message], limits.upload, secrets ? { secrets } : {}),
     rollBack: (versionId: string, message: string) =>
-      wrangler(['rollback', versionId, '--yes', '--message', message]),
+      wrangler(['rollback', versionId, '--yes', '--message', message], limits.rollBack),
   };
 }
 

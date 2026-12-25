@@ -42,7 +42,7 @@ export function createCloudflare({ accountId, token }: Account, { fetch, wait }:
       const response = await fetch(`${root}${path}`, {
         ...init,
         headers: { Authorization: `Bearer ${token}`, ...init.headers },
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(20_000),
       }).catch(() => undefined);
       if (response && response.status < 500 && response.status !== 429) return response;
       if (attempt === ATTEMPTS) {
@@ -92,7 +92,7 @@ export function createCloudflare({ accountId, token }: Account, { fetch, wait }:
       const valuePath = (key: string) => `${path}/values/${encodeURIComponent(key)}`;
       return {
         async put(key: string, value: string): Promise<void> {
-          await ask('store a part of the backup', valuePath(key), {
+          await ask('store a value beside the backups', valuePath(key), {
             method: 'PUT',
             headers: { 'Content-Type': 'application/octet-stream' },
             body: value,

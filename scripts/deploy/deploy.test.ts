@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
+import { limits } from './limits.ts';
 import { environment, openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
 
 const addColumn = 'ALTER TABLE tags ADD note text;';
@@ -10,7 +12,7 @@ const nothingFilledIn = Object.fromEntries(Object.keys(environment).map((name) =
 vi.setConfig({ testTimeout: 30_000 });
 
 // One for each test, opened together because that takes a second however many there are.
-const names = Array.from({ length: 40 }, (_, index) => `PRODUCTION_${index}`);
+const names = Array.from({ length: 60 }, (_, index) => `PRODUCTION_${index}`);
 let databases: Awaited<ReturnType<typeof openLocalDatabases>>;
 let world: Rehearsal;
 beforeAll(async () => {
@@ -30,7 +32,9 @@ const appliedNames = async () =>
 
 describe('before anything', () => {
   test.for([
-    ['paused', { AGENT_PAUSED: 'true' }, false, 'AGENT_PAUSED is true'],
+    ['paused', { AGENT_PAUSED: 'true' }, false, 'AGENT_PAUSED is set'],
+    ['paused in another way', { AGENT_PAUSED: 'True' }, false, 'AGENT_PAUSED is set'],
+    ['paused in one more way', { AGENT_PAUSED: '1' }, false, 'AGENT_PAUSED is set'],
     ['not filled in', nothingFilledIn, true, 'not filled in yet'],
     ['half filled in', { OAUTH_KV_ID: '', TIME_ZONE: undefined }, false, 'OAUTH_KV_ID, TIME_ZONE'],
     ['given a wrong value', { D1_DATABASE_ID: 'counterfoil' }, false, 'invalid. Look at: D1_'],
@@ -87,6 +91,11 @@ test('a first deployment whose address could not be set is finished by running i
   world.faults.deployStopsAt = undefined;
   expect(await world.deploy()).toEqual({ ok: true });
   expect(world.site.worker).toBe('counterfoil');
+});
+
+test('a pause that is over does not stop anything', async () => {
+  await world.start();
+  expect(await world.deploy({ AGENT_PAUSED: 'false' })).toEqual({ ok: true });
 });
 
 test('without migrations there is no backup, and the token in Cloudflare is left as it is', async () => {
@@ -176,6 +185,22 @@ describe('nothing in production changes', () => {
     await stoppedBy('The search index no longer follows tags');
   });
 
+  test('if there is no longer enough time to finish or to go back', async () => {
+    world.faults.minutesOfLiveTests = 40;
+    await stoppedBy('too little time left');
+  });
+
+  test('if the environment points at a database that the live version does not use', async () => {
+    const tables = await world.query('SELECT name FROM d1_migrations');
+    expect(tables).not.toEqual([]);
+    await world.query('ALTER TABLE d1_migrations RENAME TO d1_elsewhere');
+    const live = world.liveCommit();
+    expect(await world.deploy()).toEqual({ ok: false });
+    expect(said()).toContain('D1_DATABASE_ID points at the wrong database');
+    expect(world.events).toEqual([]);
+    expect(world.liveCommit()).toBe(live);
+  });
+
   test('if a new table is not said to be private or not', async () => {
     await world.query(addTable);
     await stoppedBy('does not say whether to back up: changes_seen');
@@ -250,6 +275,152 @@ describe('a version that fails its checks', () => {
     expect(ok).toBe(false);
     expect(issue?.body).toContain(`**${broken.slice(0, 7)} is still live**`);
   });
+});
+
+describe('a run that was cut off after going live', () => {
+  let old: string;
+  let cut: string;
+  beforeEach(async () => {
+    old = await world.start();
+    cut = world.commit({ 'src/worker.ts': 'export default { cut: 1 };' });
+    world.faults.killedAfterUpload = true;
+    await world.deploy();
+    world.faults.killedAfterUpload = false;
+    world.events.length = 0;
+    expect(world.liveCommit()).toBe(cut);
+  });
+
+  test('is finished by the next one if it works, and is then what a later one goes back to', async () => {
+    expect(await world.deploy()).toEqual({ ok: true });
+    expect(world.events).toEqual([]);
+
+    const next = world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
+    world.faults.brokenCommits.add(next);
+    expect((await world.deploy()).ok).toBe(false);
+    expect(world.liveCommit()).toBe(cut);
+  });
+
+  test.for([
+    ['run again', {}],
+    ['followed by words', { 'docs/example.md': 'Words' }],
+    ['followed by another change', { 'src/worker.ts': 'export default { bad: 1 };' }],
+  ] as [string, Record<string, string>][])(
+    'is undone if it does not work, when it is %s',
+    async ([, files]) => {
+      world.faults.brokenCommits.add(cut);
+      if (Object.keys(files).length > 0) world.commit(files);
+
+      const { ok, issue } = await world.deploy();
+
+      expect(ok).toBe(false);
+      expect(issue?.title).toBe(`Deployment of ${cut.slice(0, 7)} failed`);
+      expect(world.liveCommit()).toBe(old);
+      expect(world.events).toEqual(['roll back']);
+    },
+  );
+
+  test('is undone even if Cloudflare will not say where it answers', async () => {
+    world.faults.brokenCommits.add(cut);
+    world.faults.busy = (path) => path.startsWith('/workers/domains');
+    expect((await world.deploy()).issue).toBeDefined();
+    expect(world.liveCommit()).toBe(old);
+  });
+
+  test('never brings back a newer version that somebody left', async () => {
+    await world.deploy();
+    world.faults.brokenCommits.add(old);
+    world.deployAgain(1);
+
+    const { ok, issue } = await world.deploy();
+
+    expect(ok).toBe(false);
+    expect(issue).toBeDefined();
+    expect(world.liveCommit()).toBe(old);
+  });
+});
+
+test('a broken first deployment is said to be broken until a later commit works', async () => {
+  const first = world.commit({ 'src/worker.ts': 'export default { first: 1 };' });
+  world.faults.brokenCommits.add(first);
+  expect((await world.deploy()).issue?.body).toContain('nothing to go back to');
+
+  world.commit({ 'docs/example.md': 'Words' });
+  const { ok, issue } = await world.deploy();
+  expect(ok).toBe(false);
+  expect(issue?.title).toContain(first.slice(0, 7));
+
+  const fixed = world.commit({ 'src/worker.ts': 'export default { fixed: 1 };' });
+  expect(await world.deploy()).toEqual({ ok: true });
+  expect(world.liveCommit()).toBe(fixed);
+  expect(world.versions.map((version) => version.secrets)).toEqual([['SETUP_TOKEN'], []]);
+});
+
+describe('an error after going live', () => {
+  let old: string;
+  beforeEach(async () => {
+    old = await world.start();
+    const next = world.commit({ 'src/worker.ts': 'export default { broken: 1 };' });
+    world.faults.brokenCommits.add(next);
+  });
+
+  test('still ends in an issue if Cloudflare will not say what the rollback did', async () => {
+    world.faults.busy = (path) =>
+      path.endsWith('/deployments') && world.events.includes('roll back');
+
+    const { ok, issue } = await world.deploy();
+
+    expect(ok).toBe(false);
+    expect(issue?.body).toContain('did not say which version is live');
+    expect(world.liveCommit()).toBe(old);
+  });
+
+  test('still goes back if Cloudflare will not say what an unfinished upload did', async () => {
+    world.faults.deployStopsAt = 'hostname';
+    world.faults.busy = (path) =>
+      path.endsWith('/deployments') && world.events.at(-1) === 'go live';
+
+    const { ok, issue } = await world.deploy();
+
+    expect(ok).toBe(false);
+    expect(issue?.body).toContain('is live again');
+    expect(world.liveCommit()).toBe(old);
+  });
+});
+
+test('a site that hangs leaves time to go back', async () => {
+  const old = await world.start();
+  world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
+  world.faults.siteHangs = true;
+  const started = world.now();
+
+  expect((await world.deploy()).ok).toBe(false);
+
+  expect(world.liveCommit()).toBe(old);
+  // Two rounds of checks, and the minute that a run starts with.
+  expect(world.now() - started).toBeLessThan((2 * limits.site + 2) * 60_000);
+});
+
+test('every step together fits the time that GitHub gives the job', () => {
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+  const job = workflow.slice(workflow.indexOf('\n  deploy:'), workflow.indexOf('\n  report:'));
+  const given = Number(/timeout-minutes: (\d+)/.exec(job)?.[1]);
+  const { install, beforeChanging, migrate, upload, newSite, rollBack, site, cloudflare } = limits;
+  const longest =
+    install + beforeChanging + migrate + upload + newSite + rollBack + site + cloudflare;
+
+  expect(given).toBeGreaterThanOrEqual(longest + 5);
+});
+
+test('a value cut by the limit on what is printed does not show its end', async () => {
+  await world.start();
+  world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
+  world.faults.deployStopsAt = 'upload';
+  world.faults.wranglerSays = `${secrets.PUBLIC_ORIGIN}${'x'.repeat(2_990)}`;
+
+  await world.deploy();
+
+  expect(said()).toContain('xxx');
+  expect(said()).not.toContain('example');
 });
 
 describe('merges that are close together', () => {

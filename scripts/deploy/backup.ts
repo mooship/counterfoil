@@ -59,6 +59,7 @@ type Lines = readonly string[];
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const manifestKey = (name: string) => `${name}/manifest`;
+const changedKey = (name: string) => `${name}/changed`;
 
 export function queryLocally(d1: D1Database): Query {
   return async (sql, parameters = []) => {
@@ -233,12 +234,24 @@ export async function listBackups(storage: Storage): Promise<string[]> {
     .sort();
 }
 
-/** Keeps the latest whole backups. What a failed run left behind goes once a newer one is whole. */
+/** Says that the database was changed after this backup, so that it holds what may be gone. */
+export const markChanged = (storage: Storage, name: string): Promise<void> =>
+  storage.put(changedKey(name), 'yes');
+
+/**
+ * Keeps the latest backups from before a change, and apart from those the latest of runs
+ * that changed nothing. However many of them fail, they cannot push out the ones that matter.
+ */
 export async function removeOldBackups(storage: Storage): Promise<void> {
+  const keys = await storage.list(PREFIX);
   const whole = await listBackups(storage);
-  const kept = whole.slice(-KEPT);
+  const isChanged = (name: string) => keys.includes(changedKey(name));
+  const kept = [
+    ...whole.filter(isChanged).slice(-KEPT),
+    ...whole.filter((name) => !isChanged(name)).slice(-KEPT),
+  ];
   const newest = whole.at(-1) ?? '';
-  for (const key of await storage.list(PREFIX)) {
+  for (const key of keys) {
     const name = key.slice(0, key.lastIndexOf('/'));
     if (!kept.includes(name) && name < newest) await storage.remove(key);
   }

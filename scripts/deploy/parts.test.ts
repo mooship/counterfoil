@@ -1,6 +1,7 @@
 import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createTestHarness, type TestHarness } from 'wrangler';
 import { git, readMigrations } from '../migrations/history.ts';
@@ -65,6 +66,9 @@ test('private values are hidden in every form, and what the owner needs is not',
   expect(redact(`${secrets.OAUTH_KV_ID} ${secrets.D1_DATABASE_ID} me@b.example 192.0.2.1`)).toBe(
     '[private] [private] [private] [private]',
   );
+  expect(redact('HTTPS://A.Example')).toBe('[private]');
+  expect(redact('│ see https://a.ex   │\n│ ample for more │')).toBe('│ see [private] for more │');
+  expect(redact('\u001b[31ma.\u001b[0mexample')).toBe('[private]');
   const useful = `bookmark 00000085-0000024c-00004c6d-${'8e61117b'.repeat(4)}, commit ${'ab12'.repeat(10)}`;
   expect(redact(useful)).toBe(useful);
 });
@@ -180,16 +184,34 @@ describe('the checks after going live', () => {
     expect(wrong.join()).not.toContain(origin);
 
     const silent = await siteProblems(() => Promise.reject(new Error(origin)), origin, []);
-    expect(silent).toHaveLength(5);
+    expect(silent).toHaveLength(6);
     expect(silent[0]).toBe('/healthz does not answer');
   });
 
-  test('need two passes in a row', async () => {
-    const wait = async () => {};
+  test('see a database that does not work, and tell a stranger nothing about it', async () => {
+    const { DB } = await server.getWorker<{ DB: D1Database }>().getEnv();
+    await DB.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
+    expect(await siteProblems(fetch, origin, [])).toEqual([
+      '/api/passkeys answers 500 and not 401',
+    ]);
+    await DB.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
+    expect(await siteProblems(fetch, origin, [])).toEqual([]);
+  });
+
+  test('need two passes in a row, and end in time', async () => {
+    const clock = () => {
+      let time = 0;
+      const wait = async (milliseconds: number) => {
+        time += milliseconds;
+      };
+      return { now: () => new Date(time), wait };
+    };
     const answers = [['a'], [], ['b'], [], []];
-    expect(await waitForSite(async () => answers.shift() ?? ['c'], wait, 5)).toEqual([]);
-    const turns = [['a'], [], ['b'], []];
-    expect(await waitForSite(async () => turns.shift() ?? [], wait, 4)).toHaveLength(1);
+    expect(await waitForSite(async () => answers.shift() ?? ['c'], clock(), 1)).toEqual([]);
+    let looks = 0;
+    const turns = async () => (looks++ % 2 === 0 ? [] : ['b']);
+    expect(await waitForSite(turns, clock(), 1)).toHaveLength(1);
+    expect(looks).toBeLessThanOrEqual(7);
   });
 });
 
@@ -224,6 +246,7 @@ describe('the live version on the new schema', () => {
       migrations: new Map([['9999_new.sql', 'SELECT 1;']]),
       run: fake,
       environment: {},
+      quote: (output) => output,
     });
 
     expect(seen[0]).toContain('--ignore-scripts');
@@ -237,7 +260,15 @@ test('a program gets only what it is given, and its words are kept', async () =>
   expect(env).toEqual({ CI: 'true', PATH: process.env['PATH'] });
 
   const script = 'console.log(Object.keys(process.env).includes("HOME")); process.exit(3)';
-  const result = await run('node', ['-e', script], { cwd: tmpdir(), env });
+  const result = await run('node', ['-e', script], { cwd: tmpdir(), env, minutes: 1 });
   expect(result).toEqual({ ok: false, output: 'false\n' });
-  expect((await run('no-such-program', [], { cwd: tmpdir(), env })).ok).toBe(false);
+  expect((await run('no-such-program', [], { cwd: tmpdir(), env, minutes: 1 })).ok).toBe(false);
+});
+
+test('a program that takes too long is stopped, with those that it started', async () => {
+  const env = plainEnvironment(process.env);
+  const child = "require('node:child_process').spawn('sleep', ['60'], { stdio: 'inherit' })";
+  const result = await run('node', ['-e', child], { cwd: tmpdir(), env, minutes: 0.01 });
+  expect(result.ok).toBe(false);
+  expect(result.output).toContain('took too long');
 });

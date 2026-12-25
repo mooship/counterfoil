@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { git, type MigrationFiles } from '../migrations/history.ts';
 import type { Run } from './commands.ts';
+import { limits } from './limits.ts';
 import { Stopped } from './stopped.ts';
 
 /** The folders whose tests use the app's own code on a migrated database. A test keeps this whole. */
@@ -19,8 +20,10 @@ export async function checkLiveCode(options: {
   migrations: MigrationFiles;
   run: Run;
   environment: Record<string, string>;
+  /** The end of what a program said, fit to be printed. */
+  quote: (output: string) => string;
 }): Promise<void> {
-  const { repository, live, migrations, run, environment } = options;
+  const { repository, live, migrations, run, environment, quote } = options;
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-live-'));
   const copy = join(folder, 'live');
   try {
@@ -29,14 +32,17 @@ export async function checkLiveCode(options: {
 
     const tests = databaseTests.filter((path) => existsSync(join(copy, path)));
     if (tests.length === 0) throw new Stopped('The live commit has no tests that use a database.');
-    for (const args of [
-      ['install', '--frozen-lockfile', '--ignore-scripts'],
-      ['exec', 'vitest', 'run', '--project', 'node', ...tests],
+    for (const { args, minutes } of [
+      { args: ['install', '--frozen-lockfile', '--ignore-scripts'], minutes: limits.liveInstall },
+      {
+        args: ['exec', 'vitest', 'run', '--project', 'node', ...tests],
+        minutes: limits.liveTests,
+      },
     ]) {
-      const { ok, output } = await run('pnpm', args, { cwd: copy, env: environment });
+      const { ok, output } = await run('pnpm', args, { cwd: copy, env: environment, minutes });
       if (!ok) {
         throw new Stopped(
-          `The live version (${live.slice(0, 7)}) does not work on the new schema, or its tests could not run. If this commit drops something, the commit that stopped using it has to be live first.\n\n${output.slice(-6000)}`,
+          `The live version (${live.slice(0, 7)}) does not work on the new schema, or its tests could not run. If this commit drops something, the commit that stopped using it has to be live first.\n\n${quote(output)}`,
         );
       }
     }

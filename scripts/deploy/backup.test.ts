@@ -8,6 +8,7 @@ import {
   leftOut,
   listBackups,
   loadRows,
+  markChanged,
   queryLocally,
   readBackup,
   readLibraryRows,
@@ -137,20 +138,28 @@ test('waits for storage that does not know the backup yet', async () => {
   expect(waits).toHaveLength(3);
 });
 
-test('the last five whole backups are kept, and what a failed run left is removed', async () => {
+test('runs that failed cannot push out the backups from before a change', async () => {
   const { storage, values } = createStorage();
-  const written: string[] = [];
-  for (let day = 1; day <= 7; day += 1) {
-    written.push(await writeBackup(storage, ['["tags",{"id":"1"}]'], about(day)));
+  const write = (day: number) => writeBackup(storage, ['["tags",{"id":"1"}]'], about(day));
+  const changed: string[] = [];
+  const unchanged: string[] = [];
+  for (let day = 1; day <= 6; day += 1) {
+    const name = await write(day);
+    changed.push(name);
+    await markChanged(storage, name);
   }
-  values.delete(`${written[4]}/manifest`);
-  await storage.put('something-else', 'stays');
+  for (let day = 7; day <= 13; day += 1) unchanged.push(await write(day));
+  // One that was never finished, and the one of the run that works in the end.
+  values.delete(`${unchanged[6]}/manifest`);
+  const last = await write(14);
+  await markChanged(storage, last);
+  await storage.put('passed', 'stays');
 
   await removeOldBackups(storage);
 
-  const kept = [1, 2, 3, 5, 6].map((index) => written[index]);
-  expect(await listBackups(storage)).toEqual(kept);
-  expect(values.size).toBe(5 * 2 + 1);
+  expect(await listBackups(storage)).toEqual([...changed.slice(2), ...unchanged.slice(1, 6), last]);
+  expect(values.has(`${unchanged[6]}/part-0001`)).toBe(false);
+  expect(values.has('passed')).toBe(true);
 });
 
 test('the owner restores a backup into a new database, and never into one in use', async () => {

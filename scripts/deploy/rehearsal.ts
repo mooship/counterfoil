@@ -65,6 +65,16 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     brokenCommits: new Set<string>(),
     wranglerSays: '',
     duringRead: async (_sql: string) => {},
+    /** What Cloudflare's API is too busy for. */
+    busy: (_path: string) => false,
+    siteHangs: false,
+    /** The run is stopped for good as soon as the new version is live. */
+    killedAfterUpload: false,
+    minutesOfLiveTests: 0,
+  };
+  let time = Date.UTC(2026, 11, 24, 10);
+  const pass = (milliseconds: number) => {
+    time += milliseconds;
   };
 
   const commitOf = (number: number | undefined) =>
@@ -80,6 +90,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     if (authorised !== `Bearer ${secrets.CLOUDFLARE_API_TOKEN}`) {
       return json(null, 403, [{ code: 10000, message: 'Authentication error' }]);
     }
+    if (faults.busy(path)) return json(null, 503);
     if (path.endsWith('/query')) {
       const { sql, params } = JSON.parse(String(init.body)) as { sql: string; params: unknown[] };
       await faults.duringRead(sql);
@@ -98,7 +109,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
         if (faults.storePart(key))
           return json(null, 400, [{ code: 10033, message: 'No more writes' }]);
         kv.set(key, faults.changeStored(key, String(init.body)));
-        events.push(key.endsWith('/manifest') ? 'backup' : 'part');
+        if (key.endsWith('/manifest')) events.push('backup');
+        if (key.includes('/part-')) events.push('part');
         return json({});
       }
       if (init.method === 'DELETE') return json(kv.delete(key));
@@ -133,6 +145,9 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       const broken = faults.brokenCommits.has(commit);
       return Response.json({ status: 'ok' }, { status: broken ? 503 : 200, headers });
     }
+    if (path === '/api/passkeys') {
+      return Response.json({ error: { code: 'not_signed_in' } }, { status: 401, headers });
+    }
     if (path === '/mcp') {
       headers['WWW-Authenticate'] =
         `Bearer realm="OAuth", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`;
@@ -149,7 +164,14 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     const url = new URL(String(input));
     if (url.hostname === 'api.cloudflare.com') return answerCloudflare(url, init);
     if (url.hostname === 'api.github.com') return Response.json(issues);
-    if (url.origin === secrets.PUBLIC_ORIGIN) return answerSite(url.pathname);
+    if (url.origin === secrets.PUBLIC_ORIGIN) {
+      if (faults.siteHangs) {
+        // Each look asks for everything at once, so only the first of them takes time.
+        if (url.pathname === '/healthz') pass(15_000);
+        throw new Error('Too slow');
+      }
+      return answerSite(url.pathname);
+    }
     throw new Error(`Nothing answers at ${url}`);
   };
 
@@ -167,6 +189,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
         events.push(
           `live tests with ${[...readMigrations(join(cwd, 'migrations')).keys()].at(-1)}`,
         );
+        pass(faults.minutesOfLiveTests * 60_000);
         return { ok: faults.liveTests, output: 'no such column: stubs.colour' };
       }
       return { ok: true, output: '' };
@@ -196,6 +219,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     addVersion(args[args.indexOf('--message') + 1], Object.keys(given));
     if (faults.deployStopsAt === 'hostname') return { ok: false, output: faults.wranglerSays };
     site.worker = config.name;
+    if (faults.killedAfterUpload) throw new Error('GitHub has ended the job');
     return { ok: true, output: '' };
   };
 
@@ -236,7 +260,6 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     'scripts/storage/example.test.ts': '',
   });
 
-  let minute = 0;
   return {
     d1,
     query,
@@ -253,6 +276,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     run,
     commit,
     addVersion,
+    /** As somebody does by hand in the dashboard. */
+    deployAgain: (number: number) => deployed.unshift(number),
     checkOut: (one: string) => git(folder, 'checkout', '--quiet', one),
     liveCommit: () => commitOf(deployed[0]),
     /** As a first deployment leaves it, with a library that has filled up since. */
@@ -262,21 +287,26 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       const commit = git(folder, 'rev-parse', 'HEAD').trim();
       const settings = settingsFingerprint(environment as Settings);
       addVersion(messageFor({ commit, settings }));
+      const versionId = uuidFor(versions.length);
+      kv.set('passed', JSON.stringify({ commit, settings, versionId, number: versions.length }));
       site.worker = 'counterfoil';
       return commit;
     },
-    deploy: (changes: Record<string, string | undefined> = {}) =>
-      deploy({
+    now: () => time,
+    deploy: (changes: Record<string, string | undefined> = {}) => {
+      pass(60_000);
+      return deploy({
         environment: { ...environment, ...changes },
         plainEnvironment: { PATH: '/bin' },
         repository: createRepository(folder),
         fetch: fetch as typeof globalThis.fetch,
         run,
-        wait: async () => {},
-        now: () => new Date(Date.UTC(2026, 11, 24, 10, minute++)),
+        wait: async (milliseconds) => pass(milliseconds),
+        now: () => new Date(time),
         resolves: async () => site.resolves,
         print: (line) => printed.push(line),
-      }),
+      });
+    },
     close: () => rmSync(folder, { recursive: true }),
   };
 }

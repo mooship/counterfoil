@@ -13,7 +13,8 @@ function originIn(message: string | undefined): Origin | undefined {
   return commit && settings ? { commit, settings } : undefined;
 }
 
-export type LiveVersion = Origin & { versionId: string };
+/** `number` is that of the version that brought the code. Later versions have higher ones. */
+export type LiveVersion = Origin & { versionId: string; number: number };
 
 type Serving = {
   /** Undefined before the first deployment. */
@@ -33,7 +34,7 @@ export async function readLiveVersion(cloudflare: Cloudflare, worker: string): P
   }
 
   const versionIds = deployments.flatMap(({ versions }) => versions.map((one) => one.version_id));
-  const ours: { commit: string; settings: string; number: number }[] = [];
+  const ours: (Origin & { number: number })[] = [];
   for (const versionId of new Set(versionIds)) {
     const { number, annotations } = await cloudflare.version(worker, versionId);
     const origin = originIn(annotations?.['workers/message']);
@@ -48,7 +49,28 @@ export async function readLiveVersion(cloudflare: Cloudflare, worker: string): P
   }
   const newest = ours.reduce((a, b) => (b.number > a.number ? b : a));
   return {
-    live: { commit: code.commit, settings: code.settings, versionId: serving.version_id },
+    live: { ...code, versionId: serving.version_id },
     rolledBack: newest.commit === code.commit ? undefined : newest.commit,
   };
+}
+
+/** The version that serves, if this commit and these settings made it. */
+export async function readIfLive(
+  cloudflare: Cloudflare,
+  worker: string,
+  origin: Origin,
+): Promise<LiveVersion | undefined> {
+  const versionId = await servingVersion(cloudflare, worker);
+  if (!versionId) return undefined;
+  const { number, annotations } = await cloudflare.version(worker, versionId);
+  const isOurs = annotations?.['workers/message'] === messageFor(origin);
+  return isOurs ? { ...origin, versionId, number } : undefined;
+}
+
+export async function servingVersion(
+  cloudflare: Cloudflare,
+  worker: string,
+): Promise<string | undefined> {
+  const [current] = await cloudflare.deployments(worker);
+  return current?.versions[0]?.version_id;
 }

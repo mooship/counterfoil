@@ -4,7 +4,7 @@ import { experimental_readRawConfig, type Unstable_RawConfig } from 'wrangler';
 import { readConfiguration } from '#infrastructure/configuration.ts';
 
 /** The owner's list, as GitHub's `production` environment holds it. Every one is needed. */
-const required = [
+export const settingNames = [
   'CLOUDFLARE_API_TOKEN',
   'CLOUDFLARE_ACCOUNT_ID',
   'D1_DATABASE_ID',
@@ -27,7 +27,7 @@ const workerVariables = [
   'TIME_ZONE',
 ] as const;
 
-export type Settings = Record<(typeof required)[number], string>;
+export type Settings = Record<(typeof settingNames)[number], string>;
 
 type SettingsResult =
   | { state: 'ready'; settings: Settings }
@@ -54,9 +54,9 @@ function invalidNames(settings: Settings): string[] {
 
 export function readSettings(environment: Record<string, string | undefined>): SettingsResult {
   // GitHub gives an empty text for a secret or variable that does not exist.
-  const values = required.map((name) => [name, environment[name]?.trim() ?? ''] as const);
+  const values = settingNames.map((name) => [name, environment[name]?.trim() ?? ''] as const);
   const missing = values.filter(([, value]) => value === '').map(([name]) => name);
-  if (missing.length === required.length) return { state: 'absent' };
+  if (missing.length === settingNames.length) return { state: 'absent' };
   if (missing.length > 0) return { state: 'incomplete', names: missing };
 
   const settings = Object.fromEntries(values) as Settings;
@@ -69,7 +69,7 @@ export function readSettings(environment: Record<string, string | undefined>): S
  * That leaves only WEB_ANALYTICS, because hiding `on` and `off` would spoil ordinary words.
  */
 export function privateValues(environment: Record<string, string | undefined>): string[] {
-  const values = required
+  const values = settingNames
     .filter((name) => name !== 'WEB_ANALYTICS')
     .map((name) => environment[name]?.trim() ?? '');
   return [...values, URL.parse(environment['PUBLIC_ORIGIN'] ?? '')?.hostname ?? ''];

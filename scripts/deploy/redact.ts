@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from 'node:util';
+
 /** What Cloudflare may mention besides the values that are known: IDs, e-mail and network addresses. */
 const patterns = [
   /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,
@@ -7,9 +9,19 @@ const patterns = [
   /\b\d{1,3}(?:\.\d{1,3}){3}\b/g,
 ];
 
+/** Where a tool breaks a long line, perhaps inside a frame that it draws. */
+const lineBreak = String.raw`(?:[ \t│|]*\r?\n[ \t│|]*)?`;
+
+/** This value in any case, and with a line break anywhere in it. */
+function patternFor(value: string): RegExp {
+  const characters = [...value].map((one) => one.replace(/[\\^$.*+?()[\]{}|/-]/, String.raw`\$&`));
+  return new RegExp(characters.join(lineBreak), 'gi');
+}
+
 /**
  * This repository is public, and so are its logs. GitHub hides secrets by itself, but not
  * variables, nor a value that a tool has changed, so everything that is printed passes here.
+ * It has to see a text whole: a value that was cut in two is not recognised.
  */
 export function createRedactor(privateValues: readonly string[]): (text: string) => string {
   const forms = privateValues
@@ -21,9 +33,10 @@ export function createRedactor(privateValues: readonly string[]): (text: string)
       Buffer.from(value).toString('base64'),
     ]);
   // The longest first, or a hostname would leave the rest of its address behind.
-  const longestFirst = [...new Set(forms)].sort((a, b) => b.length - a.length);
-  return (text) => {
-    const known = longestFirst.reduce((rest, value) => rest.replaceAll(value, '[private]'), text);
-    return patterns.reduce((rest, pattern) => rest.replace(pattern, '[private]'), known);
-  };
+  const known = [...new Set(forms)].sort((a, b) => b.length - a.length).map(patternFor);
+  return (text) =>
+    [...known, ...patterns].reduce(
+      (rest, pattern) => rest.replace(pattern, '[private]'),
+      stripVTControlCharacters(text),
+    );
 }

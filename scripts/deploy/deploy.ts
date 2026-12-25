@@ -7,6 +7,7 @@ import { type MigrationFiles, readMigrations } from '../migrations/history.ts';
 import {
   differences,
   loadRows,
+  markChanged,
   queryLocally,
   readBackup,
   readLibraryRows,
@@ -15,11 +16,19 @@ import {
   writeBackup,
 } from './backup.ts';
 import { scriptsIn, siteProblems, waitForSite } from './check-site.ts';
-import { type Cloudflare, createCloudflare, type Query } from './cloudflare.ts';
+import { type Cloudflare, createCloudflare, type Query, type Storage } from './cloudflare.ts';
 import type { Run } from './commands.ts';
 import { failureIssue, type Issue, isIssueClosed } from './issue.ts';
+import { limits } from './limits.ts';
 import { checkLiveCode } from './live-tests.ts';
-import { type LiveVersion, messageFor, readLiveVersion } from './live-version.ts';
+import {
+  type LiveVersion,
+  messageFor,
+  readIfLive,
+  readLiveVersion,
+  servingVersion,
+} from './live-version.ts';
+import { isSame, readPassed, recordPassed } from './passed.ts';
 import { decide } from './plan.ts';
 import { createRedactor } from './redact.ts';
 import type { Repository } from './repository.ts';
@@ -54,11 +63,16 @@ type Job = {
   world: World;
   settings: Settings;
   say: (line: string) => void;
+  /** The end of what a program said, fit to be printed. */
+  quote: (output: string) => string;
+  startedAt: number;
   worker: string;
   commit: string;
   cloudflare: Cloudflare;
   wrangler: Wrangler;
   migrations: MigrationFiles;
+  /** The owner's own, which the app cannot reach. */
+  storage: Storage;
 };
 
 async function appliedMigrations(query: Query): Promise<string[]> {
@@ -76,10 +90,13 @@ const only = (migrations: MigrationFiles, names: readonly string[]): MigrationFi
  * empty database and compares. Then it tries the new migrations on that copy. Nothing in
  * production has changed when this returns, or when it throws.
  */
-async function backUp(job: Job, applied: readonly string[], pending: readonly string[]) {
-  const { world, settings, say, cloudflare, commit, migrations } = job;
+async function backUp(
+  job: Job,
+  applied: readonly string[],
+  pending: readonly string[],
+): Promise<string> {
+  const { world, settings, say, cloudflare, storage, commit, migrations } = job;
   const { query, bookmark } = cloudflare.database(settings.D1_DATABASE_ID);
-  const storage = cloudflare.storage(settings.BACKUPS_KV_ID);
 
   if (applied.length === 0 && (await tablesPresent(query)).length > 0) {
     throw new Stopped('The database has tables, but no record of the migrations that made them.');
@@ -109,18 +126,40 @@ async function backUp(job: Job, applied: readonly string[], pending: readonly st
       throw new Stopped(`The migrations do harm to a copy of the library.\n${listed}`);
     }
     say('The migrations work on a copy of the library.');
+    return name;
   } finally {
     await close();
   }
 }
 
-async function migrateProduction(job: Job, pending: readonly string[]): Promise<void> {
-  const { settings, say, cloudflare, wrangler, migrations } = job;
+/** Nothing starts to change that could not also be finished, or undone, before GitHub ends the job. */
+function requireTime({ world, startedAt }: Job): void {
+  if (world.now().getTime() - startedAt > limits.beforeChanging * 60_000) {
+    throw new Stopped('There is too little time left to finish or to go back. Run this again.');
+  }
+}
+
+async function migrateProduction(
+  job: Job,
+  pending: readonly string[],
+  backup: string,
+): Promise<void> {
+  const { settings, say, quote, cloudflare, storage, wrangler, migrations } = job;
   const { query, bookmark } = cloudflare.database(settings.D1_DATABASE_ID);
+  requireTime(job);
   // Whoever has only this cannot use it without the owner's account.
   say(`The database just before the migrations is at bookmark ${await bookmark()}`);
   const { ok, output } = await wrangler.migrate(migrations);
-  const applied = await appliedMigrations(query);
+  // If nobody can say what was applied, the backup counts as one that may be needed.
+  const applied = await appliedMigrations(query).catch(() => undefined);
+  if (!applied || pending.some((name) => applied.includes(name))) {
+    await markChanged(storage, backup).catch(() => say('The backup could not be marked.'));
+  }
+  if (!applied) {
+    throw new Stopped(
+      'Cloudflare did not say which migrations were applied. The old version goes on serving. Run this again.',
+    );
+  }
   const missing = pending.filter((name) => !applied.includes(name));
   if (ok && missing.length === 0) {
     say(`Applied ${pending.join(', ')}.`);
@@ -128,67 +167,102 @@ async function migrateProduction(job: Job, pending: readonly string[]): Promise<
   }
   const done = pending.filter((name) => applied.includes(name));
   throw new Stopped(
-    `A migration failed, and the old version goes on serving.\nApplied: ${done.join(', ') || 'none'}.\nFailed, and undone: ${missing[0] ?? 'none'}.\nNot tried: ${missing.slice(1).join(', ') || 'none'}.\n\n${output.slice(-3000)}`,
+    `A migration failed, and the old version goes on serving.\nApplied: ${done.join(', ') || 'none'}.\nFailed, and undone: ${missing[0] ?? 'none'}.\nNot tried: ${missing.slice(1).join(', ') || 'none'}.\n\n${quote(output)}`,
   );
 }
 
-async function rollBack(job: Job, live: LiveVersion): Promise<string> {
-  const { world, settings, say, cloudflare, wrangler, commit, worker } = job;
-  const failed = `**${commit.slice(0, 7)} is still live**, because the rollback failed. This needs somebody now.`;
-  const { ok, output } = await wrangler.rollBack(live.versionId, `Instead of ${commit}`);
-  if (!ok) say(output.slice(-3000));
+const short = (commit: string) => commit.slice(0, 7);
+
+/** Never throws, because what it returns goes into the issue. */
+async function rollBack(job: Job, from: string, to: LiveVersion): Promise<string> {
+  const { world, settings, say, quote, cloudflare, wrangler, worker } = job;
+  const { ok, output } = await wrangler
+    .rollBack(to.versionId, `Instead of ${from}`)
+    .catch(() => ({ ok: false, output: 'Wrangler could not be started.' }));
+  if (!ok) say(quote(output));
   // What Cloudflare serves counts, whatever Wrangler says.
-  const now = (await cloudflare.deployments(worker))[0]?.versions[0]?.version_id;
-  if (now !== live.versionId) {
+  const serving = await servingVersion(cloudflare, worker).catch(() => 'unknown');
+  if (serving === 'unknown') {
+    return `**Somebody has to look.** The way back to ${short(to.commit)} was asked for, but Cloudflare did not say which version is live.`;
+  }
+  if (serving !== to.versionId) {
     say('The rollback failed.');
-    return failed;
+    return `**${short(from)} is still live**, because the rollback failed. This needs somebody now.`;
   }
   const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, []);
-  const problems = await waitForSite(look, world.wait, 18);
-  const state = `${live.commit.slice(0, 7)} is live again. The database was not changed back.`;
+  const problems = await waitForSite(look, world, limits.site);
+  const state = `${short(to.commit)} is live again. The database was not changed back.`;
   say(state);
   return problems.length === 0
     ? state
     : `${state}\n\nIt fails too, so the cause may be outside the code:\n\n${problems.map((problem) => `- ${problem}`).join('\n')}`;
 }
 
-async function goLive(job: Job, live: LiveVersion | undefined): Promise<Outcome> {
-  const { world, settings, say, cloudflare, wrangler, commit, worker } = job;
-  const message = messageFor({ commit, settings: settingsFingerprint(settings) });
+/** Goes back if there is something to go back to. Either way it ends in an issue. */
+async function giveUp(
+  job: Job,
+  commit: string,
+  problems: readonly string[],
+  fallback: LiveVersion | undefined,
+): Promise<Outcome> {
+  for (const problem of problems) job.say(`Failed: ${problem}.`);
+  const state = fallback
+    ? await rollBack(job, commit, fallback)
+    : 'No earlier version has passed its checks, so there is nothing to go back to.';
+  return { ok: false, issue: failureIssue({ commit, problems, state }) };
+}
+
+/** Until this is written the version counts as unfinished, and the next run checks it again. */
+async function record({ storage, say }: Job, version: LiveVersion | undefined): Promise<void> {
+  try {
+    if (version) await recordPassed(storage, version);
+  } catch {
+    say('That it passed could not be recorded, so the next run checks it again.');
+  }
+}
+
+async function goLive(
+  job: Job,
+  live: LiveVersion | undefined,
+  fallback: LiveVersion | undefined,
+  isNewAddress: boolean,
+): Promise<Outcome> {
+  const { world, settings, say, quote, cloudflare, wrangler, commit, worker } = job;
+  const page = readFileSync(join(world.repository.folder, 'dist/client/index.html'), 'utf8');
+  const origin = { commit, settings: settingsFingerprint(settings) };
   // Later the owner changes it in Cloudflare (docs/recovering-access.md), which must win.
   const secrets = live ? undefined : { SETUP_TOKEN: settings.SETUP_TOKEN };
-  const { ok, output } = await wrangler.deploy(message, secrets);
+  const { ok, output } = await wrangler.deploy(messageFor(origin), secrets);
   if (!ok) {
-    say(`Wrangler could not finish the deployment.\n${output.slice(-3000)}`);
-    const { live: now } = await readLiveVersion(cloudflare, worker);
+    say(`Wrangler could not finish the deployment.\n${quote(output)}`);
     // The code goes live before its address is set, so a failure does not mean that nothing changed.
-    if (now?.versionId === live?.versionId) {
+    const serving = await servingVersion(cloudflare, worker).catch(() => 'unknown');
+    if (serving === live?.versionId) {
       say(live ? 'The old version goes on serving.' : 'Nothing is live.');
       return { ok: false };
     }
+    return giveUp(job, commit, ['Wrangler could not finish putting it live'], fallback);
   }
 
-  const page = readFileSync(join(world.repository.folder, 'dist/client/index.html'), 'utf8');
   const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, scriptsIn(page));
-  // A new address needs a certificate first, which can take a while.
-  const problems = ok
-    ? await waitForSite(look, world.wait, live ? 18 : 90)
-    : ['Wrangler put the code live, but could not finish'];
-  if (problems.length === 0) {
-    say(`${commit.slice(0, 7)} is live, and every check passes.`);
-    return { ok: true };
-  }
-  for (const problem of problems) say(`Failed: ${problem}.`);
-  const state = live
-    ? await rollBack(job, live)
-    : 'This was the first deployment, so there is nothing to go back to.';
-  return { ok: false, issue: failureIssue({ commit, problems, state }) };
+  const problems = await waitForSite(look, world, isNewAddress ? limits.newSite : limits.site);
+  if (problems.length > 0) return giveUp(job, commit, problems, fallback);
+  say(`${short(commit)} is live, and every check passes.`);
+  const version = await readIfLive(cloudflare, worker, origin).catch(() => undefined);
+  if (!version) say('Cloudflare did not say so itself, so the next run checks it again.');
+  await record(job, version);
+  return { ok: true };
 }
 
 async function whatToDo(job: Job, live: LiveVersion | undefined, rolledBack: string | undefined) {
   const { world, settings, cloudflare, commit, worker, migrations } = job;
   const { repository, environment } = world;
   const applied = await appliedMigrations(cloudflare.database(settings.D1_DATABASE_ID).query);
+  if (live && applied.length === 0) {
+    throw new Stopped(
+      'A version is live, but no migration was ever applied to this database. D1_DATABASE_ID points at the wrong database.',
+    );
+  }
   const relation = live ? repository.relationTo(live.commit, commit) : 'newer';
   const pending = [...migrations.keys()].filter((name) => !applied.includes(name));
 
@@ -211,13 +285,14 @@ async function whatToDo(job: Job, live: LiveVersion | undefined, rolledBack: str
       rolledBack,
     ));
 
+  const hostnameIsOurs = owner === worker;
   const decision = decide({
     settings: settingsFingerprint(settings),
     live,
     relation,
     changedFiles: live ? repository.changedFiles(live.commit, commit) : [],
     pending,
-    hostnameIsOurs: owner === worker,
+    hostnameIsOurs,
     rolledBack: !holdsRolledBack ? 'no' : isNoticed ? 'noticed' : 'unnoticed',
   });
 
@@ -226,27 +301,57 @@ async function whatToDo(job: Job, live: LiveVersion | undefined, rolledBack: str
   if (unknown.length > 0 && relation !== 'older') {
     throw new Stopped(`The database has migrations that this commit lacks: ${unknown.join(', ')}.`);
   }
-  return { ...decision, applied, pending };
+  return { ...decision, applied, pending, hostnameIsOurs };
 }
 
-async function work(job: Job): Promise<Outcome> {
-  const { world, settings, say, cloudflare, commit, worker, migrations } = job;
-  const { live, rolledBack } = await readLiveVersion(cloudflare, worker);
-  const { action, reason, applied, pending } = await whatToDo(job, live, rolledBack);
-  say(`Live: ${live?.commit.slice(0, 7) ?? 'nothing yet'}. This commit: ${commit.slice(0, 7)}.`);
+/** Finishes what a run that was cut off left live. Returns what is wrong with it, if anything is. */
+async function checkUnfinished(job: Job, live: LiveVersion, isFirst: boolean): Promise<string[]> {
+  const { world, settings, say, cloudflare, worker } = job;
+  say(`${short(live.commit)} is live, but nothing says that it passed its checks.`);
+  const { hostname } = new URL(settings.PUBLIC_ORIGIN);
+  // If Cloudflare does not say, the site itself shows it.
+  const owner = await cloudflare.workerAt(hostname).catch(() => worker);
+  if (owner !== worker) return ['It never got its address'];
+  const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, []);
+  const problems = await waitForSite(look, world, isFirst ? limits.newSite : limits.site);
+  if (problems.length === 0) {
+    say('It passes them now.');
+    await record(job, live);
+  }
+  return problems;
+}
+
+type Serving = {
+  live: LiveVersion | undefined;
+  rolledBack: string | undefined;
+  /** What to go back to, which is only ever something that has passed its checks. */
+  fallback: LiveVersion | undefined;
+  /** Whether what is live is known to fail its checks. */
+  isBroken: boolean;
+};
+
+async function moveOn(job: Job, { live, rolledBack, fallback, isBroken }: Serving) {
+  const { world, settings, say, quote, storage, commit, migrations } = job;
+  const { action, reason, applied, pending, hostnameIsOurs } = await whatToDo(
+    job,
+    live,
+    rolledBack,
+  );
+  say(`Live: ${live ? short(live.commit) : 'nothing yet'}. This commit: ${short(commit)}.`);
   say(reason);
 
-  if (action === 'skip') return { ok: true };
+  if (action === 'skip') return { ok: !isBroken };
   if (action === 'stop') return { ok: false };
   if (action === 'hold' && rolledBack) {
     // Opened again if it is missing, as after a rollback by hand.
     const problems = ['Somebody or something rolled it back, so it was not put live again'];
-    const state = `${live?.commit.slice(0, 7)} is live.`;
+    const state = `${live && short(live.commit)} is live.`;
     return { ok: false, issue: failureIssue({ commit: rolledBack, problems, state }) };
   }
   if (action === 'check') {
+    if (isBroken) return { ok: false };
     const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, []);
-    const problems = await waitForSite(look, world.wait, 18);
+    const problems = await waitForSite(look, world, limits.site);
     for (const problem of problems) say(`Failed: ${problem}.`);
     if (problems.length === 0) say('Every check passes.');
     return { ok: problems.length === 0 };
@@ -254,37 +359,80 @@ async function work(job: Job): Promise<Outcome> {
 
   const { folder } = world.repository;
   const environment = world.plainEnvironment;
-  const build = await world.run('pnpm', ['build'], { cwd: folder, env: environment });
-  if (!build.ok) throw new Stopped(`The app could not be built.\n${build.output.slice(-3000)}`);
+  const inFolder = { cwd: folder, env: environment, minutes: limits.build };
+  const build = await world.run('pnpm', ['build'], inFolder);
+  if (!build.ok) throw new Stopped(`The app could not be built.\n${quote(build.output)}`);
   if (pending.length > 0) {
     say(`Migrations to apply: ${pending.join(', ')}.`);
-    if (live && live.commit !== commit) {
-      const { run } = world;
-      const options = { repository: folder, live: live.commit, migrations, run, environment };
-      await checkLiveCode(options);
+    if (fallback && fallback.commit !== commit) {
+      await checkLiveCode({
+        repository: folder,
+        live: fallback.commit,
+        migrations,
+        run: world.run,
+        environment,
+        quote,
+      });
       say('The live version works on the new schema.');
     }
-    await backUp(job, applied, pending);
-    await migrateProduction(job, pending);
+    const backup = await backUp(job, applied, pending);
+    await migrateProduction(job, pending, backup);
+  } else {
+    requireTime(job);
   }
 
-  const outcome = await goLive(job, live);
+  const outcome = await goLive(job, live, fallback, !hostnameIsOurs);
   if (outcome.ok && pending.length > 0) {
-    await removeOldBackups(cloudflare.storage(settings.BACKUPS_KV_ID)).catch(() =>
+    await removeOldBackups(storage).catch(() =>
       say('Old backups could not be removed. The next deployment with a migration tries again.'),
     );
   }
   return outcome;
 }
 
+async function work(job: Job): Promise<Outcome> {
+  const { live, rolledBack } = await readLiveVersion(job.cloudflare, job.worker);
+  const passed = await readPassed(job.storage);
+  if (!live || isSame(live, passed)) {
+    return moveOn(job, { live, rolledBack, fallback: live, isBroken: false });
+  }
+
+  const problems = await checkUnfinished(job, live, !passed);
+  if (problems.length === 0) {
+    return moveOn(job, { live, rolledBack, fallback: live, isBroken: false });
+  }
+  // Somebody may have left a newer version on purpose, which must not come back by itself.
+  const earlier = passed && passed.number < live.number ? passed : undefined;
+  const given = await giveUp(job, live.commit, problems, earlier);
+  if (earlier) return given;
+  // With nothing to go back to, only going on can help.
+  const outcome = await moveOn(job, {
+    live,
+    rolledBack,
+    fallback: undefined,
+    isBroken: true,
+  }).catch((error: unknown): Outcome => {
+    job.say(reasonFor(error));
+    return { ok: false };
+  });
+  return outcome.ok || outcome.issue ? outcome : given;
+}
+
+const reasonFor = (error: unknown) =>
+  `Stopped. ${error instanceof Error ? error.message : 'Something threw no error.'}`;
+
 /** Puts the checked-out commit live, or says why not. Everything that is printed is public. */
 export async function deploy(world: World): Promise<Outcome> {
   const { environment, repository, print } = world;
   const redact = createRedactor([...privateValues(environment), environment['GITHUB_TOKEN'] ?? '']);
   const say = (line: string) => print(redact(line));
+  // Cut only once it is redacted, or the end of a value would be left over.
+  const quote = (output: string) => redact(output).slice(-3_000);
+  const startedAt = world.now().getTime();
   try {
-    if (environment['AGENT_PAUSED'] === 'true') {
-      throw new Stopped('AGENT_PAUSED is true. Run this again once the owner has resumed work.');
+    // Whatever else somebody wrote there, they did not mean that work goes on.
+    if (!['', 'false'].includes(environment['AGENT_PAUSED']?.trim() ?? '')) {
+      throw new Stopped('AGENT_PAUSED is set. Run this again once the owner has resumed work.');
     }
     const result = readSettings(environment);
     if (result.state === 'absent') {
@@ -303,13 +451,17 @@ export async function deploy(world: World): Promise<Outcome> {
       accountId: settings.CLOUDFLARE_ACCOUNT_ID,
       token: settings.CLOUDFLARE_API_TOKEN,
     };
+    const cloudflare = createCloudflare(account, world);
     return await work({
       world,
       settings,
       say,
+      quote,
+      startedAt,
       worker: productionConfig(folder, settings, '').name,
       commit: repository.head(),
-      cloudflare: createCloudflare(account, world),
+      cloudflare,
+      storage: cloudflare.storage(settings.BACKUPS_KV_ID),
       wrangler: createWrangler({
         repository: folder,
         account,
@@ -320,7 +472,7 @@ export async function deploy(world: World): Promise<Outcome> {
       migrations: readMigrations(join(folder, 'migrations')),
     });
   } catch (error) {
-    say(`Stopped. ${error instanceof Error ? error.message : 'Something threw no error.'}`);
+    say(reasonFor(error));
     return { ok: false };
   }
 }
