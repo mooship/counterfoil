@@ -1,27 +1,10 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { stubColourFor } from '#domain/stub-colour.ts';
-import { BlankStub, Stub } from '../components/stub.tsx';
-import { formatNumber } from '../i18n/locale.ts';
+import { BlankStub } from '../components/stub.tsx';
 import { m } from '../paraglide/messages.js';
-import { type ListedStub, stubsQuery } from '../server/queries.ts';
+import { stubsQuery } from '../server/queries.ts';
 import { StaleNotice } from '../states/states.tsx';
+import { ListedTicket } from './listed-ticket.tsx';
 import * as styles from './screens.css.ts';
-
-const statuses = {
-  want: m.status_want,
-  watching: m.status_watching,
-  watched: m.status_watched,
-  paused: m.status_paused,
-  dropped: m.status_dropped,
-};
-
-function detailsOf({ kind, year, endYear }: ListedStub['title']): string {
-  if (kind === 'film') return year === null ? m.kind_film() : m.kind_film_year({ year });
-  if (year === null) return m.kind_series();
-  return endYear === null || endYear === year
-    ? m.kind_series_year({ year })
-    : m.kind_series_years({ from: year, to: endYear });
-}
 
 export function StubsScreen() {
   const { data, isRefetchError, refetch } = useSuspenseQuery(stubsQuery);
@@ -40,25 +23,9 @@ export function StubsScreen() {
               : m.stubs_first({ count: items.length })}
           </p>
           <ul className={styles.stubs}>
-            {items.map(({ title, stub }) => (
-              <li key={stub.id}>
-                <Stub
-                  name={title.name}
-                  details={detailsOf(title)}
-                  status={statuses[stub.status]()}
-                  rating={
-                    stub.rating === null
-                      ? undefined
-                      : {
-                          value: formatNumber(stub.rating),
-                          outOf: m.rating_out_of(),
-                          label: m.rating_label({ rating: formatNumber(stub.rating) }),
-                        }
-                  }
-                  colour={stub.colour ?? stubColourFor(title.id)}
-                  torn={stub.status === 'watched'}
-                  headingLevel={2}
-                />
+            {items.map((item) => (
+              <li key={item.stub.id}>
+                <ListedTicket {...item} />
               </li>
             ))}
           </ul>

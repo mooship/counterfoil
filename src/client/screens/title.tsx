@@ -1,0 +1,127 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useRouter } from '@tanstack/react-router';
+import { type MouseEvent, type ReactNode, useEffect, ViewTransition } from 'react';
+import { stubColourFor } from '#domain/stub-colour.ts';
+import { BlankStub, Stub } from '../components/stub.tsx';
+import { visuallyHidden } from '../design/visually-hidden.css.ts';
+import * as frame from '../frame/frame.css.ts';
+import { usePageFrame } from '../frame/page-context.ts';
+import { m } from '../paraglide/messages.js';
+import { LoadFailure, stubsQuery, titleQuery } from '../server/queries.ts';
+import { Problem, StaleNotice, Waiting } from '../states/states.tsx';
+import { detailsOf, ratingOf, statuses } from './stub-face.ts';
+import * as styles from './title.css.ts';
+import { About, Keepsake, Seasons, Sources, Suggestions, Viewings } from './title-sections.tsx';
+
+const NOT_FOUND = new Set(['title_not_found', 'not_found']);
+
+type TitleScreenProps = {
+  params: Readonly<Record<string, string>>;
+  /** The main action for the title, given its name, which stands under the stub. */
+  action?: (name: string) => ReactNode;
+};
+
+/** Everything about one title, under its ticket. */
+export function TitleScreen({ params, action }: TitleScreenProps) {
+  const id = params['id'] ?? '';
+  const { headingProps } = usePageFrame();
+  const { data, error, isRefetchError, refetch } = useQuery(titleQuery(id));
+  // What the list already knows is printed at once, so that the stub can be carried over.
+  const { data: listed } = useQuery({ ...stubsQuery, enabled: false });
+  const sketch = listed?.items.find((item) => item.title.id === id);
+  const title = data?.title ?? sketch?.title;
+  const stub = data ? data.stub : sketch?.stub;
+  const isMissing = error instanceof LoadFailure && NOT_FOUND.has(error.code ?? '');
+  const name = isMissing ? m.title_missing_heading() : (title?.name ?? m.title_page());
+
+  // Runs after the frame has named the page for what it could know.
+  useEffect(() => {
+    document.title = m.page_title({ page: name });
+  }, [name]);
+
+  if (isMissing) return <Missing />;
+
+  return (
+    <>
+      <Leave />
+      <StaleNotice isStale={isRefetchError} onRetry={() => refetch()} />
+      {title ? (
+        <ViewTransition name={`stub-${id}`} share="ticket" default="none">
+          <div>
+            <Stub
+              name={title.name}
+              details={detailsOf(title)}
+              status={stub ? statuses[stub.status]() : m.status_none()}
+              rating={stub?.rating ? ratingOf(stub.rating) : undefined}
+              colour={stub?.colour ?? stubColourFor(id)}
+              torn={stub?.status === 'watched'}
+              headingLevel={1}
+              headingProps={headingProps}
+              prominent
+            />
+          </div>
+        </ViewTransition>
+      ) : (
+        <h1 {...headingProps} className={visuallyHidden}>
+          {name}
+        </h1>
+      )}
+      {title && action && <div className={styles.action}>{action(title.name)}</div>}
+      {data ? (
+        <>
+          <Keepsake entry={data} />
+          <Viewings entry={data} />
+          <Seasons entry={data} />
+          <Suggestions entry={data} />
+          <About entry={data} />
+          <Sources entry={data} />
+        </>
+      ) : error ? (
+        <Problem message={error.message} action={m.try_again()} onAction={() => refetch()} />
+      ) : (
+        <Waiting />
+      )}
+    </>
+  );
+}
+
+/** Back to where one came from, which on a wide screen is beside this already. */
+function Leave() {
+  const { isBeside } = usePageFrame();
+  const { history } = useRouter();
+
+  function back(event: MouseEvent) {
+    // Opened in another tab, or with nothing to go back to, the link does as it says.
+    const isPlain = !(event.metaKey || event.ctrlKey || event.shiftKey);
+    if (!isPlain || !history.canGoBack()) return;
+    event.preventDefault();
+    history.back();
+  }
+
+  const link = (
+    <Link to="/" className={isBeside ? styles.close : styles.back} onClick={back}>
+      {isBeside ? m.close_title() : m.back()}
+    </Link>
+  );
+  return isBeside ? <div className={styles.closeRow}>{link}</div> : link;
+}
+
+function Missing() {
+  const { headingProps } = usePageFrame();
+
+  return (
+    <div className={frame.ticket}>
+      <BlankStub>
+        <div className={styles.missing}>
+          <h1 {...headingProps} className={styles.missingHeading}>
+            {m.title_missing_heading()}
+          </h1>
+          <p>{m.title_missing()}</p>
+          <Link to="/" className={frame.link}>
+            {m.missing_back()}
+          </Link>
+        </div>
+      </BlankStub>
+    </div>
+  );
+}

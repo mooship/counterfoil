@@ -2,14 +2,15 @@ import { Hono } from 'hono';
 import { addFromCatalogues } from '#application/add-from-catalogues.ts';
 import { addTitle } from '#application/add-title.ts';
 import type { Sender } from '#application/answer-request.ts';
-import { creditsOf } from '#application/credits.ts';
 import { deleteViewing } from '#application/delete-viewing.ts';
 import { findInCatalogues } from '#application/find-in-catalogues.ts';
 import { type CataloguePorts, linkTitle } from '#application/link-title.ts';
 import { listChanges } from '#application/list-changes.ts';
 import { type LogPorts, logViewings } from '#application/log-viewings.ts';
 import type { Page } from '#application/ports/page.ts';
+import type { Seasons } from '#application/ports/seasons.ts';
 import type { Taste } from '#application/ports/taste.ts';
+import { readTitle } from '#application/read-title.ts';
 import { resolveSuggestions } from '#application/resolve-suggestions.ts';
 import { setTasteRule } from '#application/set-taste-rule.ts';
 import { type UndoPorts, undoChange } from '#application/undo-change.ts';
@@ -32,15 +33,22 @@ import { updateStubsSchema } from '#domain/update-stubs.ts';
 import type { ApiEnvironment } from '../failure.ts';
 import { answerItem, answerItems, answerNoTitle } from './answer.ts';
 import { body, noQuery, query, requestKey } from './input.ts';
+import { shownChange, withShownTitle } from './shown.ts';
 
-export type LibraryPorts = UndoPorts & LogPorts & CataloguePorts & { taste: Taste };
+export type LibraryPorts = UndoPorts &
+  LogPorts &
+  CataloguePorts & { taste: Taste; seasons: Pick<Seasons, 'findSeasons'> };
 
 /** Apart from every connected app, each of which has a client ID, so that their keys never meet. */
 const owner = { actor: 'owner', clientId: null, clientName: null } as const satisfies Sender;
 
 const ownerWith = ({ key }: { key: string }): Sender => ({ ...owner, key });
 
-const pageOf = <Item>({ items, next }: Page<Item>) => ({ items, next: cursorText(next) });
+const pageOf = <Item, Shown>({ items, next }: Page<Item>, shown: (item: Item) => Shown) => ({
+  items: items.map(shown),
+  next: cursorText(next),
+});
+const asItIs = <Item>(item: Item) => item;
 
 /**
  * The library, for the owner's own app. `createApi` guards every route with the session
@@ -56,7 +64,8 @@ export function libraryRoutes(ports: LibraryPorts) {
     })
     .post('/stubs/search', body(listStubsSchema), async (context) => {
       const { limit, after, ...filter } = context.req.valid('json');
-      return context.json(pageOf(await library.listStubs(filter, { limit, after })), 200);
+      const page = await library.listStubs(filter, { limit, after });
+      return context.json(pageOf(page, withShownTitle), 200);
     })
     .get('/stubs/labels', noQuery, async (context) =>
       context.json(await library.countLabels(), 200),
@@ -81,9 +90,9 @@ export function libraryRoutes(ports: LibraryPorts) {
       return answerItem(context, await linkTitle(ports, context.req.valid('json'), sender, signal));
     })
     .get('/titles/:id', noQuery, async (context) => {
-      const [entry] = await library.findEntries([context.req.param('id')]);
-      if (!entry) return answerNoTitle(context);
-      return context.json({ ...entry, credits: creditsOf(entry.title) }, 200);
+      const read = await readTitle(ports, context.req.param('id'));
+      if (!read) return answerNoTitle(context);
+      return context.json(withShownTitle(read), 200);
     })
     .post('/viewings', requestKey, body(logViewingsSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'));
@@ -93,9 +102,10 @@ export function libraryRoutes(ports: LibraryPorts) {
       const sender = ownerWith(context.req.valid('header'));
       return answerItem(context, await deleteViewing(ports, context.req.valid('json'), sender));
     })
-    .get('/suggestions/open', query(pageInAddressSchema), async (context) =>
-      context.json(pageOf(await taste.listSuggestions('open', context.req.valid('query'))), 200),
-    )
+    .get('/suggestions/open', query(pageInAddressSchema), async (context) => {
+      const page = await taste.listSuggestions('open', context.req.valid('query'));
+      return context.json(pageOf(page, withShownTitle), 200);
+    })
     .patch('/suggestions', requestKey, body(resolveSuggestionsSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'));
       const input = context.req.valid('json');
@@ -103,15 +113,16 @@ export function libraryRoutes(ports: LibraryPorts) {
     })
     .get('/taste-rules', query(tasteRulesInAddressSchema), async (context) => {
       const { active, ...page } = context.req.valid('query');
-      return context.json(pageOf(await taste.listTasteRules({ active }, page)), 200);
+      return context.json(pageOf(await taste.listTasteRules({ active }, page), asItIs), 200);
     })
     .post('/taste-rules', requestKey, body(setTasteRuleSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'));
       return answerItem(context, await setTasteRule(ports, context.req.valid('json'), sender));
     })
-    .get('/changes', query(pageInAddressSchema), async (context) =>
-      context.json(pageOf(await listChanges(ports, context.req.valid('query'))), 200),
-    )
+    .get('/changes', query(pageInAddressSchema), async (context) => {
+      const page = await listChanges(ports, context.req.valid('query'));
+      return context.json(pageOf(page, shownChange), 200);
+    })
     .post('/changes/undo', requestKey, body(undoSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'));
       return answerItem(context, await undoChange(ports, context.req.valid('json'), sender));

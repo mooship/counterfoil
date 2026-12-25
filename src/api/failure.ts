@@ -18,6 +18,7 @@ export const statuses = {
   too_large: 413,
   too_many_attempts: 429,
   internal: 500,
+  image_failed: 502,
   misconfigured: 503,
 } as const satisfies Record<ErrorCode, number>;
 

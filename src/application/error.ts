@@ -17,6 +17,7 @@ export const errorMessages = {
   too_many_attempts: 'There have been too many attempts. Wait a minute, then try again.',
   scope_needed: 'The owner has not allowed this app to do this.',
   not_found: 'There is nothing at this address.',
+  image_failed: 'The image could not be fetched.',
   key_reused: 'This key came with another request before, so nothing was written.',
   not_all_saved: 'Not everything was saved.',
   too_large: 'The request is too large.',

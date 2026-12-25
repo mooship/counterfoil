@@ -1,7 +1,7 @@
 import type { CatalogueCache } from '#application/ports/catalogue-cache.ts';
 
 /** What is used of a Workers `Cache`. */
-type ResponseCache = {
+export type ResponseCache = {
   match(url: string): Promise<Response | undefined>;
   put(url: string, response: Response): Promise<void>;
 };
