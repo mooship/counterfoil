@@ -54,6 +54,10 @@ function createCatalogues() {
       ['class', 'Q11424'],
       ['label', 'Lantern Shore', 'en'],
     ],
+    Q900006: [
+      ['class', 'Q11424'],
+      ['label', 'Twin Ferries', 'en'],
+    ],
   });
   const { fetch } = createFakeTvmaze([{ id: 900004, name: 'Unread' }]);
   return {
@@ -810,10 +814,10 @@ test('add_title adds a namesake from a catalogue once the owner says that it is 
   const { found } = await call<{ items: { name: string; kind: string; records: object[] }[] }>(
     client,
     'find_title',
-    { text: 'lantern quay' },
+    { text: 'twin ferries' },
   );
-  const { kind, records } = found.items.find(({ name }) => name === 'Lantern Quay') ?? {};
-  await call(client, 'add_title', { ...key(), kind, byHand: { name: 'Lantern Quay' } });
+  const { kind, records } = found.items.find(({ name }) => name === 'Twin Ferries') ?? {};
+  await call(client, 'add_title', { ...key(), kind, byHand: { name: 'Twin Ferries' } });
   const add = (fields: object) => call(client, 'add_title', { ...key(), kind, records, ...fields });
 
   expect(codes((await add({})).found)).toEqual(['title_exists']);
