@@ -27,8 +27,10 @@ export const panel = style({
 export const words = style({ display: 'grid', gap: space.xs });
 
 export const heading = style({
-  fontSize: `min(${text.lg}, ${size.headline})`,
-  fontWeight: font.weightStrong,
+  fontSize: `min(${text.xl}, ${size.headline})`,
+  fontWeight: font.weightDisplay,
+  fontStretch: font.stretchDisplay,
+  lineHeight: font.leadingDisplay,
 });
 
 const stuck = {

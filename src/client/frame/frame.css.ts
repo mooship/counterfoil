@@ -140,6 +140,9 @@ export const heading = style({
   overflowWrap: 'anywhere',
 });
 
+/** A ticket is no wider than it reads well. */
+export const ticket = style({ maxWidth: size.sheet });
+
 export const link = style({
   display: 'inline-flex',
   alignItems: 'center',

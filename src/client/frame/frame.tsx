@@ -86,11 +86,13 @@ export function Frame({
             {Other ? (
               <Other params={match?.params as Record<string, string>} />
             ) : (
-              <BlankStub>
-                <Link to="/" className={styles.link}>
-                  {m.missing_back()}
-                </Link>
-              </BlankStub>
+              <div className={styles.ticket}>
+                <BlankStub>
+                  <Link to="/" className={styles.link}>
+                    {m.missing_back()}
+                  </Link>
+                </BlankStub>
+              </div>
             )}
           </Page>
         )}
