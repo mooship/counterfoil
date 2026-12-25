@@ -58,7 +58,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `SelectField` | One of many, in the device's own list                                                                                 |
 | `Chips`       | What is narrowing a list, each part of which can be taken away                                                        |
 
-- Behaviour comes from Base UI. Do not hand-build dialogs, menus, comboboxes or sheets.
+- Dialogs, menus, comboboxes and sheets get their behaviour from Base UI. Do not hand-build them. Buttons, fields, check boxes and radio buttons are the browser's own, restyled: they cost nothing to fetch, and the first load has a budget.
 - Text comes in as props, already translated.
 - `stubColourFor` in the domain picks a title's stock. It never changes between visits.
 
@@ -74,9 +74,9 @@ Headings stop growing at `size.masthead`, and those on a ticket at `size.headlin
 
 Typing searches what is on the device at once, and the server completes the list. What was there stays while there is nothing new to show. The number that fit is read out once typing pauses, not at every letter. When nothing fits, a blank stub says so and offers to clear the search and filters.
 
-Filters open in a sheet, apply as they are chosen, and stay on the screen as chips. The search words never go into the address or into storage.
+Filters open in a sheet, apply as they are chosen, and stay on the screen as chips, which are drawn smaller than the area that can be pressed. The sheet is fetched when Filters is about to be used, and a failure to fetch it is said beside the button. On a wide screen the search, Filters, the number and the layout switch share one row. The search words never go into the address or into storage.
 
-A long list is shown as stubs or as rows, and the choice is remembered on the device. `content-visibility: auto` spares what is far off the screen, and the next page loads as the end comes near, with a button that does the same.
+A long list is shown as a grid of stubs or as a list of rows, and the choice is remembered on the device. `content-visibility: auto` spares what is far off the screen, and the next page loads as the end comes near, with a button that does the same.
 
 ## The frame
 

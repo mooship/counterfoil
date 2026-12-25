@@ -22,7 +22,7 @@ const controlRule = {
   borderRadius: radius.control,
   selectors: {
     '&[aria-invalid]': { borderColor: color.danger },
-    // The browser's own grey is too faint in the dark.
+    // The browser's own is too faint in the dark.
     '&::placeholder': { color: color.muted, opacity: 1 },
   },
 } as const;
@@ -40,7 +40,6 @@ const drawing = {
   height: size.mark,
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.5,
   pointerEvents: 'none',
 } as const;
 
@@ -48,7 +47,10 @@ export const magnifier = style({ ...drawing, insetInlineStart: space.sm, color: 
 
 export const search = style([
   control,
-  { paddingInlineStart: `calc(${space.sm} + ${size.mark} + ${space.xs})` },
+  {
+    paddingInlineStart: `calc(${space.sm} + ${size.mark} + ${space.xs})`,
+    textOverflow: 'ellipsis',
+  },
 ]);
 
 export const arrow = style({ ...drawing, insetInlineEnd: space.sm });

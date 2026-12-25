@@ -52,7 +52,12 @@ export function TextField({
       </label>
       <span className={styles.frame}>
         {isSearch && (
-          <svg className={styles.magnifier} viewBox="0 0 16 16" aria-hidden="true">
+          <svg
+            className={styles.magnifier}
+            viewBox="0 0 16 16"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
             <circle cx="6.5" cy="6.5" r="4.5" />
             <path d="M10 10l4.5 4.5" />
           </svg>

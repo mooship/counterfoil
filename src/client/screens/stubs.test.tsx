@@ -715,11 +715,12 @@ test('the filters are not fetched until they are about to be used', async () => 
 
 test('filters that do not load are said there, can be tried again, and lose nothing', async () => {
   serve();
+  // Before anything is drawn: a pointer that rests where Filters appears asks for them.
+  const failed = () => Promise.reject(new TypeError('Failed to fetch'));
+  vi.mocked(loadFilterSheet).mockImplementation(failed);
   const { screen } = await open();
   await expect.element(screen.getByText('Silt')).toBeVisible();
   await searchBox(screen).fill('silt');
-  const failed = () => Promise.reject(new TypeError('Failed to fetch'));
-  vi.mocked(loadFilterSheet).mockImplementation(failed);
 
   await button(screen, 'Filters').click();
 
@@ -732,9 +733,9 @@ test('filters that do not load are said there, can be tried again, and lose noth
 
 test('filters that are slow to come are said to be loading', async () => {
   serve();
+  vi.mocked(loadFilterSheet).mockImplementation(() => new Promise(() => {}));
   const { screen } = await open();
   await expect.element(screen.getByText('Silt')).toBeVisible();
-  vi.mocked(loadFilterSheet).mockImplementation(() => new Promise(() => {}));
 
   await button(screen, 'Filters').click();
 

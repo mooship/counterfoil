@@ -32,7 +32,7 @@ export function SelectField({ label, name, options, value, onValueChange }: Sele
             </option>
           ))}
         </select>
-        <svg className={styles.arrow} viewBox="0 0 16 16" aria-hidden="true">
+        <svg className={styles.arrow} viewBox="0 0 16 16" strokeWidth="1.5" aria-hidden="true">
           <path d="M4 6l4 4 4-4" />
         </svg>
       </span>

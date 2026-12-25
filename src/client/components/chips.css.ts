@@ -8,6 +8,8 @@ export const chips = style({
   flexWrap: 'wrap',
   alignItems: 'center',
   columnGap: space.xs,
+  // With large text a chip fills its target, and would touch the one below.
+  rowGap: space.xxs,
   margin: 0,
   padding: 0,
   listStyle: 'none',
@@ -57,7 +59,7 @@ export const pill = style({
 export const cross = style({
   fontSize: text.lg,
   fontWeight: font.weightBody,
-  lineHeight: 1,
+  lineHeight: font.leadingDisplay,
   selectors: { '&::after': { content: "'\\00d7'" } },
 });
 
