@@ -33,7 +33,7 @@ A line for each viewing, by [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), 
 
 The columns are `Title`, `Kind`, `Year`, `Season`, `Watched on`, `Date precision`, `Finished`, `Rating`, `Reaction`, `Where watched`, `Title rating`, `Title reaction` and `Tags`. `Watched on` holds no more than is known, such as `2024-03`.
 
-A cell that a spreadsheet could take for a formula has an apostrophe in front. So the table is for reading and counting, and only the JSON has every word as you wrote it. If everything lands in one column, which happens where a comma is the decimal sign, use your spreadsheet's import from text and choose the comma.
+What a spreadsheet could take for a formula has an apostrophe in front, at the start of a cell and after a semicolon, a tab or a line break inside one, where some spreadsheets split it. So the table is for reading and counting, and only the JSON has every word as you wrote it. If everything lands in one column, which happens where a comma is the decimal sign, use your spreadsheet's import from text and choose the comma.
 
 ## How it is made
 
