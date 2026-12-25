@@ -16,6 +16,7 @@ import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
+import { focusOnArrival } from './arrival-focus.ts';
 import * as styles from './frame.css.ts';
 import { keepClearOfStrip } from './keep-clear.ts';
 import { ListTabContext, PageFrameContext, ShownPathContext } from './page-context.ts';
@@ -204,7 +205,7 @@ function useArrival(
     entranceRef.current = false;
     const target = led ?? document.getElementById(headingId(path));
     awaitedRef.current = target ? null : path;
-    target?.focus({ preventScroll: true });
+    if (target) focusOnArrival(target);
     // A list beside a title gets its columns back when that closes, which can carry the stub
     // out of sight. A phone's list was not laid out anew, and stays where it was.
     if (hasPanes) led?.scrollIntoView({ block: 'nearest' });
@@ -242,7 +243,7 @@ function Page({
     if (!heading || !awaitedRef) return;
     if (awaitedRef.current === path) {
       awaitedRef.current = null;
-      heading.focus({ preventScroll: true });
+      focusOnArrival(heading);
     }
     return () => {
       if (document.activeElement === heading) awaitedRef.current = path;

@@ -1,4 +1,5 @@
 import { style } from '@vanilla-extract/css';
+import { ringInside } from '../design/ring-inside.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, radius, size, space, text } = tokens;
@@ -69,6 +70,7 @@ export const link = style([
     color: color.ink,
     textDecoration: 'none',
     touchAction: 'manipulation',
+    selectors: { '&:focus-visible': ringInside },
     '@media': { '(hover: hover)': { selectors: { '&:hover': { color: color.accent } } } },
   },
 ]);

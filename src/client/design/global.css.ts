@@ -36,3 +36,6 @@ globalStyle(':focus-visible', {
   outline: `${tokens.size.focus} solid ${tokens.color.accent}`,
   outlineOffset: tokens.size.focus,
 });
+
+// Focus that was moved for someone who pressed, until a key is used (arrival-focus.ts).
+globalStyle(':root [data-quiet]:focus-visible', { outline: 'none', boxShadow: 'none' });

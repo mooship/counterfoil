@@ -804,3 +804,20 @@ test.for([
   const sheet = screen.getByRole('dialog').element();
   expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth);
 });
+
+// The counterfoil joins on below, and a ring outside the stub would be drawn over it.
+test('the ring of a suggested stub is inside it, clear of its counterfoil', async () => {
+  serve();
+  const { screen } = await open();
+  const link = card(screen, 'Lantern Bay').getByRole('link', { name: 'Lantern Bay' });
+  await expect.element(link).toBeVisible();
+
+  (link.element() as HTMLElement).focus();
+  await userEvent.keyboard('{Shift}{ArrowDown}');
+
+  const look = getComputedStyle(link.element());
+  expect(look.outlineStyle).toBe('solid');
+  expect(Number.parseFloat(look.outlineOffset)).toBe(-Number.parseFloat(look.outlineWidth));
+  // A band of the surface sets the ring off from the stock at the stub's edge.
+  expect(look.boxShadow).toContain('inset');
+});
