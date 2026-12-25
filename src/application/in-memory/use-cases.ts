@@ -25,6 +25,8 @@ import { type UndoPorts, undoChange } from '../undo-change.ts';
 import { updateStubs } from '../update-stubs.ts';
 import { createInMemoryStorage } from './storage.ts';
 
+/** Sees what they replace, so a test may change anything as the owner without `seen`. */
+export const owner: Sender = { actor: 'owner', clientId: null, clientName: null };
 const assistant: Sender = { actor: 'assistant', clientId: 'example', clientName: 'Example' };
 
 type Ports = UndoPorts & LogPorts & { taste: Taste };

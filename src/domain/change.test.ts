@@ -15,6 +15,7 @@ const rule = {
 const change = {
   id: otherId,
   actor: 'owner',
+  clientId: null,
   clientName: null,
   operation: 'create',
   entity: 'taste_rule',

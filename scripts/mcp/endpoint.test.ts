@@ -104,14 +104,13 @@ test.each(tools.map((tool) => [tool.name, tool] as const))(
   },
 );
 
-test.each(tools.map(({ name }) => name))(
+test.each(tools.map(({ name, scope }) => [name, scope] as const))(
   'a token without the scope reaches the server but not %s',
-  async (name) => {
+  async (name, scope) => {
+    const other = scopeSchema.options.filter((each) => each !== scope).join(' ');
     const app = await registeredApp(instance);
     const { refresh_token } = await app.connect(cookie, owner, 'write');
-    const { access_token } = await tokensIn(
-      await app.refresh(refresh_token, { scope: 'library:write' }),
-    );
+    const { access_token } = await tokensIn(await app.refresh(refresh_token, { scope: other }));
     const client = await connectClient(instance, access_token, '2026-07-28');
 
     const result = await client.callTool({ name, arguments: {} });

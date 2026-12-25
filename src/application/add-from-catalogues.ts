@@ -85,10 +85,10 @@ export function addFromCatalogues(
     if (same.length > 0) return [{ reply: refuse('title_exists', same) }];
 
     const used = group.map(({ record }) => record.source);
-    const unread = input.records.flatMap(({ provider }) =>
+    const notSaved = input.records.flatMap(({ provider }) =>
       used.includes(provider) ? [] : provider,
     );
     const write = { changes: [change('title', null, title)] };
-    return [{ reply: accept('saved', [{ entity: 'title', record: title }], unread), write }];
+    return [{ reply: accept('saved', [{ entity: 'title', record: title }], { notSaved }), write }];
   });
 }
