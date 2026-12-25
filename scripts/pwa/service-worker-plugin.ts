@@ -24,7 +24,8 @@ export function serviceWorker(): Plugin {
         const precache = ['/', '/theme.js', ...built];
         const worker = readFileSync('src/client/pwa/service-worker.js', 'utf8');
         const page = bundle['index.html'];
-        if (page?.type !== 'asset') this.error('index.html is not in the bundle');
+        // A build of something else, as a test of the compiler makes, has no app to keep.
+        if (page?.type !== 'asset') return;
         // What has no hash in its name is hashed here, so that a change to it makes a new worker.
         const version = createHash('sha256')
           .update(JSON.stringify(precache))

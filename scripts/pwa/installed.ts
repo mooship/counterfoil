@@ -1,8 +1,7 @@
-// What the functions that run in the page are written against.
-/// <reference lib="dom" />
 /*
  * The app as it is installed, against the built Worker in a browser that lets the service worker
- * run. Called from the tests of the production build, which alone may build.
+ * run. Called from the tests of the production build, which alone may build. What runs in the page
+ * is written as text, as coverage would otherwise count it, with counters that the page lacks.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +14,9 @@ import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { addVirtualAuthenticator } from '../sign-in/browser.ts';
 import { createD1Storage } from '../storage/storage-under-test.ts';
 import { serveOnThisComputer } from './behind.ts';
+
+/** As coming back to the app tells it. */
+const comeBack = "document.dispatchEvent(new Event('visibilitychange'))";
 
 export function testTheInstalledApp(
   built: () => BuildOutputWorker,
@@ -30,17 +32,14 @@ export function testTheInstalledApp(
     const precached = (): string[] =>
       JSON.parse(/const PRECACHE = (\[.*\]);/.exec(file('sw.js'))?.[1] ?? '[]');
     const cached = () =>
-      page.evaluate(async () => {
-        const all: Record<string, string[]> = {};
+      page.evaluate<Record<string, string[]>>(`(async () => {
+        const all = {};
         for (const name of await caches.keys()) {
           const keys = await (await caches.open(name)).keys();
-          all[name] = keys.map(({ url }) => {
-            const { pathname, search } = new URL(url);
-            return pathname + search;
-          });
+          all[name] = keys.map(({ url }) => new URL(url).pathname + new URL(url).search);
         }
         return all;
-      });
+      })()`);
     const open = (path: string) => page.goto(`${server.origin}${path}`);
     const heading = (name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 
@@ -53,11 +52,10 @@ export function testTheInstalledApp(
         if (message.type() === 'error') problems.push(message.text());
       });
       // What the content policy refuses, a second Trusted Types policy among it.
-      await page.addInitScript(() => {
-        addEventListener('securitypolicyviolation', (event) => {
-          // biome-ignore lint/suspicious/noConsole: The test reads it.
-          console.error(`${event.violatedDirective} refused ${event.blockedURI} ${event.sample}`);
-        });
+      await page.addInitScript({
+        content: `addEventListener('securitypolicyviolation', (event) => {
+          console.error(event.violatedDirective + ' refused ' + event.blockedURI + ' ' + event.sample);
+        });`,
       });
       await addVirtualAuthenticator(page);
       await open('/setup');
@@ -83,7 +81,11 @@ export function testTheInstalledApp(
       await update([{ titleId, status: 'want' }], owner);
       await page.getByRole('button', { name: 'Sign in' }).click();
       await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
-      await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+      // Not `waitForFunction`, which the content policy refuses to run from text.
+      await page.evaluate(`new Promise((resolve) => {
+        if (navigator.serviceWorker.controller) resolve();
+        else navigator.serviceWorker.addEventListener('controllerchange', () => resolve());
+      })`);
     }, 30_000);
 
     afterAll(async () => {
@@ -153,9 +155,8 @@ export function testTheInstalledApp(
       await page.getByText('Dark', { exact: true }).click();
       await page.reload();
 
-      const media = await page
-        .locator('meta[name="theme-color"]')
-        .evaluateAll((metas) => metas.map((meta) => meta.getAttribute('media')));
+      const metas = await page.locator('meta[name="theme-color"]').all();
+      const media = await Promise.all(metas.map((meta) => meta.getAttribute('media')));
 
       expect(media).toEqual(['not all', 'all']);
       await page.getByText('Automatic', { exact: true }).click();
@@ -164,20 +165,18 @@ export function testTheInstalledApp(
     test('after a deployment an open app still works, and takes the new version when asked', async () => {
       await open('/');
       await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
-      await page.evaluate(() => {
-        document.documentElement.dataset['loaded'] = 'before';
-      });
+      await page.evaluate("document.documentElement.dataset.loaded = 'before'");
       // A second tab, which is not asked to update and stays on the old build.
       const other = await page.context().newPage();
       await other.goto(`${server.origin}/`);
       await other.getByRole('link', { name: 'Invented Lantern' }).waitFor();
       // Two deployments before anything is accepted, the first of which is never let in.
       server.deployNext();
-      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.evaluate(comeBack);
       await page.getByText('Update ready').waitFor();
       server.deployNext();
       // As coming back to the app does.
-      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await page.evaluate(comeBack);
       await page.getByText('Update ready').waitFor();
 
       // Code of the old build that was not yet fetched, and is gone from the server.
@@ -185,8 +184,10 @@ export function testTheInstalledApp(
       await heading('Invented Lantern').waitFor();
       expect(await page.locator('html').getAttribute('data-loaded')).toBe('before');
 
+      const reloaded = page.waitForEvent('load');
       await page.getByRole('button', { name: 'Update', exact: true }).click();
-      await page.waitForFunction(() => !document.documentElement.dataset['loaded']);
+      await reloaded;
+      expect(await page.locator('html').getAttribute('data-loaded')).toBeNull();
 
       await heading('Invented Lantern').waitFor();
       expect(await page.locator('script[type="module"]').getAttribute('src')).toMatch(
