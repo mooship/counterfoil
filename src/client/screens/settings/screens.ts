@@ -4,4 +4,4 @@ export { ActivityScreen } from './activity.tsx';
 export { AppsScreen } from './apps.tsx';
 export { PasskeysScreen } from './passkeys.tsx';
 export { TasteRulesScreen } from './taste-rules.tsx';
-export { TimeZone } from './time-zone.tsx';
+export { TimeZoneAndInstall } from './time-zone-and-install.tsx';

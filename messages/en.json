@@ -599,5 +599,19 @@
   "poster_failed": "The poster did not load.",
   "sources_heading": "Sources",
   "sources_manual": "Typed in by you.",
-  "source_changed": "Text from this source may have been shortened or changed."
+  "source_changed": "Text from this source may have been shortened or changed.",
+
+  "update_ready": "Update ready",
+  "update_action": "Update",
+  "update_unsaved_title": "Update and lose your words?",
+  "update_unsaved_what": "Updating reloads the app. What you have typed and not saved will be lost.",
+  "update_anyway": "Update anyway",
+  "update_keep": "Keep editing",
+  "install_heading": "Install on your iPhone",
+  "install_intro": "On your Home Screen, this opens like any other app.",
+  "install_step_safari": "Open this page in Safari.",
+  "install_step_share": "Tap the Share button. It may be behind the button with three dots.",
+  "install_step_choose": "Scroll down and tap “Add to Home Screen”.",
+  "install_step_add": "Tap “Add”.",
+  "install_after": "The first time you open it from there, sign in again with your passkey."
 }

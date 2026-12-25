@@ -29,7 +29,8 @@ export function SettingsScreen() {
   const client = useQueryClient();
   const { failure, isPending, attempt } = useAttempt();
 
-  // Fetched when this page is first shown, and the other pages of Settings with it.
+  // Fetched when this page is first shown, and the other pages of Settings with it. The steps
+  // to install come along, under the time zone, to keep them out of the first load.
   const timeZone = useFetched(true, loadTimeZone);
 
   function choose(choice: ThemeChoice) {
