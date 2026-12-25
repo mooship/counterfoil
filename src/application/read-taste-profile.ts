@@ -1,4 +1,4 @@
-import { PROFILE_LIMITS } from '#domain/taste-profile.ts';
+import { PROFILE_LIMITS, PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { cut, reactionOf } from './cut-text.ts';
 import type { Listed, ProfileRecords, Taste } from './ports/taste.ts';
 
@@ -18,7 +18,7 @@ const stubShown = ({
   ...title,
   status,
   rating,
-  ...reactionOf(reaction),
+  ...reactionOf(reaction, PROFILE_TEXT_LIMIT),
 });
 
 /** The reason for a drop: what is said of the stub, or else of a viewing, with its season. */
@@ -44,15 +44,15 @@ export async function readTasteProfile({ taste }: { taste: Pick<Taste, 'readProf
     recentViewings: each(found.recentViewings, ({ title, viewing }) => {
       const { seasonNumber, watchedOn, datePrecision, completed, rating, reaction } = viewing;
       const when = { seasonNumber, watchedOn, datePrecision, completed };
-      return { ...title, ...when, rating, ...reactionOf(reaction) };
+      return { ...title, ...when, rating, ...reactionOf(reaction, PROFILE_TEXT_LIMIT) };
     }),
     rules: each(found.rules, ({ rule: { id, kind, text }, lastWrittenBy }) => {
       return { id, kind, text, lastWrittenBy };
     }),
     dismissals: each(found.dismissals, ({ title, suggestion }) => {
       const { id: suggestionId, updatedAt: answeredAt } = suggestion;
-      const reason = cut(suggestion.reason);
-      const answer = cut(suggestion.outcomeReason);
+      const reason = cut(suggestion.reason, PROFILE_TEXT_LIMIT);
+      const answer = cut(suggestion.outcomeReason, PROFILE_TEXT_LIMIT);
       return {
         suggestionId,
         ...title,

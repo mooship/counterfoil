@@ -40,3 +40,12 @@ export function foldedWordsIn(text: string): string[] {
 export function nameKey(name: string): string {
   return wordsIn(name).map(foldWord).join(' ') || name;
 }
+
+/** Whether the name has every word of the text, the last of which may be unfinished. */
+export function holdsWords(name: string, text: string): boolean {
+  const own = wordsIn(name).map(foldWord);
+  const wanted = wordsIn(text).map(foldWord);
+  const last = wanted.pop();
+  if (last === undefined) return false;
+  return wanted.every((word) => own.includes(word)) && own.some((word) => word.startsWith(last));
+}

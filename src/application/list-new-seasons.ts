@@ -4,17 +4,20 @@ import type { PageRequest } from './ports/page.ts';
 import type { Seasons } from './ports/seasons.ts';
 import { readTimeZone, type TimeZonePorts } from './preferences.ts';
 
-/** What has come since the owner last watched a series. A dropped one is left alone. */
+/**
+ * What has come since the owner last watched a series, newest first. A dropped one is left
+ * alone unless it is asked for.
+ */
 export async function listNewSeasons(
   {
     seasons,
     now,
     ...timeZonePorts
   }: TimeZonePorts & { seasons: Pick<Seasons, 'listNew'>; now: () => Date },
-  page: PageRequest,
+  { includeDropped = false, ...page }: PageRequest & { includeDropped?: boolean },
 ) {
   const [{ items, next }, timeZone] = await Promise.all([
-    seasons.listNew({ includeDropped: false }, page),
+    seasons.listNew({ includeDropped }, page),
     readTimeZone(timeZonePorts),
   ]);
   const today = todayIn(timeZone, now());

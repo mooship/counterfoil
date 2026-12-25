@@ -1,19 +1,22 @@
 import type { Stub } from './stub.ts';
 import type { Suggestion } from './suggestion.ts';
-import type { Viewing } from './viewing.ts';
+
+/** As much of a suggestion as says what became of it. */
+type Answered = Pick<Suggestion, 'id' | 'outcome' | 'updatedAt'>;
 
 export type TitleHistory = {
-  stub: Stub | null;
-  viewings: readonly Viewing[];
-  suggestions: readonly Suggestion[];
+  stub: Pick<Stub, 'status'> | null;
+  /** Only how many there are matters. */
+  viewings: { readonly length: number };
+  suggestions: readonly Answered[];
 };
 
 /** The suggestion that the owner answered last, which says whether the title is turned down. */
-export function latestAnswer(suggestions: readonly Suggestion[]): Suggestion | null {
-  const order = (each: Suggestion) => `${each.updatedAt.toISOString()} ${each.id}`;
+export function latestAnswer<Each extends Answered>(suggestions: readonly Each[]): Each | null {
+  const order = (each: Answered) => `${each.updatedAt.toISOString()} ${each.id}`;
   return suggestions
     .filter(({ outcome }) => outcome !== 'open')
-    .reduce<Suggestion | null>(
+    .reduce<Each | null>(
       (latest, each) => (latest && order(latest) > order(each) ? latest : each),
       null,
     );

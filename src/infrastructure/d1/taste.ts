@@ -4,7 +4,6 @@ import {
   count,
   desc,
   eq,
-  getTableColumns,
   gte,
   inArray,
   isNotNull,
@@ -13,14 +12,19 @@ import {
   sql,
 } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import type { Listed, Taste } from '#application/ports/taste.ts';
 import { actorSchema } from '#domain/change.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
-import { MAX_DISLIKED_RATING, MIN_LIKED_RATING } from '#domain/taste-profile.ts';
+import {
+  MAX_DISLIKED_RATING,
+  MIN_LIKED_RATING,
+  PROFILE_TEXT_LIMIT,
+} from '#domain/taste-profile.ts';
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
 import { titleSchema } from '#domain/title.ts';
-import { viewingRecordSchema } from '#domain/viewing.ts';
+import { viewingSchema } from '#domain/viewing.ts';
 import { titleColumns, titleRefSchema, valuesOf } from './columns.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import { stubs, suggestions, tasteRules, titles, viewings } from './schema.ts';
@@ -41,8 +45,12 @@ const titleRef = {
  * when a query has only one.
  */
 
+/** As much of a long text as says that it is long. The rest is never read. */
+const start = (column: AnySQLiteColumn) =>
+  sql<string | null>`substr(${column}, 1, ${sql.raw(String(PROFILE_TEXT_LIMIT + 1))})`;
+
 /** Of the latest viewing of the stub that has a reaction, by season, date and then age. */
-const latestReaction = (column: 'reaction' | 'season_number') => sql`(
+const latestReaction = (column: string) => sql`(
   select ${sql.raw(column)} from viewings
   where viewings.stub_id = stubs.id and viewings.reaction is not null
   order by viewings.season_number desc, viewings.watched_on desc, viewings.id desc limit 1
@@ -60,6 +68,15 @@ const isLastAnswer = sql`not exists (
   where newer.title_id = suggestions.title_id and newer.outcome <> 'open'
   and (newer.updated_at, newer.id) > (suggestions.updated_at, suggestions.id)
 )`;
+
+const shownRuleSchema = tasteRuleSchema.pick({ id: true, kind: true, text: true });
+/** Its texts may be the start of one, which the schema of a whole text would accept too. */
+const answerSchema = suggestionSchema.pick({
+  id: true,
+  updatedAt: true,
+  reason: true,
+  outcomeReason: true,
+});
 
 function listed<Row, Item>(
   [counted]: readonly { total: number }[],
@@ -80,7 +97,7 @@ export function createD1Taste(d1: D1Database): Taste {
     title: titleRef,
     status: stubs.status,
     rating: stubs.rating,
-    reaction: stubs.reaction,
+    reaction: start(stubs.reaction).as('reaction_start'),
   };
   const stubsWhere = (where: SQL, order: SQL[], limit: number) =>
     db
@@ -113,7 +130,9 @@ export function createD1Taste(d1: D1Database): Taste {
         db
           .select({
             ...profiled,
-            viewingReaction: latestReaction('reaction').mapWith(String).as('viewing_reaction'),
+            viewingReaction: latestReaction(`substr(reaction, 1, ${PROFILE_TEXT_LIMIT + 1})`)
+              .mapWith(String)
+              .as('viewing_reaction'),
             reactionSeason: latestReaction('season_number').mapWith(Number).as('reaction_season'),
           })
           .from(stubs)
@@ -123,7 +142,17 @@ export function createD1Taste(d1: D1Database): Taste {
           .limit(limits.dropped),
         db.select(total).from(viewings).where(dated),
         db
-          .select({ title: titleRef, viewing: viewings })
+          .select({
+            title: titleRef,
+            viewing: {
+              seasonNumber: viewings.seasonNumber,
+              watchedOn: viewings.watchedOn,
+              datePrecision: viewings.datePrecision,
+              completed: viewings.completed,
+              rating: viewings.rating,
+              reaction: start(viewings.reaction).as('viewing_start'),
+            },
+          })
           .from(viewings)
           .crossJoin(stubs)
           .crossJoin(titles)
@@ -133,7 +162,9 @@ export function createD1Taste(d1: D1Database): Taste {
         db.select(total).from(tasteRules).where(active),
         db
           .select({
-            ...getTableColumns(tasteRules),
+            id: tasteRules.id,
+            kind: tasteRules.kind,
+            text: tasteRules.text,
             lastActor: lastChangeOfRule('actor').mapWith(String).as('last_actor'),
             lastClientName: lastChangeOfRule('client_name').mapWith(String).as('last_client_name'),
           })
@@ -143,7 +174,15 @@ export function createD1Taste(d1: D1Database): Taste {
           .limit(limits.rules),
         db.select(total).from(suggestions).where(dismissed),
         db
-          .select({ title: titleRef, suggestion: suggestions })
+          .select({
+            title: titleRef,
+            suggestion: {
+              id: sql<string>`${suggestions.id}`.as('answered_id'),
+              updatedAt: suggestions.updatedAt,
+              reason: start(suggestions.reason).as('reason_start'),
+              outcomeReason: start(suggestions.outcomeReason).as('answer_start'),
+            },
+          })
           .from(suggestions)
           .crossJoin(titles)
           .where(and(eq(titles.id, suggestions.titleId), dismissed))
@@ -156,15 +195,15 @@ export function createD1Taste(d1: D1Database): Taste {
         dropped: listed(found[4], found[5], readStub),
         recentViewings: listed(found[6], found[7], ({ title, viewing }) => ({
           title: titleRefSchema.parse(title),
-          viewing: viewingRecordSchema.parse(viewing),
+          viewing: viewingSchema.parse(viewing),
         })),
         rules: listed(found[8], found[9], ({ lastActor, lastClientName, ...row }) => ({
-          rule: tasteRuleSchema.parse(row),
+          rule: shownRuleSchema.parse(row),
           lastWrittenBy: { actor: actorSchema.parse(lastActor), clientName: lastClientName },
         })),
         dismissals: listed(found[10], found[11], ({ title, suggestion }) => ({
           title: titleRefSchema.parse(title),
-          suggestion: suggestionSchema.parse(suggestion),
+          suggestion: answerSchema.parse(suggestion),
         })),
       };
     },

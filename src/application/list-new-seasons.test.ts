@@ -4,27 +4,35 @@ import { listNewSeasons } from './list-new-seasons.ts';
 import type { Seasons } from './ports/seasons.ts';
 
 const season = { number: 2, name: null, episodeCount: 6, premieredOn: '2027-01-01' };
+const next = { sortedBy: '2027-01-01', id: '01a2a558-f400-7001-8000-000000000001' };
 
 async function seasonsOf(premieredOn: string | null) {
   const owned = createTestLibrary();
   const title = await owned.addTitle({ kind: 'series' });
   const asked: unknown[] = [];
   const seasons: Pick<Seasons, 'listNew'> = {
-    listNew: async (filter) => {
-      asked.push(filter);
-      return { items: [{ title, colour: 3, season: { ...season, premieredOn } }], next: null };
+    listNew: async (filter, page) => {
+      asked.push(filter, page);
+      return { items: [{ title, colour: 3, season: { ...season, premieredOn } }], next };
     },
   };
   return { owned, seasons, asked };
 }
 
-test('asks for the new seasons of series that have not been dropped', async () => {
+test('leaves out dropped series unless they are asked for', async () => {
   const { owned, seasons, asked } = await seasonsOf(null);
+  const ports = { ...owned.ports, seasons };
 
-  const found = await listNewSeasons({ ...owned.ports, seasons }, { limit: 50 });
+  const found = await listNewSeasons(ports, { limit: 50 });
+  await listNewSeasons(ports, { includeDropped: true, limit: 2 });
 
-  expect(asked).toEqual([{ includeDropped: false }]);
-  expect(found).toMatchObject({ items: [{ colour: 3, isDue: false }], next: null });
+  expect(asked).toEqual([
+    { includeDropped: false },
+    { limit: 50 },
+    { includeDropped: true },
+    { limit: 2 },
+  ]);
+  expect(found).toMatchObject({ items: [{ colour: 3, isDue: false }], next });
 });
 
 test.for([
