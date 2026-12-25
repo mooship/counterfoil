@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
@@ -54,8 +54,17 @@ async function fits(expectedOthers: string[] = []) {
 
 const items = [
   {
-    title: { id: 'one', name: 'Silt', kind: 'series', year: 2019, endYear: 2024 },
-    stub: { id: 'two', status: 'watched', rating: 8 },
+    title: {
+      id: 'one',
+      name: 'Silt',
+      originalName: null,
+      alternativeNames: [],
+      genres: [],
+      kind: 'series',
+      year: 2019,
+      endYear: 2024,
+    },
+    stub: { id: 'two', status: 'watched', rating: 8, reaction: null, tags: [] },
     lastWatchedOn: null,
   },
 ];
@@ -93,6 +102,28 @@ test('longer words fit a small phone on every screen', async () => {
 
   screen = await open('/', { session: false });
   await expect.element(screen.getByRole('button')).toBeVisible();
+  await fits();
+});
+
+test('longer words fit a small phone when searching and filtering', async () => {
+  await page.viewport(320, 640);
+  const screen = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+
+  await screen.getByRole('button').first().click();
+  const sheet = screen.getByRole('dialog');
+  await expect.element(sheet).toBeVisible();
+  await sheet.getByRole('checkbox').first().click();
+  const popup = sheet.element();
+  expect(popup.scrollWidth).toBeLessThanOrEqual(popup.clientWidth);
+  await userEvent.keyboard('{Escape}');
+  await expect.poll(() => screen.getByRole('dialog').elements()).toEqual([]);
+  // A chip for what was chosen, and nothing that fits it.
+  await expect.poll(() => document.querySelectorAll('article')).toHaveLength(0);
+  await fits();
+
+  await screen.getByRole('radio').nth(1).click();
+  await screen.getByRole('searchbox').fill('zzz');
   await fits();
 });
 

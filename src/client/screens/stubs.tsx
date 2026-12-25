@@ -39,6 +39,9 @@ const filterFor = (text: string, filters: Filters): StubFilter => ({
 
 const narrows = (filter: StubFilter) => Object.keys(filter).length > 0;
 
+const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
+  one.length === other.length && one.every((item, at) => item === other[at]);
+
 /**
  * What fits: at once from what is on the device, and then from the server, whose answer is
  * the whole of it. What is typed stays in this screen, never in the address or in storage.
@@ -71,8 +74,11 @@ function useFound(text: string, filters: Filters) {
     ? searchStubs(unite(loaded, watched?.items ?? [], fromServer), shown)
     : loaded;
   // Until there is something to show for what is typed now, what was there stays.
-  const previous = search.data ? fromServer : loaded;
-  const items = answer ?? (local.length > 0 || !isWaiting ? local : previous);
+  const found = answer ?? local;
+  const isBlank = found.length === 0 && isWaiting;
+  const [last, setLast] = useState(found);
+  if (!isBlank && !isSame(last, found)) setLast(found);
+  const items = isBlank ? last : found;
 
   const watching = isWhole
     ? loaded.filter(({ stub }) => stub.status === 'watching')

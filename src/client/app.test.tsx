@@ -33,8 +33,23 @@ const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, 
 /** An invented title, as the library lists it. */
 function listed(end: number, name: string, over: { status?: string; rating?: number } = {}) {
   return {
-    title: { id: id(end), name, kind: 'film', year: 1998, endYear: null },
-    stub: { id: id(end + 100), status: over.status ?? 'want', rating: over.rating ?? null },
+    title: {
+      id: id(end),
+      name,
+      originalName: null,
+      alternativeNames: [],
+      genres: [],
+      kind: 'film',
+      year: 1998,
+      endYear: null,
+    },
+    stub: {
+      id: id(end + 100),
+      status: over.status ?? 'want',
+      rating: over.rating ?? null,
+      reaction: null,
+      tags: [],
+    },
     lastWatchedOn: null,
   };
 }
