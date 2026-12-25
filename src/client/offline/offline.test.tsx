@@ -201,6 +201,20 @@ test('without a connection the library is there, can be searched, and its titles
   await expect.element(screen.getByRole('link', { name: 'The Lamp Room' })).toBeVisible();
 });
 
+test('a title that was opened by its address alone opens again without a connection', async () => {
+  const server = serve();
+  const { screen: first } = await open(`/titles/${id(1)}`);
+  await expect.element(first.getByRole('region', { name: 'Viewings' })).toBeVisible();
+  await expect.poll(async () => (await readAll('library')).length).toBeGreaterThan(0);
+  await expect.poll(() => read<Owner>('changes', 'owner')).toBeDefined();
+  await cleanup();
+  server.isDown = true;
+
+  const { screen } = await open(`/titles/${id(1)}`);
+
+  await expect.element(screen.getByRole('region', { name: 'Viewings' })).toBeVisible();
+});
+
 test('nothing that was searched for, and no passkey or session, is kept on the device', async () => {
   serve();
   const { screen, queryClient } = await open('/settings/passkeys');
@@ -270,7 +284,7 @@ test('a session that ended while the app was closed shows nothing the next time'
     .element(next.screen.getByRole('alert'))
     .toHaveTextContent('1 change on this device was not sent yet, and would be lost.');
   expect(await queued()).toHaveLength(1);
-  await button(next.screen, 'Clear it and lose them').click();
+  await button(next.screen, 'Clear it anyway').click();
   await expect.poll(queued).toEqual([]);
   expect(await readAll('library')).toEqual([]);
 });
@@ -557,7 +571,7 @@ test('signing out warns of what was not sent, and clears the device in every tab
   const dialog = screen.getByRole('dialog');
   await expect.element(dialog.getByText(/1 change on this device was not sent/)).toBeVisible();
   expect(await queued()).toHaveLength(1);
-  await dialog.getByRole('button', { name: 'Sign out and lose them' }).click();
+  await dialog.getByRole('button', { name: 'Sign out anyway' }).click();
 
   await expect.element(button(screen, 'Sign in')).toBeVisible();
   await expect.poll(queued).toEqual([]);
@@ -661,7 +675,9 @@ test('a viewing deleted offline is gone from the page, and is deleted once there
   await dialog.getByRole('button', { name: 'Delete viewing' }).click();
 
   await expect
-    .element(screen.getByText('A viewing of The Lamp Room is waiting to be deleted.'))
+    .element(
+      screen.getByText('Deleted a viewing of The Lamp Room on this device, to be sent later.'),
+    )
     .toBeVisible();
   await expect.element(button(screen, /Edit the viewing/)).not.toBeInTheDocument();
   expect(server.sent).toEqual([]);

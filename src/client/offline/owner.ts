@@ -9,7 +9,7 @@ export type Owner = {
 
 export const readOwner = () => read<Owner>('changes', 'owner').catch(() => undefined);
 
-export const keepOwner = (owner: Owner) => amend('changes', 'owner', () => owner).catch(() => {});
+const keepOwner = (owner: Owner) => amend('changes', 'owner', () => owner).catch(() => {});
 
 export const noteEnded = () =>
   amend<Owner | undefined>(

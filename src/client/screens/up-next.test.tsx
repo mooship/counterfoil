@@ -586,7 +586,9 @@ test('an answer that did not arrive waits, and its card stays away', async () =>
   await press(screen, 'Lantern Bay', 'Add to Up next');
 
   await expect
-    .element(screen.getByText('Your answer about Lantern Bay is waiting to be sent.'))
+    .element(
+      screen.getByText('Kept your answer about Lantern Bay on this device, to be sent later.'),
+    )
     .toBeVisible();
   await expect.element(screen.getByText('You liked slow films by the sea.')).not.toBeVisible();
   await expect.element(screen.getByText('1 change is waiting to be sent.')).toBeVisible();

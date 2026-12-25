@@ -428,7 +428,9 @@ test('what was not answered waits, and is sent again as the same one when the ap
 
   await expect.element(dialog).not.toBeInTheDocument();
   const said = screen.getByRole('region', { name: 'Last change' }).getByRole('status');
-  await expect.element(said).toHaveTextContent('A viewing of Tide Table is waiting to be sent.');
+  await expect
+    .element(said)
+    .toHaveTextContent('Logged a viewing of Tide Table on this device, to be sent later.');
   await expect.element(waits(screen)).toBeVisible();
   returnToApp();
 

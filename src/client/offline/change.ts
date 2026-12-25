@@ -66,9 +66,9 @@ export type Change = {
   };
 }[Kind];
 
-export const FORM = 1;
+const FORM = 1;
 
-export const newId = createUuidV7({
+const newId = createUuidV7({
   now: Date.now,
   randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
 });

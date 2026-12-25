@@ -213,7 +213,7 @@ export function testOffline(
       await form(page)
         .getByText('1 change on this device was not sent', { exact: false })
         .waitFor();
-      await form(page).getByRole('button', { name: 'Sign out and lose them' }).click();
+      await form(page).getByRole('button', { name: 'Sign out anyway' }).click();
 
       await page.getByRole('button', { name: 'Sign in' }).waitFor();
       await expect.poll(() => stored(page)).toBe('[]');

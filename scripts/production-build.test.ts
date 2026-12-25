@@ -759,7 +759,7 @@ describe('in a browser', () => {
     await page.evaluate("dispatchEvent(new Event('focus'))");
     await waiting.waitFor({ state: 'hidden' });
     await said
-      .getByText('A viewing of The Paper Lighthouse is waiting', { exact: false })
+      .getByText('Logged a viewing of The Paper Lighthouse on this device', { exact: false })
       .waitFor();
     await viewings.nth(1).waitFor();
     expect(await viewings.count()).toBe(2);

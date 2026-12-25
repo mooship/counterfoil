@@ -746,12 +746,12 @@
   "waiting_state_behind": "Waits for another change to this title, which needs you.",
   "waiting_state_expired": "This was sent more than four weeks ago and never answered. It may be in your library already, so look there before you send it again.",
   "waiting_state_unknown": "A newer version of the app made this. Reload the app to send it.",
-  "waiting_logged": "A viewing of {name} is waiting to be sent.",
-  "waiting_wanted": "{name} is waiting to be added to Up next.",
-  "waiting_edited": "The changes to a viewing of {name} are waiting to be sent.",
-  "waiting_deleted": "A viewing of {name} is waiting to be deleted.",
-  "waiting_answered": "Your answer about {name} is waiting to be sent.",
-  "undo_waiting": "The undo is waiting to be sent.",
+  "waiting_logged": "Logged a viewing of {name} on this device, to be sent later.",
+  "waiting_wanted": "Added {name} to Up next on this device, to be sent later.",
+  "waiting_edited": "Changed a viewing of {name} on this device, to be sent later.",
+  "waiting_deleted": "Deleted a viewing of {name} on this device, to be sent later.",
+  "waiting_answered": "Kept your answer about {name} on this device, to be sent later.",
+  "undo_waiting": "Undone on this device, to be sent later.",
   "change_add": "Add this title",
   "change_log": "Log a viewing",
   "change_want": "Add to Up next",
@@ -797,7 +797,7 @@
   "refused_already_resolved": "This suggestion was answered already.",
   "refused_suggestion_not_found": "This suggestion is not there any more.",
   "refused_other_library": "This was made for another library than the one you are signed in to, so it cannot be sent.",
-  "unsent_title": "Sign out and lose what was not sent?",
+  "unsent_title": "Sign out now?",
   "unsent_warning": [
     {
       "declarations": [
@@ -812,8 +812,8 @@
       }
     }
   ],
-  "unsent_sign_out": "Sign out and lose them",
-  "clear_device_anyway": "Clear it and lose them",
+  "unsent_sign_out": "Sign out anyway",
+  "clear_device_anyway": "Clear it anyway",
   "link_open": "Find it in the catalogues",
   "link_heading": "Find it in the catalogues",
   "link_intro": "Choose the same title, to fill in what is missing here. What you typed stays.",

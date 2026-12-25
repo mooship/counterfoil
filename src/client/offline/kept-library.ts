@@ -34,7 +34,7 @@ export async function restoreLibrary(client: QueryClient): Promise<boolean> {
   const known = all.filter(({ form, key }) => form === KEPT_FORM && isKept(key));
   // As old as can be, so that whatever is looked at is asked for again.
   for (const { key, data } of known) client.setQueryData(key, data, { updatedAt: 0 });
-  return known.some(({ key }) => JSON.stringify(key) === '["stubs"]');
+  return known.length > 0;
 }
 
 /** Keeps what is loaded from now on. Returns how to stop, after which nothing more is written. */

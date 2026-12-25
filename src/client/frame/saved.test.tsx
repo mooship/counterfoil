@@ -93,7 +93,7 @@ test('an undo whose answer was lost is sent again as the same one', async () => 
   await screen.getByRole('button', { name: 'Change something' }).click();
 
   await screen.getByRole('button', { name: 'Undo' }).click();
-  await expect.element(screen.getByText('The undo is waiting to be sent.')).toBeVisible();
+  await expect.element(screen.getByText('Undone on this device, to be sent later.')).toBeVisible();
   // As when the owner comes back to the app.
   dispatchEvent(new Event('focus'));
 
