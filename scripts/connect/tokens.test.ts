@@ -83,10 +83,14 @@ test('an app finds its way from a refusal to its tokens, and renews them', async
 
   const app = await registeredApp(instance);
   const first = await app.connect(cookie, owner);
-  expect(await (await callMcp(instance, first.access_token)).json()).toEqual({
-    clientName: 'Example assistant',
-    scopes: ['library:read', 'library:write'],
-  });
+  expect(await statusWith(first.access_token)).toBe(200);
+  expect(instance.callers).toEqual([
+    {
+      clientId: expect.any(String),
+      clientName: 'Example assistant',
+      scopes: ['library:read', 'library:write'],
+    },
+  ]);
 
   pass(HOUR);
   expect(await statusWith(first.access_token)).toBe(401);
@@ -111,9 +115,8 @@ test('an app that publishes its details connects without registering', async () 
 
   const { access_token } = await app.connect(cookie, owner);
 
-  expect(await (await callMcp(instance, access_token)).json()).toMatchObject({
-    clientName: 'Published assistant',
-  });
+  expect(await statusWith(access_token)).toBe(200);
+  expect(instance.callers).toMatchObject([{ clientName: 'Published assistant' }]);
   expect(instance.kvWrites.filter((key) => key.startsWith('client'))).toEqual([]);
 });
 
@@ -125,9 +128,8 @@ test('the owner can grant read only, whatever the app asks for', async () => {
 
   expect(tokens.scope).toBe('library:read');
   expect(renewed.scope).toBe('library:read');
-  expect(await (await callMcp(instance, renewed.access_token)).json()).toMatchObject({
-    scopes: ['library:read'],
-  });
+  await callMcp(instance, renewed.access_token);
+  expect(instance.callers).toMatchObject([{ scopes: ['library:read'] }]);
 });
 
 test('a token can be narrower than what was granted', async () => {
@@ -138,9 +140,8 @@ test('a token can be narrower than what was granted', async () => {
     await app.refresh(refresh_token, { scope: 'library:read' }),
   );
 
-  expect(await (await callMcp(instance, access_token)).json()).toMatchObject({
-    scopes: ['library:read'],
-  });
+  await callMcp(instance, access_token);
+  expect(instance.callers).toMatchObject([{ scopes: ['library:read'] }]);
 });
 
 test('a code needs the verifier, the address and the app it was made for', async () => {

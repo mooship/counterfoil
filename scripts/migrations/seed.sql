@@ -12,6 +12,7 @@ INSERT INTO title_genres (title_id, genre_id, created_at) VALUES ('title-film', 
 INSERT INTO seasons (id, title_id, number, name, episode_count, premiered_on, created_at, updated_at) VALUES
 	('season-0', 'title-series', 0, 'Specials', NULL, NULL, 1, 1),
 	('season-1', 'title-series', 1, NULL, 8, '2021-03-04', 1, 1);
+INSERT INTO season_refreshes (title_id, provider, external_id, end_year, created_at, updated_at) VALUES ('title-series', 'example', 'x-2', 2023, 1, 1);
 INSERT INTO stubs (id, title_id, status, rating, reaction, where_watched, colour, version, created_at, updated_at) VALUES
 	('stub-film', 'title-film', 'watched', 9, 'Slow, and all the better for it', 'Cinema', 3, 2, 1, 1),
 	('stub-series', 'title-series', 'watching', NULL, NULL, NULL, NULL, 1, 2, 2);
@@ -40,3 +41,5 @@ INSERT INTO connected_apps (id, client_id, client_name, redirect_host, scopes, r
 	('app-1', 'client-1', 'Example assistant', 'app.example', '["library:read","library:write"]', 'hash-1', 2, 5, 30, 1, 5),
 	('app-2', 'client-2', 'Example tool', 'localhost:3118', '["library:read"]', NULL, NULL, NULL, 12, 2, 2);
 INSERT INTO recent_registrations (id, count, created_at, updated_at) VALUES ('recent', 2, 3, 4);
+INSERT INTO scheduled_jobs (name, step_id, started_at, finished_at, position, steps_begun, done, failed, error_code, created_at, updated_at) VALUES
+	('season_refresh', 'step-1', 1, 4, 'title-series', 1, 2, 1, 'internal', 1, 4);

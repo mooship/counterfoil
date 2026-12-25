@@ -1,0 +1,61 @@
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { createFakeTvmaze } from '#infrastructure/catalogue/fake-tvmaze.ts';
+import { createMemoryKv } from './connect/memory-kv.ts';
+import { createExamples, saveAll } from './storage/examples.ts';
+import { createD1Storage, openD1Storage } from './storage/storage-under-test.ts';
+
+const { env } = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
+vi.mock('cloudflare:workers', async (original) => ({ ...(await original<object>()), env }));
+
+let local: Awaited<ReturnType<typeof openD1Storage>>;
+
+beforeAll(async () => {
+  local = await openD1Storage();
+}, 30_000);
+
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await local.close();
+});
+
+test('the trigger refreshes the seasons in the database, from TVmaze and not from the cache', async () => {
+  const make = createExamples();
+  const title = make.title({
+    kind: 'series',
+    externalIds: [{ provider: 'tvmaze', externalId: '900001' }],
+  });
+  const stub = make.stub(title);
+  const viewing = make.viewing(stub, '2025-01-15', { seasonNumber: 1 });
+  const { library, jobs, seasons } = createD1Storage(local.d1);
+  await saveAll(library, [make.creation({ title, stub, viewings: [viewing] })]);
+
+  const next = { number: 2, name: '', episodeOrder: 6, premiereDate: '2025-06-01' };
+  const show = { id: 900001, name: 'Lighthouse Lane', genres: [] };
+  const fake = createFakeTvmaze([show], { 900001: [next] });
+  const openCache = vi.fn(async () => ({ match: async () => undefined, put: async () => {} }));
+  const log = vi.fn();
+  vi.stubGlobal('fetch', fake.fetch);
+  vi.stubGlobal('caches', { open: openCache });
+  // The Worker takes the console over, which must be another than the one the tests write to.
+  vi.stubGlobal('console', { info: log });
+  Object.assign(env, {
+    DB: local.d1,
+    // Looked at as the Worker starts, but no part of this.
+    OAUTH_KV: createMemoryKv(() => 0).kv,
+    INSTANCE_NAME: 'Stubs',
+    PUBLIC_ORIGIN: 'http://localhost:5173',
+    CONTACT_URL: 'https://example.com/contact',
+    WEB_ANALYTICS: 'off',
+    SETUP_TOKEN: `${'A'.repeat(43)}=`,
+  });
+  const { default: worker } = await import('../src/worker.ts');
+
+  await worker.scheduled();
+
+  expect(log.mock.calls).toEqual([[expect.objectContaining({ route: 'scheduled', status: 200 })]]);
+  expect(await jobs.listRuns()).toMatchObject([{ name: 'season_refresh', done: 1, failed: 0 }]);
+  const { items } = await seasons.listNew({ includeDropped: false }, { limit: 10 });
+  expect(items.map(({ season }) => season.number)).toEqual([2]);
+  expect(fake.requests).toHaveLength(1);
+  expect(openCache).not.toHaveBeenCalled();
+});

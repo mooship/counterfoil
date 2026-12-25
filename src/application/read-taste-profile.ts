@@ -1,17 +1,6 @@
-import { PROFILE_LIMITS, PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
+import { PROFILE_LIMITS } from '#domain/taste-profile.ts';
+import { cut, reactionOf } from './cut-text.ts';
 import type { Listed, ProfileRecords, Taste } from './ports/taste.ts';
-
-/** A text as far as a profile gives it, without half a character at the end. */
-function cut(text: string | null) {
-  const isCut = text !== null && text.length > PROFILE_TEXT_LIMIT;
-  const kept = isCut ? text.slice(0, PROFILE_TEXT_LIMIT).replace(/[\uD800-\uDBFF]$/, '') : text;
-  return { text: kept, isCut };
-}
-
-function reactionOf(reaction: string | null) {
-  const { text, isCut } = cut(reaction);
-  return { reaction: text, isReactionCut: isCut };
-}
 
 function each<Item, Shown>(
   { total, items }: Listed<Item>,

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { Access } from '#domain/access.ts';
 import type { Consent } from '#domain/consent.ts';
 import type { Authenticator } from '../sign-in/authenticator.ts';
@@ -148,12 +149,43 @@ export async function tokensIn(response: Response): Promise<Tokens> {
   return (await response.json()) as Tokens;
 }
 
-export const callMcp = (instance: Instance, token?: string, headers = {}) =>
+/** The least that an app can ask, which shows whether its token is good. */
+export const callMcp = (
+  instance: Instance,
+  token?: string,
+  headers = {},
+  body: string = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+) =>
   instance.request('/mcp', {
     method: 'POST',
-    headers: { ...(token && { Authorization: `Bearer ${token}` }), ...headers },
-    body: '{}',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      ...(token && { Authorization: `Bearer ${token}` }),
+      ...headers,
+    },
+    body,
   });
+
+export const generations = ['2025-11-25', '2026-07-28'] as const;
+type Generation = (typeof generations)[number];
+
+/** The SDK's own client, connected to the Worker's fetch as an app of that generation. */
+export async function connectClient(instance: Instance, token: string, generation: Generation) {
+  const client = new Client(
+    { name: 'example', version: '1.0.0' },
+    {
+      versionNegotiation: { mode: generation === '2025-11-25' ? 'legacy' : { pin: generation } },
+    },
+  );
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(mcpUrl), {
+      fetch: async (url, init) => instance.request(String(url), init),
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
+  return client;
+}
 
 export async function registeredApp(instance: Instance, details: object = {}, redirect?: string) {
   const response = await register(instance, {

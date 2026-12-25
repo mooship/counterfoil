@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createApi } from '#api/api.ts';
+import { createScheduledHandler } from '#api/scheduled.ts';
+import { refreshSeasons } from '#application/refresh-seasons.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
@@ -11,14 +13,16 @@ import { createWikidataCatalogue } from '#infrastructure/catalogue/wikidata.ts';
 import { type Configuration, readConfiguration } from '#infrastructure/configuration.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
+import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
 import { createD1Taste } from '#infrastructure/d1/taste.ts';
 import { takeOverConsole } from '#infrastructure/log.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
-import { answerMcp } from '#mcp/answer.ts';
+import { createMcp } from '#mcp/answer.ts';
 
 declare global {
   namespace Cloudflare {
@@ -66,6 +70,7 @@ function createInstance(configuration: Configuration) {
   const { instanceName, publicOrigin, redirectUris } = configuration;
   const now = () => new Date();
   const apps = createD1ConnectedAppStore(env.DB);
+  const library = createLibraryPorts(configuration);
   const oauth = createOAuth({
     publicOrigin,
     kv: env.OAUTH_KV,
@@ -73,7 +78,7 @@ function createInstance(configuration: Configuration) {
     redirectUris,
     now,
     hash: sha256,
-    answerMcp,
+    answerMcp: createMcp(library),
   });
   return {
     instanceName,
@@ -90,7 +95,7 @@ function createInstance(configuration: Configuration) {
       newId,
       now,
     },
-    library: createLibraryPorts(configuration),
+    library,
     allowAttempt: async (key: string) => (await env.AUTH_LIMITER.limit({ key })).success,
     allowMcpRequest: async (key: string) => (await env.MCP_LIMITER.limit({ key })).success,
   };
@@ -103,5 +108,39 @@ const api = createApi({
   newRequestId: () => crypto.randomUUID(),
 });
 
+/** Work that is due once a week, of which one small step is done at a time. */
+function createSchedule({ contactUrl }: Configuration) {
+  const jobs = createD1JobStore(env.DB);
+  const ports = {
+    jobs,
+    seasons: createD1SeasonStore(env.DB, newId),
+    // TVmaze itself, because its answers are kept for 30 days in the cache.
+    catalogue: createTvmazeCatalogue({ fetch, clock: systemClock, contactUrl }),
+    newId,
+    now: () => new Date(),
+  };
+  return {
+    jobs,
+    // Those with little to do go first, as the first with work to do is the one that gets to.
+    scheduled: [
+      {
+        name: 'season_refresh' as const,
+        // Every call has a time limit of its own, and nobody is waiting who could give up.
+        step: () => refreshSeasons(ports, new AbortController().signal),
+      },
+    ],
+  };
+}
+
+const runSchedule = createScheduledHandler({
+  schedule: result.ok ? createSchedule(result.configuration) : undefined,
+  log: writeLog,
+  now: () => Date.now(),
+  newRequestId: () => crypto.randomUUID(),
+});
+
 // biome-ignore lint/style/noDefaultExport: Workers finds its handlers here.
-export default { fetch: (request) => api.fetch(request) } satisfies ExportedHandler;
+export default {
+  fetch: (request) => api.fetch(request),
+  scheduled: () => runSchedule(),
+} satisfies ExportedHandler;

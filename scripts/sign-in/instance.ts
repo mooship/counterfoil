@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { createApi, type LogEntry } from '#api/api.ts';
 import type { LibraryPorts } from '#api/library/routes.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
+import type { CallingApp } from '#application/ports/connected-apps.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
@@ -13,7 +14,7 @@ import { createD1Taste } from '#infrastructure/d1/taste.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
-import { answerMcp } from '#mcp/answer.ts';
+import { createMcp } from '#mcp/answer.ts';
 import { createMemoryKv } from '../connect/memory-kv.ts';
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
@@ -60,6 +61,7 @@ export function createInstance(
   const origin = options.origin ?? publicOrigin;
   const logs: LogEntry[] = [];
   const attempts: string[] = [];
+  const callers: CallingApp[] = [];
   let time = Date.UTC(2026, 11, 24);
   let allowAttempt = async () => true;
   const newId = createUuidV7({
@@ -69,6 +71,20 @@ export function createInstance(
   const now = () => new Date(time);
   const { kv, writes, keys } = createMemoryKv(() => time);
   const apps = createD1ConnectedAppStore(d1);
+  const library: LibraryPorts = {
+    library: createD1Library(d1, newId),
+    changeLog: createD1ChangeLog(d1),
+    taste: createD1Taste(d1),
+    catalogues: options.catalogues ?? {
+      wikidata: createInMemoryCatalogue([]),
+      tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
+    },
+    newId,
+    now,
+    hash: sha256,
+    timeZone: 'UTC',
+  };
+  const answerMcp = createMcp(library);
   const oauth = createOAuth({
     publicOrigin: origin,
     kv,
@@ -76,25 +92,16 @@ export function createInstance(
     redirectUris: ['https://app.example/callback'],
     now,
     hash: sha256,
-    answerMcp,
+    answerMcp: (request, app, note) => {
+      callers.push(app);
+      return answerMcp(request, app, note);
+    },
   });
   const api = createApi({
     instance: {
       instanceName: 'Stubs',
       publicOrigin: origin,
-      library: {
-        library: createD1Library(d1, newId),
-        changeLog: createD1ChangeLog(d1),
-        taste: createD1Taste(d1),
-        catalogues: options.catalogues ?? {
-          wikidata: createInMemoryCatalogue([]),
-          tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
-        },
-        newId,
-        now,
-        hash: sha256,
-        timeZone: 'UTC',
-      },
+      library,
       oauth,
       loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),
       ports: {
@@ -152,6 +159,8 @@ export function createInstance(
   return {
     logs,
     attempts,
+    /** What the MCP server was told of each app that got through to it. */
+    callers,
     kv,
     kvWrites: writes,
     kvKeys: keys,

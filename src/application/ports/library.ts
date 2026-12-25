@@ -5,6 +5,7 @@ import type { StubFilter } from '#domain/stub-filter.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
 import type { ExternalId, Title } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
+import type { DatePrecision } from '#domain/viewing-date.ts';
 import type { Page, PageRequest } from './page.ts';
 
 /** Everything the library knows about one title. Viewings and suggestions are oldest first. */
@@ -15,7 +16,13 @@ export type LibraryEntry = {
   suggestions: Suggestion[];
 };
 
-export type ListedStub = { title: Title; stub: Stub; lastWatchedOn: string | null };
+export type ListedStub = {
+  title: Title;
+  stub: Stub;
+  lastWatchedOn: string | null;
+  /** A month or a year is stored as its first day, which nobody may take for the day it was. */
+  lastWatchedPrecision: DatePrecision;
+};
 
 type ListedViewing = { title: Title; viewing: Viewing };
 
@@ -67,6 +74,12 @@ type NameMatches = {
 
 export const MAX_NAME_MATCHES = 50;
 
+/**
+ * How many viewings of one title have their reactions searched: of those that have one, the
+ * ones logged last. All of them together would not fit in one row of the search index. The view `title_search_text`
+ * has the same number.
+ */
+export const MAX_SEARCHED_VIEWINGS = 100;
 /** What titles with a stub have, and how many of them have it. */
 type LabelCount = { name: string; titles: number };
 type Labels = Record<'genres' | 'tags' | 'languages', LabelCount[]>;
