@@ -23,7 +23,7 @@ Three words come up below:
 
 If the first run fails after the app went live, there is no older version to go back to. Put right what it names, then re-run it, or merge a fix. Either is put live without waiting for the issue to be closed.
 
-To change a setting later, change it in GitHub and re-run the latest run on `main`. The setup token is different: change it in Cloudflare, as [Recovering access](recovering-access.md#changing-the-setup-token) says.
+To change a setting later, change it in GitHub and re-run the latest run on `main`. The next deployment would undo a change made in Cloudflare. If an app that you connect returns to an address of its own, add the secret `EXTRA_REDIRECT_URIS` with that address, and a space between two. Claude and programs on your computer need none. The setup token is different: change it in Cloudflare, as [Recovering access](recovering-access.md#changing-the-setup-token) says.
 
 ## What a run does
 
@@ -42,7 +42,7 @@ Read the end of the **Deploy** job, and find the words here. An issue tells you 
 
 ### Work is paused
 
-"AGENT_PAUSED is set." Anything in that variable except `false` pauses the work. Set it to `false` when you are ready, then re-run the latest run.
+"AGENT_PAUSED is set." Anything in that variable except `false` pauses the work. It is under **Settings** → **Secrets and variables** → **Actions** → **Variables**. Set it to `false` when you are ready, then re-run the latest run.
 
 ### The environment is incomplete or invalid
 
@@ -64,6 +64,18 @@ A DNS record or another Worker has the hostname. Remove that, or choose another 
 
 Somebody put a Worker called `counterfoil` there by hand, or changed it many times since the last deployment. If it holds nothing that you need, delete it in the Cloudflare dashboard, then re-run. Your database and storage are not part of it. The setup token is set again from GitHub, so [change it](recovering-access.md#changing-the-setup-token) if you had changed it before.
 
+### Two versions share the traffic
+
+Somebody split the traffic in Cloudflare. In the dashboard, open **Workers & Pages** → **counterfoil** → **Deployments**, and give one version all of it. Then re-run.
+
+### The database has migrations that this commit lacks
+
+A newer commit has changed the database already, or a merge took a migration away. Re-run the latest run on `main`. If that one says so too, the next merge has to put the missing files back. Do not change the database.
+
+### The app could not be built
+
+Nothing was changed. If the reason at the end of the job is about the network, re-run it. Otherwise the code needs a fix.
+
 ### The live version does not work on the new schema
 
 The change drops something that the live version still uses. This also happens when two merges came close together and the first was passed over. Find the run of the merge that stopped using it, and re-run that one. When it is live, re-run the latest.
@@ -71,6 +83,10 @@ The change drops something that the live version still uses. This also happens w
 ### The backup failed
 
 Your data was only read. If Cloudflare was busy or a daily limit was reached, wait and re-run. The free plan allows 1,000 writes to storage a day. If the run says that the rows are not the same, that is a mistake in the code: open an issue, and merge nothing with a migration until it is fixed.
+
+### The migrations do harm to a copy of the library
+
+Your data was not touched. The run tried the migration on a copy, and says what was lost or changed there. Re-running does not help: the next merge has to correct the migration.
 
 ### A migration failed
 
@@ -96,14 +112,23 @@ GitHub can stop a run for reasons of its own, even just after the new version we
 
 You need this only if a run says so, or if your data is wrong. Only you do this: an agent never does.
 
-In a terminal, in a copy of this repository:
+**Pause first.** On this repository's page in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment starts while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI**, and wait until no run on `main` is in progress before you change anything.
 
-```sh
-pnpm install
-pnpm exec wrangler login
-```
+**Then get the tools**, once for each computer:
 
-Set the repository variable `AGENT_PAUSED` to `true` first, so that no new deployment starts. **A run reads it only once, at its start.** Look under **Actions** → **CI**, and wait until no run on `main` is in progress before you change anything.
+1. Install [Node.js](https://nodejs.org), version 26 or later.
+2. Install [pnpm](https://pnpm.io/installation), which fetches the other tools.
+3. On this repository's page, choose **Code** → **Download ZIP**, and unpack it.
+4. Open a terminal. On a Mac that is the Terminal app. Type `cd` and a space, drag the unpacked folder onto the window, and press Enter.
+5. Enter these lines, one at a time. The first is needed only for a download, because the tools expect a folder that Git knows. The last opens Cloudflare in your browser, where you sign in and allow it.
+
+   ```sh
+   git init
+   pnpm install
+   pnpm exec wrangler login
+   ```
+
+Every command below goes in that terminal. Put your own value in place of each `<...>`, without the brackets.
 
 ### Bring back an older version
 
@@ -112,13 +137,15 @@ pnpm exec wrangler deployments list --name counterfoil
 pnpm exec wrangler rollback <version ID> --name counterfoil
 ```
 
+The first command lists what was live, with the time and an ID like `0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9` for each version. The message of a version names its commit. The one that is live now was put there last. Choose the last one before it that you know worked, and use its ID in the second command.
+
 This changes the code and not the database. A version also brings back the secrets that it had, so an older one can bring back a setup token that you have changed since. If so, [change it again](recovering-access.md#changing-the-setup-token). The next run opens an issue about the version you left, and waits for you to close it. If the one you went back to fails the checks too, the issue says so.
 
 ### Take the database back to a bookmark
 
 Each run with a migration prints the bookmark of the moment before it. This works for 7 days. **It takes back everything since then**, so anything you logged after that moment is lost.
 
-Use the ID of your database, which is on its page in the dashboard. In this folder, the name `counterfoil` stands for a placeholder.
+Use the ID of your database, which is on its page in the Cloudflare dashboard. In this folder, the name `counterfoil` stands for a placeholder.
 
 ```sh
 pnpm exec wrangler d1 time-travel restore <database ID> --bookmark=<bookmark>
@@ -155,7 +182,8 @@ If an issue about a rollback is open, deal with it first. While it is open the l
 
    It ends by comparing every row. If it stops before that, delete the new database and start again.
 
-4. In GitHub, set `D1_DATABASE_ID` to the new ID and `AGENT_PAUSED` to `false`. Re-run the latest run on `main`. It brings the database up to date, and points the app at it.
-5. Open `/setup` and enter the setup token, because the new database knows no passkey. Then connect your apps again.
+4. **If you are restoring because a migration did harm, stop here until a merge has corrected or removed it.** The new database does not have that migration yet, so a run would apply it again and do the same harm. Leave `AGENT_PAUSED` on meanwhile.
+5. In GitHub, set `D1_DATABASE_ID` to the new ID and `AGENT_PAUSED` to `false`. Re-run the latest run on `main`. It brings the database up to date, and points the app at it.
+6. Open `/setup` and enter the setup token, because the new database knows no passkey. Then connect your apps again.
 
 Keep the old database until you are sure.

@@ -20,7 +20,8 @@ Merging applies it to the owner's library with nobody watching. A rollback resto
 2. Change `src/infrastructure/d1/schema.ts`, then run `pnpm exec drizzle-kit generate --name <what_changes>`. Add `--custom` for an empty file, for what Drizzle cannot express: triggers, views, search and `WITHOUT ROWID`.
 3. Read the SQL. Never edit, rename or delete a migration that is on `main`.
 4. Give a new table a row in `scripts/migrations/seed.sql`, and a new column a value in some row.
-5. Foreign keys never cascade. Index each one.
+5. Name a new table in `backedUp` or `leftOut` in `scripts/deploy/backup.ts`, or no deployment can pass. Leave out only what must not be in a backup, such as who may sign in, or what the app makes again by itself.
+6. Foreign keys never cascade. Index each one.
 
 **Rebuilding a table:** do not use what Drizzle generates, which fails on a table with children. Copy the method of `rebuild` in `scripts/migrations/check.test.ts`: defer foreign keys, hold the rows, drop, create under the same name, refill, then create its indexes and triggers again.
 
