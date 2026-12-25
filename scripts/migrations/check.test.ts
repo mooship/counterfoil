@@ -69,13 +69,13 @@ function rebuild(table: string, { withTriggers = true } = {}): string {
 }
 
 /** Gives a seeded library one more migration. */
-async function upgradeWith(sql: string) {
+async function upgradeWith(sql: string, excused = findDestructiveSql(sql)) {
   const library = emptyDatabase();
   const problems = await upgradeProblems(
     library,
     current,
     new Map([...current.migrations, ['9999_next.sql', sql]]),
-    findDestructiveSql(sql),
+    excused,
   ).catch((error: Error) => [error.message]);
   const viewings = await library.d1
     .prepare('SELECT count(*) AS n FROM viewings')
@@ -86,11 +86,21 @@ async function upgradeWith(sql: string) {
 test.for(['titles', 'stubs', 'viewings', 'tags', 'stub_tags', 'changes'])(
   'rebuilding %s keeps every row, foreign key and search trigger',
   async (table) => {
-    expect(findDestructiveSql(rebuild(table)).map(({ kind }) => kind)).toEqual([
-      'rebuild table',
-      'rebuild table',
-    ]);
-    expect(await upgradeWith(rebuild(table))).toEqual({ problems: [], viewings: 2 });
+    const found = findDestructiveSql(rebuild(table));
+    const rebuilt = found.filter(({ kind }) => kind === 'rebuild table');
+    expect(rebuilt).toHaveLength(2);
+    // The rest is what a trigger of the table does when a row is deleted. The rebuild does
+    // not fire it, so what it would delete is not excused here.
+    const byTriggers = found.filter((each) => !rebuilt.includes(each));
+    expect(byTriggers.map(({ kind, name }) => [kind, name])).toEqual(
+      table === 'titles'
+        ? [
+            ['delete', 'seasons'],
+            ['delete', 'season_refreshes'],
+          ]
+        : [],
+    );
+    expect(await upgradeWith(rebuild(table), rebuilt)).toEqual({ problems: [], viewings: 2 });
   },
 );
 

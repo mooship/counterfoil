@@ -64,15 +64,20 @@ function isRefused(write: CheckedWrite, state: InMemoryState): boolean {
 
 function applied(state: InMemoryState, { writeId, changes, undoes }: CheckedWrite): InMemoryState {
   const records = new Map(state.records);
+  const seasons = new Map(state.seasons);
   for (const change of changes) {
     const after = recordIn(change, 'after');
     if (after) records.set(after.record.id, after);
-    else records.delete(recordIdOf(change));
+    else {
+      records.delete(recordIdOf(change));
+      seasons.delete(recordIdOf(change));
+    }
   }
   const undoneAt = changes[0].createdAt;
   return {
     ...state,
     records,
+    seasons,
     changes: [
       ...state.changes.map((change) =>
         undoes.includes(change.id) ? { ...change, undoneAt } : change,

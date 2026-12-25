@@ -37,7 +37,7 @@ const userAgentContact = 'mailto:owner@example.com';
 function provider(fetch: (url: string, init: RequestInit) => Promise<Response>) {
   return createTvmazeCatalogue({
     fetch,
-    clock: createFakeClock().clock,
+    clock: createFakeClock(Date.UTC(2026, 11, 24)).clock,
     contactUrl: userAgentContact,
   });
 }
@@ -130,6 +130,30 @@ describe('a series from TVmaze', () => {
     });
   });
 
+  test('has no season date that cannot be right, and the rest of what was said', async () => {
+    const days = ['1899-12-31', '1900-01-01', '2036-12-24', '2036-12-25', '0001-01-01', 'soon'];
+    const { title } = await lookUp(
+      full,
+      days.map((premiereDate, place) => season(place + 1, { premiereDate, episodeOrder: 8 })),
+    );
+
+    expect(title?.seasons.map(({ premieredOn }) => premieredOn)).toEqual([
+      null,
+      '1900-01-01',
+      '2036-12-24',
+      null,
+      null,
+      null,
+    ]);
+    expect(title?.seasons.every(({ episodeCount }) => episodeCount === 8)).toBe(true);
+  });
+
+  test('has at most a hundred seasons', async () => {
+    const many = Array.from({ length: 101 }, (_, place) => season(place + 1));
+
+    expect((await lookUp(full, many)).title?.seasons).toHaveLength(100);
+  });
+
   test('leaves what TVmaze does not know null or empty', async () => {
     const { title } = await lookUp({
       id: 900003,
@@ -214,6 +238,12 @@ describe('a TVmaze that misbehaves', () => {
   test.each([
     ['refuses for being asked too often', 429, '', 'rate_limited'],
     ['sends no seasons with a show', 200, '{"id":900001,"name":"a","genres":[]}', 'bad_response'],
+    [
+      'answers with another show than was asked for',
+      200,
+      '{"id":900002,"name":"a","genres":[],"ended":"2009-05-02","_embedded":{"seasons":[]}}',
+      'bad_response',
+    ],
     ['has no search to answer with', 404, '', 'bad_response'],
   ])('is named when it %s', async (_case, status, body, reason) => {
     const tvmaze = provider(async () => new Response(body, { status }));

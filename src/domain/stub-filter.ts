@@ -10,6 +10,7 @@ const nameSchema = textSchema(100);
 const stubFilterSchema = z.strictObject({
   /**
    * Words to find in names, reactions and tags, the last of which may be unfinished.
+   * Of a title with very many viewings, not every reaction is searched.
    * Blank text filters nothing, and text with no letters or digits finds nothing.
    */
   text: z.string().max(200).optional(),
