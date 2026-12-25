@@ -53,7 +53,10 @@ async function list(): Promise<Listed[]> {
 const idOf = async (name: string) => (await list()).find((each) => each.name === name)?.id ?? '';
 
 async function remove(id: string, confirmWith = phone, as = cookie) {
-  const asked = await instance.askFor('/api/passkeys/deletion-options', { cookie: as });
+  const asked = await instance.askFor('/api/passkeys/deletion-options', {
+    cookie: as,
+    body: { id },
+  });
   return instance.send('DELETE', `/api/passkeys/${id}`, {
     cookie: as,
     body: { proof: confirmWith.prove(asked) },
@@ -124,7 +127,10 @@ test('deleting a passkey needs a fresh check, and ends its sessions', async () =
 
 test('a check asked for in one session does not confirm in another', async () => {
   const { id, cookie: other } = await seed(newDevice(), 'Laptop');
-  const asked = await instance.askFor('/api/passkeys/deletion-options', { cookie: other });
+  const asked = await instance.askFor('/api/passkeys/deletion-options', {
+    cookie: other,
+    body: { id },
+  });
 
   const response = await instance.send('DELETE', `/api/passkeys/${id}`, {
     cookie,
@@ -133,6 +139,35 @@ test('a check asked for in one session does not confirm in another', async () =>
 
   expect(await errorCode(response)).toBe('passkey_refused');
 });
+
+test('a check asked for to delete one passkey does not delete another', async () => {
+  const { id: laptop } = await seed(newDevice(), 'Laptop');
+  const { id: tablet } = await seed(newDevice(), 'Tablet');
+  const asked = await instance.askFor('/api/passkeys/deletion-options', {
+    cookie,
+    body: { id: laptop },
+  });
+
+  const response = await instance.send('DELETE', `/api/passkeys/${tablet}`, {
+    cookie,
+    body: { proof: phone.prove(asked) },
+  });
+
+  expect(await errorCode(response)).toBe('passkey_refused');
+  expect((await list()).map(({ name }) => name).toSorted()).toEqual(['Laptop', 'Phone', 'Tablet']);
+});
+
+test.for([undefined, {}, { id: '' }, { id: 1 }, { id: 'x', extra: 1 }])(
+  'a check to delete a passkey is not made for %j',
+  async (body) => {
+    const response = await instance.send('POST', '/api/passkeys/deletion-options', {
+      cookie,
+      body,
+    });
+
+    expect(await errorCode(response)).toBe('invalid_input');
+  },
+);
 
 test('the last passkey stays', async () => {
   expect(await errorCode(await remove('passkey Phone'))).toBe('last_passkey');
@@ -185,7 +220,7 @@ test('nothing about signing in reaches the audit trail', async () => {
 
 test('a borrowed session cannot add a passkey without the owner', async () => {
   const thief = newDevice();
-  const ask = (path: string) => instance.askFor(path, { cookie });
+  const ask = (path: string, body?: object) => instance.askFor(path, { cookie, body });
   const request = (proof?: unknown) =>
     instance.send('POST', '/api/passkeys/options', { cookie, body: { proof } });
 
@@ -193,7 +228,9 @@ test('a borrowed session cannot add a passkey without the owner', async () => {
   const own = thief.prove(await ask('/api/passkeys/addition-options'));
   expect(await errorCode(await request(own))).toBe('passkey_refused');
   // Not even an answer that the owner gave for something else will do.
-  const forDeletion = phone.prove(await ask('/api/passkeys/deletion-options'));
+  const forDeletion = phone.prove(
+    await ask('/api/passkeys/deletion-options', { id: 'passkey Phone' }),
+  );
   expect(await errorCode(await request(forDeletion))).toBe('passkey_refused');
   const forSignIn = phone.prove(await instance.askFor('/api/auth/sign-in/options'));
   expect(await errorCode(await request(forSignIn))).toBe('passkey_refused');
@@ -254,7 +291,10 @@ describe.for([
   });
 
   test('no passkey is deleted', async () => {
-    const asked = await instance.askFor('/api/passkeys/deletion-options', { cookie });
+    const asked = await instance.askFor('/api/passkeys/deletion-options', {
+      cookie,
+      body: { id: laptopId },
+    });
 
     const response = await sendLate('DELETE', `/api/passkeys/${laptopId}`, {
       cookie,

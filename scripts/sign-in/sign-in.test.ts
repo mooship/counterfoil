@@ -254,7 +254,10 @@ test('of simultaneous answers with one counter, one wins', async () => {
 test('a challenge is good only for what it was made for', async () => {
   const cookie = await instance.signIn(device);
   const forSignIn = await ask();
-  const forDeletion = await instance.askFor('/api/passkeys/deletion-options', { cookie });
+  const forDeletion = await instance.askFor('/api/passkeys/deletion-options', {
+    cookie,
+    body: { id: 'any' },
+  });
 
   const signIn = await answerWith(device.prove(forDeletion));
   const deletion = await instance.send('DELETE', '/api/passkeys/any', {

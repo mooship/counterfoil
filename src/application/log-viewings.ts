@@ -13,13 +13,11 @@ import {
   type WritePorts,
 } from './answer-request.ts';
 import { planStubs, type StubDraft } from './plan-stubs.ts';
+import { readTimeZone, type TimeZonePorts } from './preferences.ts';
 
 type ViewingToLog = LogViewings['viewings'][number];
 
-export type LogPorts = WritePorts & {
-  /** The owner's, which says what day it is. */
-  timeZone: string;
-};
+export type LogPorts = WritePorts & TimeZonePorts;
 
 function viewingFrom(item: ViewingToLog, stubId: string, { at, newId }: Making): Viewing {
   const { seasonNumber, completed = true, rating, reaction, datePrecision } = item;
@@ -80,8 +78,8 @@ export function logViewings(
   sender: Sender,
 ): Promise<RequestResult> {
   const request = { operation: 'log_viewings', input, sender };
-  return answerRequest(ports, request, (make) => {
-    const today = todayIn(ports.timeZone, make.at);
+  return answerRequest(ports, request, async (make) => {
+    const today = todayIn(await readTimeZone(ports), make.at);
 
     return planStubs(ports.library, input.viewings, make, (item, draft) => {
       const { title } = draft.entry;
