@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { StubFilter } from '#domain/stub-filter.ts';
@@ -10,6 +10,10 @@ import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
 import { isPrepared, searchStubs } from '../search/search-stubs.ts';
 import { createQueryClient, stubsQuery } from '../server/queries.ts';
+import { loadFilterSheet } from './load-filter-sheet.ts';
+
+// Watched, not replaced: each test says if a fetch of the sheet is to fail.
+vi.mock('./load-filter-sheet.ts', { spy: true });
 
 const RealObserver = window.IntersectionObserver;
 
@@ -17,6 +21,7 @@ beforeEach(() => page.viewport(430, 932));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.mocked(loadFilterSheet).mockClear();
   onlineManager.setOnline(true);
   localStorage.clear();
   sessionStorage.clear();
@@ -694,4 +699,149 @@ test('a keyboard can search, choose a layout and open the filters', async () => 
   await expect.element(screen.getByRole('dialog')).toBeVisible();
   await userEvent.keyboard('{Escape}');
   await expect.element(button(screen, 'Filters')).toHaveFocus();
+});
+
+test('the filters are not fetched until they are about to be used', async () => {
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  expect(loadFilterSheet).not.toHaveBeenCalled();
+
+  await button(screen, 'Filters').hover();
+
+  await expect.poll(() => vi.mocked(loadFilterSheet).mock.calls.length).toBeGreaterThan(0);
+  expect(screen.getByRole('dialog').elements()).toEqual([]);
+});
+
+test('filters that do not load are said there, can be tried again, and lose nothing', async () => {
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await searchBox(screen).fill('silt');
+  const failed = () => Promise.reject(new TypeError('Failed to fetch'));
+  vi.mocked(loadFilterSheet).mockImplementation(failed);
+
+  await button(screen, 'Filters').click();
+
+  await expect.element(screen.getByText('The filters did not load.')).toBeVisible();
+  await expect.element(searchBox(screen)).toHaveValue('silt');
+  vi.mocked(loadFilterSheet).mockRestore();
+  await button(screen, 'Try again').click();
+  await expect.element(screen.getByRole('dialog', { name: 'Filter your library' })).toBeVisible();
+});
+
+test('filters that are slow to come are said to be loading', async () => {
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  vi.mocked(loadFilterSheet).mockImplementation(() => new Promise(() => {}));
+
+  await button(screen, 'Filters').click();
+
+  await expect.element(screen.getByText('Loading', { exact: false })).toBeVisible();
+  vi.mocked(loadFilterSheet).mockRestore();
+});
+
+test('a highest rating chosen first is raised by a lowest rating above it', async () => {
+  serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await button(screen, 'Filters').click();
+  const sheet = screen.getByRole('dialog');
+  const rating = (which: string) => sheet.getByRole('combobox', { name: `${which} rating` });
+
+  await rating('Highest').selectOptions('3');
+  await rating('Lowest').selectOptions('7');
+
+  await expect.element(rating('Highest')).toHaveValue('7');
+});
+
+test('nothing is asked until typing pauses, and what is shown is for what is typed now', async () => {
+  const { searches } = serve();
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await searchBox(screen).fill('lamp');
+  await expect.poll(() => asked(searches)).toHaveLength(1);
+  await expect.poll(names).toEqual(['The Lamp Room']);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+
+  await searchBox(screen).fill('silt');
+
+  // The answer for the old words is still the only one there is, and is not shown for the new.
+  await expect.poll(names).toEqual(['Silt']);
+  vi.advanceTimersByTime(299);
+  expect(asked(searches)).toHaveLength(1);
+  vi.advanceTimersByTime(1);
+  await expect.poll(() => asked(searches)).toHaveLength(2);
+});
+
+test('the answer to other words, kept while the next is asked, is not shown as theirs', async () => {
+  const { searches } = serve({
+    search: (filter) => (filter.text === 'silt' ? new Promise<Response>(() => {}) : undefined),
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await searchBox(screen).fill('lamp');
+  await expect.poll(() => asked(searches)).toHaveLength(1);
+  await expect.poll(names).toEqual(['The Lamp Room']);
+
+  await searchBox(screen).fill('silt');
+  await expect.poll(() => asked(searches)).toHaveLength(2);
+
+  await expect.poll(names).toEqual(['Silt']);
+});
+
+test('a search that has been overtaken is called off', async () => {
+  const { fetch, searches } = serve({ search: () => new Promise<Response>(() => {}) });
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await searchBox(screen).fill('lamp');
+  await expect.poll(() => asked(searches)).toHaveLength(1);
+  const signal = fetch.mock.calls.findLast(([, init]) => String(init?.body).includes('lamp'))?.[1]
+    ?.signal;
+  expect(signal?.aborted).toBe(false);
+
+  await searchBox(screen).fill('silt');
+
+  await expect.poll(() => signal?.aborted).toBe(true);
+});
+
+test('a stub that two pages both hold is listed once', async () => {
+  serve();
+  const fetch = vi.mocked(window.fetch).getMockImplementation();
+  vi.mocked(window.fetch).mockImplementation(async (path, init) => {
+    if (path !== '/api/stubs/search' || String(init?.body).includes('statuses'))
+      return fetch?.(path, init) as Promise<Response>;
+    const isSecond = String(init?.body).includes('after');
+    return Response.json({
+      items: isSecond ? library.slice(1, 4) : library.slice(0, 2),
+      next: isSecond ? null : 'more',
+    });
+  });
+
+  const { screen } = await open();
+
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  expect(names().toSorted()).toEqual(['Shōgun Winter', 'Silt', 'The Lamp Room', 'Vuurtoring']);
+});
+
+test('what the server found is searched again while the next answer is on its way', async () => {
+  holdTheEnd();
+  const { searches } = serve({
+    size: 3,
+    search: (filter) => (filter.text === 'sil' ? new Promise<Response>(() => {}) : undefined),
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByText('The Lamp Room')).toBeVisible();
+  await searchBox(screen).fill('s');
+  // Silt is further down than what has been loaded, so only the server's answer holds it.
+  await expect.poll(names).toEqual(['Shōgun Winter', 'Silt']);
+
+  await searchBox(screen).fill('sil');
+  await expect.poll(() => asked(searches)).toHaveLength(2);
+
+  expect(names()).toEqual(['Silt']);
 });

@@ -16,14 +16,13 @@ import { type ListedStub, searchQuery, stubsQuery, watchingQuery } from '../serv
 import { StaleNotice } from '../states/states.tsx';
 import { chipsOf, type Filters } from './filters.ts';
 import { keepLayout, type ListLayout, readLayout } from './list-layout.ts';
+import { loadFilterSheet } from './load-filter-sheet.ts';
 import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
 import type { FilterSheet } from './stub-filters.tsx';
 import { StubList } from './stub-list.tsx';
 import * as styles from './stubs.css.ts';
 import { useSettled } from './use-settled.ts';
-
-const loadFilterSheet = () => import('./stub-filters.tsx');
 
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;
