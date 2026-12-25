@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query';
-import { useDeferredValue, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
+import { button } from '../components/button.css.ts';
 import { Button } from '../components/button.tsx';
 import { Chips } from '../components/chips.tsx';
 import { Segmented } from '../components/segmented.tsx';
@@ -9,6 +11,7 @@ import { BlankStub } from '../components/stub.tsx';
 import { TextField } from '../components/text-field.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
+import { usePart } from '../frame/use-part.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
@@ -19,7 +22,6 @@ import { keepLayout, type ListLayout, readLayout } from './list-layout.ts';
 import { loadFilterSheet } from './load-filter-sheet.ts';
 import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
-import type { FilterSheet } from './stub-filters.tsx';
 import { StubList } from './stub-list.tsx';
 import * as styles from './stubs.css.ts';
 import { useSettled } from './use-settled.ts';
@@ -27,8 +29,6 @@ import { useSettled } from './use-settled.ts';
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;
 const SAY_AFTER = 800;
-/** How long the filters may take to come before that is said. */
-const SLOW_AFTER = 500;
 
 const itemsOf = (data: { pages: { items: ListedStub[] }[] } | undefined): ListedStub[] => [
   // A page can repeat a stub of the one before, if the library changed between them.
@@ -53,43 +53,6 @@ const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
  */
 function usePrepared(data: Parameters<typeof itemsOf>[0]) {
   useEffect(() => prepareStubs(itemsOf(data)), [data]);
-}
-
-/**
- * The sheet and its controls are not fetched until Filters is about to be used, so that they
- * do not weigh on showing the library. A failure is kept here, or it would take the screen.
- */
-function useFilterSheet(isOpen: boolean) {
-  const [loaded, setLoaded] = useState<{ Sheet: typeof FilterSheet }>();
-  const [hasFailed, setHasFailed] = useState(false);
-
-  function load() {
-    setHasFailed(false);
-    loadFilterSheet().then(
-      (module) => setLoaded({ Sheet: module.FilterSheet }),
-      () => setHasFailed(true),
-    );
-  }
-
-  // Asked for by the history too, which no press of the button goes with.
-  const isWanted = isOpen && !loaded;
-  const loadWanted = useEffectEvent(load);
-  useEffect(() => {
-    if (isWanted) loadWanted();
-  }, [isWanted]);
-
-  const waiting = isWanted && !hasFailed ? 'waiting' : '';
-  const isSlow = useSettled(waiting, SLOW_AFTER) === 'waiting' && waiting === 'waiting';
-
-  return {
-    Sheet: loaded?.Sheet,
-    /** Ahead of a press: on a pointer over the button, or focus on it. */
-    prepare: () => {
-      if (!loaded) load();
-    },
-    isSlow,
-    hasFailed: isWanted && hasFailed,
-  };
 }
 
 /**
@@ -186,7 +149,8 @@ export function StubsScreen() {
   const said = useSettled(found.isSettled ? countText : '', SAY_AFTER);
   const chips = chipsOf(filters, setFilters);
 
-  const filterSheet = useFilterSheet(sheet.open);
+  const filterSheet = usePart(loadFilterSheet, sheet.open);
+  const FilterSheetPart = filterSheet.part?.FilterSheet;
 
   function choose(chosen: ListLayout) {
     keepLayout(chosen);
@@ -341,8 +305,8 @@ export function StubsScreen() {
         hasFailed={paging?.isFetchNextPageError ?? false}
         onLoad={() => paging?.fetchNextPage({ cancelRefetch: false })}
       />
-      {filterSheet.Sheet && (
-        <filterSheet.Sheet
+      {FilterSheetPart && (
+        <FilterSheetPart
           {...sheet}
           filters={filters}
           onChange={setFilters}
@@ -354,11 +318,20 @@ export function StubsScreen() {
   );
 }
 
-/** Only what works today: there is no way yet to put anything in. */
+/** Two ways to begin: by hand, or by telling Claude. */
 function EmptyLibrary() {
   return (
     <div className={screen.empty}>
       <h2 className={screen.lead}>{m.empty_title()}</h2>
+      <BlankStub>
+        <section className={screen.way}>
+          <h3 className={screen.wayHeading}>{m.empty_add_heading()}</h3>
+          <p>{m.empty_add()}</p>
+          <Link to="/add" className={button({ kind: 'primary' })}>
+            {m.add_heading()}
+          </Link>
+        </section>
+      </BlankStub>
       <BlankStub>
         <section className={screen.way}>
           <h3 className={screen.wayHeading}>{m.empty_connect_heading()}</h3>

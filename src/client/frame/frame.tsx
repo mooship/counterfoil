@@ -23,7 +23,7 @@ import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
 import { type Saved, SavedContext, SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
-import { useHasPanes } from './use-is-wide.ts';
+import { useHasPanes } from './use-has-panes.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -38,16 +38,13 @@ export function Frame({
   entries: number;
   entranceRef: RefObject<boolean>;
 }) {
-  const pathname = useRouterState({ select: ({ location }) => location.pathname });
+  const router = useRouter();
   // Deferred, so that React renders a change of page as a transition. That is what
   // `<ViewTransition>` answers to, and the router's own store cannot be read in one.
-  // A page that is not a tab is what the router has matched.
-  const router = useRouter();
   const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
   // The path is that of the match, which comes after the address while code is being fetched.
   // Until then the page that was left stays, and nothing is taken for missing.
-  const deferredPathname = useDeferredValue(pathname);
-  const path = match?.pathname ?? deferredPathname;
+  const path = match?.pathname ?? router.state.location.pathname;
   const from = useDeferredValue(useRouterState({ select: ({ location }) => location.state.from }));
   const tab = tabs.find((each) => each.path === path);
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
@@ -88,6 +85,8 @@ export function Frame({
                   to={each.path}
                   className={styles.tab}
                   activeOptions={{ exact: true }}
+                  onPointerDown={each.prepare}
+                  onFocus={each.prepare}
                   // Marked, though not the page: what is open was opened from it.
                   {...(!tab && each === list && { 'aria-current': 'true' })}
                 >

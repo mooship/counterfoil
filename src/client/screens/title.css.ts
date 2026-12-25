@@ -216,3 +216,5 @@ export const missingHeading = style({
   fontStretch: font.stretchDisplay,
   lineHeight: font.leadingDisplay,
 });
+
+export const correct = style({ flexBasis: '100%', display: 'flex', justifyContent: 'flex-end' });

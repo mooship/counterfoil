@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_NAME_LENGTH } from './bounds.ts';
 import { nameSetSchema, proseSchema, recordSchema, textSchema, timestampSchema } from './record.ts';
 
 export const titleKindSchema = z.enum(['film', 'series']);
@@ -26,9 +27,9 @@ const externalIdsSchema = z
 
 export const titleSchema = recordSchema.extend({
   kind: titleKindSchema,
-  name: textSchema(500),
-  originalName: textSchema(500).nullable(),
-  alternativeNames: z.array(textSchema(500)).max(MAX_ALTERNATIVE_NAMES),
+  name: textSchema(MAX_NAME_LENGTH),
+  originalName: textSchema(MAX_NAME_LENGTH).nullable(),
+  alternativeNames: z.array(textSchema(MAX_NAME_LENGTH)).max(MAX_ALTERNATIVE_NAMES),
   year: z.int().nullable(),
   endYear: z.int().nullable(),
   runtimeMinutes: z.int().min(1).nullable(),

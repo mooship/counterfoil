@@ -4,7 +4,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
-import { Button } from '../components/button.tsx';
 import '../design/global.css.ts';
 import { createAppRouter, type Page } from '../frame/routes.tsx';
 import { createQueryClient } from '../server/queries.ts';
@@ -506,25 +505,12 @@ test.for([
   expect(running.some(Boolean)).toBe(moves);
 });
 
-function WithAction({ params }: { params: Readonly<Record<string, string>> }) {
-  return <TitleScreen params={params} action={(name) => <Button>{`Log ${name}`}</Button>} />;
-}
-
 test('the main action of the page has its place under the stub', async () => {
   serve([entry(1)]);
-  const pages: Page[] = [
-    {
-      path: 'titles/$id',
-      name: () => 'Title',
-      beside: '/',
-      ownHeading: true,
-      Screen: WithAction,
-    },
-  ];
 
-  const { screen } = await open(`/titles/${id(1)}`, pages);
+  const { screen } = await open(`/titles/${id(1)}`);
 
-  const button = screen.getByRole('button', { name: 'Log Lantern Bay' });
+  const button = screen.getByRole('button', { name: 'Log a viewing' });
   await expect.element(button).toBeVisible();
   const stub = screen
     .getByRole('heading', { name: 'Lantern Bay', level: 1 })

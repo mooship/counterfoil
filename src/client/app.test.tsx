@@ -345,7 +345,7 @@ test('a library with more than a page says that it shows the newest', async () =
     .toBeVisible();
 });
 
-test('an empty library offers only what works today, and says what is coming', async () => {
+test('an empty library offers to add something, or to connect Claude', async () => {
   serve();
 
   const { screen } = await open('/');
@@ -358,8 +358,8 @@ test('an empty library offers only what works today, and says what is coming', a
   // Set in the app's own face.
   expect(getComputedStyle(address.element()).fontFamily).toContain('Archivo');
   await expect.element(screen.getByText(/Claude can search your library/)).toBeVisible();
-  await expect.element(screen.getByText(/coming/)).toBeVisible();
-  expect(screen.getByRole('main').getByRole('link').elements()).toEqual([]);
+  const add = screen.getByRole('main').getByRole('link', { name: 'Add a title' });
+  await expect.element(add).toHaveAttribute('href', '/add');
 });
 
 test('says that it is loading under the heading, with the tabs in place', async () => {
@@ -675,7 +675,6 @@ test('a phone on its side leaves the rail room for its name', async () => {
 
 test.for([
   ['/up-next', 'Up next'],
-  ['/add', 'Add'],
   ['/nowhere', 'There is no page here'],
 ] as const)('%s says what it has to say on a blank ticket', async ([address, name]) => {
   serve();
@@ -1118,7 +1117,16 @@ test.for(['light', 'dark'] as const)(
 
     for (const name of ['Up next', 'Add', 'Settings']) {
       await goTo(screen, name);
-      await expect.element(heading(screen, name)).toHaveFocus();
+      if (name === 'Add') {
+        // Its form opens over it, and is closed to get on.
+        const form = screen.getByRole('dialog');
+        await expect.element(form.getByRole('textbox', { name: 'Title' })).toHaveFocus();
+        expect(await problems()).toEqual([]);
+        await form.getByRole('button', { name: 'Close' }).click();
+        await expect.element(form).not.toBeInTheDocument();
+      } else {
+        await expect.element(heading(screen, name)).toHaveFocus();
+      }
       expect(await problems()).toEqual([]);
     }
     state.session = false;
