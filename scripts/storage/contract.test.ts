@@ -973,6 +973,14 @@ describe.each(implementations)('%s', (_name, create) => {
       });
       expect((await ids({ text: 'lantern' }, 2)).isCutShort).toBe(true);
       expect(await ids({ text: '+' })).toEqual({ ids: [], isCutShort: false });
+
+      // The words are of one name, and not some of one and some of another.
+      const two = await add({ name: 'Quay', alternativeNames: ['Red Road', 'Safe Haven'] });
+      const one = await add({ name: 'Pier', alternativeNames: ['The Red Haven'] });
+      expect(await ids({ text: 'red haven' })).toEqual({ ids: [one], isCutShort: false });
+      expect((await ids({ text: 'haven' })).ids).toEqual([two, one].sort());
+      // Those that were left out do not take the place of one that fits.
+      expect(await ids({ text: 'red haven' }, 1)).toEqual({ ids: [one], isCutShort: false });
     });
 
     test('orders each list, caps it and counts all there are', async () => {

@@ -113,8 +113,9 @@ export type Library = {
   /** As `matchNames`, in the same way. */
   matchChecked(names: readonly string[]): Promise<NameMatches<CheckedEntry>[]>;
   /**
-   * Titles of which a name, original name or other name holds all the words, the last of
-   * which may be unfinished, and the closest first. Text with no words finds nothing.
+   * Titles of which one name, be it the main, the original or another, holds all the words,
+   * the last of which may be unfinished. The closest come first. Text with no words finds
+   * nothing, and of very many titles with the words, not all are looked at.
    */
   searchNames(
     query: { text: string; kind?: TitleKind | undefined },

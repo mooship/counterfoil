@@ -7,7 +7,7 @@ import { suggestionSchema } from '#domain/suggestion.ts';
 import { historyOf } from '#domain/title-history.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
-import { brief, dayOf } from './brief.ts';
+import { dayOf } from './brief.ts';
 import { titleFields } from './fields.ts';
 import { moreText, nextSchema, pageInput, sliceOf } from './page.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
@@ -100,21 +100,27 @@ function shown(entry: LibraryEntry) {
   };
 }
 
+/** All of it, as this is the tool that gives the whole of a title. */
 function linesOf({ title, stub, viewings, suggestions }: z.input<typeof output>) {
-  const { titleId, name, year, kind } = title;
-  const { status = null, rating = null, reaction = null } = stub ?? {};
+  const { titleId, name, originalName, year, endYear, kind } = title;
+  const { originalLanguage: language, genres, runtimeMinutes } = title;
+  const { stubId, version, status = null, rating = null, reaction = null } = stub ?? {};
+  const { tags, whereWatched } = stub ?? {};
   return [
-    { titleId, name, year, kind, status, rating, reaction: brief(reaction) },
+    {
+      ...{ titleId, name, originalName, year, endYear, kind, language, genres, runtimeMinutes },
+      ...{ stubId, version, status, rating, reaction, tags, whereWatched },
+    },
     ...viewings.items.map((viewing) => ({
       viewingId: viewing.viewingId,
       season: viewing.seasonNumber,
       watchedOn: dayOf(viewing.watchedOn, viewing.datePrecision),
+      completed: viewing.completed,
       rating: viewing.rating,
-      reaction: brief(viewing.reaction),
+      reaction: viewing.reaction,
     })),
     ...suggestions.items.map(({ suggestionId, outcome, reason, outcomeReason }) => {
-      const said = { reason: brief(reason), answer: brief(outcomeReason) };
-      return { suggestionId, outcome, ...said };
+      return { suggestionId, outcome, reason, answer: outcomeReason };
     }),
   ];
 }
@@ -149,7 +155,10 @@ export const getStubTool = defineTool({
         suggestions: { total: suggestions.length, items: suggested.items },
         next: watched.next ?? suggested.next,
       };
-      const counts = `Viewings: ${viewings.length}. Suggestions: ${suggestions.length}.`;
+      const counts = [
+        `Viewings here: ${watched.items.length} of ${viewings.length}.`,
+        `Suggestions here: ${suggested.items.length} of ${suggestions.length}.`,
+      ].join(' ');
       const text = dataText(`${counts}${moreText(structured.next)}`, linesOf(structured));
       return { ok: true as const, structured, text };
     });

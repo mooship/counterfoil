@@ -6,7 +6,7 @@ import { listStubsSchema } from '#domain/stub-filter.ts';
 import { LIST_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { titleSchema } from '#domain/title.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
-import { brief } from './brief.ts';
+import { brief, dayOf } from './brief.ts';
 import { cursorInput, moreText, nextSchema } from './page.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
@@ -71,8 +71,10 @@ type Found = Awaited<ReturnType<typeof searchLibrary>>['items'];
 function textOf(items: Found, next: string | null): string {
   if (items.length === 0) return 'Nothing in the library fits.';
   const count = items.length === 1 ? '1 title.' : `${items.length} titles.`;
-  const lines = items.map(({ titleId, name, year, kind, status, rating, reaction }) => {
-    return { titleId, name, year, kind, status, rating, reaction: brief(reaction) };
+  const lines = items.map((item) => {
+    const { titleId, name, year, kind, status, rating, reaction } = item;
+    const lastWatchedOn = dayOf(item.lastWatchedOn, item.lastWatchedPrecision);
+    return { titleId, name, year, kind, status, rating, reaction: brief(reaction), lastWatchedOn };
   });
   return dataText(`${count} get_stub gives all of one.${moreText(next)}`, lines);
 }

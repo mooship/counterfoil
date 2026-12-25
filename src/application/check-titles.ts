@@ -39,7 +39,7 @@ export type TitleCheck =
   /** Any of these may be the one meant, or none. `total` counts those that were compared. */
   | { outcome: 'ambiguous'; candidates: Report[]; total: number; isCutShort: boolean }
   /** Nothing fits. `sameName` has titles of other years, such as the film a remake was made of. */
-  | { outcome: 'unknown'; sameName: Report[] };
+  | { outcome: 'unknown'; sameName: Report[]; total: number };
 
 /** Whether the title could be what is meant, although its year is not the one given. */
 function mayBeMeant({ kind, year, endYear }: CheckedEntry['title'], wanted: number): boolean {
@@ -66,7 +66,8 @@ function matchOf({ year, kind }: Named, { entries, isCutShort }: NameMatches): T
   if (!isCutShort && possible.length === 1 && only?.title.year === year) {
     return { outcome: 'found', title: reportOf(only) };
   }
-  if (!isCutShort && possible.length === 0) return { outcome: 'unknown', sameName: shown(named) };
+  if (!isCutShort && possible.length === 0)
+    return { outcome: 'unknown', sameName: shown(named), total: named.length };
   return { outcome: 'ambiguous', candidates: shown(possible), total: possible.length, isCutShort };
 }
 
@@ -87,6 +88,6 @@ export async function checkTitles(
     const entry = nextId.next().value;
     return entry
       ? { outcome: 'found', title: reportOf(entry) }
-      : { outcome: 'unknown', sameName: [] };
+      : { outcome: 'unknown', sameName: [], total: 0 };
   });
 }

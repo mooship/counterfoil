@@ -1,5 +1,5 @@
 import { recordIdOf } from '#domain/change.ts';
-import { foldWord, nameKey, wordsIn } from '#domain/search-text.ts';
+import { holdsWords, nameKey, wordsIn } from '#domain/search-text.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
 import type { Jobs } from '../ports/jobs.ts';
@@ -60,13 +60,10 @@ function checkedOf({ title, stub, viewings, suggestions }: LibraryEntry): Checke
   };
 }
 
-/** Whether these words are all among those of the names, the last perhaps unfinished. */
-function holdsWords(entry: LibraryEntry, text: string): boolean {
-  const own = nameKeysOf(entry).flatMap((key) => key.split(' '));
-  const wanted = wordsIn(text).map(foldWord);
-  const last = wanted.pop();
-  if (last === undefined) return false;
-  return wanted.every((word) => own.includes(word)) && own.some((word) => word.startsWith(last));
+/** Whether one of the names holds these words. */
+function isFoundBy({ title }: LibraryEntry, text: string): boolean {
+  const names = [title.name, title.originalName ?? title.name, ...title.alternativeNames];
+  return names.some((name) => holdsWords(name, text));
 }
 
 /** What tests of the use cases store things in. It keeps the same contract as D1. */
@@ -131,7 +128,7 @@ export function createInMemoryStorage(newId: NewId): {
     searchNames: async ({ text, kind }, limit) => {
       const found = entriesIn(state)
         .filter((entry) => !kind || entry.title.kind === kind)
-        .filter((entry) => holdsWords(entry, text))
+        .filter((entry) => isFoundBy(entry, text))
         .sort((one, other) => one.title.name.length - other.title.name.length);
       const entries = found.slice(0, limit).map(({ title, stub }) => ({ title, stub }));
       return { entries, isCutShort: found.length > limit };
