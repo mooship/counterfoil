@@ -458,7 +458,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A setup token works once, and stays used even if its passkey is deleted.
 - Sessions use a random token stored only as a hash. The cookie is `__Host-`, `Secure`, `HttpOnly` and `SameSite=Lax`. `Strict` would drop it when Claude sends the owner to `/authorize`.
 - Sessions last 30 days, renewed on use, 90 days at most. Settings lists and revokes them.
-- Adding or deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. Deleting a passkey also ends its sessions, and the last passkey cannot be deleted.
+- Adding or deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. An export needs more than one request, so its check gives a ticket that is good for ten minutes, for that session and that kind of file. Deleting a passkey also ends its sessions, and the last passkey cannot be deleted.
 - On `http://localhost` only, the cookie is called `session` and is not `Secure`, because Safari refuses a `__Host-` cookie there.
 
 ### 7.2 OAuth for MCP
@@ -777,7 +777,8 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 
 ### 15.4 Backup, export and deletion
 
-- Export everything as versioned JSON, or viewings as CSV. CSV cells beginning with formula characters are escaped.
+- Export everything as versioned JSON, or viewings as CSV ([docs/export-format.md](docs/export-format.md)). CSV cells beginning with formula characters are escaped.
+- A file is fetched in parts, because a large library takes more CPU time than one request has. If anything was written between the first part and the last, the export starts again.
 - JSON can be imported into another instance after validation and a dry-run summary.
 - D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. When `BACKUPS` is bound, a weekly job writes the same JSON export to a private R2 bucket and keeps the last 12. Settings shows the last successful backup and warns after 14 days without one.
 - Backups contain no passkeys, sessions or tokens.
