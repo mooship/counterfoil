@@ -1,3 +1,4 @@
+import { isDue } from '#domain/season.ts';
 import { todayIn } from '#domain/viewing-date.ts';
 import { creditsOf } from './credits.ts';
 import type { Library } from './ports/library.ts';
@@ -34,8 +35,7 @@ export async function readTitle(
     seasons: found.map((season) => ({
       ...season,
       isNew: season.isNew && !isDropped,
-      /** It premieres later than the owner's today. */
-      isDue: season.premieredOn !== null && season.premieredOn > today,
+      isDue: isDue(season, today),
     })),
     credits: creditsOf({ ...entry.title, source }),
   };

@@ -14,7 +14,13 @@ import { useSettled } from '../frame/use-settled.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
-import { type ListedStub, searchQuery, stubsQuery, watchingQuery } from '../server/queries.ts';
+import {
+  itemsOf,
+  type ListedStub,
+  searchQuery,
+  stubsQuery,
+  watchingQuery,
+} from '../server/queries.ts';
 import { StaleNotice } from '../states/states.tsx';
 import { chipsOf, type Filters } from './filters.ts';
 import { keepLayout, type ListLayout, readLayout } from './list-layout.ts';
@@ -27,13 +33,6 @@ import * as styles from './stubs.css.ts';
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;
 const SAY_AFTER = 800;
-
-const itemsOf = (data: { pages: { items: ListedStub[] }[] } | undefined): ListedStub[] => [
-  // A page can repeat a stub of the one before, if the library changed between them.
-  ...new Map(
-    data?.pages.flatMap((page) => page.items).map((item) => [item.stub.id, item]),
-  ).values(),
-];
 
 const filterFor = (text: string, filters: Filters): StubFilter => ({
   ...filters,
@@ -49,8 +48,8 @@ const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
  * Makes the stubs that have arrived ready to search, before anything is typed. An effect
  * runs once they are drawn, so it holds nothing up.
  */
-function usePrepared(data: Parameters<typeof itemsOf>[0]) {
-  useEffect(() => prepareStubs(itemsOf(data)), [data]);
+function usePrepared(data: { pages: { items: ListedStub[] }[] } | undefined) {
+  useEffect(() => prepareStubs(itemsOf(data, ({ stub }) => stub.id)), [data]);
 }
 
 const loadSheet = async () => (await loadFilterSheet()).FilterSheet;
@@ -61,7 +60,7 @@ const loadSheet = async () => (await loadFilterSheet()).FilterSheet;
  */
 function useFound(text: string, filters: Filters) {
   const library = useSuspenseInfiniteQuery(stubsQuery);
-  const loaded = itemsOf(library.data);
+  const loaded = itemsOf(library.data, ({ stub }) => stub.id);
   const isWhole = !library.hasNextPage;
   const watched = useQuery({ ...watchingQuery, enabled: !isWhole }).data;
   usePrepared(watched && { pages: [watched] });
@@ -77,7 +76,7 @@ function useFound(text: string, filters: Filters) {
   usePrepared(search.data);
 
   const isAsked = JSON.stringify(asked) === JSON.stringify(shown);
-  const fromServer = itemsOf(search.data);
+  const fromServer = itemsOf(search.data, ({ stub }) => stub.id);
   const answer =
     needsServer(shown) && isAsked && search.data && !search.isPlaceholderData
       ? fromServer

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import axe from 'axe-core';
-import { type Browser, chromium, type Page } from 'playwright';
+import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
@@ -32,6 +32,38 @@ const vars = {
  * and can be used. What other screens fetch afterwards, when it is idle, does not count.
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
+
+/**
+ * Follows the scripts and sheets that are in flight, which is where all that the app fetches
+ * for a screen is seen. Playwright's own `networkidle` never comes here, as the check of the
+ * session leaves its answer's body unread.
+ */
+function watchFetches(page: Page) {
+  const inFlight = new Set<Request>();
+  page.on('request', (request) => {
+    if (['script', 'stylesheet'].includes(request.resourceType())) inFlight.add(request);
+  });
+  page.on('requestfinished', (request) => inFlight.delete(request));
+  page.on('requestfailed', (request) => inFlight.delete(request));
+  /** Done once nothing is in flight, and the page has had turns in which to ask for more. */
+  return async () => {
+    do {
+      await expect.poll(() => inFlight.size).toBe(0);
+      // A message, as the faked clock holds back timers and idle callbacks but not these.
+      for (let turn = 0; turn < 2; turn += 1) {
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const { port1, port2 } = new MessageChannel();
+              port1.addEventListener('message', resolve, { once: true });
+              port1.start();
+              port2.postMessage(null);
+            }),
+        );
+      }
+    } while (inFlight.size > 0);
+  };
+}
 
 let worker: BuildOutputWorker;
 let files: Map<string, string>;
@@ -101,10 +133,15 @@ test('leaves the design gallery out', () => {
 });
 
 test('drawing the library does not bring the schema library with it', () => {
-  const chunk = [...files].find(([name]) => /^assets\/stubs-.*\.js$/.test(name))?.[1] ?? '';
+  // The screen, the tickets that it shares with Up next, and the colour that each is given.
+  const chunks = ['stubs', 'stub-list', 'stub-colour'].map((chunk) => {
+    const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
+    return [...files].find(([file]) => name.test(file))?.[1] ?? '';
+  });
 
-  expect(chunk).toContain('torn');
-  expect(chunk).not.toContain('ZodLiteral');
+  expect(chunks).not.toContain('');
+  expect(chunks.join('')).toContain('torn');
+  expect(chunks.join('')).not.toContain('ZodLiteral');
 });
 
 test('preloads the Latin font and no other', () => {
@@ -540,8 +577,13 @@ describe('in a browser', () => {
     await library.waitFor();
     const before = addresses.length;
 
+    // So that time can be made to pass, without waiting for it.
+    await page.clock.install();
+    const fetched = watchFetches(page);
     await page.reload();
     await library.waitFor();
+    await page.clock.fastForward(60_000);
+    await fetched();
 
     const scripts = [...new Set(addresses.slice(before))]
       .map((address) => new URL(address).pathname.slice(1))
@@ -551,6 +593,10 @@ describe('in a browser', () => {
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
+    // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
+    expect(
+      scripts.filter((path) => /^assets\/(up-next|add|settings)-[\w-]{8}\.js$/.test(path)),
+    ).toEqual([]);
   }, 30_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.

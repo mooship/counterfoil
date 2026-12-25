@@ -176,7 +176,9 @@ async function open(address: string, { session = true, library = items } = {}) {
     if (path === '/api/sessions' && !session) return new Response(null, { status: 401 });
     const answer = settingsAnswers[path.split('?')[0] ?? ''];
     if (answer) return Response.json(answer);
-    return Response.json({ items: library, next: null });
+    // There are no seasons and no suggestions, which the stubs are not.
+    const isStubs = path === '/api/stubs/search';
+    return Response.json({ items: isStubs ? library : [], next: null });
   });
   const history = createMemoryHistory({ initialEntries: [address] });
   return render(<App router={createAppRouter({ history })} queryClient={createQueryClient()} />);
@@ -397,4 +399,34 @@ test('longer words fit a small phone on a title and its absence', async () => {
   const missing = await render(at('/titles/none'));
   await expect.element(missing.getByRole('heading', { level: 1 })).toBeVisible();
   await fits();
+});
+
+test('longer words fit a small phone on what is up next', async () => {
+  await page.viewport(320, 640);
+  const title = { id: 'one', name: 'Silt', kind: 'film', year: 2019, endYear: null };
+  const answers: Record<string, object> = {
+    '/api/new-seasons/search': {
+      title,
+      season: { number: 2, premieredOn: null },
+      isDue: false,
+    },
+    '/api/stubs/search': { title, stub: { id: 'two', status: 'want', rating: null } },
+    '/api/suggestions/open': { title, suggestion: { id: 's', reason: 'Sea' } },
+  };
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path === '/api/sessions') return new Response(null, { status: 200 });
+    return Response.json({ items: [answers[path.split('?')[0] ?? '']], next: null });
+  });
+  const history = createMemoryHistory({ initialEntries: ['/up-next'] });
+  const screen = await render(
+    <App router={createAppRouter({ history })} queryClient={createQueryClient()} />,
+  );
+  await expect.element(screen.getByText('Sea')).toBeVisible();
+  await expect.poll(() => document.querySelectorAll('article')).toHaveLength(3);
+  await fits(['Silt', 'Silt', 'Silt', 'Sea']);
+
+  await screen.getByRole('listitem').getByRole('button').nth(1).click();
+  const sheet = screen.getByRole('dialog');
+  await expect.element(sheet).toBeVisible();
+  expect(sheet.element().scrollWidth).toBeLessThanOrEqual(sheet.element().clientWidth);
 });
