@@ -44,18 +44,12 @@ test.for([
 ] as const)('a series that is %s has a new season marked: %s', async ([status, isNew]) => {
   const owned = createTestLibrary();
   const { id } = await owned.addTitle({ kind: 'series' });
-  const library = {
-    findEntries: async (ids: readonly string[]) => {
-      const entries = await owned.ports.library.findEntries(ids);
-      return entries.map(
-        (each) => each && { ...each, stub: each.stub && { ...each.stub, status } },
-      );
-    },
-  };
+  await owned.update([{ titleId: id, status }]);
   const seasons = { findSeasons: async () => [{ ...season, isNew: true }] };
 
-  const read = await readTitle({ ...owned.ports, library, seasons }, id);
+  const read = await readTitle({ ...owned.ports, seasons }, id);
 
+  expect(read?.stub?.status).toBe(status);
   expect(read?.seasons).toMatchObject([{ isNew }]);
 });
 
