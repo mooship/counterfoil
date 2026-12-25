@@ -148,7 +148,7 @@ A date says no more than is known. A poster's place keeps the catalogue's propor
 
 ## States
 
-`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
+`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. Then a page draws two blank tickets, and a part of one draws one, as high as a stub and quite still. The watchlist takes the height of the screen while it waits, so that what is under it does not jump down. A screen reader is told "Loading.", as it is where a sheet or a line of a page waits and the word is shown. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
 
 ## Settings
 

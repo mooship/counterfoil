@@ -2,6 +2,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { type ReactNode, useRef, useSyncExternalStore } from 'react';
 import { Button } from '../components/button.tsx';
 import { BlankStub } from '../components/stub.tsx';
+import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './states.css.ts';
@@ -14,11 +15,15 @@ export function useIsOnline(): boolean {
   );
 }
 
-/** What stands where a screen will be. Offline it would wait for ever, so it says that instead. */
-export function Waiting() {
+/**
+ * What stands where a screen will be, or with `drawn` where a page or a part of one will: blank
+ * tickets, and the words for whoever cannot see them. Offline it would wait for ever, so it says
+ * that instead.
+ */
+export function Waiting({ drawn }: { drawn?: 'page' | 'part' | 'list' }) {
   return useIsOnline() ? (
-    <p role="status" className={styles.waiting}>
-      {m.loading()}
+    <p role="status" className={drawn ? styles.drawn[drawn] : styles.waiting}>
+      <span className={drawn && visuallyHidden}>{m.loading()}</span>
     </p>
   ) : (
     <p role="status" className={styles.quiet}>

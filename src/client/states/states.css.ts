@@ -1,5 +1,6 @@
-import { keyframes, style } from '@vanilla-extract/css';
+import { keyframes, style, styleVariants } from '@vanilla-extract/css';
 import { sectionHeading } from '../design/headings.ts';
+import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, motion, radius, size, space, text } = tokens;
@@ -9,12 +10,57 @@ export const heading = style(sectionHeading);
 const appear = keyframes({ from: { opacity: 0 } });
 
 /** Unseen at first, so that a quick answer does not make it flash. */
-export const waiting = style({
-  color: color.muted,
+const patient = {
   animationName: appear,
   animationDuration: motion.fast,
   animationDelay: motion.patience,
   animationFillMode: 'backwards',
+  // There at once, when the moment is over.
+  '@media': { [media.reducedMotion]: { animationTimingFunction: 'step-start' } },
+} as const;
+
+export const waiting = style({ ...patient, color: color.muted });
+
+/** As high as a stub, and drawn as one that nothing is printed on. It keeps still. */
+const blank = {
+  content: '',
+  height: `calc(${size.target} * 3)`,
+  backgroundColor: color.surface,
+  // Its border shows the shape where forced colours leave no other.
+  border: `${size.border} solid transparent`,
+} as const;
+
+const drawing = {
+  ...patient,
+  position: 'relative',
+  display: 'grid',
+  // As the stubs of the library lie.
+  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${size.column}), 1fr))`,
+  gap: space.md,
+} as const;
+
+// Where tickets lie side by side, a list is not so long.
+const narrow = `not all and ${media.wide}`;
+
+const part = {
+  ...drawing,
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  maxWidth: size.sheet,
+  '::before': blank,
+} as const;
+
+/**
+ * A part of a page has one. A list of unknown length keeps what is under it off the screen, or
+ * that would jump down when the list arrives.
+ */
+export const drawn = styleVariants({
+  page: { ...drawing, '::before': blank, '::after': blank },
+  part,
+  list: {
+    ...part,
+    '::after': blank,
+    '@media': { ...part['@media'], [narrow]: { alignContent: 'start', minHeight: size.screen } },
+  },
 });
 
 export const quiet = style({ color: color.muted });
