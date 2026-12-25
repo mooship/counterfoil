@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Query, Row, Storage } from './cloudflare.ts';
 import { Stopped } from './stopped.ts';
@@ -37,10 +38,11 @@ export const leftOut = [
   'title_search_rows',
 ] as const;
 
-const ROWS_PER_PAGE = 200;
+/** Cloudflare takes 1,200 requests in five minutes, and 5,000 titles have some 100,000 rows. */
+const ROWS_PER_PAGE = 1_000;
 const READS = 5;
-/** Below KV's 25 MiB for one value. */
-const PART_BYTES = 20 * 1024 * 1024;
+/** Before compression, so that one value is far below the 25 MiB of KV. */
+const PART_BYTES = 15 * 1024 * 1024;
 /** Well below D1's 2,000,000 bytes for one parameter. */
 const PARAMETER_BYTES = 500_000;
 const KEPT = 5;
@@ -53,7 +55,8 @@ const WEEKLY_KEPT = 12;
 export type BackupKind = 'backup' | 'weekly';
 
 type Manifest = {
-  format: 1;
+  /** The first form kept its parts as plain text. */
+  format: 1 | 2;
   commit: string;
   takenAt: string;
   bookmark: string;
@@ -67,6 +70,9 @@ type Manifest = {
 type Lines = readonly string[];
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+/** As text, because the storage is read and written as text. */
+const compress = (text: string) => gzipSync(text).toString('base64');
+const decompress = (text: string) => gunzipSync(Buffer.from(text, 'base64')).toString('utf8');
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const manifestKey = (name: string) => `${name}/manifest`;
 const changedKey = (name: string) => `${name}/changed`;
@@ -174,11 +180,11 @@ export async function writeBackup(
   const parts: Manifest['parts'] = [];
   for (const piece of inPiecesOf(partBytes, lines)) {
     const key = `${name}/part-${String(parts.length + 1).padStart(4, '0')}`;
-    const text = piece.join('\n');
+    const text = compress(piece.join('\n'));
     await storage.put(key, text);
     parts.push({ key, sha256: sha256(text) });
   }
-  const manifest: Manifest = { format: 1, takenAt, ...rest, tables: countByTable(lines), parts };
+  const manifest: Manifest = { format: 2, takenAt, ...rest, tables: countByTable(lines), parts };
   await storage.put(manifestKey(name), JSON.stringify(manifest));
   return name;
 }
@@ -201,12 +207,15 @@ export async function readBackup(
   };
 
   const manifest = JSON.parse(await read(manifestKey(name))) as Manifest;
-  if (manifest.format !== 1) throw new Stopped('The backup has a form that this code cannot read.');
+  if (![1, 2].includes(manifest.format)) {
+    throw new Stopped('The backup has a form that this code cannot read.');
+  }
   const lines: string[] = [];
   for (const { key, sha256: expected } of manifest.parts) {
     const text = await read(key);
     if (sha256(text) !== expected) throw new Stopped('A part of the backup has changed.');
-    for (const line of text.split('\n')) lines.push(line);
+    const plain = manifest.format === 1 ? text : decompress(text);
+    for (const line of plain.split('\n')) lines.push(line);
   }
   if (JSON.stringify(countByTable(lines)) !== JSON.stringify(manifest.tables)) {
     throw new Stopped('The backup does not hold as many rows as it says.');

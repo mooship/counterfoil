@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
@@ -39,7 +40,7 @@ beforeAll(async () => {
   // More than two pages, one of them of a table whose key has two columns.
   await d1.batch([
     d1.prepare(
-      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 450)
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1100)
        INSERT INTO tags (id, name, created_at, updated_at)
        SELECT printf('more-%04d', i), 'tag ''"' || char(10) || ' ありがとう ' || i, 1, 1 FROM n`,
     ),
@@ -91,17 +92,21 @@ test('a backup in parts gives the same library back, search included', async () 
   const query = queryLocally(databases().LIBRARY.d1);
   const { storage, values } = createStorage();
   const lines = await readLibraryRows(query);
-  expect(lines).toHaveLength(3 + 1 + 1 + 1 + 1 + 2 + 2 + 2 + 451 + 902 + 1 + 2 + 1 + 2);
+  expect(lines).toHaveLength(3 + 1 + 1 + 1 + 1 + 2 + 2 + 2 + 1101 + 2202 + 1 + 2 + 1 + 2);
 
   const name = await writeBackup(storage, lines, about(1), 20_000);
   expect(values.size).toBeGreaterThan(5);
   expect(Math.max(...[...values.values()].map((value) => Buffer.byteLength(value)))).toBeLessThan(
     20_000,
   );
-  const everything = [...values.values()].join();
+  const everything = [values.get(`${name}/manifest`), ...lines].join();
   for (const secret of ['credential-1', 'token-hash-1', 'setup-hash-1', 'app.example', 'key-1']) {
     expect(everything).not.toContain(secret);
   }
+
+  // KV Free holds 1 GB, which is not enough for years of a library as plain text.
+  const stored = [...values.values()].join('').length;
+  expect(stored).toBeLessThan(lines.join('\n').length / 2);
 
   const backup = await readBackup(storage, name, wait);
   expect(backup.lines).toEqual(lines);
@@ -110,6 +115,23 @@ test('a backup in parts gives the same library back, search included', async () 
   await loadRows(queryLocally(d1), backup.lines);
   expect(await readLibraryRows(queryLocally(d1))).toEqual(lines);
   expect(await searchProblems(d1)).toEqual([]);
+});
+
+test('a backup from before they were compressed can still be read', async () => {
+  const { storage, values } = createStorage();
+  const line = '["tags",{"id":"1"}]';
+  const name = await writeBackup(storage, [line], about(1));
+  const manifest = JSON.parse(values.get(`${name}/manifest`) ?? '');
+  const parts = [
+    { key: `${name}/part-0001`, sha256: createHash('sha256').update(line).digest('hex') },
+  ];
+  values.set(`${name}/part-0001`, line);
+  values.set(`${name}/manifest`, JSON.stringify({ ...manifest, format: 1, parts }));
+
+  expect((await readBackup(storage, name, wait)).lines).toEqual([line]);
+
+  values.set(`${name}/manifest`, JSON.stringify({ ...manifest, format: 3 }));
+  await expect(readBackup(storage, name, wait)).rejects.toThrow('cannot read');
 });
 
 test('a part that is changed or missing is found out', async () => {

@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
-import { backedUp, leftOut, readLibraryRows } from './backup.ts';
-import { openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
+import { backedUp, leftOut, readBackup, readLibraryRows } from './backup.ts';
+import { createCloudflare } from './cloudflare.ts';
+import { changeOneRow, openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
 import { restore } from './restore.ts';
 
 // Each backup starts a database of its own, which takes seconds on a busy machine.
@@ -28,6 +29,10 @@ afterEach(() => world.close());
 const said = () => world.printed.join('\n');
 const whole = (kind: string) =>
   [...world.kv.keys()].filter((key) => key.startsWith(`${kind}/`) && key.endsWith('/manifest'));
+const account = {
+  accountId: secrets.CLOUDFLARE_ACCOUNT_ID,
+  token: secrets.CLOUDFLARE_API_TOKEN,
+};
 const week = 7 * 24 * 60 * 60_000;
 
 /** As earlier weeks left them, the oldest first. */
@@ -103,12 +108,18 @@ test('nothing that lets anybody in is in it', async () => {
 
   await world.backUpWeekly();
 
-  const parts = [...world.kv].filter(([key]) => /^weekly\/.*\/part-/.test(key));
-  const rows = parts.flatMap(([, text]) => text.split('\n').map((line) => JSON.parse(line)));
-  const held = new Set(rows.map(([table]) => table));
+  const [key = ''] = whole('weekly');
+  const { lines } = await readBackup(
+    createCloudflare(account, { fetch: world.fetch, wait: async () => {} }).storage(
+      secrets.BACKUPS_KV_ID,
+    ),
+    key.slice(0, -'/manifest'.length),
+    async () => {},
+  );
+  const held = new Set(lines.map((line) => JSON.parse(line)[0]));
   expect(held.size).toBe(backedUp.length);
   expect([...secretive, ...leftOut].filter((table) => held.has(table))).toEqual([]);
-  const everything = [...world.kv.values()].join();
+  const everything = [world.kv.get(key), ...lines].join();
   for (const table of secretive) {
     const [row = {}] = await world.query(`SELECT * FROM "${table}"`);
     const values = Object.entries(row).filter(([name]) => /hash|_key|credential/.test(name));
@@ -141,8 +152,7 @@ test('a deployment removes no weekly backup', async () => {
 
 test('nothing old is removed until the new one was read back and is right', async () => {
   const earlier = addEarlier(14);
-  world.faults.changeStored = (key, value) =>
-    key.includes('/part-') ? value.replace('Orchard Street', 'Orchard Lane') : value;
+  world.faults.changeStored = changeOneRow;
 
   expect(await world.backUpWeekly()).toEqual({ ok: false });
   expect(said()).toContain('A part of the backup has changed');

@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   cleanBuildOutputDir,
   getWorkerAssetsDir,
@@ -79,6 +80,13 @@ async function writeBuild(
   };
   const manifest = { type: 'partial', mainModule: 'index.js', modules: {} };
   writeFileSync(getWorkerConfigPath(folder), JSON.stringify({ ...worker, env, manifest }));
+}
+
+/** A fault of the storage: a title in the backup is no longer what was written. */
+export function changeOneRow(key: string, value: string): string {
+  if (!key.includes('/part-')) return value;
+  const text = gunzipSync(Buffer.from(value, 'base64')).toString();
+  return gzipSync(text.replace('Orchard Street', 'Orchard Lane')).toString('base64');
 }
 
 /** The scheduled work that the configuration asks for. */
