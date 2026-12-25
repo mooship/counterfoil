@@ -5,6 +5,7 @@ import { leaveSession, resetFailed, sessionQuery } from '../server/queries.ts';
 import { fetchWithSession, onSessionEnded } from '../server/session.ts';
 import { announceSignOut, onSignedOutElsewhere } from '../server/sign-out-channel.ts';
 import * as page from '../sign-in/page.css.ts';
+import { signOut } from '../sign-in/requests.ts';
 import { SignInPage } from '../sign-in/sign-in-page.tsx';
 import { UnreachablePage } from '../sign-in/unreachable-page.tsx';
 import { Frame } from './frame.tsx';
@@ -34,9 +35,12 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
     client.setQueryData(sessionQuery.queryKey, 'in');
   }
 
-  function clear() {
+  async function clear() {
+    // First what can be seen, which needs no server.
     leaveSession(client);
     announceSignOut();
+    // Another tab may have signed in again since, with the same cookie.
+    await signOut();
   }
 
   if (session === undefined) {
