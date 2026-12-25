@@ -2,7 +2,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import { Button } from '../components/button.tsx';
 import '../design/global.css.ts';
@@ -11,6 +11,8 @@ import { createQueryClient } from '../server/queries.ts';
 import { TitleScreen } from './title.tsx';
 
 afterEach(async () => {
+  // Before `fetch` is real again, so that nothing of this test can reach a server.
+  await cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.documentElement.removeAttribute('data-theme');
