@@ -1,18 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
   <title>Counterfoil</title>
-  <!-- A stub, torn along its perforation. The other icons are drawn from this: pnpm icons. -->
+  <!-- The stub for a tab of a browser: notches and fewer, larger marks, every edge on a whole
+  pixel at 16, 32 and 48. favicon.ico is drawn from this: pnpm icons. -->
   <style>
     .stock { fill: #F6C65B }
     @media (prefers-color-scheme: dark) { .stock { fill: #DDB45C } }
   </style>
-  <mask id="holes">
-    <path fill="#fff" d="M0 0h64v64H0z"/>
-    <circle cx="44" cy="12" r="5"/>
-    <circle cx="44" cy="23" r="2.5"/>
-    <circle cx="44" cy="32" r="2.5"/>
-    <circle cx="44" cy="41" r="2.5"/>
-    <circle cx="44" cy="52" r="5"/>
-  </mask>
-  <path class="stock" fill="#F6C65B" mask="url(#holes)" d="M2 12h60v40H2z"/>
-  <path fill="#14211D" d="M9 20h27v10H9zM9 35h19v9H9z"/>
+  <path class="stock" fill="#F6C65B" fill-rule="evenodd" d="M0 2h10v2h2V2h4v12h-4v-2h-2v2H0zM10 7v2h2V7z"/>
+  <path fill="#14211D" d="M2 5h6v2H2zM2 9h4v2H2z"/>
 </svg>

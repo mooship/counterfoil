@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Counterfoil</title>
+  <!-- A stub, torn along its perforation. The icons of the installed app are drawn from this:
+  pnpm icons. -->
+  <mask id="holes">
+    <path fill="#fff" d="M0 0h64v64H0z"/>
+    <circle cx="44" cy="12" r="5"/>
+    <circle cx="44" cy="23" r="2.5"/>
+    <circle cx="44" cy="32" r="2.5"/>
+    <circle cx="44" cy="41" r="2.5"/>
+    <circle cx="44" cy="52" r="5"/>
+  </mask>
+  <path fill="#F6C65B" mask="url(#holes)" d="M2 12h60v40H2z"/>
+  <path fill="#14211D" d="M9 20h27v10H9zM9 35h19v9H9z"/>
+</svg>

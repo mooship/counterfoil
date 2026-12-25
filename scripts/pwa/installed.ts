@@ -304,6 +304,14 @@ export function testTheInstalledApp(
 
     for (const { src, sizes } of icons) expect(sizeOf(src).slice(0, 2).join('x')).toBe(sizes);
     expect(sizeOf('apple-touch-icon.png')).toEqual([180, 180, 2]);
+    // A header of 6 bytes, then 16 for each picture: its width, height and where its PNG is.
+    const ico = png('favicon.ico');
+    const pictures = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => {
+      const entry = ico.subarray(6 + index * 16);
+      const at = entry.readUInt32LE(12);
+      return [entry[0], entry[1], ico.readUInt32BE(at + 16), ico.readUInt32BE(at + 20)];
+    });
+    expect(pictures).toEqual([16, 32, 48].map((size) => [size, size, size, size]));
     expect(png('icon.svg').toString()).toContain('prefers-color-scheme: dark');
     expect([theme_color, background_color]).toEqual([bgOf('light'), bgOf('light')]);
     expect(

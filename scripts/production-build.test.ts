@@ -244,6 +244,27 @@ test('a build with other headers makes another worker, so that devices take the 
   expect(versionOf(analyticsWorker)).not.toBe(versionOf(worker));
 });
 
+test.for(['/', '/privacy', '/setup', '/authorize?client_id=example'])(
+  'the page at %s names the icon, the one for browsers that cannot draw SVG first',
+  async (path) => {
+    const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+
+    const icons = [...(await response.text()).matchAll(/<link\b[^>]*rel="icon"[^>]*>/g)].map(
+      ([link]) => /href="([^"]+)"/.exec(link)?.[1],
+    );
+
+    expect(icons).toEqual(['/favicon.ico', '/icon.svg']);
+    expect(response.headers.get('Content-Security-Policy')).toContain("img-src 'self'");
+  },
+);
+
+test('a browser that asks for /favicon.ico unprompted is given an icon', async () => {
+  const response = await server.fetch('/favicon.ico');
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toMatch(/^image\//);
+});
+
 test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
   expect(() => build(word, 'pipe')).toThrow('WEB_ANALYTICS must be');
 });

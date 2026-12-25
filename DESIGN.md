@@ -97,15 +97,15 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 
 ## The installed app
 
-Built for an iPhone first. The icon is a stub with its perforation: two bars for a title, stock of the fourth category on the light theme's `ink`, which stands out on a light and a dark home screen. `public/icon.svg` is the only drawing, and `pnpm icons` makes the others from it. Its dark form is what a browser's tab shows in the dark.
+Built for an iPhone first. The icon is a stub with its perforation: two bars for a title, stock of the fourth category on the light theme's `ink`, which stands out on a light and a dark home screen. There are two drawings, of the same shapes and colours, and `pnpm icons` makes the other files from them. `scripts/pwa/stub.svg` is the full one, for the home screen. `public/icon.svg` is for a browser's tab, with notches and fewer, larger marks on a grid of 16, so that its edges fall on whole pixels at 16, 32 and 48. It has a dark form, and `favicon.ico` is made from it.
 
 The bar above the app takes the theme's `bg`, also when a theme is chosen over the system's. A sheet stands on the on-screen keyboard. The page does not bounce past its ends.
 
 "Update ready" is said at the foot of a phone, above the tabs, and under the name in the rail. It takes nothing over, and nothing is reloaded until it is pressed. With words typed and not saved, pressing it asks first. Settings says in four steps how to install, and says nothing once installed.
 
-| Home screen icon                                                                         | Update ready                                                                     | Install steps                                                                           |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| ![The icon at 180 and 60 pixels on a light and a dark ground](docs/screenshots/icon.png) | ![Update ready above the tabs](docs/screenshots/iphone-16-plus-update-light.png) | ![The steps to install, in Settings](docs/screenshots/iphone-16-plus-install-light.png) |
+| Home screen icon                                                            | Update ready                                                                     | Install steps                                                                           |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| ![The icon at every size, from 16 to 512 pixels](docs/screenshots/icon.png) | ![Update ready above the tabs](docs/screenshots/iphone-16-plus-update-light.png) | ![The steps to install, in Settings](docs/screenshots/iphone-16-plus-install-light.png) |
 
 ## Up next
 
