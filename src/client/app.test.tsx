@@ -89,7 +89,12 @@ function serve(server: Server = {}) {
     }
     if (!state.session) return signedOut();
     if (path === '/api/preferences') return Response.json({ timeZone: 'Europe/London' });
-    return state.library?.() ?? Response.json({ items: state.items, next: state.next });
+    // The library's stubs are no seasons and no suggestions, of which there are none here.
+    const isStubs = path === '/api/stubs/search';
+    return (
+      state.library?.() ??
+      Response.json(isStubs ? { items: state.items, next: state.next } : { items: [], next: null })
+    );
   });
   vi.stubGlobal('fetch', fetch);
   return { state, fetch };
@@ -965,33 +970,50 @@ test('a screen whose code could not be fetched offline says so, and offers to lo
   expect(reloadPage).toHaveBeenCalledOnce();
 });
 
-test('the code of the other tabs is fetched before it is asked for', async () => {
-  serve();
-  const load = vi.fn(async () => ({ default: () => null }));
-  const screens = tabs.map((tab) => (tab.path === '/add' ? { ...tab, load } : tab));
+/** The other three tabs, each with a watch on the fetching of its code. */
+function watchTabs() {
+  const loads = new Map(['/up-next', '/add', '/settings'].map((path) => [path, vi.fn()]));
+  const screens = tabs.map((tab) => {
+    const prepare = loads.get(tab.path);
+    return prepare ? { ...tab, prepare } : tab;
+  });
+  const fetched = () =>
+    [...loads].filter(([, load]) => load.mock.calls.length > 0).map(([at]) => at);
+  return { screens, fetched };
+}
 
-  await open('/', screens);
-
-  await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
-});
-
-test('the code of the other tabs does not compete with a library that is still loading', async () => {
-  let answer: ((response: Response) => void) | undefined;
-  serve({ library: () => new Promise((resolve) => (answer = resolve)) });
-  const load = vi.fn(async () => ({ default: () => null }));
-  const { screen } = await open(
-    '/',
-    tabs.map((tab) => (tab.path === '/settings' ? { ...tab, load } : tab)),
-  );
-  await expect.poll(() => answer).toBeDefined();
-  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
-  expect(load).not.toHaveBeenCalled();
-
-  answer?.(Response.json({ items: [listed(1, 'Silt')], next: null }));
-
+test('the code of another tab is not fetched until it is reached for, however long it takes', async () => {
+  serve({ items: [listed(1, 'Silt')] });
+  const { screens, fetched } = watchTabs();
+  // They still run by themselves, so that the library arrives as usual.
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestIdleCallback', 'cancelIdleCallback'],
+    shouldAdvanceTime: true,
+  });
+  const { screen } = await open('/', screens);
   await expect.element(screen.getByText('Silt')).toBeVisible();
-  await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
+
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(fetched()).toEqual([]);
 });
+
+test.for(['pointer down', 'hover', 'focus'] as const)(
+  'the code of a tab is fetched on %s on its link',
+  async (reach) => {
+    serve();
+    const { screens, fetched } = watchTabs();
+    const { screen } = await open('/', screens);
+    await expect.element(tabLink(screen, 'Add')).toBeVisible();
+    const link = tabLink(screen, 'Add').element() as HTMLElement;
+
+    if (reach === 'hover') await userEvent.hover(link);
+    else if (reach === 'focus') link.focus();
+    else link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+
+    await expect.poll(fetched).toEqual(['/add']);
+  },
+);
 
 test('reaching the bar by keyboard leaves the page where it was', async () => {
   serve();

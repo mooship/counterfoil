@@ -29,6 +29,19 @@ const vars = {
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
+/**
+ * Waits until no script has been asked for in half a second. Playwright's own `networkidle`
+ * never comes here, as the check of the session leaves its answer's body unread.
+ */
+async function noMoreScripts(page: Page) {
+  const another = () =>
+    page.waitForRequest(/\.js$/, { timeout: 500 }).then(
+      () => true,
+      () => false,
+    );
+  while (await another());
+}
+
 let worker: BuildOutputWorker;
 let files: Map<string, string>;
 let folder: string;
@@ -93,10 +106,15 @@ test('leaves the design gallery out', () => {
 });
 
 test('drawing the library does not bring the schema library with it', () => {
-  const chunk = [...files].find(([name]) => /^assets\/stubs-.*\.js$/.test(name))?.[1] ?? '';
+  // The screen, the tickets that it shares with Up next, and the colour that each is given.
+  const chunks = ['stubs', 'stub-list', 'stub-colour'].map((chunk) => {
+    const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
+    return [...files].find(([file]) => name.test(file))?.[1] ?? '';
+  });
 
-  expect(chunk).toContain('torn');
-  expect(chunk).not.toContain('ZodLiteral');
+  expect(chunks).not.toContain('');
+  expect(chunks.join('')).toContain('torn');
+  expect(chunks.join('')).not.toContain('ZodLiteral');
 });
 
 test('preloads the Latin font and no other', () => {
@@ -431,8 +449,12 @@ describe('in a browser', () => {
     await library.waitFor();
     const before = addresses.length;
 
+    // So that time can be made to pass, without waiting for it.
+    await page.clock.install();
     await page.reload();
     await library.waitFor();
+    await page.clock.fastForward(60_000);
+    await noMoreScripts(page);
 
     const scripts = [...new Set(addresses.slice(before))]
       .map((address) => new URL(address).pathname.slice(1))
@@ -442,6 +464,12 @@ describe('in a browser', () => {
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
+    // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
+    expect(
+      scripts.filter((path) =>
+        /^assets\/(up-next|add|settings|log-sheet)-[\w-]{8}\.js$/.test(path),
+      ),
+    ).toEqual([]);
   }, 30_000);
 
   test('the owner logs, corrects and undoes by hand, and a lost answer logs nothing twice', async () => {

@@ -7,9 +7,7 @@ export type Tab = {
   name: () => string;
   /** The screen, without its heading. */
   Screen: ComponentType;
-  /** Fetches its code ahead of its first use, so that losing the network does not matter. */
-  load?: () => Promise<unknown>;
-  /** Fetches what it opens with, when it is about to be pressed. */
+  /** Fetches its code, and what it opens with, when it is reached for. Nothing does so sooner. */
   prepare?: () => void;
   /** Does what the tab does, when it is pressed while its screen is already there. */
   again?: () => void;
@@ -18,13 +16,15 @@ export type Tab = {
 /** A screen in a file of its own, fetched when it is first shown. */
 export function screenOf(load: () => Promise<ComponentType>) {
   const asModule = async () => ({ default: await load() });
-  return { load: asModule, Screen: lazy(asModule) };
+  // A failure here is met, and said, when the screen is opened.
+  return { prepare: () => void load().catch(() => {}), Screen: lazy(asModule) };
 }
 
 /** Heard by the Add screen, which opens its form again. */
 export const ADD_AGAIN = 'counterfoil:add';
 
 const loadAdd = () => import('../screens/add.tsx');
+export const loadSettings = () => import('../screens/settings/settings.tsx');
 
 export const tabs: readonly Tab[] = [
   {
@@ -40,7 +40,6 @@ export const tabs: readonly Tab[] = [
   {
     path: '/add',
     name: m.tab_add,
-    // Not fetched ahead of need, as the first load has no room for it.
     Screen: lazy(async () => ({ default: (await loadAdd()).AddScreen })),
     // A failure here is met, and said, when the tab or its form is opened.
     prepare: () =>
@@ -52,6 +51,6 @@ export const tabs: readonly Tab[] = [
   {
     path: '/settings',
     name: m.tab_settings,
-    ...screenOf(async () => (await import('../screens/settings/settings.tsx')).SettingsScreen),
+    ...screenOf(async () => (await loadSettings()).SettingsScreen),
   },
 ];

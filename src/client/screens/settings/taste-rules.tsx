@@ -2,6 +2,7 @@ import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-quer
 import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Row, Rows } from '../../components/rows.tsx';
+import { ShowMore } from '../../components/show-more.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
@@ -19,7 +20,6 @@ import { pageHeading } from './confirm-sheet.tsx';
 import { quoted } from './describe-write.ts';
 import { RuleSheet } from './rule-sheet.tsx';
 import * as styles from './settings.css.ts';
-import { ShowMore } from './show-more.tsx';
 
 const headings = { avoid: m.rules_avoid_heading, prefer: m.rules_prefer_heading };
 
@@ -87,7 +87,12 @@ export function TasteRulesScreen() {
               <InactiveRule key={rule.id} rule={rule} onDone={setNews} />
             ))}
           </Rows>
-          <ShowMore list={inactive} place={offList} />
+          <ShowMore
+            list={inactive}
+            place={offList}
+            label={m.show_earlier()}
+            loadingLabel={m.loading()}
+          />
         </section>
       )}
     </div>

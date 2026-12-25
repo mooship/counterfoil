@@ -74,7 +74,7 @@ const stubsPage = (filter: StubFilter, after: string | null, signal: AbortSignal
 
 export type ListedStub = Awaited<ReturnType<typeof stubsPage>>['items'][number];
 
-const pagesOf = (filter: StubFilter) => ({
+export const pagesOf = (filter: StubFilter) => ({
   queryFn: ({ pageParam, signal }: { pageParam: string | null; signal: AbortSignal }) =>
     stubsPage(filter, pageParam, signal),
   initialPageParam: null as string | null,
@@ -144,3 +144,11 @@ export function createQueryClient(): QueryClient {
     },
   });
 }
+
+/** A page can repeat an item of the one before, if the library changed between them. */
+export const itemsOf = <Item>(
+  data: { pages: { items: Item[] }[] } | undefined,
+  keyOf: (item: Item) => string,
+): Item[] => [
+  ...new Map(data?.pages.flatMap((page) => page.items).map((item) => [keyOf(item), item])).values(),
+];

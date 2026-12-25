@@ -4,7 +4,7 @@ import type { Saved } from './page-context.ts';
 import * as styles from './saved.css.ts';
 import { useFetched } from './use-fetched.ts';
 
-export { type Saved, SavedContext, SHOWN_FOR, useSaved } from './page-context.ts';
+export { SHOWN_FOR, useSaved } from './page-context.ts';
 
 /** Fetched at the first save, or with the form that saves, so that the first load is not. */
 const loadActions = () => import('./saved-actions.tsx');

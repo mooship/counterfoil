@@ -5,6 +5,7 @@ import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { formatDate, formatNumber, languageTag } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import type { TitleEntry } from '../server/queries.ts';
+import { premiereOf } from './premiere.ts';
 import { ratingOf } from './stub-face.ts';
 import * as styles from './title.css.ts';
 import { newestFirst, seasonRows } from './title-data.ts';
@@ -174,13 +175,7 @@ export function Seasons({ entry: { title, seasons, viewings } }: SectionProps) {
                 {season?.episodeCount && (
                   <span>{m.season_episodes({ count: season.episodeCount })}</span>
                 )}
-                {season?.premieredOn && (
-                  <span>
-                    {(season.isDue ? m.season_due : m.season_premiered)({
-                      date: formatDate(season.premieredOn, 'day'),
-                    })}
-                  </span>
-                )}
+                {season?.premieredOn && <span>{premiereOf(season.premieredOn, season.isDue)}</span>}
               </p>
             </div>
             {rating !== null ? (

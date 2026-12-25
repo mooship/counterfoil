@@ -12,6 +12,8 @@ type ButtonProps = {
   onFocus?: () => void;
   onBlur?: () => void;
   onPointerEnter?: () => void;
+  /** The ID of what says more, such as which of many the button is for. */
+  describedBy?: string;
 };
 
 export function Button({
@@ -23,6 +25,7 @@ export function Button({
   onFocus,
   onBlur,
   onPointerEnter,
+  describedBy,
 }: ButtonProps) {
   return (
     <button
@@ -31,6 +34,7 @@ export function Button({
       // Not `disabled`, which would drop the focus.
       aria-disabled={pending || undefined}
       aria-busy={pending || undefined}
+      aria-describedby={describedBy}
       onClick={(event) => {
         // Also stops the form, which Enter in a field sends by pressing this.
         if (pending) event.preventDefault();

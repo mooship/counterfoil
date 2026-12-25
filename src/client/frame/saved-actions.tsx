@@ -4,6 +4,7 @@ import { m } from '../paraglide/messages.js';
 import { api } from '../server/api.ts';
 import { refusalOf, useWrite } from '../server/write.ts';
 import { useAttempt } from '../sign-in/use-attempt.ts';
+import { keepClearOfStrip } from './keep-clear.ts';
 import { type Saved, SHOWN_FOR } from './page-context.ts';
 import * as styles from './saved.css.ts';
 
@@ -52,6 +53,8 @@ export function SavedActions({
   const close = useRef<HTMLDivElement>(null);
   const { isHeld, ref } = useHeld();
   const isKept = isHeld || isPending;
+  // Here, as there is nothing to keep clear of until something is said.
+  useEffect(() => keepClearOfStrip(close.current?.closest('[role="region"]')), []);
 
   const goAway = useEffectEvent(onClose);
   useEffect(() => {

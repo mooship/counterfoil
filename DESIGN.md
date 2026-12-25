@@ -12,7 +12,7 @@ Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effect
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | ![The library on a phone in the light theme: ticket stubs above the tab bar](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same library in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
 
-`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
+`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Up next, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
 
 ## Tokens
 
@@ -87,12 +87,17 @@ A long list is shown as a grid of stubs or as a list of rows, and the choice is 
 Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`, unless its page asks to, as a title's does, where the name is printed on the ticket.
 
 - The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is filled with `ink` and lettered in `bg`, so that it cannot be taken for the focus ring, which is drawn clear of the fill. Content stops growing at `size.content`.
+- The code of a tab is fetched when it is reached for, by pointer or focus on its link, or opened. Nothing is fetched ahead by the clock, so that the first screen carries only its own.
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
 - A page that belongs to a tab has a link back to it above its heading, because an installed app shows no Back button. The tab stays the current one.
 - A sheet opened with `useSheet` is closed by the browser's Back.
 - A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
 - Leaving it returns focus to the link that opened it, without moving the list.
+
+## Up next
+
+New seasons as rows, then the watchlist as tickets, then what Claude suggested. Each keeps its heading while it is asked for, and says on a blank stub when it has nothing. The watchlist shows six tickets and offers the rest, and its tickets carry no status. A suggestion is a stacked row with its counterfoil under it: the reason, and two answers of equal weight. Each list waits and fails on its own, but the two below new seasons are not drawn until those have answered, or for a moment at most, so that nothing is pushed down. An answered card leaves at once, comes back if saving fails, and passes the focus to the next one.
 
 ## Saved, with Undo
 

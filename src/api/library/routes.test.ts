@@ -4,6 +4,9 @@ import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { acceptedIn, createTestLibrary } from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
+import { refreshSeasons } from '#application/refresh-seasons.ts';
+import type { Change } from '#domain/change.ts';
+import type { Title } from '#domain/title.ts';
 import { createApi, type LogEntry } from '../api.ts';
 
 const publicOrigin = 'https://stubs.example';
@@ -36,6 +39,39 @@ type Reply = {
   items?: any[];
   next?: string | null;
 } & Record<string, unknown>;
+
+/** The change that links a series to the record that its seasons are asked for by. */
+function linkedToTvmaze(title: Title, id: string): Change {
+  return {
+    id,
+    actor: 'owner',
+    clientName: null,
+    operation: 'link_title',
+    createdAt: title.createdAt,
+    entity: 'title',
+    before: title,
+    after: { ...title, externalIds: [{ provider: 'tvmaze', externalId: '7' }] },
+  };
+}
+
+/** A series of which one season has been watched, and that a refresh has found more of. */
+async function seriesWithSeasons(found: CatalogueTitle['seasons']) {
+  const series = await example.addTitle({ name: 'Paper Harbour', kind: 'series' });
+  await example.ports.library.save([{ changes: [linkedToTvmaze(series, example.newId())] }]);
+  await example.log([
+    { titleId: series.id, seasonNumber: 1, watchedOn: '2026-11-01', datePrecision: 'day' },
+  ]);
+  const catalogue = createInMemoryCatalogue(
+    [{ ...record, kind: 'series', externalId: '7', source: 'tvmaze', seasons: found }],
+    { id: 'tvmaze' },
+  );
+  const { jobs, seasons, newId, ports } = example;
+  await refreshSeasons(
+    { jobs, seasons, newId, now: ports.now, catalogue },
+    new AbortController().signal,
+  );
+  return series;
+}
 
 type Sent = { body?: unknown; headers?: Record<string, string | undefined> };
 
@@ -130,6 +166,7 @@ beforeEach(async () => {
 const bodies: Record<string, { body: () => object; keyed: boolean }> = {
   'POST /api/catalogue/search': { body: () => ({ text: 'lantern' }), keyed: false },
   'POST /api/stubs/search': { body: () => ({ text: 'paper' }), keyed: false },
+  'POST /api/new-seasons/search': { body: () => ({ limit: 5 }), keyed: false },
   'PATCH /api/stubs': { body: () => ({ stubs: [{ titleId, rating: 9 }] }), keyed: true },
   'POST /api/titles': { body: () => ({ kind: 'film', name: 'Lantern Bay' }), keyed: true },
   'POST /api/titles/link': {
@@ -239,7 +276,8 @@ describe.each(Object.entries(bodies))('%s', (route, { body, keyed }) => {
     ['a form', () => ({ body: body(), headers: { 'Content-Type': 'text/plain' } })],
   ])('refuses %s and writes nothing', async (name, sent) => {
     // Every filter of a list may be left out.
-    if (name === 'no fields' && route === 'POST /api/stubs/search') return;
+    const isList = ['POST /api/stubs/search', 'POST /api/new-seasons/search'].includes(route);
+    if (name === 'no fields' && isList) return;
     const before = await example.changes();
 
     const { status, reply } = await example.send(route, sent());
@@ -405,6 +443,40 @@ describe('reading', () => {
 
     expect([status, reply.error?.code]).toEqual([404, 'title_not_found']);
     expect(JSON.stringify(example.logs)).not.toContain(id);
+  });
+
+  test('new seasons are listed with their series, but not those of a dropped one', async () => {
+    const season = { number: 2, name: null, episodeCount: 6, premieredOn: '2027-02-01' };
+    const series = await seriesWithSeasons([season]);
+    const search = async () =>
+      (await example.send('POST /api/new-seasons/search', { body: {} })).reply;
+
+    expect((await search()).items).toMatchObject([
+      { title: { name: 'Paper Harbour', hasImage: false }, colour: null, season, isDue: true },
+    ]);
+    await example.update([{ titleId: series.id, status: 'dropped' }]);
+    expect(await search()).toEqual({ items: [], next: null });
+  });
+
+  test('new seasons come in pages that follow each other, of at most fifty', async () => {
+    const seasons = [2, 3].map((number) => ({
+      number,
+      name: null,
+      episodeCount: null,
+      premieredOn: `2027-0${number}-01`,
+    }));
+    await seriesWithSeasons(seasons);
+    const search = (body: object) => example.send('POST /api/new-seasons/search', { body });
+
+    const first = (await search({ limit: 1 })).reply;
+    const second = (await search({ limit: 1, after: first.next })).reply;
+
+    expect([first, second].map(({ items }) => items?.[0]?.season.number)).toEqual([3, 2]);
+    expect(second.next).toBeNull();
+    for (const refused of [{ limit: 51 }, { after: 'x' }]) {
+      const { status, reply } = await search(refused);
+      expect([status, reply.error?.code]).toEqual([400, 'invalid_input']);
+    }
   });
 
   test('the labels in use are counted', async () => {

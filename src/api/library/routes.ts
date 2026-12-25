@@ -7,6 +7,7 @@ import { editViewing } from '#application/edit-viewing.ts';
 import { findInCatalogues } from '#application/find-in-catalogues.ts';
 import { type CataloguePorts, linkTitle } from '#application/link-title.ts';
 import { listChanges } from '#application/list-changes.ts';
+import { listNewSeasons } from '#application/list-new-seasons.ts';
 import { type LogPorts, logViewings } from '#application/log-viewings.ts';
 import type { Page } from '#application/ports/page.ts';
 import type { Seasons } from '#application/ports/seasons.ts';
@@ -27,6 +28,7 @@ import { editViewingSchema } from '#domain/edit-viewing.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
 import { cursorText, pageInAddressSchema } from '#domain/page.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
+import { listNewSeasonsSchema } from '#domain/season.ts';
 import { setTasteRuleSchema } from '#domain/set-taste-rule.ts';
 import { listStubsSchema } from '#domain/stub-filter.ts';
 import { tasteRulesInAddressSchema } from '#domain/taste-rule.ts';
@@ -39,7 +41,7 @@ import { shownChange, withShownTitle } from './shown.ts';
 
 export type LibraryPorts = UndoPorts &
   LogPorts &
-  CataloguePorts & { taste: Taste; seasons: Pick<Seasons, 'findSeasons'> };
+  CataloguePorts & { taste: Taste; seasons: Pick<Seasons, 'findSeasons' | 'listNew'> };
 
 /** Apart from every connected app, each of which has a client ID, so that their keys never meet. */
 const owner = { actor: 'owner', clientId: null, clientName: null } as const satisfies Sender;
@@ -67,6 +69,10 @@ export function libraryRoutes(ports: LibraryPorts) {
     .post('/stubs/search', body(listStubsSchema), async (context) => {
       const { limit, after, ...filter } = context.req.valid('json');
       const page = await library.listStubs(filter, { limit, after });
+      return context.json(pageOf(page, withShownTitle), 200);
+    })
+    .post('/new-seasons/search', body(listNewSeasonsSchema), async (context) => {
+      const page = await listNewSeasons(ports, context.req.valid('json'));
       return context.json(pageOf(page, withShownTitle), 200);
     })
     .get('/stubs/labels', noQuery, async (context) =>
