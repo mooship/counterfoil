@@ -64,13 +64,15 @@ function columnsLost(
 
 /**
  * Rows may be dropped, deleted or rewritten only by a migration that says so of
- * their table. Whether it should is for the review that destructive SQL gets.
+ * their table. Whether it should is for the review that destructive SQL gets. What a new
+ * trigger would do some day is no excuse for rows that are gone already.
  */
 export function lossProblems(
   before: Library,
   after: Library,
-  destructive: readonly DestructiveSql[],
+  found: readonly DestructiveSql[],
 ): string[] {
+  const destructive = found.filter(({ byTrigger }) => !byTrigger);
   const problems: string[] = [];
   for (const [table, rows] of before) {
     const remaining = after.get(table);

@@ -16,6 +16,7 @@ export const options = style({
 });
 
 export const option = style({
+  position: 'relative',
   display: 'grid',
   placeItems: 'center',
   minHeight: size.target,
@@ -27,7 +28,11 @@ export const option = style({
   fontVariantNumeric: 'tabular-nums',
   cursor: 'pointer',
   selectors: {
-    '&[data-checked]': {
+    '&:has(:focus-visible)': {
+      outline: `${size.focus} solid ${color.accent}`,
+      outlineOffset: size.focus,
+    },
+    '&:has(:checked)': {
       backgroundColor: color.accent,
       borderColor: color.accent,
       color: color.onAccent,
@@ -37,7 +42,7 @@ export const option = style({
   '@media': {
     [media.forcedColors]: {
       selectors: {
-        '&[data-checked]': {
+        '&:has(:checked)': {
           forcedColorAdjust: 'none',
           backgroundColor: 'Highlight',
           borderColor: 'Highlight',
@@ -46,4 +51,13 @@ export const option = style({
       },
     },
   },
+});
+
+export const input = style({
+  appearance: 'none',
+  position: 'absolute',
+  inset: 0,
+  margin: 0,
+  opacity: 0,
+  cursor: 'pointer',
 });

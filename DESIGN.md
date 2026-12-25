@@ -12,7 +12,7 @@ Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effect
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | ![The library on a phone in the light theme: ticket stubs above the tab bar](docs/screenshots/iphone-16-plus-stubs-light.png) | ![The same library in the dark theme](docs/screenshots/iphone-16-plus-stubs-dark.png) |
 
-`docs/screenshots/` also has the empty library, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
+`docs/screenshots/` also has a search, the filters, their chips, the dense list, the empty library, Settings, the sheet, a title's page and the desktop. The titles and the poster are invented.
 
 ## Tokens
 
@@ -51,9 +51,15 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `TextField`   | An error says what is wrong and how to fix it                                                                         |
 | `RatingInput` | One to ten, as a radio group                                                                                          |
 | `Choice`      | One of a few, each with words that say what it means. Nothing is chosen beforehand if the choice gives something away |
+| `Segmented`   | One of two or three short choices, side by side                                                                       |
+| `SelectField` | One of many, in the device's own list                                                                                 |
+| `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                       |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
+| `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
+| `CheckGroup`  | Any number of a few short choices                                                                                     |
+| `Chips`       | What is narrowing a list, each part of which can be taken away                                                        |
 
-- Behaviour comes from Base UI. Do not hand-build dialogs, menus, comboboxes or sheets.
+- Dialogs, menus, comboboxes and sheets get their behaviour from Base UI. Do not hand-build them. Buttons, fields, check boxes and radio buttons are the browser's own, restyled: they cost nothing to fetch, and the first load has a budget.
 - Text comes in as props, already translated.
 - `stubColourFor` in the domain picks a title's stock. It never changes between visits.
 
@@ -67,6 +73,14 @@ A blank stub is notched where it tears, with a dashed line between its halves, w
 
 Headings stop growing at `size.masthead`, and those on a ticket at `size.headline`, so that large text on a narrow screen does not cut a word in two, even where the app's condensed face has not arrived.
 
+## Finding
+
+Typing searches what is on the device at once, and the server completes the list. What was there stays while there is nothing new to show. The number that fit is read out once typing pauses, not at every letter. When nothing fits, a blank stub says so and offers to clear the search and filters.
+
+Filters open in a sheet, apply as they are chosen, and stay on the screen as chips, which are drawn smaller than the area that can be pressed. The sheet is fetched when Filters is about to be used, and a failure to fetch it is said beside the button. On a wide screen the search, Filters, the number and the layout switch share one row. The search words never go into the address or into storage.
+
+A long list is shown as a grid of stubs or as a list of rows, and the choice is remembered on the device. `content-visibility: auto` spares what is far off the screen, and the next page loads as the end comes near, with a button that does the same.
+
 ## The frame
 
 Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`, unless its page asks to, as a title's does, where the name is printed on the ticket.
@@ -74,6 +88,7 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 - The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is filled with `ink` and lettered in `bg`, so that it cannot be taken for the focus ring, which is drawn clear of the fill. Content stops growing at `size.content`.
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
+- A page that belongs to a tab has a link back to it above its heading, because an installed app shows no Back button. The tab stays the current one.
 - A sheet opened with `useSheet` is closed by the browser's Back.
 - A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
 - Leaving it returns focus to the link that opened it, without moving the list.
@@ -87,6 +102,15 @@ A date says no more than is known. A poster's place keeps the catalogue's propor
 ## States
 
 `src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
+
+## Settings
+
+The first page is short: what is chosen in one press, and a list of pages. Each of those has one subject.
+
+- What cannot be undone is asked first, in a sheet that says what will happen and when. What can be undone is done at once.
+- Once a row has gone, focus goes to the heading of the page, and what was done is said there. After more rows have come, it goes to the first of them.
+- A sheet belongs to the page, not to a row that what it does can take away.
+- What an app calls itself is in quotation marks, is never the only thing said of it, and is kept apart from the words around it, so that it cannot reorder them.
 
 ## Motion
 

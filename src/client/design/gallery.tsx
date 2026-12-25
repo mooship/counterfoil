@@ -1,10 +1,16 @@
 import { useState } from 'react';
 import type { StubColour } from '#domain/stub-colour.ts';
 import { Button } from '../components/button.tsx';
+import { CheckGroup } from '../components/check-group.tsx';
+import { Chips } from '../components/chips.tsx';
 import { Choice } from '../components/choice.tsx';
 import { RatingInput } from '../components/rating-input.tsx';
+import { Detail, Row, Rows } from '../components/rows.tsx';
+import { Segmented } from '../components/segmented.tsx';
+import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
 import { BlankStub, Stub } from '../components/stub.tsx';
+import { StubRow } from '../components/stub-row.tsx';
 import { TextField } from '../components/text-field.tsx';
 import * as styles from './gallery.css.ts';
 
@@ -51,6 +57,10 @@ export function Gallery() {
   const [unrated, setUnrated] = useState<number | null>(null);
   const [access, setAccess] = useState('read');
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [chosen, setChosen] = useState(['watched']);
+  const [layout, setLayout] = useState('list');
+  const [genre, setGenre] = useState('');
+  const [chips, setChips] = useState(['Watched', 'Genre: Drama', 'Rated 7 or more']);
 
   return (
     <main className={styles.page}>
@@ -168,6 +178,82 @@ export function Gallery() {
           ]}
           error="Choose what the app may do."
         />
+      </section>
+
+      <section className={styles.narrow}>
+        <h2 className={styles.heading}>Rows</h2>
+        <Rows>
+          <Row name="Silt" isTitle headingLevel={3} action={<Button kind="quiet">Undo</Button>}>
+            <p>Marked as paused.</p>
+            <Detail>You, 23:42</Detail>
+          </Row>
+          <Row name="Laptop" headingLevel={3}>
+            <Detail>Not used yet.</Detail>
+          </Row>
+        </Rows>
+      </section>
+
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Finding</h2>
+        <TextField
+          label="Search your library"
+          name="search"
+          type="search"
+          labelHidden
+          placeholder="Titles, reactions, tags"
+        />
+        <Segmented
+          label="Layout"
+          labelHidden
+          name="layout"
+          options={[
+            { value: 'grid', label: 'Stubs' },
+            { value: 'list', label: 'List' },
+          ]}
+          value={layout}
+          onValueChange={setLayout}
+        />
+        <CheckGroup
+          label="Status"
+          options={[
+            { value: 'want', label: 'Up next' },
+            { value: 'watching', label: 'Watching' },
+            { value: 'watched', label: 'Watched' },
+          ]}
+          value={chosen}
+          onValueChange={setChosen}
+        />
+        <SelectField
+          label="Genre"
+          name="genre"
+          options={[
+            { value: '', label: 'Any genre' },
+            { value: 'Drama', label: 'Drama' },
+          ]}
+          value={genre}
+          onValueChange={setGenre}
+        />
+        <Chips
+          label="Active filters"
+          chips={chips.map((label) => ({
+            key: label,
+            label,
+            onRemove: () => setChips((now) => now.filter((each) => each !== label)),
+          }))}
+          removeLabel="Remove filter:"
+          clearLabel="Clear all"
+          onClear={() => setChips([])}
+          onEmptied={() => {}}
+        />
+        {samples.map(({ rating: value, torn: _, ...sample }, index) => (
+          <StubRow
+            key={sample.name}
+            {...sample}
+            colour={colours[index % colours.length] ?? 1}
+            rating={value ? { value, outOf: '/10', label: `Rated ${value} out of 10` } : undefined}
+            headingLevel={3}
+          />
+        ))}
       </section>
 
       <section className={styles.section}>

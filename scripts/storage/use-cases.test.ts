@@ -38,7 +38,13 @@ function createActor(storage: Storage) {
     now: () => time,
     randomBytes: (length) => new Uint8Array(length).fill(255),
   });
-  const ports = { ...storage, newId, now: () => new Date(time), hash: sha256, timeZone: 'UTC' };
+  const ports = {
+    ...storage,
+    newId,
+    now: () => new Date(time),
+    hash: sha256,
+    configuredTimeZone: 'UTC',
+  };
   return {
     ...createUseCases(ports),
     ports,
@@ -116,8 +122,8 @@ test('no request of 25 items needs more than half of the queries allowed', async
   await count('lost race', (sender) => actor.update(untagged, sender), 'conflict');
 
   expect(counts).toEqual({
-    log: 13,
-    'log for one title': 13,
+    log: 14,
+    'log for one title': 14,
     undo: 16,
     delete: 13,
     add: 11,

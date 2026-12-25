@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { pageInAddressSchema } from './page.ts';
 import { recordSchema, textSchema } from './record.ts';
+import { LONGEST_TASTE_RULE } from './taste-rule-length.ts';
 
 export const tasteRuleKindSchema = z.enum(['avoid', 'prefer']);
 export type TasteRuleKind = z.infer<typeof tasteRuleKindSchema>;
@@ -10,7 +11,7 @@ export const MAX_ACTIVE_RULES = 50;
 
 export const tasteRuleSchema = recordSchema.extend({
   kind: tasteRuleKindSchema,
-  text: textSchema(300),
+  text: textSchema(LONGEST_TASTE_RULE),
   active: z.boolean(),
 });
 export type TasteRule = z.infer<typeof tasteRuleSchema>;

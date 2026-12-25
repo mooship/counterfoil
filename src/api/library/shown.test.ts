@@ -49,6 +49,7 @@ function setUp() {
           tvmaze: createInMemoryCatalogue([record], { id: 'tvmaze' }),
         },
       },
+      settings: { ...owned.ports, jobs: owned.jobs },
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',

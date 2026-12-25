@@ -11,7 +11,8 @@ export async function deletePasskey(
 ): Promise<
   'deleted' | Extract<ErrorCode, 'passkey_refused' | 'not_signed_in' | 'not_found' | 'last_passkey'>
 > {
-  if (!(await isConfirmedByOwner(ports, session, 'delete_passkey', proof)))
+  if (!(await isConfirmedByOwner(ports, session, 'delete_passkey', proof, id))) {
     return 'passkey_refused';
+  }
   return ports.store.deletePasskey(id, { sessionId: session.id, now: ports.now() });
 }

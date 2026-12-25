@@ -27,7 +27,14 @@ Choose what happened:
 
 ## One device is lost
 
-1. List your passkeys, and copy the `id` of the one on the lost device.
+In the app, under **Settings**:
+
+1. In **Passkeys and sessions**, remove the passkey of the lost device, and any that you do not know: whoever holds the device may have added one. That signs them out too.
+2. Then look at **Claude and other apps**, and disconnect every app that ran on that device, that you do not know, or whose own account was open on it, as Claude's may be. Removing a passkey does not touch them. One that was approved and has not connected yet is listed as well.
+
+The same can be done in the dashboard, which is the only way if the lost device had your only passkey:
+
+1. List your passkeys, and copy the `id` of the one on the lost device. Take the steps below for any passkey that you do not know as well.
 
    ```sql
    SELECT id, name, datetime(created_at / 1000, 'unixepoch') AS added, datetime(last_used_at / 1000, 'unixepoch') AS last_used FROM passkeys ORDER BY id;
@@ -98,7 +105,7 @@ Make a new token with this command, and never make one up. Counterfoil checks on
 openssl rand -base64 32
 ```
 
-Put it in `SETUP_TOKEN` in the dashboard, and keep it out of chats and tickets. You stay signed in where you are. A sign-in that is under way has to be started again.
+Put it in `SETUP_TOKEN` in the dashboard, and keep it out of chats and tickets. Deployments leave it as it is: the copy in GitHub is used only when the Worker is first made. You stay signed in where you are. A sign-in that is under way has to be started again.
 
 If setup says that it is closed or the token is not right, either the token is not the new one or the 15 minutes are over.
 
@@ -107,4 +114,4 @@ If setup says that it is closed or the token is not right, either the token is n
 The same can be done from a terminal. It needs more: a copy of this repository, Node and pnpm, `pnpm install`, and `pnpm exec cf auth login` with your own account. Type `pnpm exec cf` in full: `pnpm cf` is for local work, and never reaches your account.
 
 - For the token: `pnpm exec cf workers secrets update SETUP_TOKEN --worker <your Worker>`. It asks for the type, which is `secret_text`, and then for the value, so that it stays out of your shell's history.
-- For a statement: `pnpm exec cf d1 query <your database's ID> --sql "<the statement>"`.
+- For a statement: `pnpm exec cf d1 query <your database's ID> --sql "<the statement>"`. Use the ID and not the name, because in this folder the name `counterfoil` stands for a placeholder.

@@ -1,16 +1,23 @@
 import { createHash } from 'node:crypto';
-
 import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import axe from 'axe-core';
-
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
+import { createUseCases } from '#application/in-memory/use-cases.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
+import { scriptsIn, siteProblems } from './deploy/check-site.ts';
+import { fillIn, type WorkerConfig } from './deploy/output.ts';
+import { environment, secrets } from './deploy/rehearsal.ts';
+import type { Settings } from './deploy/settings.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
+import { createD1Storage } from './storage/storage-under-test.ts';
 
 const vars = {
   INSTANCE_NAME: 'Stubs',
@@ -19,6 +26,12 @@ const vars = {
   WEB_ANALYTICS: 'off',
   SETUP_TOKEN: 'an+invented+setup+token+for+the+tests+00001=',
 };
+
+/**
+ * The most JavaScript, in gzip, that a browser may fetch before the signed-in library is shown
+ * and can be used. What other screens fetch afterwards, when it is idle, does not count.
+ */
+const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
 let worker: BuildOutputWorker;
 let files: Map<string, string>;
@@ -29,6 +42,10 @@ let analyticsWorker: BuildOutputWorker;
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'counterfoil-production-'));
   analyticsWorker = await buildForProduction(join(folder, 'analytics'), 'on');
+}, 30_000);
+
+// On its own, because one build can take most of a slow machine's time for a step.
+beforeAll(async () => {
   // Last, so that what is left behind is a build as it is by default.
   worker = await buildForProduction(join(folder, 'plain'), undefined);
   const client = worker.assetsDir ?? '';
@@ -209,9 +226,8 @@ test('the address with a slash at its end leads to the privacy page', async () =
   expect(response.headers.get('Location')).toBe('/privacy');
 });
 
-test('a build refuses any other word for WEB_ANALYTICS', () => {
-  expect(() => build('yes', 'pipe')).toThrow('WEB_ANALYTICS must be');
-  expect(() => build('', 'pipe')).toThrow('WEB_ANALYTICS must be');
+test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
+  expect(() => build(word, 'pipe')).toThrow('WEB_ANALYTICS must be');
 });
 
 describe.for([
@@ -353,6 +369,107 @@ test('sign-in attempts are limited', async () => {
   expect(statuses).toContain(429);
 });
 
+describe('the checks after a release, on the app with the settings that a release gives it', () => {
+  const origin = secrets.PUBLIC_ORIGIN;
+  let released: BuildOutputWorker;
+  let live: BuiltServer;
+  const look = (at: BuiltServer, scripts: readonly string[] = [], webAnalytics?: boolean) =>
+    siteProblems(
+      (url, init) =>
+        at.fetch(url.slice(origin.length), init as object) as unknown as Promise<Response>,
+      origin,
+      scripts,
+      webAnalytics,
+    );
+
+  beforeAll(async () => {
+    // A release always tells the build about analytics, which the other build was not told.
+    const settings = { ...environment, WEB_ANALYTICS: 'on' } as Settings;
+    const config = fillIn(analyticsWorker.config as unknown as WorkerConfig, settings);
+    released = { ...analyticsWorker, config: config as unknown as BuildOutputWorker['config'] };
+    live = await serve(released, { SETUP_TOKEN: secrets.SETUP_TOKEN });
+  }, 30_000);
+  afterAll(() => live.close());
+
+  test('pass, and only for the version that was built', async () => {
+    const scripts = scriptsIn(files.get('index.html') ?? '');
+    expect(scripts.join()).toContain('/assets/');
+
+    expect(await look(live, scripts)).toEqual([]);
+    expect(await look(live, ['/assets/index-2.js'])).toEqual(['/ is still another version']);
+  });
+
+  test('know the policy of the pages with analytics on and off, if they are told which', async () => {
+    const lacking = ['/ lacks Content-Security-Policy'];
+    expect(await look(live, [], true)).toEqual([]);
+    expect(await look(live, [], false)).toEqual(lacking);
+    expect(await look(server, [], false)).toEqual([]);
+    expect(await look(server, [], true)).toEqual(lacking);
+    // As after going back, when either could be right.
+    expect(await look(live)).toEqual([]);
+    expect(await look(server)).toEqual([]);
+  });
+
+  test.for([
+    ['/', "script-src 'self' https://elsewhere.example"],
+    ['/mcp', "script-src 'self' https://static.cloudflareinsights.com"],
+  ] as const)('find a policy at %s that allows %s', async ([path, allowed]) => {
+    const strict = securityHeaders['Content-Security-Policy'];
+    const problems = await siteProblems(
+      async (url, init) => {
+        const answer = await live.fetch(url.slice(origin.length), init as object);
+        const headers = new Headers([...answer.headers]);
+        if (url === `${origin}${path}`) {
+          headers.set('Content-Security-Policy', strict.replace("script-src 'self'", allowed));
+        }
+        return new Response(await answer.text(), { status: answer.status, headers });
+      },
+      origin,
+      [],
+    );
+    expect(problems).toEqual([`${path} lacks Content-Security-Policy`]);
+  });
+
+  test('find an app that has lost its setup token', async () => {
+    const without = await serve(released, {});
+    onTestFinished(() => without.close());
+    expect(await look(without)).toContain('/healthz answers 503 and not 200');
+  });
+
+  test('find a page that has lost its content policy', async () => {
+    const problems = await siteProblems(
+      async (url, init) => {
+        const answer = await live.fetch(url.slice(origin.length), init as object);
+        const headers = new Headers([...answer.headers]);
+        if (url === `${origin}/`) headers.delete('Content-Security-Policy');
+        return new Response(await answer.text(), { status: answer.status, headers });
+      },
+      origin,
+      [],
+    );
+    expect(problems).toEqual(['/ lacks Content-Security-Policy']);
+  });
+
+  test('find a site that answers with something else, or not at all', async () => {
+    const wrong = await siteProblems(async () => new Response('Welcome'), origin, []);
+    expect(wrong).toContain('/mcp answers 200 and not 401');
+    expect(wrong).toContain('/ is not the app');
+    expect(wrong.join()).not.toContain(origin);
+
+    const silent = await siteProblems(() => Promise.reject(new Error(origin)), origin, []);
+    expect(silent).toHaveLength(6);
+    expect(silent[0]).toBe('/healthz does not answer');
+  });
+
+  test('see a database that does not work, and tell a stranger nothing about it', async () => {
+    const database = await live.database();
+    await database.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
+    expect(await look(live)).toEqual(['/api/passkeys answers 500 and not 401']);
+    await database.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
+    expect(await look(live)).toEqual([]);
+  });
+});
+
 describe('in a browser', () => {
   let signInServer: BuiltServer;
   let browser: Browser;
@@ -408,6 +525,32 @@ describe('in a browser', () => {
     );
     // Asking whether anyone is signed in is answered with 401, which Chromium reports as an error.
     expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
+  }, 30_000);
+
+  test('the signed-in library needs no more JavaScript than its budget', async () => {
+    const budgetServer = await serve(worker, vars);
+    onTestFinished(() => budgetServer.close());
+    const { page, addresses } = await openPage(browser, budgetServer, vars.PUBLIC_ORIGIN);
+    await addVirtualAuthenticator(page);
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const library = page.getByRole('heading', { name: 'Your library is empty' });
+    await library.waitFor();
+    const before = addresses.length;
+
+    await page.reload();
+    await library.waitFor();
+
+    const scripts = [...new Set(addresses.slice(before))]
+      .map((address) => new URL(address).pathname.slice(1))
+      .filter((path) => path.endsWith('.js'));
+    const bytes = scripts.reduce((sum, path) => sum + gzipSync(files.get(path) ?? '').length, 0);
+    // All of them were measured, and the app was among them.
+    expect(scripts.filter((path) => !files.has(path))).toEqual([]);
+    expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
+    expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
   }, 30_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
@@ -512,7 +655,7 @@ describe('in a browser', () => {
     await page.getByText('Setup is closed, or the token is not right.').waitFor();
   });
 
-  test('the owner lets an app in from the page, and the app then reaches the library', async () => {
+  test('the owner lets an app in, undoes what it did in Activity, and disconnects it', async () => {
     const appServer = await serve(worker, vars);
     onTestFinished(() => appServer.close());
     const callback = 'http://127.0.0.1:3118/callback';
@@ -583,6 +726,43 @@ describe('in a browser', () => {
       }),
     });
     expect(await reached.text()).toContain('Nothing in the library fits.');
+
+    // The app writes, and the owner undoes that and then ends the connection.
+    const DB = await appServer.database();
+    const connected = await DB.prepare('SELECT id, client_name AS name FROM connected_apps').first<{
+      id: string;
+      name: string;
+    }>();
+    const { add } = createUseCases({
+      ...createD1Storage(DB),
+      newId: createUuidV7({
+        now: Date.now,
+        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      }),
+      now: () => new Date(),
+      hash: sha256,
+      configuredTimeZone: 'UTC',
+    });
+    await add(
+      { kind: 'film', name: 'Invented Lantern', year: 1998, isDifferent: true },
+      { actor: 'assistant', clientId: connected?.id ?? '', clientName: connected?.name ?? '' },
+    );
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/activity`);
+    await page.getByText(/^The app .*Example assistant/).waitFor();
+    await page.getByRole('button', { name: /^Undo this change to .*Invented Lantern/ }).click();
+    await page.getByText('Undone', { exact: true }).waitFor();
+    expect(await DB.prepare('SELECT count(*) AS left FROM titles').first('left')).toBe(0);
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/apps`);
+    await page.getByRole('button', { name: /^Disconnect .*Example assistant/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+    await page.getByText(/is disconnected\.$/).waitFor();
+    const refused = await appServer.fetch('/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(refused.status).toBe(401);
+
     // Nothing listens at the app's address here.
     expect(problems.filter((problem) => !problem.includes('Failed to load'))).toEqual([]);
     expect(JSON.stringify(appServer.getLogs())).not.toMatch(

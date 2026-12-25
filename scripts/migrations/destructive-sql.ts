@@ -14,6 +14,8 @@ export type DestructiveSql = {
   /** The column, in lower case, if that is all that is dropped. */
   column?: string;
   statement: string;
+  /** It is what a new trigger will do when it fires, and not what the migration does itself. */
+  byTrigger?: true;
 };
 
 /** The table named at this position, and the position after it. */
@@ -110,6 +112,8 @@ export function findDestructiveSql(sql: string): DestructiveSql[] {
       .filter((destructive) => destructive !== null);
   return statements.flatMap((statement) => [
     ...destruction([statement]),
-    ...destruction(triggerBody(statement)).filter(({ name }) => !searchTables.includes(name)),
+    ...destruction(triggerBody(statement))
+      .filter(({ name }) => !searchTables.includes(name))
+      .map((found) => ({ ...found, byTrigger: true as const })),
   ]);
 }
