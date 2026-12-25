@@ -18,12 +18,10 @@
     "#client/*": "./src/client/*"
   },
   "scripts": {
-    "dev": "pnpm run \"/^dev:.+/\"",
-    "dev:client": "vite --strictPort",
-    "dev:worker": "mkdir -p dist/client && CI=true wrangler d1 migrations apply DB --local && wrangler dev",
-    "build": "vite build",
+    "cf": "CI=true DO_NOT_TRACK=1 CLOUDFLARE_API_TOKEN=none CLOUDFLARE_API_BASE_URL=http://127.0.0.1:9 cf",
+    "dev": "pnpm cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local && pnpm cf dev --strictPort",
+    "build": "pnpm cf build",
     "check": "pnpm messages && pnpm run --no-bail \"/^check:.+/\"",
-    "check:build": "vite build --logLevel warn",
     "check:lint": "biome check --error-on-warnings",
     "check:migrations": "node scripts/check-migrations.ts",
     "check:test": "vitest run --coverage",
@@ -56,6 +54,7 @@
   "devDependencies": {
     "@babel/core": "7.29.21",
     "@biomejs/biome": "2.6.11",
+    "@cloudflare/build-output-utils": "1.0.5",
     "@cloudflare/vite-plugin": "2.2.2",
     "@cloudflare/workers-types": "5.20261217.1",
     "@inlang/paraglide-js": "3.5.1",
@@ -76,11 +75,11 @@
     "fast-check": "5.0.1",
     "knip": "6.57.0",
     "lefthook": "2.3.3",
+    "miniflare": "5.20261217.1",
     "playwright": "1.66.1",
     "typescript": "7.1.2",
     "vite": "8.4.4",
     "vitest": "5.1.2",
-    "vitest-browser-react": "2.3.0",
-    "wrangler": "4.176.0"
+    "vitest-browser-react": "2.3.0"
   }
 }

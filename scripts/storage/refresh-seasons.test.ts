@@ -247,7 +247,7 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
   expect(asked).toHaveLength(count);
   expect(new Set(asked).size).toBe(count);
   expect(await worker.jobs.listRuns()).toMatchObject([{ done: count, failed: 0 }]);
-  // Six in an hour, as the trigger in wrangler.jsonc has it.
+  // Six in an hour, as the trigger in cloudflare.config.ts has it.
   expect(steps / 6 / 24).toBeLessThan(3);
 
   // A step with nothing to do is one read of one row.

@@ -1,11 +1,11 @@
 import type { Browser, Page } from 'playwright';
-import type { TestHarness } from 'wrangler';
+import type { BuiltServer } from '../built-worker.ts';
 
 /**
  * A browser that finds the built Worker at `origin`, its real and secure address,
  * so that cookies and passkeys behave as they do for an owner. Nothing reaches the network.
  */
-export async function openPage(browser: Browser, server: TestHarness, origin: string) {
+export async function openPage(browser: Browser, server: BuiltServer, origin: string) {
   const page = await (await browser.newContext()).newPage();
   const addresses: string[] = [];
   const problems: string[] = [];
