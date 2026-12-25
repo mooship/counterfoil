@@ -8,3 +8,4 @@ Each record explains one decision that would be costly to reverse, including wha
 - [4. No server-side rendering](0004-no-server-side-rendering.md)
 - [5. React Compiler through Babel](0005-react-compiler-through-babel.md)
 - [6. A service worker written by hand](0006-hand-written-service-worker.md)
+- [7. One queue for changes, in IndexedDB](0007-one-queue-in-indexeddb.md)
