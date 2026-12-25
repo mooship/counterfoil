@@ -30,7 +30,7 @@ export function SettingsScreen() {
   const { failure, isPending, attempt } = useAttempt();
 
   // Fetched when this page is first shown, and the other pages of Settings with it. The steps
-  // to install come along, under the time zone, to keep them out of the first load.
+  // to install, under the time zone, come along to keep them out of the first load.
   const timeZone = useFetched(true, loadTimeZone);
   const timeZoneHeading = useRef<HTMLHeadingElement>(null);
 
@@ -80,7 +80,7 @@ export function SettingsScreen() {
           {m.time_zone_heading()}
         </h2>
         {timeZone.value ? (
-          <timeZone.value onReplaced={() => timeZoneHeading.current?.focus()} />
+          <timeZone.value.TimeZone onReplaced={() => timeZoneHeading.current?.focus()} />
         ) : timeZone.hasFailed ? (
           <div className={styles.answer}>
             <p role="alert">{m.time_zone_failed()}</p>
@@ -98,6 +98,7 @@ export function SettingsScreen() {
           <Waiting />
         )}
       </section>
+      {timeZone.value && <timeZone.value.InstallSteps />}
       <section className={styles.section}>
         <h2 className={styles.heading}>{m.account_heading()}</h2>
         <p>{m.account_description()}</p>

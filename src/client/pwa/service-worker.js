@@ -17,11 +17,13 @@ addEventListener('message', ({ data }) => {
 });
 
 async function install() {
+  // Back at a build whose files are still here, which the worker in use may be answering from.
+  const wasThere = await caches.has(CACHE);
   const cache = await caches.open(CACHE);
   try {
     await Promise.all(PRECACHE.map((path) => keep(cache, path)));
   } catch (error) {
-    await caches.delete(CACHE);
+    if (!wasThere) await caches.delete(CACHE);
     throw error;
   }
 }
@@ -52,6 +54,9 @@ async function activate() {
   const windows = await clients.matchAll({ includeUncontrolled: true });
   if (windows.length > 1) return;
   const old = (await caches.keys()).filter((name) => name.startsWith(PREFIX) && name !== CACHE);
+  // A build behind this one has files of its own here, and will clear up in its turn. Asked
+  // after the names, so that no cache in them can be of a build that has not shown here.
+  if (registration.installing || registration.waiting) return;
   await Promise.all(old.map((name) => caches.delete(name)));
 }
 

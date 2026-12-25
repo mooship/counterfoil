@@ -219,6 +219,13 @@ test('the address with a slash at its end leads to the privacy page', async () =
   expect(response.headers.get('Location')).toBe('/privacy');
 });
 
+test('a build with other headers makes another worker, so that devices take the headers', () => {
+  const versionOf = ({ assetsDir }: BuildOutputWorker) =>
+    /const VERSION = '(\w+)'/.exec(readFileSync(join(assetsDir ?? '', 'sw.js'), 'utf8'))?.[1];
+
+  expect(versionOf(analyticsWorker)).not.toBe(versionOf(worker));
+});
+
 test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
   expect(() => build(word, 'pipe')).toThrow('WEB_ANALYTICS must be');
 });

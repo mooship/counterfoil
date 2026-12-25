@@ -3,7 +3,7 @@
  * run. Called from the tests of the production build, which alone may build. What runs in the page
  * is written as text, as coverage would otherwise count it, with counters that the page lacks.
  */
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import { type Browser, chromium, type Page } from 'playwright';
@@ -13,7 +13,7 @@ import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { addVirtualAuthenticator } from '../sign-in/browser.ts';
 import { createD1Storage } from '../storage/storage-under-test.ts';
-import { serveOnThisComputer } from './behind.ts';
+import { nextBuild, serveOnThisComputer } from './behind.ts';
 
 /** As coming back to the app tells it. */
 const comeBack = "document.dispatchEvent(new Event('visibilitychange'))";
@@ -198,6 +198,53 @@ export function testTheInstalledApp(
       await other.getByRole('heading', { level: 1, name: 'Invented Lantern' }).waitFor();
       await other.close();
     }, 30_000);
+
+    test('once one window is open, a new version leaves only its own files', async () => {
+      await open('/');
+      await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+      server.deployNext();
+      await page.evaluate(comeBack);
+      const reloaded = page.waitForEvent('load');
+      await page.getByRole('button', { name: 'Update', exact: true }).click();
+      await reloaded;
+      await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+
+      await expect.poll(async () => Object.keys(await cached()).length).toBe(1);
+    }, 30_000);
+
+    test('a version whose files cannot all be had is dropped, and the one in use stays', async () => {
+      const before = await cached();
+      const broken = nextBuild(built().assetsDir ?? '');
+      rmSync(globSync(`${broken}/assets/*.woff2`)[0] ?? '');
+      server.deployNext(broken);
+
+      const state = await page.evaluate(`new Promise((resolve) => {
+        navigator.serviceWorker.getRegistration().then((registration) => {
+          registration.addEventListener('updatefound', () => {
+            const next = registration.installing;
+            next.addEventListener('statechange', () => resolve(next.state));
+          });
+          registration.update();
+        });
+      })`);
+
+      expect(state).toBe('redundant');
+      expect(await cached()).toEqual(before);
+    }, 30_000);
+
+    test.for(['/', '/settings'])(
+      '%s opens without a connection, and says that the server cannot be reached',
+      async (path) => {
+        await page.context().setOffline(true);
+
+        const response = await open(path);
+
+        expect(response?.fromServiceWorker()).toBe(true);
+        await page.getByRole('button', { name: 'Try again' }).waitFor();
+        expect(await heading('The server cannot be reached').count()).toBe(1);
+        await page.context().setOffline(false);
+      },
+    );
 
     test('nothing was refused by the content policy, and nothing failed', () => {
       // Asking a server that was not there for a page is reported by Chromium itself.

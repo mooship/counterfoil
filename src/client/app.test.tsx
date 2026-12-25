@@ -632,6 +632,26 @@ test('a screen with a fault offers to reload, and says nothing of the fault', as
   await expect.element(heading(screen, 'Up next')).toHaveFocus();
 });
 
+test('reloading after a fault asks before words typed elsewhere are lost', async () => {
+  serve();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.mocked(reloadPage).mockClear();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  onTestFinished(() => confirm.mockRestore());
+  const tabs = withScreen('/add', Draft).map((tab) =>
+    tab.path === '/up-next' ? { ...tab, Screen: Broken } : tab,
+  );
+  const { screen } = await open('/add', tabs);
+  await screen.getByLabelText('Note').fill('Half a thought');
+  await goTo(screen, 'Up next');
+
+  await screen.getByRole('button', { name: 'Reload the page' }).click();
+
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(reloadPage).not.toHaveBeenCalled();
+});
+
 test('offline, it says so, and that nothing has been loaded yet', async () => {
   serve();
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);

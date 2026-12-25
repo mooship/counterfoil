@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
+import { pagePolicy } from '../../src/api/security-headers.ts';
 import { shellPaths } from '../../src/client/pwa/shell-paths.ts';
 
 /**
@@ -31,6 +32,9 @@ export function serviceWorker(): Plugin {
           .update(JSON.stringify(precache))
           .update(page.source)
           .update(readFileSync('public/theme.js'))
+          // A kept page keeps the headers it came with, so other headers need another worker.
+          .update(readFileSync('public/_headers'))
+          .update(pagePolicy(process.env['WEB_ANALYTICS'] === 'on'))
           .update(worker)
           .update(String(shellPaths))
           .digest('hex')

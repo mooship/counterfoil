@@ -31,6 +31,8 @@ function workerAddress(): string {
   return policy.createScriptURL(WORKER) as string;
 }
 
+let watching: MutationObserver | undefined;
+
 /** `onAccept` loads the new version, which is only ever done when the owner asks. */
 function showUpdate(onAccept: () => void) {
   const notice = document.createElement('div');
@@ -43,7 +45,17 @@ function showUpdate(onAccept: () => void) {
   update.textContent = m.update_action();
   update.addEventListener('click', onAccept);
   notice.append(words, update);
-  document.getElementById(SLOT)?.replaceChildren(notice);
+
+  // The frame is drawn anew after signing in, so the offer is kept and put in whenever there is
+  // an empty place for it. Not behind a sheet, where it would not be announced.
+  function fill() {
+    const slot = document.getElementById(SLOT);
+    if (slot && !slot.firstChild && !document.querySelector('[role="dialog"]')) slot.append(notice);
+  }
+  watching?.disconnect();
+  watching = new MutationObserver(fill);
+  watching.observe(document.body, { childList: true, subtree: true });
+  fill();
 }
 
 /** Registers the worker, and says when a new version of the app waits to be let in. */
@@ -51,6 +63,7 @@ export async function register(
   container: ServiceWorkerContainer = navigator.serviceWorker,
   reload: () => void = () => location.reload(),
 ): Promise<void> {
+  watching?.disconnect();
   // Without one the app works, and needs a connection to open.
   const registration = await container.register(workerAddress()).catch(() => null);
   if (!registration) return;
@@ -69,10 +82,11 @@ export async function register(
     if (registration?.active && registration.waiting) showUpdate(accept);
   }
 
+  // One may be on its way already, and then 'updatefound' has been and gone.
+  const watch = () => registration.installing?.addEventListener('statechange', offer);
   offer();
-  registration.addEventListener('updatefound', () => {
-    registration.installing?.addEventListener('statechange', offer);
-  });
+  watch();
+  registration.addEventListener('updatefound', watch);
   // An installed app is resumed far more often than it is opened anew, and only that looks.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') registration.update().catch(() => {});

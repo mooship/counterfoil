@@ -26,7 +26,7 @@ const types: Record<string, string> = {
  * The files of a build that follows this one: every built file under another name, and those of
  * this one gone, as after a deployment.
  */
-function nextBuild(assetsDir: string): string {
+export function nextBuild(assetsDir: string): string {
   const next = mkdtempSync(join(tmpdir(), 'next-build-'));
   cpSync(assetsDir, next, { recursive: true });
   const built = globSync(`${next}/assets/*`).map((file) => basename(file));

@@ -78,7 +78,9 @@ beforeEach(async () => {
   await page.viewport(430, 932);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Drops the offer of the test before, which would otherwise be put into the next app.
+  await register(fakeContainer().as);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   for (const field of document.querySelectorAll('body > input, body > textarea')) field.remove();
@@ -141,6 +143,45 @@ test('says when a version arrives while the app is open', async () => {
   await register(worker.as);
 
   worker.arrive();
+
+  await expect.element(notice()).toBeVisible();
+});
+
+test('says when a version that was already on its way has arrived', async () => {
+  await openApp();
+  const worker = fakeContainer();
+  const next = fakeWorker();
+  worker.registration.installing = next;
+  await register(worker.as);
+
+  next.state = 'installed';
+  worker.registration.installing = null;
+  worker.registration.waiting = next;
+  next.dispatchEvent(new Event('statechange'));
+
+  await expect.element(notice()).toBeVisible();
+});
+
+test('still says so after signing out and in, which draws the frame anew', async () => {
+  const first = await openApp();
+  await register(fakeContainer({ waiting: true }).as);
+  await expect.element(notice()).toBeVisible();
+
+  await first.unmount();
+  await expect.element(notice()).not.toBeInTheDocument();
+  await openApp();
+
+  await expect.element(notice()).toBeVisible();
+});
+
+test('waits for a sheet to close, behind which it would not be announced', async () => {
+  await openApp();
+  const sheet = document.body.appendChild(document.createElement('div'));
+  sheet.setAttribute('role', 'dialog');
+  await register(fakeContainer({ waiting: true }).as);
+  await expect.element(notice()).not.toBeInTheDocument();
+
+  sheet.remove();
 
   await expect.element(notice()).toBeVisible();
 });

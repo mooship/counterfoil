@@ -22,6 +22,7 @@ import { ListTabContext, PageFrameContext, ShownPathContext } from './page-conte
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
 import type { Tab } from './tabs.ts';
+import { mayReload } from './use-fetched.ts';
 import { useHasPanes } from './use-is-wide.ts';
 import { whenIdle } from './when-idle.ts';
 
@@ -311,13 +312,12 @@ function Fault() {
     <Problem
       message={wasOffline ? m.online_again() : m.problem_screen()}
       action={m.reload()}
-      onAction={reloadPage}
+      onAction={() => {
+        if (mayReload()) reloadPage();
+      }}
     />
   );
 }
-
-/** In milliseconds. */
-const BEFORE_THE_WORKER = 3000;
 
 /** Only a build has a worker. Outside the component, as the compiler takes no `import()` there. */
 function startWorker() {
@@ -333,10 +333,9 @@ function FetchAhead({ tabs }: { tabs: readonly Tab[] }) {
   useEffect(
     () =>
       whenIdle(() => {
-        // A failure here is met, and said, when the tab is opened.
-        for (const tab of tabs) tab.load?.().catch(() => {});
-        // Installing fetches the whole app, so it waits until what is drawn has had its turn.
-        setTimeout(startWorker, BEFORE_THE_WORKER);
+        // Installing fetches the whole app, so it waits until the tabs' files have settled and
+        // the browser is idle again. A failure here is met, and said, when the tab is opened.
+        Promise.allSettled(tabs.map((tab) => tab.load?.())).then(() => whenIdle(startWorker));
       }),
     [tabs],
   );

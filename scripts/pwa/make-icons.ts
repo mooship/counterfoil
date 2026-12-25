@@ -13,10 +13,10 @@ const background = '#14211D';
  * of two fifths of its width, which a smaller drawing stays inside.
  */
 const icons = [
-  { file: 'icons/icon-192.png', size: 192, width: 0.86 },
-  { file: 'icons/icon-512.png', size: 512, width: 0.86 },
+  { file: 'icons/icon-192.png', size: 192, width: 0.78 },
+  { file: 'icons/icon-512.png', size: 512, width: 0.78 },
   { file: 'icons/maskable-512.png', size: 512, width: 0.7 },
-  { file: 'apple-touch-icon.png', size: 180, width: 0.86 },
+  { file: 'apple-touch-icon.png', size: 180, width: 0.78 },
 ];
 
 const drawing = `data:image/svg+xml,${encodeURIComponent(readFileSync('public/icon.svg', 'utf8'))}`;
