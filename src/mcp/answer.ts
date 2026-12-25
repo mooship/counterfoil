@@ -56,6 +56,7 @@ export function createMcp(ports: McpPorts) {
     const response = await handler.fetch(request, body === undefined ? {} : { parsedBody: body });
     // For an app of 2025 the SDK answers with a stream before the tool is done. The log line is
     // written once there is an answer, so it is read to its end first. It holds one message.
+    // With `listChanged` on, a stream would stay open, and this would wait for ever.
     const text = await response.text();
     if (FAULT.test(text)) note('internal');
     const { status, headers } = response;

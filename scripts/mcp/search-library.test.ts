@@ -247,7 +247,7 @@ test('words found only in a reaction to a viewing are not passed off as unwritte
 
   const { tools: listed } = await client.listTools();
   const tool = listed.find(({ name }) => name === 'search_library');
-  expect(tool?.description).toContain('null there does not cover its viewings');
+  expect(tool?.description).toContain('says nothing of its viewings or seasons');
   expect(JSON.stringify(tool?.outputSchema)).toContain('Null does not mean that nothing was said');
 });
 
