@@ -43,6 +43,8 @@ const pairings: [foreground: Color, background: Color, least: number][] = [
   ),
   ...backgrounds.map((background): [Color, Color, number] => ['line', background, 3.4]),
   ...categories.map((category): [Color, Color, number] => ['onCategory', category, 7.7]),
+  // Inverted, for the current tab.
+  ['bg', 'ink', 5.7],
   ['onAccent', 'accent', 5.7],
   ['onDanger', 'danger', 5.7],
 ];

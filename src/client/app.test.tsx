@@ -889,23 +889,37 @@ test('forward, like back, returns to the place that was left', async () => {
   await expect.poll(() => window.scrollY).toBe(400);
 });
 
-test('the current tab is marked all round, so that two rows cannot mislead', async () => {
-  serve();
-  const { screen } = await open('/settings');
-  await expect.element(heading(screen, 'Settings')).toBeVisible();
+test.for(['light', 'dark'] as const)(
+  'the current tab is filled with ink in the %s theme, and keyboard focus rings it clear of the fill',
+  async (theme) => {
+    serve();
+    const { screen } = await open('/up-next');
+    await expect.element(heading(screen, 'Up next')).toBeVisible();
+    document.documentElement.dataset['theme'] = theme;
 
-  const look = (name: string) => getComputedStyle(tabLink(screen, name).element());
-  const current = look('Settings');
+    const look = (name: string) => getComputedStyle(tabLink(screen, name).element());
+    const current = look('Up next');
+    const body = getComputedStyle(document.body);
 
-  expect(current.backgroundColor).not.toBe(look('Up next').backgroundColor);
-  expect(current.borderBottomColor).toBe(current.borderTopColor);
-  expect(current.borderLeftColor).toBe(current.borderTopColor);
-  expect(current.borderTopColor).not.toBe(look('Up next').borderTopColor);
-  // Clear of the edges of the screen.
-  const { left, right } = tabLink(screen, 'Settings').element().getBoundingClientRect();
-  expect(left).toBeGreaterThan(0);
-  expect(right).toBeLessThan(window.innerWidth);
-});
+    expect(current.backgroundColor).toBe(body.color);
+    expect(current.color).toBe(body.backgroundColor);
+    expect(current.borderTopColor).toBe(look('Add').borderTopColor);
+    expect(current.outlineStyle).toBe('none');
+
+    (tabLink(screen, 'Stubs').element() as HTMLElement).focus();
+    await userEvent.tab();
+    await expect.element(tabLink(screen, 'Up next')).toHaveFocus();
+
+    // The fill stops short of the ring, so the two never run together.
+    expect(current.outlineStyle).toBe('solid');
+    expect(current.outlineColor).not.toBe(current.backgroundColor);
+    expect(current.backgroundClip).toBe('padding-box');
+    expect(Number.parseFloat(current.borderTopWidth)).toBeGreaterThan(
+      Number.parseFloat(current.outlineWidth),
+    );
+    expect(Number.parseFloat(current.outlineOffset)).toBe(-Number.parseFloat(current.outlineWidth));
+  },
+);
 
 test('no part of a stub lies over the bar as the library scrolls under it', async () => {
   await page.viewport(430, 800);

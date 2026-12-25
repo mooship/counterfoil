@@ -33,6 +33,7 @@ Name a token for its role. The test: could a completely different theme fill in 
 Only these pairings are allowed, and `contrast.test.ts` measures each one in every theme:
 
 - `ink`, `muted`, `accent` or `danger` on `bg` or `surface`
+- `bg` on `ink`, for the current tab
 - `onAccent` on `accent`, `onDanger` on `danger`, `onCategory` on any category
 - `line` on `bg` or `surface`, for borders and never for text
 
@@ -68,7 +69,7 @@ Headings stop growing at `size.masthead`, and those on a ticket at `size.headlin
 
 Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`.
 
-- The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is marked all round. Content stops growing at `size.content`.
+- The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is filled with `ink` and lettered in `bg`, so that it cannot be taken for the focus ring, which is drawn clear of the fill. Content stops growing at `size.content`.
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
 - A sheet opened with `useSheet` is closed by the browser's Back.

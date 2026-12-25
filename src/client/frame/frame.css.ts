@@ -4,6 +4,9 @@ import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, motion, radius, size, space, text } = tokens;
 
+/** Around a tab's fill: room for the focus ring, and a gap between the two. */
+const tabEdge = `calc(${size.focus} + ${space.xxs})`;
+
 export const frame = style({
   display: 'flex',
   flexDirection: 'column',
@@ -60,12 +63,10 @@ export const tabs = style({
   display: 'grid',
   // Four in a row, or two rows of two where large text leaves no room for that.
   gridTemplateColumns: `repeat(auto-fit, minmax(${size.tab}, 1fr))`,
-  gap: space.xxs,
   margin: 0,
-  // Keeps the mark of the current tab clear of the edges of the screen.
-  padding: space.xxs,
+  padding: 0,
   listStyle: 'none',
-  '@media': { [media.wide]: { gridTemplateColumns: 'minmax(0, 1fr)', padding: 0 } },
+  '@media': { [media.wide]: { gridTemplateColumns: 'minmax(0, 1fr)' } },
 });
 
 export const tab = style({
@@ -75,9 +76,9 @@ export const tab = style({
   height: '100%',
   minHeight: `calc(${size.target} + ${space.xs})`,
   paddingInline: space.xxs,
-  // Holds the room for the mark of the current tab, so that nothing moves.
-  border: `${size.border} solid transparent`,
-  borderRadius: radius.control,
+  border: `${tabEdge} solid transparent`,
+  borderRadius: `calc(${radius.control} + ${tabEdge})`,
+  backgroundClip: 'padding-box',
   color: color.muted,
   fontSize: text.sm,
   fontWeight: font.weightStrong,
@@ -86,12 +87,8 @@ export const tab = style({
   overflowWrap: 'anywhere',
   touchAction: 'manipulation',
   selectors: {
-    // All round, or with two rows a line would seem to belong to the tab above or below.
-    '&[aria-current="page"]': {
-      color: color.ink,
-      backgroundColor: color.bg,
-      borderColor: color.accent,
-    },
+    // Filled, which no focus ring looks like, and unmistakable in one row or two.
+    '&[aria-current="page"]': { color: color.bg, backgroundColor: color.ink },
     '&:focus-visible': { outlineOffset: `calc(-1 * ${size.focus})` },
   },
   '@media': {
@@ -99,13 +96,13 @@ export const tab = style({
       justifyContent: 'flex-start',
       minHeight: size.target,
       paddingInline: space.sm,
-      border: 'none',
       fontSize: text.md,
       textAlign: 'start',
-      selectors: { '&[aria-current="page"]': { backgroundColor: color.bg } },
     },
     // Backgrounds and colours are the system's there, and only a line shows which.
     [media.forcedColors]: {
+      // A clear border is drawn there, and would box every tab heavily.
+      borderWidth: 0,
       selectors: { '&[aria-current="page"]': { textDecoration: 'underline' } },
     },
   },
