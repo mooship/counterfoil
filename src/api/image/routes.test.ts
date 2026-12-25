@@ -15,6 +15,8 @@ async function setUp(stored: Parameters<typeof createInMemoryImages>[0] = { [add
   const api = createApi({
     instance: {
       instanceName: 'Stubs',
+      contactUrl: 'https://stubs.example/contact',
+      webAnalytics: false,
       publicOrigin: 'https://stubs.example',
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
       ports: {
