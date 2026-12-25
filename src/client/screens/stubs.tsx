@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query';
-import { useDeferredValue, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { Button } from '../components/button.tsx';
@@ -9,6 +9,8 @@ import { BlankStub } from '../components/stub.tsx';
 import { TextField } from '../components/text-field.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
+import { useFetched } from '../frame/use-fetched.ts';
+import { useSettled } from '../frame/use-settled.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
@@ -19,16 +21,12 @@ import { keepLayout, type ListLayout, readLayout } from './list-layout.ts';
 import { loadFilterSheet } from './load-filter-sheet.ts';
 import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
-import type { FilterSheet } from './stub-filters.tsx';
 import { StubList } from './stub-list.tsx';
 import * as styles from './stubs.css.ts';
-import { useSettled } from './use-settled.ts';
 
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;
 const SAY_AFTER = 800;
-/** How long the filters may take to come before that is said. */
-const SLOW_AFTER = 500;
 
 const itemsOf = (data: { pages: { items: ListedStub[] }[] } | undefined): ListedStub[] => [
   // A page can repeat a stub of the one before, if the library changed between them.
@@ -55,42 +53,7 @@ function usePrepared(data: Parameters<typeof itemsOf>[0]) {
   useEffect(() => prepareStubs(itemsOf(data)), [data]);
 }
 
-/**
- * The sheet and its controls are not fetched until Filters is about to be used, so that they
- * do not weigh on showing the library. A failure is kept here, or it would take the screen.
- */
-function useFilterSheet(isOpen: boolean) {
-  const [loaded, setLoaded] = useState<{ Sheet: typeof FilterSheet }>();
-  const [hasFailed, setHasFailed] = useState(false);
-
-  function load() {
-    setHasFailed(false);
-    loadFilterSheet().then(
-      (module) => setLoaded({ Sheet: module.FilterSheet }),
-      () => setHasFailed(true),
-    );
-  }
-
-  // Asked for by the history too, which no press of the button goes with.
-  const isWanted = isOpen && !loaded;
-  const loadWanted = useEffectEvent(load);
-  useEffect(() => {
-    if (isWanted) loadWanted();
-  }, [isWanted]);
-
-  const waiting = isWanted && !hasFailed ? 'waiting' : '';
-  const isSlow = useSettled(waiting, SLOW_AFTER) === 'waiting' && waiting === 'waiting';
-
-  return {
-    Sheet: loaded?.Sheet,
-    /** Ahead of a press: on a pointer over the button, or focus on it. */
-    prepare: () => {
-      if (!loaded) load();
-    },
-    isSlow,
-    hasFailed: isWanted && hasFailed,
-  };
-}
+const loadSheet = async () => (await loadFilterSheet()).FilterSheet;
 
 /**
  * What fits: at once from what is on the device, and then from the server, whose answer is
@@ -186,7 +149,8 @@ export function StubsScreen() {
   const said = useSettled(found.isSettled ? countText : '', SAY_AFTER);
   const chips = chipsOf(filters, setFilters);
 
-  const filterSheet = useFilterSheet(sheet.open);
+  // Fetched only when Filters is about to be used, so that it does not weigh on the library.
+  const filterSheet = useFetched(sheet.open, loadSheet);
 
   function choose(chosen: ListLayout) {
     keepLayout(chosen);
@@ -341,8 +305,8 @@ export function StubsScreen() {
         hasFailed={paging?.isFetchNextPageError ?? false}
         onLoad={() => paging?.fetchNextPage({ cancelRefetch: false })}
       />
-      {filterSheet.Sheet && (
-        <filterSheet.Sheet
+      {filterSheet.value && (
+        <filterSheet.value
           {...sheet}
           filters={filters}
           onChange={setFilters}

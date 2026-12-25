@@ -204,6 +204,7 @@
   "filters_nothing": "Nothing fits these filters.",
   "filters_back": "Back to the list",
   "filters_failed": "The filters did not load.",
+  "sign_in_failed": "The sign-in page did not load.",
   "filters_show_count": [
     {
       "declarations": [

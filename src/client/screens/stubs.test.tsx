@@ -759,6 +759,9 @@ test('a highest rating chosen first is raised by a lowest rating above it', asyn
   await expect.element(rating('Highest')).toHaveValue('7');
 });
 
+/** Time for React to draw, and to run the effects of what it drew. */
+const frame = () => new Promise((done) => requestAnimationFrame(done));
+
 test('nothing is asked until typing pauses, and what is shown is for what is typed now', async () => {
   const { searches } = serve();
   const { screen } = await open();
@@ -776,6 +779,9 @@ test('nothing is asked until typing pauses, and what is shown is for what is typ
   // The answer for the old words is still the only one there is, and is not shown for the new.
   await expect.poll(names).toEqual(['Silt']);
   vi.advanceTimersByTime(299);
+  // Or a request made too soon would not have been sent yet when it is counted.
+  await frame();
+  await frame();
   expect(asked(searches)).toHaveLength(1);
   vi.advanceTimersByTime(1);
   await expect.poll(() => asked(searches)).toHaveLength(2);
