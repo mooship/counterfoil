@@ -11,6 +11,7 @@ import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
 import { BlankStub, Stub } from '../components/stub.tsx';
 import { StubRow } from '../components/stub-row.tsx';
+import { TextArea } from '../components/text-area.tsx';
 import { TextField } from '../components/text-field.tsx';
 import * as styles from './gallery.css.ts';
 
@@ -60,6 +61,7 @@ export function Gallery() {
   const [chosen, setChosen] = useState(['watched']);
   const [layout, setLayout] = useState('list');
   const [genre, setGenre] = useState('');
+  const [reaction, setReaction] = useState('');
   const [chips, setChips] = useState(['Watched', 'Genre: Drama', 'Rated 7 or more']);
 
   return (
@@ -223,6 +225,19 @@ export function Gallery() {
           value={chosen}
           onValueChange={setChosen}
         />
+        <TextArea
+          label="What you thought"
+          name="reaction"
+          value={reaction}
+          onValueChange={setReaction}
+        />
+        <TextArea
+          label="Something long"
+          name="long"
+          value={`A long unbroken word: ${'lighthouse'.repeat(12)}`}
+          onValueChange={() => {}}
+        />
+        <TextField label="Date watched" name="watched" type="date" value="2026-03-01" />
         <SelectField
           label="Genre"
           name="genre"

@@ -3,6 +3,7 @@ import { addFromCatalogues } from '#application/add-from-catalogues.ts';
 import { addTitle } from '#application/add-title.ts';
 import type { Sender } from '#application/answer-request.ts';
 import { deleteViewing } from '#application/delete-viewing.ts';
+import { editViewing } from '#application/edit-viewing.ts';
 import { findInCatalogues } from '#application/find-in-catalogues.ts';
 import { type CataloguePorts, linkTitle } from '#application/link-title.ts';
 import { listChanges } from '#application/list-changes.ts';
@@ -23,6 +24,7 @@ import {
   linkTitleSchema,
 } from '#domain/catalogue.ts';
 import { deleteViewingSchema } from '#domain/delete-viewing.ts';
+import { editViewingSchema } from '#domain/edit-viewing.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
 import { cursorText, pageInAddressSchema } from '#domain/page.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
@@ -103,6 +105,10 @@ export function libraryRoutes(ports: LibraryPorts) {
     .post('/viewings', requestKey, body(logViewingsSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'));
       return answerItems(context, await logViewings(ports, context.req.valid('json'), sender));
+    })
+    .patch('/viewings', requestKey, body(editViewingSchema), async (context) => {
+      const sender = ownerWith(context.req.valid('header'));
+      return answerItem(context, await editViewing(ports, context.req.valid('json'), sender));
     })
     .delete('/viewings', requestKey, body(deleteViewingSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'));

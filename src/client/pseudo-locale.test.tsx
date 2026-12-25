@@ -297,8 +297,8 @@ test('longer words fit a small phone when something is wrong', async () => {
   await unreachable.unmount();
 
   await render(
-    <Sheet open onOpenChange={() => {}} title={m.add_title()} closeLabel={m.try_again()}>
-      <p>{m.add_empty()}</p>
+    <Sheet open onOpenChange={() => {}} title={m.add_heading()} closeLabel={m.try_again()}>
+      <p>{m.add_intro()}</p>
     </Sheet>,
   );
   await fits();

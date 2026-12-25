@@ -13,8 +13,8 @@ type StubRowProps = {
   headingLevel: 1 | 2 | 3;
   /** Makes all of the row a link, as it does a whole stub. */
   link?: (cover: { className: string; 'aria-labelledby': string }) => ReactNode;
-  /** Keeps the name above the rest, where a row is wide but has only a part of the screen. */
-  stacked?: boolean;
+  /** Keeps to two lines, where columns would be too narrow for their words. */
+  isNarrow?: boolean;
   /** For what is described by the name, such as a button that each row repeats. */
   nameId?: string;
 };
@@ -28,7 +28,7 @@ export function StubRow({
   colour,
   headingLevel,
   link,
-  stacked = false,
+  isNarrow = false,
   nameId: givenId,
 }: StubRowProps) {
   const Heading = `h${headingLevel}` as const;
@@ -39,7 +39,7 @@ export function StubRow({
     <article className={styles.row}>
       <span className={`${styles.edge} ${stubStyles.stock({ colour })}`} aria-hidden="true" />
       <div className={styles.face}>
-        <div className={stacked ? styles.words : `${styles.words} ${styles.columns}`}>
+        <div className={isNarrow ? styles.words : `${styles.words} ${styles.columns}`}>
           <Heading id={link || givenId ? nameId : undefined} className={styles.name}>
             {name}
           </Heading>

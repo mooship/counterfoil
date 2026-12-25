@@ -127,6 +127,9 @@ test('goes by itself, but not while it holds the focus or the pointer', async ()
   const later = () => vi.advanceTimersByTimeAsync(SHOWN_FOR);
 
   await change.click();
+  // Not with `expect.element`, which moves a faked clock on at each try.
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  while (!screen.getByRole('button', { name: 'Undo' }).query()) await frame();
   await userEvent.hover(message);
   await later();
   await expect.element(message).toBeInTheDocument();
@@ -152,4 +155,19 @@ test('can be closed, and comes again for the next change', async () => {
 
   await change.click();
   await expect.element(screen.getByText('Viewing logged.')).toBeVisible();
+});
+
+test('one status is in the page from the start, and its words change', async () => {
+  serve();
+  const screen = await open();
+  await expect.element(screen.getByRole('button', { name: 'Change something' })).toBeVisible();
+  const status = document.querySelector('[data-saved]');
+  expect(status?.getAttribute('role')).toBe('status');
+
+  await screen.getByRole('button', { name: 'Change something' }).click();
+
+  await expect.poll(() => status?.textContent).toBe('Viewing logged.');
+  await screen.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => status?.textContent).toBe('Undone');
+  expect(status?.isConnected).toBe(true);
 });
