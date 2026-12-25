@@ -157,6 +157,9 @@ export const row = style({
 
 export const rowWords = style({ display: 'grid', flex: '1 1 0', minWidth: 0 });
 
+/** Narrow enough for a rating and a button beside it, and no narrower. */
+export const viewingWords = style([rowWords, { flexBasis: `calc(${size.tab} * 2)` }]);
+
 export const strong = style({
   fontWeight: font.weightStrong,
   fontVariantNumeric: 'tabular-nums',
@@ -217,4 +220,5 @@ export const missingHeading = style({
   lineHeight: font.leadingDisplay,
 });
 
-export const correct = style({ flexBasis: '100%', display: 'flex', justifyContent: 'flex-end' });
+/** At the end of the viewing's own line, or on the next where that is too narrow. */
+export const correct = style({ marginInlineStart: 'auto' });

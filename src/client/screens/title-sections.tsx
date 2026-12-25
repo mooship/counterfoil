@@ -108,7 +108,7 @@ export function Viewings({
         <ul className={styles.rows}>
           {newestFirst(viewings).map((viewing) => (
             <li key={viewing.id} className={styles.row}>
-              <div className={styles.rowWords}>
+              <div className={styles.viewingWords}>
                 <p className={styles.strong}>
                   {viewing.datePrecision === 'unknown' ? (
                     m.date_unknown()
@@ -134,7 +134,6 @@ export function Viewings({
                 )}
               </div>
               {viewing.rating !== null && <Score rating={viewing.rating} />}
-              {viewing.reaction && <p className={styles.said}>{viewing.reaction}</p>}
               <div className={styles.correct}>
                 <Button kind="quiet" onClick={() => onEdit(viewing.id)}>
                   <span aria-hidden="true">{m.edit_viewing()}</span>
@@ -147,6 +146,7 @@ export function Viewings({
                   </span>
                 </Button>
               </div>
+              {viewing.reaction && <p className={styles.said}>{viewing.reaction}</p>}
             </li>
           ))}
         </ul>
