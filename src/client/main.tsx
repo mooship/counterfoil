@@ -12,23 +12,21 @@ const root = createRoot(container);
 const show = (page: ReactNode) => root.render(<StrictMode>{page}</StrictMode>);
 document.documentElement.lang = languageTag();
 
+// Nothing here is awaited at the top. A file fetched from one that is still waiting for it cannot
+// import from it, so all that they share would be sent as dozens of small files, which together
+// are some 10 kB more.
 if (import.meta.env.DEV && location.pathname === '/design') {
-  const { Gallery } = await import('./design/gallery.tsx');
-  show(<Gallery />);
+  import('./design/gallery.tsx').then(({ Gallery }) => show(<Gallery />));
 } else {
   const query = location.search.slice(1);
   const consent = readConsent(document, query);
   if (consent) {
-    const { ConsentPage } = await import('./connect/consent-page.tsx');
-    // Going back can bring this page as it was left, waiting for the browser to leave.
-    addEventListener('pageshow', (event) => event.persisted && location.reload());
-    show(<ConsentPage consent={consent} query={query} reload={() => location.reload()} />);
+    import('./connect/consent-page.tsx').then(({ ConsentPage }) => {
+      // Going back can bring this page as it was left, waiting for the browser to leave.
+      addEventListener('pageshow', (event) => event.persisted && location.reload());
+      show(<ConsentPage consent={consent} query={query} reload={() => location.reload()} />);
+    });
   } else {
-    const [{ App }, { createAppRouter }, { createQueryClient }] = await Promise.all([
-      import('./app.tsx'),
-      import('./frame/routes.tsx'),
-      import('./server/queries.ts'),
-    ]);
-    show(<App router={createAppRouter()} queryClient={createQueryClient()} />);
+    import('./signed-in-app.tsx').then(({ signedInApp }) => show(signedInApp()));
   }
 }
