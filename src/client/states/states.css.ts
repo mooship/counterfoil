@@ -27,11 +27,15 @@ export const words = style({ display: 'grid', gap: space.xs });
 
 export const heading = style({ fontSize: text.lg, fontWeight: font.weightStrong });
 
-/** Kept in the page when there is nothing to say, so that what comes into it is announced. */
-export const offline = style({
+const stuck = {
   position: 'sticky',
   top: `max(${space.xs}, env(safe-area-inset-top))`,
   zIndex: 1,
+} as const;
+
+/** Kept in the page when there is nothing to say, so that what comes into it is announced. */
+export const offline = style({
+  ...stuck,
   selectors: { '&:empty': { position: 'absolute' } },
 });
 
@@ -51,7 +55,14 @@ export const notice = style({
   borderColor: color.line,
 });
 
+/** Takes no room until there is something to say. */
+export const unsaid = style({ position: 'absolute' });
+
 export const stale = style({
+  ...stuck,
+  borderWidth: size.border,
+  borderStyle: 'solid',
+  borderColor: color.line,
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',

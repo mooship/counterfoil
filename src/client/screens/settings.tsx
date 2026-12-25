@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { Choice } from '../components/choice.tsx';
 import { m } from '../paraglide/messages.js';
-import { sessionQuery } from '../server/queries.ts';
+import { leaveSession } from '../server/queries.ts';
+import { announceSignOut } from '../server/sign-out-channel.ts';
 import { signOut } from '../sign-in/requests.ts';
 import { useAttempt } from '../sign-in/use-attempt.ts';
 import { chooseTheme, readTheme, type ThemeChoice, themeChoices } from '../theme/theme.ts';
@@ -24,9 +25,8 @@ export function SettingsScreen() {
   function leave() {
     attempt(async () => {
       await signOut();
-      client.setQueryData(sessionQuery.queryKey, 'out');
-      // Nothing of the library stays behind.
-      client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'session' });
+      leaveSession(client);
+      announceSignOut();
     });
   }
 

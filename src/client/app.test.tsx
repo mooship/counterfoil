@@ -1,4 +1,4 @@
-import { onlineManager, useQuery } from '@tanstack/react-query';
+import { onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { useEffect, useState } from 'react';
@@ -12,7 +12,7 @@ import { createAppRouter } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
 import { useSheet } from './frame/use-sheet.ts';
 import { api, ask } from './server/api.ts';
-import { createQueryClient } from './server/queries.ts';
+import { createQueryClient, LoadFailure } from './server/queries.ts';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -43,6 +43,8 @@ type Server = {
   session?: boolean;
   items?: ReturnType<typeof listed>[];
   next?: string | null;
+  /** In place of the answer about the session. */
+  sessions?: (() => Response | Promise<Response>) | undefined;
   /** In place of the library's answer. */
   library?: (() => Response | Promise<Response>) | undefined;
 };
@@ -51,7 +53,9 @@ type Server = {
 function serve(server: Server = {}) {
   const state = { session: true, items: [], next: null, ...server };
   const fetch = vi.fn(async (path: string, _init?: RequestInit) => {
-    if (path === '/api/sessions') return state.session ? Response.json({}) : signedOut();
+    if (path === '/api/sessions') {
+      return state.sessions?.() ?? (state.session ? Response.json({}) : signedOut());
+    }
     if (path === '/api/auth/sign-in/options') {
       return Response.json({ options: { challenge: 'AAAA' } });
     }
@@ -228,6 +232,8 @@ test('a library that was refused is asked for again after signing in', async () 
     return signedOut();
   };
   const { screen } = await open('/');
+  // A person takes a while to sign in, and the refusal has been drawn behind by then.
+  await expect.element(screen.getByText('This did not load')).toBeInTheDocument();
 
   await screen.getByRole('button', { name: 'Sign in' }).click();
 
@@ -321,7 +327,10 @@ test('a screen that fails says why, keeps the tabs, and tries again', async () =
   state.library = () =>
     Response.json({ error: { code: 'internal', message: 'It broke.' } }, { status: 500 });
   const { screen } = await open('/');
-  await expect.element(screen.getByRole('alert').getByText('It broke.')).toBeVisible();
+  // In the words of this app, which can be translated, and not the server's.
+  await expect
+    .element(screen.getByRole('alert').getByText('Something went wrong on the server.'))
+    .toBeVisible();
   await goTo(screen, 'Settings');
   await expect.element(heading(screen, 'Settings')).toHaveFocus();
   await goTo(screen, 'Stubs');
@@ -330,6 +339,139 @@ test('a screen that fails says why, keeps the tabs, and tries again', async () =
   await screen.getByRole('button', { name: 'Try again' }).click();
 
   await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
+  // The button that had focus is gone.
+  await expect.element(heading(screen, 'Stubs')).toHaveFocus();
+});
+
+test('a refusal that this app does not know is given in the words of the server', async () => {
+  serve({
+    library: () =>
+      Response.json({ error: { code: 'brand_new', message: 'A new reason.' } }, { status: 400 }),
+  });
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByRole('alert').getByText('A new reason.')).toBeVisible();
+});
+
+function Other() {
+  const { data } = useSuspenseQuery({
+    queryKey: ['other'],
+    queryFn: async (): Promise<string> => {
+      throw new LoadFailure('No.');
+    },
+  });
+  return <p>{data}</p>;
+}
+
+test('trying again keeps what another tab has loaded, though it could not be refreshed', async () => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  const { screen, queryClient } = await open('/', withScreen('/add', Other));
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  state.library = () => Promise.reject(new TypeError('Failed to fetch'));
+  await queryClient.refetchQueries({ queryKey: ['stubs'] });
+  await goTo(screen, 'Add');
+  await expect.element(heading(screen, 'Add')).toHaveFocus();
+
+  await screen.getByRole('button', { name: 'Try again' }).click();
+
+  expect(queryClient.getQueryData(['stubs'])).toBeDefined();
+});
+
+test('with no network from the start, says that it is offline', async () => {
+  serve({ sessions: () => Response.json({}) });
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByText(/What you see may be out of date/)).toBeVisible();
+});
+
+test.for([
+  ['answers that it cannot', () => new Response('<p>Down</p>', { status: 503 })],
+  ['does not answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+] as const)('a server that %s is not the same as being signed out', async ([, sessions]) => {
+  const { state } = serve({ sessions, items: [listed(1, 'Silt')] });
+  const { screen } = await open('/');
+
+  await expect
+    .element(screen.getByRole('heading', { name: 'The server cannot be reached' }))
+    .toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign in' }).elements()).toEqual([]);
+  state.sessions = undefined;
+  await screen.getByRole('button', { name: 'Try again' }).click();
+
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+});
+
+const CHANNEL = 'counterfoil-session';
+
+test('signing out tells the other tabs, and leaves nothing behind on the device', async () => {
+  serve();
+  localStorage.setItem('theme', 'dark');
+  document.documentElement.setAttribute('data-theme', 'dark');
+  const other = new BroadcastChannel(CHANNEL);
+  const heard = new Promise((resolve) => {
+    other.onmessage = ({ data }) => resolve(data);
+  });
+  const { screen } = await open('/settings');
+
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+
+  await expect(heard).resolves.toBe('signed-out');
+  other.close();
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(localStorage.length).toBe(0);
+  expect(document.documentElement.dataset['theme']).toBeUndefined();
+  await expect.poll(() => document.title).toBe('Counterfoil');
+});
+
+test('signed out in another tab, this one drops everything', async () => {
+  serve({ items: [listed(1, 'Silt')] });
+  const { screen, queryClient } = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+
+  const other = new BroadcastChannel(CHANNEL);
+  other.postMessage('signed-out');
+  other.close();
+
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(document.body.textContent).not.toContain('Silt');
+  expect(queryClient.getQueryData(['stubs'])).toBeUndefined();
+});
+
+test.for([
+  ['the tab takes focus again', () => new Event('focus')],
+  [
+    'the page comes back from the cache',
+    () => new PageTransitionEvent('pageshow', { persisted: true }),
+  ],
+] as const)('the session is checked again when %s', async ([, event]) => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+
+  state.session = false;
+  window.dispatchEvent(event());
+
+  await expect.element(screen.getByText(/Your session has ended/)).toBeVisible();
+});
+
+test('after a session has ended, the device can be cleared of what it held', async () => {
+  const { state } = serve({ items: [listed(1, 'Silt')] });
+  const { screen, queryClient } = await open('/');
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  state.session = false;
+  window.dispatchEvent(new Event('focus'));
+  // Kept, though unseen, so that nothing typed is lost.
+  await expect.element(screen.getByText('Silt')).not.toBeVisible();
+
+  await screen.getByRole('button', { name: 'Clear this device' }).click();
+
+  await expect.poll(() => document.body.textContent).not.toContain('Silt');
+  expect(queryClient.getQueryData(['stubs'])).toBeUndefined();
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Clear this device' }).elements()).toEqual([]);
 });
 
 function Broken(): never {
@@ -352,7 +494,7 @@ test('a screen with a fault offers to reload, and says nothing of the fault', as
 
 test('offline, it says so, and that nothing has been loaded yet', async () => {
   serve();
-  onlineManager.setOnline(false);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
 
   const { screen } = await open('/');
 
@@ -400,6 +542,13 @@ test('what could not be refreshed is kept, and said to be out of date', async ()
 
   await expect.element(screen.getByText(/could not be refreshed/)).toBeVisible();
   await expect.element(screen.getByText('Silt')).toBeVisible();
+  // Said in a place that was there before, or it might not be announced.
+  expect(
+    screen
+      .getByText(/could not be refreshed/)
+      .element()
+      .closest('[role=status]'),
+  ).not.toBeNull();
   state.library = undefined;
   await screen.getByRole('button', { name: 'Try again' }).click();
   await expect.poll(() => screen.getByText(/could not be refreshed/).elements()).toEqual([]);

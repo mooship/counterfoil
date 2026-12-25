@@ -8,6 +8,7 @@ import {
 } from '@simplewebauthn/browser';
 import type { Access } from '#domain/access.ts';
 import { m } from '../paraglide/messages.js';
+import { messageFor } from '../server/refusals.ts';
 import { fetchWithSession } from '../server/session.ts';
 
 /** What the owner is told when something fails. The code is the server's, if it was the server that refused. */
@@ -35,7 +36,10 @@ async function send(method: string, path: string, body?: object): Promise<Respon
   if (response.ok) return response;
   // Something in front of the server may answer for it, with a page of its own.
   const answer = (await response.json().catch(() => null)) as { error?: Failure } | null;
-  throw new RequestFailed(answer?.error ?? { message: m.failure_bad_answer() });
+  const refused = answer?.error;
+  throw new RequestFailed(
+    refused ? { ...refused, message: messageFor(refused) } : { message: m.failure_bad_answer() },
+  );
 }
 
 async function askFor<Options>(path: string, body?: object): Promise<Options> {
@@ -90,13 +94,12 @@ export async function signOut(): Promise<void> {
   }
 }
 
-/** Offline this is false, and signing in then says what is wrong. */
+/** Throws where the server does not say, because that is not the same as nobody being signed in. */
 export async function isSignedIn(): Promise<boolean> {
-  try {
-    return (await fetch('/api/sessions')).ok;
-  } catch {
-    return false;
-  }
+  const response = await fetch('/api/sessions');
+  if (response.ok) return true;
+  if (response.status === 401) return false;
+  throw new RequestFailed({ message: m.failure_bad_answer() });
 }
 
 export function explain(error: unknown): Failure {

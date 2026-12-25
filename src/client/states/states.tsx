@@ -1,6 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
-import { type ReactNode, useSyncExternalStore } from 'react';
+import { type ReactNode, useRef, useSyncExternalStore } from 'react';
 import { Button } from '../components/button.tsx';
+import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './states.css.ts';
 
@@ -57,14 +58,25 @@ export function OfflineNotice() {
   );
 }
 
-/** What is shown was loaded before, and could not be loaded again. */
-export function StaleNotice({ onRetry }: { onRetry: () => void }) {
+/**
+ * What is shown was loaded before, and could not be loaded again. It is in the page before there
+ * is anything to say, so that what comes into it is announced, and stays in view.
+ */
+export function StaleNotice({ isStale, onRetry }: { isStale: boolean; onRetry: () => void }) {
+  const place = useRef<HTMLDivElement>(null);
+  function retry() {
+    if (place.current) focusPageHeading(place.current);
+    onRetry();
+  }
+
   return (
-    <div className={styles.stale}>
-      <p role="status">{m.stale_notice()}</p>
-      <Button kind="quiet" onClick={onRetry}>
-        {m.try_again()}
-      </Button>
+    <div ref={place} className={isStale ? styles.stale : styles.unsaid}>
+      <p role="status">{isStale && m.stale_notice()}</p>
+      {isStale && (
+        <Button kind="quiet" onClick={retry}>
+          {m.try_again()}
+        </Button>
+      )}
     </div>
   );
 }

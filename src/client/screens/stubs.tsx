@@ -31,7 +31,7 @@ export function StubsScreen() {
 
   return (
     <>
-      {isRefetchError && <StaleNotice onRetry={() => refetch()} />}
+      <StaleNotice isStale={isRefetchError} onRetry={() => refetch()} />
       {items.length === 0 ? (
         <EmptyLibrary />
       ) : (

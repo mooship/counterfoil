@@ -1,4 +1,6 @@
+import { useLayoutEffect } from 'react';
 import { Button } from '../components/button.tsx';
+import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
 import { signIn } from './requests.ts';
@@ -10,16 +12,28 @@ type SignInPageProps = {
   /** When it has replaced what had focus. */
   takesFocus?: boolean;
   onSignedIn: () => void;
+  /** Offered where what the owner was using is still held, unseen, behind this page. */
+  onClear?: (() => void) | undefined;
 };
 
 const focus = (heading: HTMLElement | null) => heading?.focus();
 
-export function SignInPage({ hasEnded = false, takesFocus = false, onSignedIn }: SignInPageProps) {
+export function SignInPage({
+  hasEnded = false,
+  takesFocus = false,
+  onSignedIn,
+  onClear,
+}: SignInPageProps) {
   const { failure, isPending, attempt } = useAttempt();
   const prompt = hasEnded ? m.sign_in_again() : m.sign_in_prompt();
 
+  // The page it stands in place of left its own name on the window.
+  useLayoutEffect(() => {
+    document.title = m.app_name();
+  }, []);
+
   return (
-    <main className={styles.page}>
+    <main className={styles.page} data-page>
       <h1 className={styles.wordmark} tabIndex={-1} ref={takesFocus ? focus : undefined}>
         {m.app_name()}
       </h1>
@@ -36,6 +50,17 @@ export function SignInPage({ hasEnded = false, takesFocus = false, onSignedIn }:
         >
           {m.sign_in()}
         </Button>
+        {onClear && (
+          <Button
+            kind="quiet"
+            onClick={(event) => {
+              focusPageHeading(event.currentTarget);
+              onClear();
+            }}
+          >
+            {m.clear_device()}
+          </Button>
+        )}
       </div>
       <p role="alert" className={styles.failure}>
         {failure?.message}

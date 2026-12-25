@@ -1,0 +1,27 @@
+import type { ApiError } from '#api/client-type.ts';
+import { m } from '../paraglide/messages.js';
+
+/** The server's refusals in the words of this app, which can be translated. */
+const refusals: Record<ApiError['code'] | 'not_all_saved', () => string> = {
+  invalid_input: m.refused_invalid_input,
+  wrong_origin: m.refused_wrong_origin,
+  not_signed_in: m.refused_not_signed_in,
+  passkey_refused: m.refused_passkey_refused,
+  setup_refused: m.refused_setup_refused,
+  last_passkey: m.refused_last_passkey,
+  app_refused: m.refused_app_refused,
+  consent_expired: m.refused_consent_expired,
+  too_many_attempts: m.refused_too_many_attempts,
+  not_found: m.refused_not_found,
+  key_reused: m.refused_key_reused,
+  not_all_saved: m.refused_not_all_saved,
+  too_large: m.refused_too_large,
+  misconfigured: m.refused_misconfigured,
+  internal: m.refused_internal,
+};
+
+/** By the code where this app knows it, and as the server said it where it does not. */
+export function messageFor({ code, message }: { code?: string; message: string }): string {
+  const known = code !== undefined && Object.hasOwn(refusals, code);
+  return known ? refusals[code as keyof typeof refusals]() : message;
+}

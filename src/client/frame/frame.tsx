@@ -1,4 +1,4 @@
-import { useQueryClient, useQueryErrorResetBoundary } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { CatchBoundary, Link, useRouterState } from '@tanstack/react-router';
 import {
   Activity,
@@ -12,7 +12,7 @@ import {
   ViewTransition,
 } from 'react';
 import { m } from '../paraglide/messages.js';
-import { LoadFailure } from '../server/queries.ts';
+import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
 import type { Tab } from './tabs.ts';
@@ -22,9 +22,12 @@ const headingId = (path: string) => `heading:${path}`;
 
 export function Frame({
   tabs,
+  entries,
   entranceRef,
 }: {
   tabs: readonly Tab[];
+  /** How often the owner has signed in since the frame was made. */
+  entries: number;
   entranceRef: RefObject<boolean>;
 }) {
   const pathname = useRouterState({ select: ({ location }) => location.pathname });
@@ -63,14 +66,14 @@ export function Frame({
         {opened.map((tab) => (
           <Activity key={tab.path} mode={tab === current ? 'visible' : 'hidden'}>
             <ViewTransition default="none" enter="auto" exit="auto">
-              <Page path={tab.path} name={tab.name()}>
+              <Page path={tab.path} name={tab.name()} entries={entries}>
                 <tab.Screen />
               </Page>
             </ViewTransition>
           </Activity>
         ))}
         {!current && (
-          <Page path={path} name={name}>
+          <Page path={path} name={name} entries={entries}>
             <Link to="/" className={styles.link}>
               {m.missing_back()}
             </Link>
@@ -95,27 +98,36 @@ function useArrival(path: string, name: string, entranceRef: RefObject<boolean>)
 }
 
 /** A screen under its heading. Whatever fails inside it leaves the tabs standing. */
-function Page({ path, name, children }: { path: string; name: string; children: ReactNode }) {
+function Page({
+  path,
+  name,
+  entries,
+  children,
+}: {
+  path: string;
+  name: string;
+  entries: number;
+  children: ReactNode;
+}) {
   const client = useQueryClient();
-  const { reset } = useQueryErrorResetBoundary();
   const [failures, setFailures] = useState(0);
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-page>
       <KeptPlace />
       <h1 id={headingId(path)} className={styles.heading} tabIndex={-1}>
         {name}
       </h1>
       <CatchBoundary
-        getResetKey={() => failures}
+        getResetKey={() => `${failures} ${entries}`}
         errorComponent={({ error }) =>
           error instanceof LoadFailure ? (
             <Problem
               message={error.message}
               action={m.try_again()}
               onAction={() => {
-                reset();
-                client.resetQueries({ predicate: ({ state }) => state.status === 'error' });
+                document.getElementById(headingId(path))?.focus({ preventScroll: true });
+                resetFailed(client);
                 setFailures((count) => count + 1);
               }}
             />
