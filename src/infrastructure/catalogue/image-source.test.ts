@@ -205,7 +205,8 @@ describe('a provider that is slow', () => {
     });
 
     expect(await fake.read()).toEqual(refused('timed_out'));
-    expect(fake.timeouts.map(({ after }) => after)).toEqual([5000]);
+    // The first is for reading the cache.
+    expect(fake.timeouts.map(({ after }) => after)).toEqual([1000, 5000]);
   });
 
   test('to finish is given up on, under the same limit', async () => {
@@ -285,4 +286,35 @@ describe('the cache', () => {
 
     expect(await source.read(address, new AbortController().signal)).toMatchObject({ ok: true });
   });
+
+  test.for(['open', 'match', 'put'])(
+    'that stalls at %s does not hold up the answer',
+    async (slow) => {
+      const fake = createFakeClock();
+      const stall = (at: string) => {
+        if (at !== slow) return Promise.resolve();
+        queueMicrotask(() => fake.expire());
+        return new Promise<never>(() => {});
+      };
+      const source = createImageSource({
+        clock: fake.clock,
+        contactUrl: 'https://owner.example/contact',
+        origin: 'https://stubs.example',
+        async openCache() {
+          await stall('open');
+          return {
+            match: async () => {
+              await stall('match');
+              return undefined;
+            },
+            put: () => stall('put'),
+          };
+        },
+        fetch: async () => answer(jpeg, 'image/jpeg'),
+      });
+
+      expect(await source.read(address, new AbortController().signal)).toMatchObject({ ok: true });
+      expect(fake.timeouts.map(({ after }) => after)).toEqual([1000, 5000, 1000]);
+    },
+  );
 });

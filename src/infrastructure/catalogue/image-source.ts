@@ -2,7 +2,7 @@ import type { Image, ImageResult, Images, ImageType } from '#application/ports/i
 import { sha256 } from '../sha-256.ts';
 import type { ResponseCache } from './edge-cache.ts';
 import type { Clock, Fetch } from './fetch-json.ts';
-import { readBytes } from './read-bytes.ts';
+import { readBytes, unlessAborted } from './read-bytes.ts';
 import { isTvmazeImage } from './tvmaze-image.ts';
 
 /*
@@ -14,6 +14,8 @@ const MAX_BYTES = 1024 * 1024;
 const TIMEOUT_MILLISECONDS = 5000;
 /** TVmaze never changes what an address shows. */
 const CACHE_SECONDS = 30 * 24 * 60 * 60;
+/** For reading the cache, and again for writing to it, so that neither holds up the answer. */
+const CACHE_WAIT_MILLISECONDS = 1000;
 
 /** How each kind begins. A null stands for a byte that may be anything. */
 const signatures: Record<ImageType, readonly (number | null)[]> = {
@@ -75,11 +77,15 @@ export function createImageSource(options: {
     }
   }
 
-  /** A cache that fails is passed over. */
+  /** A cache that fails or is slow is passed over. */
   async function kept(key: string, signal: AbortSignal): Promise<Image | undefined> {
-    try {
+    const wait = AbortSignal.any([signal, clock.timeout(CACHE_WAIT_MILLISECONDS)]);
+    const find = async () => {
       const response = await (await openCache()).match(key);
-      const result = response && (await check(response, signal));
+      return response && (await check(response, wait));
+    };
+    try {
+      const result = await unlessAborted(find(), wait);
       return result?.ok ? result.image : undefined;
     } catch {
       signal.throwIfAborted();
@@ -90,8 +96,9 @@ export function createImageSource(options: {
   /** Only what has passed the checks is kept, so no failure is served again from here. */
   async function keep(key: string, { bytes, type }: Image): Promise<void> {
     const headers = { 'Content-Type': type, 'Cache-Control': `max-age=${CACHE_SECONDS}` };
+    const put = async () => (await openCache()).put(key, new Response(bytes, { headers }));
     try {
-      await (await openCache()).put(key, new Response(bytes, { headers }));
+      await unlessAborted(put(), clock.timeout(CACHE_WAIT_MILLISECONDS));
     } catch {
       // The image is still given to whoever asked.
     }
