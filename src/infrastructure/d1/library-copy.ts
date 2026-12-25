@@ -7,8 +7,11 @@ import { withSafeErrors } from './safe-errors.ts';
  * piece of SQL here is fixed, and the two values are bound.
  */
 
-/** Read at a time at most, though a piece mostly ends sooner. */
-const ROWS_PER_PIECE = 500;
+/**
+ * Read at a time at most. Those that no longer fit are read again for the next piece, and the
+ * free plan counts every row that is read.
+ */
+const ROWS_PER_PIECE = 200;
 
 const iso = (column: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', ${column} / 1000.0, 'unixepoch')`;
 const flag = (column: string) => `json(iif(${column}, 'true', 'false'))`;
