@@ -26,7 +26,19 @@ CREATE TABLE `season_refreshes` (
 	CONSTRAINT "season_refreshes_end_year" CHECK("season_refreshes"."end_year" is null or (typeof("season_refreshes"."end_year") = 'integer' and "season_refreshes"."end_year" >= 0))
 );
 
+-- This index has nothing to do with seasons. The taste profile counts the best and the worst
+-- rated stubs and lists the first of them, by rating and then ID. With this it reads only
+-- those, and without it every stub, each time that an assistant asks for the profile.
 CREATE INDEX `stubs_rating_id` ON `stubs` (`rating`,`id`);
+-- What a catalogue says of a title goes with it. The version of the app that ran before this
+-- migration knows nothing of these rows, and could not delete a title that has any if it were
+-- put back. A foreign key that cascades would do the same, but would also empty both tables
+-- when `titles` is rebuilt, as DROP TABLE deletes every row first. It fires no trigger.
+CREATE TRIGGER titles_seasons_delete BEFORE DELETE ON titles BEGIN
+	DELETE FROM seasons WHERE title_id = OLD.id;
+	DELETE FROM season_refreshes WHERE title_id = OLD.id;
+END;
+
 -- All the reactions of a title went into one value of the search index, and a title with
 -- enough of them could take no more writes, because D1 has a limit of 2,000,000 bytes for a
 -- value. Now only the 100 viewings with a reaction that were logged last count, which is at

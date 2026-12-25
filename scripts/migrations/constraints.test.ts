@@ -318,6 +318,38 @@ test('no foreign key cascades, so that rebuilding a table cannot delete its chil
   expect(results).toEqual([{ on_delete: 'NO ACTION', on_update: 'NO ACTION' }]);
 });
 
+test('deleting a title takes what a catalogue said of it along, and of no other title', async () => {
+  const [gone, kept] = [
+    await insertTitle({ kind: 'series' }),
+    await insertTitle({ kind: 'series' }),
+  ];
+  for (const title_id of [gone, kept]) {
+    await insertSeason({ title_id });
+    await d1
+      .prepare(`INSERT INTO season_refreshes VALUES (?, 'example', ?, NULL, 1, 1)`)
+      .bind(title_id, title_id)
+      .run();
+  }
+
+  // As the version before seasons were stored deletes a title, which it must still be able to do.
+  await d1
+    .prepare(
+      `DELETE FROM titles WHERE id IN (
+        SELECT item.value ->> 'id' FROM json_each(?) AS item WHERE item.value ->> 'after' IS NULL
+      )`,
+    )
+    .bind(JSON.stringify([{ id: gone, after: null }]))
+    .run();
+
+  for (const table of ['seasons', 'season_refreshes']) {
+    const { results } = await d1
+      .prepare(`SELECT title_id FROM ${table} WHERE title_id IN (?, ?)`)
+      .bind(gone, kept)
+      .all();
+    expect(results).toEqual([{ title_id: kept }]);
+  }
+});
+
 test('a change cannot be removed through its row number', async () => {
   const id = await insertChange();
   const other = await insertChange();
