@@ -1018,6 +1018,46 @@ test.for(['light', 'dark'] as const)(
   },
 );
 
+test.for(['light', 'dark'] as const)(
+  'what can go wrong, and a sheet, are accessible on a small phone in the %s theme',
+  async (theme) => {
+    await page.viewport(320, 640);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.fontSize = '200%';
+    const { state } = serve({ items: library });
+    const { screen, queryClient } = await open('/', withScreen('/add', WithSheet));
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+
+    state.library = () => Promise.reject(new TypeError('Failed to fetch'));
+    await queryClient.refetchQueries({ queryKey: ['stubs'] });
+    await expect.element(screen.getByText(/could not be refreshed/)).toBeVisible();
+    expect(await problems()).toEqual([]);
+    onlineManager.setOnline(false);
+    await expect.element(screen.getByText(/What you see may be out of date/)).toBeVisible();
+    expect(await problems()).toEqual([]);
+    onlineManager.setOnline(true);
+
+    await goTo(screen, 'Add');
+    await screen.getByRole('button', { name: 'Open sheet' }).click();
+    await expect.element(screen.getByRole('dialog')).toBeVisible();
+    expect(await problems()).toEqual([]);
+    await screen.unmount();
+
+    serve({ library: () => Response.json({ error: { code: 'internal', message: 'No.' } }) });
+    const failed = await open('/');
+    await expect.element(failed.screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+    expect(await problems()).toEqual([]);
+    await failed.screen.unmount();
+
+    serve({ sessions: () => new Response(null, { status: 503 }) });
+    const unreachable = await open('/');
+    await expect
+      .element(unreachable.screen.getByRole('button', { name: 'Try again' }))
+      .toBeVisible();
+    expect(await problems()).toEqual([]);
+  },
+);
+
 test('is compiled by React Compiler', () => {
   // The compiler keeps what a component made in a cache of this kind.
   expect(App.toString()).toMatch(/_c\(\d+\)/);

@@ -1,11 +1,14 @@
+import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
+import { Sheet } from './components/sheet.tsx';
 import { ConsentPage } from './connect/consent-page.tsx';
 import './design/global.css.ts';
 import { createAppRouter } from './frame/routes.tsx';
+import { m } from './paraglide/messages.js';
 import { createQueryClient } from './server/queries.ts';
 import { SetupPage } from './sign-in/setup-page.tsx';
 
@@ -90,6 +93,57 @@ test('longer words fit a small phone on every screen', async () => {
 
   screen = await open('/', { session: false });
   await expect.element(screen.getByRole('button')).toBeVisible();
+  await fits();
+});
+
+test('longer words fit a small phone when something is wrong', async () => {
+  await page.viewport(320, 640);
+  const failure = () => Response.json({ error: { code: 'internal', message: 'No.' } });
+
+  vi.stubGlobal('fetch', async (path: string) =>
+    path === '/api/sessions' ? new Response(null, { status: 200 }) : failure(),
+  );
+  const failed = await render(
+    <App
+      router={createAppRouter({ history: createMemoryHistory() })}
+      queryClient={createQueryClient()}
+    />,
+  );
+  await expect.element(failed.getByRole('alert')).toBeVisible();
+  // Its words are chosen by the code, so they too come from the messages.
+  await fits();
+  await failed.unmount();
+
+  const queryClient = createQueryClient();
+  vi.stubGlobal('fetch', async () => Response.json({ items, next: null }));
+  const stale = await render(
+    <App router={createAppRouter({ history: createMemoryHistory() })} queryClient={queryClient} />,
+  );
+  await expect.element(stale.getByText('Silt')).toBeVisible();
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+  await queryClient.refetchQueries({ queryKey: ['stubs'] });
+  onlineManager.setOnline(false);
+  await expect.element(stale.getByRole('button')).toBeVisible();
+  await fits(['Silt', '8']);
+  onlineManager.setOnline(true);
+  await stale.unmount();
+
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
+  const unreachable = await render(
+    <App
+      router={createAppRouter({ history: createMemoryHistory() })}
+      queryClient={createQueryClient()}
+    />,
+  );
+  await expect.element(unreachable.getByRole('button')).toBeVisible();
+  await fits();
+  await unreachable.unmount();
+
+  await render(
+    <Sheet open onOpenChange={() => {}} title={m.add_title()} closeLabel={m.try_again()}>
+      <p>{m.add_empty()}</p>
+    </Sheet>,
+  );
   await fits();
 });
 

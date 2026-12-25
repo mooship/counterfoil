@@ -45,7 +45,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | Component     | Use                                                                                                                   |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `Stub`        | A title. Its status is always in words, because the colour means nothing                                              |
-| `BlankStub`   | A way of putting something in, where there is nothing yet                                                             |
+| `BlankStub`   | What a page with nothing on it has to say. Upright, torn across, for one that stands alone, such as sign-in           |
 | `Button`      | `primary` once per screen, `quiet` for the rest, `danger` for deletion. Name the action: "Log viewing", not "Submit"  |
 | `TextField`   | An error says what is wrong and how to fix it                                                                         |
 | `RatingInput` | One to ten, as a radio group                                                                                          |
@@ -56,18 +56,26 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 - Text comes in as props, already translated.
 - `stubColourFor` in the domain picks a title's stock. It never changes between visits.
 
+## Tickets
+
+A torn stub keeps a pale trace of its own colour where its end was, so that a column of stubs stays straight and still reads as torn. It has no words, and forced colours leave it out.
+
+A blank stub is notched where it tears, with a dashed line between its halves, which shows in both themes.
+
+Headings stop growing at `size.masthead`, and those on a ticket at `size.headline`, so that large text on a narrow screen does not cut a word in two, even where the app's condensed face has not arrived.
+
 ## The frame
 
 Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`.
 
-- The tabs are a bar at the bottom of a phone and a rail at the side from 900px. Content stops growing at `size.content`.
+- The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is marked all round. Content stops growing at `size.content`.
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
 - A sheet opened with `useSheet` is closed by the browser's Back.
 
 ## States
 
-`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date. An empty screen says what will be there.
+`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
 
 ## Motion
 
