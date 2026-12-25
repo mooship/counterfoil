@@ -216,13 +216,13 @@ Not a source of data, but the one other party that a browser may talk to, and on
 `WEB_ANALYTICS=on`. Cloudflare adds its script to pages itself, so the app holds no snippet.
 Read on 25 December 2026:
 
-| What | Where it says so |
-| ---- | ---------------- |
-| The script comes from `static.cloudflareinsights.com` | [FAQ](https://developers.cloudflare.com/web-analytics/faq/), under Content Security Policy |
+| What                                                                                                                                                              | Where it says so                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The script comes from `static.cloudflareinsights.com`                                                                                                             | [FAQ](https://developers.cloudflare.com/web-analytics/faq/), under Content Security Policy                                               |
 | With automatic setup it reports to the site's own `/cdn-cgi/rum`, so `connect-src 'self'` is enough. `cloudflareinsights.com` is only for a snippet added by hand | the same FAQ, and [Data origin and collection](https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/) |
-| A response with `no-transform` gets no script | the same FAQ |
-| It does not log query strings | the same FAQ |
-| It uses no cookies or `localStorage`, and does not fingerprint visitors | [cloudflare.com/web-analytics](https://www.cloudflare.com/web-analytics/) |
+| A response with `no-transform` gets no script                                                                                                                     | the same FAQ                                                                                                                             |
+| It does not log query strings                                                                                                                                     | the same FAQ                                                                                                                             |
+| It uses no cookies or `localStorage`, and does not fingerprint visitors                                                                                           | [cloudflare.com/web-analytics](https://www.cloudflare.com/web-analytics/)                                                                |
 
 The policy names the host and not the FAQ's full path, `beacon.min.js`, because a path in a
 policy matches only that exact file, and Cloudflare may add a version after it.
