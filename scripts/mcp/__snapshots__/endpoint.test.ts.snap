@@ -920,10 +920,17 @@ Unknown means that the library has nothing of it, which does not prove that the 
                       },
                       "type": "array",
                     },
+                    "total": {
+                      "description": "How many have this name, of any year.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer",
+                    },
                   },
                   "required": [
                     "outcome",
                     "sameName",
+                    "total",
                   ],
                   "type": "object",
                 },

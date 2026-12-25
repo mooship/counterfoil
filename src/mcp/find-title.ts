@@ -34,6 +34,19 @@ const output = z.object({
     .describe('Catalogues that did not answer, so what they have is missing.'),
 });
 
+/** Enough to tell it from another of the same name and year. */
+function lineOf(candidate: z.input<typeof candidateSchema>) {
+  const { titleId, name, originalName, year, endYear, kind, status } = candidate;
+  const { originalLanguage: language, genres, runtimeMinutes } = candidate;
+  return {
+    ...{ titleId, name, ...(originalName && { originalName }), year, kind, status },
+    ...(kind === 'series' && { endYear }),
+    ...(language && { language }),
+    ...(genres.length > 0 && { genres }),
+    ...(runtimeMinutes && { runtimeMinutes }),
+  };
+}
+
 export const findTitleTool = defineTool({
   name: 'find_title',
   title: 'Find a title',
@@ -67,10 +80,8 @@ export const findTitleTool = defineTool({
         isCutShort,
         failures,
       };
-      const heading = `Titles that fit: ${items.length}.${ask}${cut}${failed}${moreText(structured.next)}`;
-      const lines = structured.items.map(({ titleId, name, originalName, year, kind, status }) => {
-        return { titleId, name, ...(originalName && { originalName }), year, kind, status };
-      });
+      const heading = `Titles that fit: ${items.length}. get_stub gives all of one with a titleId.${ask}${cut}${failed}${moreText(structured.next)}`;
+      const lines = structured.items.map(lineOf);
       return { ok: true as const, structured, text: dataText(heading, lines) };
     });
   },

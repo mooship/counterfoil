@@ -427,14 +427,13 @@ test('the text is short, and has what is needed to go on', async () => {
     status: 'watched',
     rating: 9,
     reaction: 'The foghorn',
+    lastWatchedOn: '2025-03-04',
   });
-  for (const [name, input] of Object.entries(examples)) {
+  // get_stub gives all of one title, and is not short.
+  for (const [name, input] of Object.entries(examples).filter(([name]) => name !== 'get_stub')) {
     const { text } = await call(client, name, input);
     for (const each of text.split('\n')) expect(each.length, name).toBeLessThan(700);
   }
-  const long_ = await line('get_stub', { titleId: long.id, limit: 1 });
-  expect(long_[0].reaction).toMatch(/…$/);
-  expect(long_[0].reaction.length).toBeLessThanOrEqual(101);
 });
 
 test('a long answer is cut to size, and the rest is reached by paging', async () => {
@@ -643,4 +642,150 @@ test('find_title says that there may be more, and what to do', async () => {
 
   expect(found.isCutShort).toBe(true);
   expect(text).toContain('call again with more of the name');
+});
+
+/** The lines of a tool's text, with its heading apart. */
+async function textOf(name: string, input: object) {
+  const { text } = await call(await connectAs(), name, input);
+  const [heading = '', ...lines] = text.split('\n');
+  return { heading, lines: lines.map((each) => JSON.parse(each)) };
+}
+const save = async (...writes: Parameters<typeof make.creation>[0][]) =>
+  saveAll(
+    createD1Storage(database.d1).library,
+    writes.map((each) => make.creation(each)),
+  );
+
+test('find_title tells apart in text what shares a name and a year', async () => {
+  const twins = [
+    make.title({ name: 'Paper Lamp', year: 1987, originalLanguage: 'fr', genres: ['drama'] }),
+    make.title({ name: 'Paper Lamp', year: 1987, originalLanguage: 'ja', genres: ['horror'] }),
+    make.title({ name: 'Paper Lamp', year: 1990, endYear: 1993, kind: 'series' }),
+  ];
+  await save(...twins.map((title) => ({ title })));
+
+  const { heading, lines } = await textOf('find_title', { text: 'paper lamp' });
+
+  const of = (title: (typeof twins)[number]) => lines.find(({ titleId }) => titleId === title.id);
+  expect(twins.slice(0, 2).map(of)).toMatchObject([
+    { language: 'fr', genres: ['drama'] },
+    { language: 'ja', genres: ['horror'] },
+  ]);
+  expect(of(twins[2] as (typeof twins)[number])).toMatchObject({ endYear: 1993 });
+  expect(heading).toContain('get_stub');
+});
+
+test('get_stub gives all of one title in its text too', async () => {
+  const reaction = `${'So much to say. '.repeat(200)}At last.`;
+  const seen = `${'And of that evening. '.repeat(100)}Done.`;
+  const title = make.title({ name: 'Long Evening', year: 1975, originalLanguage: 'it' });
+  const stub = make.stub(title, { reaction, tags: ['slow', 'winter'], whereWatched: 'At the Rex' });
+  const viewing = make.viewing(stub, '2024-02-03', { reaction: seen, completed: false });
+  const suggestion = make.suggestion(title, {
+    reason: 'r'.repeat(900),
+    outcome: 'accepted',
+    outcomeReason: 'w'.repeat(900),
+  });
+  await save({ title, stub, viewings: [viewing], suggestions: [suggestion] });
+
+  const { lines } = await textOf('get_stub', { titleId: title.id });
+
+  expect(lines).toMatchObject([
+    {
+      titleId: title.id,
+      language: 'it',
+      stubId: stub.id,
+      version: 1,
+      reaction,
+      tags: ['slow', 'winter'],
+      whereWatched: 'At the Rex',
+    },
+    { viewingId: viewing.id, watchedOn: '2024-02-03', completed: false, reaction: seen },
+    { suggestionId: suggestion.id, reason: 'r'.repeat(900), answer: 'w'.repeat(900) },
+  ]);
+});
+
+test('get_stub says how much it left out and how to go on', async () => {
+  const { heading, lines } = await textOf('get_stub', { titleId: long.id });
+
+  const given = lines.filter((line) => 'viewingId' in line).length;
+  expect(given).toBeLessThan(12);
+  expect(heading).toContain(`Viewings here: ${given} of 12.`);
+  expect(heading).toContain('call again with after set to');
+});
+
+test('check_titles says how many fit, what was watched and why one was turned down', async () => {
+  const nine = Array.from({ length: 9 }, (_, place) =>
+    make.title({ name: 'Iron Bridge', year: 1980, runtimeMinutes: 90 + place }),
+  );
+  const series = make.title({ kind: 'series', name: 'Stone Stair', year: 2001 });
+  const stub = make.stub(series);
+  const no = make.title({ name: 'Low Tide', year: 2002 });
+  await save(
+    ...nine.map((title) => ({ title })),
+    {
+      title: series,
+      stub,
+      viewings: [1, 2].map((seasonNumber) => make.viewing(stub, null, { seasonNumber })),
+    },
+    {
+      title: no,
+      suggestions: [make.suggestion(no, { outcome: 'dismissed', outcomeReason: 'Too bleak' })],
+    },
+  );
+
+  const { heading, lines } = await textOf('check_titles', {
+    titles: [
+      { name: 'Iron Bridge', year: 1980 },
+      { titleId: series.id },
+      { titleId: no.id },
+      { name: 'Iron Bridge', year: 1900 },
+    ],
+  });
+
+  expect(lines[0]).toMatchObject({ outcome: 'ambiguous', total: 9 });
+  expect(lines[0].titles).toHaveLength(5);
+  expect(lines[0].titles[0]).toHaveProperty('runtimeMinutes');
+  expect(lines[1].titles[0]).toMatchObject({ seasonsWatched: [1, 2] });
+  expect(lines[2].titles[0]).toMatchObject({ turnedDownBecause: 'Too bleak' });
+  expect(lines[3]).toMatchObject({ outcome: 'unknown', total: 9 });
+  expect(heading).toContain('find_title lists them all');
+});
+
+test('search_library, list_changes and the profile keep what tells their items apart', async () => {
+  const title = make.title({ kind: 'series', name: 'Copper Field', year: 2010 });
+  const before = make.stub(title, { rating: 7, reaction: 'x'.repeat(200) });
+  await save({
+    title,
+    stub: before,
+    viewings: [make.viewing(before, '2026-03-09', { seasonNumber: 3, datePrecision: 'month' })],
+  });
+  const { change } = make.edit(before, { rating: 8 });
+  await createD1Storage(database.d1).library.save([{ changes: [change] }]);
+
+  const found = await textOf('search_library', { text: 'copper' });
+  expect(found.lines[0]).toMatchObject({ lastWatchedOn: '2026-03' });
+
+  const changes = await textOf('list_changes', { limit: 2 });
+  expect(changes.lines[0].changed).toEqual([{ name: 'rating', before: 7, after: 8 }]);
+  const created = changes.lines[1].changed as { name: string; after: string }[];
+  expect(created.find(({ name }) => name === 'watchedOn')).toMatchObject({ after: '2026-03-09' });
+  expect(changes.heading).toContain('get_stub');
+
+  const profile = await textOf('get_taste_profile', {});
+  const watched = profile.lines.filter(({ list }) => list === 'recentViewings');
+  expect(watched.find(({ titleId }) => titleId === title.id)).toMatchObject({ season: 3 });
+});
+
+test('list_changes marks in text a value that it shortened', async () => {
+  const title = make.title({ name: 'Grey Heron' });
+  const stub = make.stub(title, { reaction: 'y'.repeat(200) });
+  await save({ title, stub });
+
+  const { lines } = await textOf('list_changes', { limit: 1 });
+
+  const reaction = (lines[0].changed as { name: string; after: string }[]).find(
+    ({ name }) => name === 'reaction',
+  );
+  expect(reaction?.after).toBe(`${'y'.repeat(60)}…`);
 });

@@ -3,6 +3,7 @@ import { cut } from '#application/cut-text.ts';
 import { listChanges } from '#application/list-changes.ts';
 import { actorSchema, type Change } from '#domain/change.ts';
 import { cursorText } from '#domain/page.ts';
+import { brief } from './brief.ts';
 import { titleRefFields } from './fields.ts';
 import { cursorInput, moreText, nextSchema } from './page.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
@@ -80,6 +81,10 @@ function shown(change: Awaited<ReturnType<typeof listChanges>>['items'][number])
   };
 }
 
+/** As much of a value as a line holds, with a mark where there is more. */
+const shortened = (found: z.infer<typeof value>) =>
+  typeof found === 'string' ? brief(found, 60) : found;
+
 export const listChangesTool = defineTool({
   name: 'list_changes',
   title: 'List recent changes',
@@ -102,11 +107,14 @@ export const listChangesTool = defineTool({
       const items = found.items.map(shown);
       const next = cursorText(found.next);
       const lines = items.map(({ changeId, action, entity, actor, title, fields }) => {
-        const names = fields.map(({ name }) => name);
+        const changed = fields.map(({ name, before, after }) => {
+          return { name, before: shortened(before), after: shortened(after) };
+        });
         const { titleId = null, name = null, year = null } = title ?? {};
-        return { changeId, action, entity, actor, titleId, name, year, fields: names };
+        return { changeId, action, entity, actor, titleId, name, year, changed };
       });
-      const heading = `Changes: ${items.length}.${moreText(next)}`;
+      const whole = 'get_stub gives the whole of a title as it is now.';
+      const heading = `Changes: ${items.length}. ${whole}${moreText(next)}`;
       return { ok: true as const, structured: { items, next }, text: dataText(heading, lines) };
     });
   },

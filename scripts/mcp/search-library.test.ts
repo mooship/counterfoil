@@ -95,10 +95,16 @@ const search = async (client: Client, input: object = {}) => {
 /** What the text says of each title, which is less than the data does. */
 const briefly = (items: object[]) =>
   items.map((item) => {
-    const { titleId, name, year, kind, status, rating, reaction } = item as Record<string, unknown>;
+    const { titleId, name, year, kind, status, rating, reaction, ...rest } = item as Record<
+      string,
+      unknown
+    >;
+    const { lastWatchedOn: on, lastWatchedPrecision: precision } = rest;
+    const length = { day: 10, month: 7, year: 4 }[String(precision)] ?? 0;
+    const lastWatchedOn = typeof on === 'string' ? on.slice(0, length) : null;
     const said = typeof reaction === 'string' && reaction.length > 100;
     const short = said ? `${String(reaction).slice(0, 100)}…` : reaction;
-    return { titleId, name, year, kind, status, rating, reaction: short };
+    return { titleId, name, year, kind, status, rating, reaction: short, lastWatchedOn };
   });
 const linesIn = (text: string) =>
   text

@@ -4,6 +4,7 @@ import { checkTitlesSchema } from '#domain/check-titles.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import { suggestionOutcomeSchema, suggestionReasonSchema } from '#domain/suggestion.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
+import { brief } from './brief.ts';
 import { statusOrNone, titleFields } from './fields.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
@@ -38,7 +39,11 @@ const resultSchema = z.discriminatedUnion('outcome', [
     total: z.int(),
     isCutShort: z.boolean(),
   }),
-  z.object({ outcome: z.literal('unknown'), sameName: z.array(reportSchema) }),
+  z.object({
+    outcome: z.literal('unknown'),
+    sameName: z.array(reportSchema),
+    total: z.int().describe('How many have this name, of any year.'),
+  }),
 ]);
 
 const output = z.object({
@@ -51,21 +56,35 @@ const output = z.object({
 type Report = z.infer<typeof reportSchema>;
 
 /** What a line says of one title: enough to tell it apart and to leave it out or not. */
-function briefly({ titleId, name, year, kind, status, rating, ...report }: Report) {
+function briefly({ titleId, name, year, kind, runtimeMinutes, status, ...report }: Report) {
+  const { rating, seasonsWatched, answer } = report;
   const history = [
     ...(report.isSeen ? ['seen'] : []),
     ...(report.isDropped ? ['dropped'] : []),
     ...(report.isWatchlisted ? ['watchlisted'] : []),
     ...(report.isDismissed ? ['turned down'] : []),
   ];
-  return { titleId, name, year, kind, status, rating, history };
+  return {
+    ...{ titleId, name, year, kind, runtimeMinutes, status, rating, history },
+    ...(seasonsWatched.length > 0 && { seasonsWatched }),
+    ...(report.isDismissed && { turnedDownBecause: brief(answer?.reason ?? null) }),
+  };
 }
 
 function lineOf(result: TitleCheck) {
   const { outcome } = result;
   if (outcome === 'found') return { outcome, titles: [briefly(result.title)] };
-  const titles = outcome === 'ambiguous' ? result.candidates : result.sameName;
-  return { outcome, titles: titles.map(briefly) };
+  const { total } = result;
+  if (outcome === 'unknown') return { outcome, total, titles: result.sameName.map(briefly) };
+  const { isCutShort, candidates } = result;
+  return { outcome, total, ...(isCutShort && { isCutShort }), titles: candidates.map(briefly) };
+}
+
+/** Whether a result names fewer titles than there are. */
+function isShort(result: TitleCheck): boolean {
+  if (result.outcome === 'found') return false;
+  if (result.outcome === 'unknown') return result.total > result.sameName.length;
+  return result.isCutShort || result.total > result.candidates.length;
 }
 
 function headingOf(results: readonly TitleCheck[], notAnswered: number): string {
@@ -74,7 +93,10 @@ function headingOf(results: readonly TitleCheck[], notAnswered: number): string 
   const unsure = results.some(({ outcome }) => outcome === 'ambiguous')
     ? ' Where one is ambiguous, ask the owner which they mean.'
     : '';
-  return `Titles checked: ${results.length}.${unsure}${rest}`;
+  const more = results.some(isShort)
+    ? ' Where there are more titles than are given here, find_title lists them all.'
+    : '';
+  return `Titles checked: ${results.length}. get_stub gives all of one.${unsure}${more}${rest}`;
 }
 
 export const checkTitlesTool = defineTool({

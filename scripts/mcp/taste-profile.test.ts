@@ -80,7 +80,9 @@ test('the most rules there can be are all given, with the other lists left empty
   const own = await openDatabase();
   const rules = Array.from({ length: 50 }, () => make.tasteRule({ text: said.slice(0, 300) }));
   const { library, taste } = createD1Storage(own.d1);
-  await saveAll(library, [make.creation({ tasteRules: rules })]);
+  const title = make.title();
+  const stub = make.stub(title, { rating: 9, reaction: said });
+  await saveAll(library, [make.creation({ tasteRules: rules }), make.creation({ title, stub })]);
 
   const answer = await getTasteProfileTool.call(
     { taste } as unknown as McpPorts,
@@ -91,6 +93,13 @@ test('the most rules there can be are all given, with the other lists left empty
 
   const profile = answer.structuredContent as Awaited<ReturnType<typeof readTasteProfile>>;
   expect(profile.rules.items).toHaveLength(50);
+  expect(profile.liked).toEqual({ total: 1, items: [] });
+  const [content] = answer.content;
+  const heading = content?.type === 'text' ? content.text.split('\n')[0] : '';
+  expect(heading).toContain('The taste rules took the room');
+  // Each list has a tool that gives it, the turned down ones too.
+  expect(heading).toContain('search_library');
+  expect(heading).toContain('check_titles says whether a title was turned down');
   expect(JSON.stringify([answer.structuredContent, answer.content]).length).toBeLessThan(43_000);
   await own.close();
 }, 30_000);

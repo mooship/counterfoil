@@ -92,6 +92,10 @@ function shortened({ liked, disliked, dropped, recentViewings, rules, dismissals
 
 type Shortened = ReturnType<ReturnType<typeof shortened>>;
 
+/** Where to find what a list leaves out. */
+const REST =
+  'search_library finds more of the liked and disliked by rating, of the dropped by status, and the latest watched first. check_titles says whether a title was turned down, and why.';
+
 /** Less than elsewhere, as the profile has many lines. */
 const SAID = 60;
 
@@ -107,7 +111,9 @@ function linesOf({ liked, disliked, dropped, recentViewings, rules, dismissals }
       const { titleId, name, year, kind, rating, reaction } = viewing;
       const watchedOn = dayOf(viewing.watchedOn, viewing.datePrecision);
       const said = { rating, reaction: brief(reaction, SAID) };
-      return { list: 'recentViewings', titleId, name, year, kind, watchedOn, ...said };
+      const season = viewing.seasonNumber === null ? {} : { season: viewing.seasonNumber };
+      const what = { titleId, name, year, kind, ...season, watchedOn };
+      return { list: 'recentViewings', ...what, ...said };
     }),
     // A rule is short, and half of one could say the opposite of the whole.
     ...rules.items.map(({ id, kind, text, lastWrittenBy }) => {
@@ -147,7 +153,9 @@ export const getTasteProfileTool = defineTool({
       const counts = Object.entries(structured)
         .map(([list, { total, items }]) => `${list} ${items.length} of ${total}`)
         .join(', ');
-      const heading = `The taste profile: ${counts}. search_library finds more by rating or status.`;
+      // Only too long an answer leaves every list empty, and the rules are what is left.
+      const took = count === 0 ? ' The taste rules took the room of the other lists.' : '';
+      const heading = `The taste profile: ${counts}.${took} ${REST}`;
       return { ok: true as const, structured, text: dataText(heading, linesOf(structured)) };
     });
   },
