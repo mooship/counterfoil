@@ -164,13 +164,7 @@ const publicRoutes = [
   'ALL /mcp',
   'ALL /.well-known/oauth-authorization-server',
   'ALL /.well-known/oauth-protected-resource/mcp',
-  // Pages: the privacy page, and the app's screens, which hold nothing until signed in.
   'GET /privacy',
-  'GET /',
-  'GET /up-next',
-  'GET /add',
-  'GET /settings',
-  'GET /titles/:rest{.*}',
 ];
 
 const routesOf = ({ api }: ReturnType<typeof createExample>) => [

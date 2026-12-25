@@ -24,8 +24,8 @@ export const securityHeaders = {
 const ANALYTICS_SCRIPT_HOST = 'https://static.cloudflareinsights.com';
 
 /**
- * The policy of the pages that may carry analytics: the app's own and /privacy, never
- * /authorize, /setup or /api. The script that Cloudflare injects reports to this site's
+ * The policy of the pages that may carry analytics: the app's screens, written by the build,
+ * and /privacy, never /authorize, /setup or /api. The script that Cloudflare injects reports to this site's
  * own /cdn-cgi/rum, which `connect-src 'self'` already allows.
  */
 export function pagePolicy(webAnalytics: boolean): string {

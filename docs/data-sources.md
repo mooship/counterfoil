@@ -227,8 +227,15 @@ Read on 25 December 2026:
 The policy names the host and not the FAQ's full path, `beacon.min.js`, because a path in a
 policy matches only that exact file, and Cloudflare may add a version after it.
 
-The app's screens and `/privacy` are answered by the Worker, so that their policy follows the
-setting. `/authorize`, `/setup`, `/api` and any other address keep the strict policy.
+The app's screens are plain files, so the build writes their policy into `_headers` from
+`WEB_ANALYTICS` in its environment, and the Worker, which writes `/privacy`, is to be given the
+same value. `/authorize`, `/setup` and `/api` keep the strict policy. Any other address gets the
+app, with the screens' policy: Cloudflare applies `_headers` rules in the order of their paths,
+so a rule for `/` alone could not take away the policy of `/*`.
+
+The FAQ also says that the beacon needs the `Referer` header, and every page of this app is sent
+with `Referrer-Policy: no-referrer`. So after the first deployment with analytics on, check that
+visits are counted at all.
 
 Not yet seen, because it takes a deployment: whether Cloudflare adds the script to responses
 that come through a Worker, and whether the script runs under `require-trusted-types-for`.

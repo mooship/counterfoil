@@ -4,7 +4,6 @@ import { matchedRoutes } from 'hono/route';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import type { LoggedCode } from '#application/error.ts';
 import type { Images } from '#application/ports/images.ts';
-import { appPagePaths } from './app-pages.ts';
 import {
   limitAttempts,
   refuseOtherSites,
@@ -142,18 +141,14 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.all('/.well-known/oauth-authorization-server', answerApp);
     api.all('/.well-known/oauth-protected-resource/mcp', answerApp);
 
-    const pageHeaders = {
-      'Content-Security-Policy': pagePolicy(webAnalytics),
-      'Cache-Control': 'public, max-age=0, must-revalidate',
-    };
     api.get('/privacy', async (context) => {
       const wording = privacyWording({ instanceName, webAnalytics });
       const page = await renderPrivacyPage(await loadPage(), wording, contactUrl);
-      return context.html(page, 200, pageHeaders);
+      return context.html(page, 200, {
+        'Content-Security-Policy': pagePolicy(webAnalytics),
+        'Cache-Control': 'public, max-age=0, must-revalidate',
+      });
     });
-    // Not as `/titles/*`, which the log would take for no route at all.
-    const screens = appPagePaths.map((path) => path.replace('/*', '/:rest{.*}'));
-    api.on('GET', screens, async (context) => context.html(await loadPage(), 200, pageHeaders));
   }
 
   api.get('/healthz', (context) => context.json({ status: 'ok' }));

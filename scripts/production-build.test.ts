@@ -21,12 +21,34 @@ let folder: string;
 let files: Map<string, string>;
 let server: TestHarness;
 
+/** Builds the app as a deployment does, with `WEB_ANALYTICS` as given in its environment. */
+function build(client: string, webAnalytics: string | undefined) {
+  // A separate process without Vitest's variables, or Vite would build for tests.
+  const { VITEST: _, WEB_ANALYTICS: __, ...environment } = process.env;
+  execFileSync(
+    'node_modules/.bin/vite',
+    ['build', '--logLevel', 'error', '--outDir', join(folder, client)],
+    {
+      env: {
+        ...environment,
+        NODE_ENV: 'production',
+        ...(webAnalytics !== undefined && { WEB_ANALYTICS: webAnalytics }),
+      },
+      stdio: 'pipe',
+    },
+  );
+}
+
 /**
  * The Worker and its settings as they are deployed, with this test's build of
  * the app. The settings go in a folder of their own, because Wrangler would let
  * a developer's own .dev.vars override the values under test.
  */
-async function serve(name: string, vars: Record<string, string>): Promise<TestHarness> {
+async function serve(
+  name: string,
+  vars: Record<string, string>,
+  client = 'client',
+): Promise<TestHarness> {
   const { rawConfig } = experimental_readRawConfig({ config: 'wrangler.jsonc' });
   const configPath = join(folder, name, 'wrangler.json');
   mkdirSync(join(folder, name));
@@ -35,7 +57,7 @@ async function serve(name: string, vars: Record<string, string>): Promise<TestHa
     JSON.stringify({
       ...rawConfig,
       main: resolve('src/worker.ts'),
-      assets: { ...rawConfig.assets, directory: resolve(folder, 'client') },
+      assets: { ...rawConfig.assets, directory: resolve(folder, client) },
       d1_databases: rawConfig.d1_databases?.map((database) => ({
         ...database,
         migrations_dir: resolve('migrations'),
@@ -51,15 +73,8 @@ async function serve(name: string, vars: Record<string, string>): Promise<TestHa
 beforeAll(async () => {
   mkdirSync('dist', { recursive: true });
   folder = mkdtempSync(join('dist', 'production-'));
-  // A separate process without Vitest's variables, or Vite would build for tests.
-  const { VITEST: _, ...environment } = process.env;
-  execFileSync(
-    'node_modules/.bin/vite',
-    ['build', '--logLevel', 'error', '--outDir', join(folder, 'client')],
-    {
-      env: { ...environment, NODE_ENV: 'production' },
-    },
-  );
+  build('client', undefined);
+  build('client-analytics', 'on');
   files = new Map(
     globSync(`${folder}/client/**/*.*`).map((file) => [
       relative(join(folder, 'client'), file),
@@ -190,48 +205,73 @@ test.for(['/', '/titles/example', '/healthz', '/api/missing'])(
   },
 );
 
-test('the privacy page has its words and the look of the app, and no script', async () => {
+test('the privacy page has its words and the look of the app', async () => {
   const response = await server.fetch('/privacy', { headers: { 'Sec-Fetch-Mode': 'navigate' } });
   const html = await response.text();
 
-  expect(html).toContain('Stubs is run by one person');
-  expect(html).not.toContain('<script');
+  expect(html).toContain('Stubs is one person’s private record');
   const sheets = [...html.matchAll(/rel="stylesheet"[^>]*href="\/([^"]+)"/g)].map(([, at]) => at);
   expect(sheets.map((name = '') => files.get(name) ?? '').join('')).toContain('[data-privacy]');
 });
 
-describe('with analytics on', () => {
-  let analytics: TestHarness;
+test('the address with a slash at its end leads to the privacy page', async () => {
+  const response = await server.fetch('/privacy/', {
+    headers: { 'Sec-Fetch-Mode': 'navigate' },
+    redirect: 'manual',
+  });
+
+  expect(response.status).toBe(301);
+  expect(response.headers.get('Location')).toBe('/privacy');
+});
+
+test('a build refuses any other word for WEB_ANALYTICS', () => {
+  expect(() => build('client-refused', 'yes')).toThrow('WEB_ANALYTICS must be');
+  expect(() => build('client-refused', '')).toThrow('WEB_ANALYTICS must be');
+});
+
+describe.for([
+  ['off', 'client', securityHeaders['Content-Security-Policy']],
+  [
+    'on',
+    'client-analytics',
+    securityHeaders['Content-Security-Policy'].replace(
+      "script-src 'self'",
+      "script-src 'self' https://static.cloudflareinsights.com",
+    ),
+  ],
+] as const)('built and run with analytics %s', ([setting, client, screenPolicy]) => {
+  let built: TestHarness;
 
   beforeAll(async () => {
-    analytics = await serve('analytics', { ...vars, WEB_ANALYTICS: 'on' });
+    built = await serve(`built-${setting}`, { ...vars, WEB_ANALYTICS: setting }, client);
   }, 30_000);
 
-  afterAll(() => analytics.close());
+  afterAll(() => built.close());
 
-  const policyOf = async (path: string) =>
-    (await analytics.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } })).headers.get(
-      'Content-Security-Policy',
-    );
+  const ask = (path: string) => built.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+  // Two policies would arrive joined by a comma, and both would hold.
+  const policyOf = async (path: string) => (await ask(path)).headers.get('Content-Security-Policy');
 
-  test.for(['/', '/up-next', '/add', '/settings', '/titles/example', '/privacy'])(
-    '%s allows the script of Cloudflare and nothing else new',
+  test.for(['/', '/up-next', '/add', '/settings', '/titles/example', '/elsewhere', '/privacy'])(
+    '%s has the one policy that the setting asks for',
     async (path) => {
-      expect(await policyOf(path)).toBe(
-        securityHeaders['Content-Security-Policy'].replace(
-          "script-src 'self'",
-          "script-src 'self' https://static.cloudflareinsights.com",
-        ),
-      );
+      expect(await policyOf(path)).toBe(screenPolicy);
     },
   );
 
-  test.for(['/authorize?client_id=example', '/setup', '/api/missing', '/mcp', '/elsewhere'])(
+  test.for(['/authorize?client_id=example', '/setup', '/api/missing', '/mcp'])(
     '%s keeps the strict policy',
     async (path) => {
       expect(await policyOf(path)).toBe(securityHeaders['Content-Security-Policy']);
     },
   );
+
+  test('the privacy page says what the screens are allowed', async () => {
+    const response = await ask('/privacy');
+
+    expect(await response.text()).toContain(`Cloudflare Web Analytics is ${setting}.`);
+    expect(response.headers.get('Content-Security-Policy')).toBe(await policyOf('/'));
+  });
 });
 
 test.for(['/robots.txt', '/llms.txt'])('%s is a file of its own, not the app', async (path) => {
@@ -421,6 +461,20 @@ describe('in a browser', () => {
       expect(problems).toEqual([]);
     },
   );
+
+  test('a chosen theme holds on the privacy page too', async () => {
+    const { page, problems } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(`${vars.PUBLIC_ORIGIN}/privacy`);
+    const background = () => page.evaluate('getComputedStyle(document.body).backgroundColor');
+    const light = await background();
+
+    await page.evaluate("localStorage.setItem('theme', 'dark')");
+    await page.reload();
+
+    expect(await background()).not.toBe(light);
+    expect(problems).toEqual([]);
+  });
 
   test('the sign-in page links to the privacy page', async () => {
     const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);

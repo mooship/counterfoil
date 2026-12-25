@@ -2,7 +2,7 @@ import { html, raw } from 'hono/html';
 import type { PrivacyWording } from './wording.ts';
 
 /*
- * The page as plain HTML, with no script. It takes from the built app the tags that load
+ * The page as plain HTML, readable with no script. It takes from the built app the tags that load
  * the styles and the font, so that it looks like the rest. `html` escapes every value.
  */
 
@@ -39,10 +39,13 @@ export async function renderPrivacyPage(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title}</title>
+<!-- Puts a chosen light or dark look on the page, which reads the same without it. -->
+<script src="/theme.js"></script>
 ${raw(styles)}
 </head>
 <body>
 <main data-privacy>
+<p><a href="/">${back}</a></p>
 <h1>${heading}</h1>
 ${paragraphs(intro)}
 <p>${contact} <a href="${address}">${labelOf(address)}</a></p>

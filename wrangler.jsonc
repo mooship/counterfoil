@@ -16,17 +16,11 @@
   "triggers": { "crons": ["3,13,23,33,43,53 * * * *"] },
   "assets": {
     "directory": "dist/client",
-    // The Worker makes the pages at /authorize and /privacy out of the app's own.
+    // The Worker makes the page at /authorize out of the app's own.
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // Without these, a missing route would answer an OAuth or MCP request with the app's HTML.
     "run_worker_first": [
-      // The app's screens and /privacy, whose content policy follows WEB_ANALYTICS.
-      "/",
-      "/up-next",
-      "/add",
-      "/settings",
-      "/titles/*",
       "/privacy",
       "/api",
       "/api/*",

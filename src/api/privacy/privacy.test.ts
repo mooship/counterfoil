@@ -61,18 +61,15 @@ describe.for([
   ['on', true, withAnalytics],
   ['off', false, strict],
 ] as const)('with analytics %s', ([, webAnalytics, pagePolicy]) => {
-  test.for(['/', '/up-next', '/add', '/settings', '/titles/abc', '/privacy'])(
-    '%s has the policy for pages',
-    async (path) => {
-      const response = await exampleApi({ webAnalytics }).request(path);
+  test.for(['/privacy'])('%s has the policy for pages', async (path) => {
+    const response = await exampleApi({ webAnalytics }).request(path);
 
-      expect(response.status).toBe(200);
-      expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
-      expect(response.headers.get('Content-Security-Policy')).toBe(pagePolicy);
-      expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
-      expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
+    expect(response.headers.get('Content-Security-Policy')).toBe(pagePolicy);
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+  });
 
   test.for([
     '/authorize',
@@ -91,7 +88,7 @@ describe.for([
   });
 });
 
-test('the privacy page needs no session, runs no script, and takes the look of the app', async () => {
+test('the privacy page needs no session, and takes the look and the chosen theme of the app', async () => {
   const response = await exampleApi().request('/privacy');
   const html = await response.text();
 
@@ -99,37 +96,38 @@ test('the privacy page needs no session, runs no script, and takes the look of t
   expect(html).toContain('<html lang="en-GB">');
   expect(html).toContain('<link rel="stylesheet" href="/assets/index.css">');
   expect(html).toContain('as="font"');
-  expect(html).not.toContain('<script');
+  expect(html.match(/<script[^>]*>/g)).toEqual(['<script src="/theme.js">']);
   expect(html).toContain('data-privacy');
+  expect(html.match(/<a href="\/">/g)).toHaveLength(2);
 });
 
-test.for([true, false])('says what it must, with analytics %s', async (webAnalytics) => {
-  const text = await textOf(exampleApi({ webAnalytics }));
-
-  // Who runs it, and how to reach them.
-  expect(text).toContain('Stubs is run by one person');
-  expect(text).toContain('https://stubs.example/contact');
-  // What is stored, where, and for how long.
-  for (const words of ['reactions', 'passkey', 'Cloudflare', 'seven days', '30 days', '90 days'])
-    expect(text).toContain(words);
-  expect(text).toContain('record of every change');
-  // Assistants, catalogues, logs, and leaving.
-  expect(text).toContain('the company that provides the assistant');
-  expect(text).toContain('under that company’s own terms');
-  expect(text).toContain('Wikidata');
-  expect(text).toContain('TVmaze');
-  expect(text).toContain('one request in ten');
-  expect(text).toContain('no button yet');
+/** One phrase of each section, so that an emptied one is noticed. */
+test.for([
+  ['the start', 'Stubs is one person’s private record'],
+  ['the way to the owner', 'https://stubs.example/contact'],
+  ['visiting', 'You cannot sign up'],
+  ['what is stored', 'a history of every change'],
+  ['the browser', 'Signing in sets one cookie'],
+  ['assistants', 'goes to the assistant’s company, under its terms'],
+  ['looking things up', 'asks Wikidata and TVmaze'],
+  ['logs', 'Each request is logged'],
+  ['counting visits', 'Cloudflare Web Analytics is'],
+  ['how long', 'Cloudflare can restore deleted data'],
+  ['copies and deleting', 'There is no button for this yet'],
+])('says something of %s', async ([, words]) => {
+  for (const webAnalytics of [true, false]) {
+    expect(await textOf(exampleApi({ webAnalytics }))).toContain(words);
+  }
 });
 
 test('says that analytics is on, and what it does, only when it is', async () => {
   const on = await textOf(exampleApi({ webAnalytics: true }));
   const off = await textOf(exampleApi({ webAnalytics: false }));
 
-  expect(on).toContain('Cloudflare Web Analytics is turned on');
-  expect(on).toContain('no cookie');
-  expect(off).toContain('Cloudflare Web Analytics is turned off');
-  expect(off).not.toContain('is turned on');
+  expect(on).toContain('Cloudflare Web Analytics is on.');
+  expect(on).toContain('no cookies');
+  expect(off).toContain('Cloudflare Web Analytics is off.');
+  expect(off).not.toContain('is on.');
 });
 
 test('escapes an odd name and address', async () => {
@@ -140,7 +138,7 @@ test('escapes an odd name and address', async () => {
   const html = await (await api.request('/privacy')).text();
 
   expect(html).not.toContain('<img');
-  expect(html).not.toContain('<script');
+  expect(html).not.toContain('<script>');
   expect(html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Sam&#39;s&quot; $&amp;');
   expect(html).toContain('href="https://stubs.example/?a=%22%3E%3Cscript%3E');
 });
@@ -151,4 +149,13 @@ test('shows a mail address as a person would write it', async () => {
 
   expect(html).toContain('href="mailto:o%27brien+stubs@example.com?subject=Hello"');
   expect(html).toContain('>o&#39;brien+stubs@example.com</a>');
+});
+
+test('escapes a mail address that tries to end its own attribute', async () => {
+  const api = exampleApi({ contactUrl: 'mailto:a"><img src=x>@b.c' });
+  const html = await (await api.request('/privacy')).text();
+
+  expect(html).not.toContain('<img');
+  expect(html).toContain('href="mailto:a&quot;&gt;&lt;img src=x&gt;@b.c"');
+  expect(html).toContain('>a&quot;&gt;&lt;img src=x&gt;@b.c</a>');
 });
