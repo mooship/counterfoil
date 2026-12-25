@@ -50,6 +50,10 @@ function createCatalogues() {
       ['class', 'Q11424'],
       ['label', 'Lantern Quay', 'en'],
     ],
+    Q900005: [
+      ['class', 'Q11424'],
+      ['label', 'Lantern Shore', 'en'],
+    ],
   });
   const { fetch } = createFakeTvmaze([{ id: 900004, name: 'Unread' }]);
   return {
@@ -643,6 +647,24 @@ test('the text of an answer has what tells its items apart and what it takes to 
     code: 'title_exists',
     records: [{ titleId: film.id, year: 1990, originalLanguage: 'fi' }],
   });
+});
+
+test('an app that reads only the text can add a match, and see which app wrote what', async () => {
+  const client = await connectAs();
+  const lines = async (name: string, input: object) =>
+    (await call(client, name, input)).text
+      .split('\n')
+      .slice(1)
+      .map((line) => JSON.parse(line));
+
+  const matches = await lines('find_title', { text: 'lantern' });
+  const match = matches.find(({ titleId, name }) => titleId === null && name === 'Lantern Shore');
+  const { kind, records } = match;
+  const [added] = await lines('add_title', { ...key(), kind, records });
+  expect(added).toMatchObject({ outcome: 'saved', name: 'Lantern Shore' });
+
+  const [change] = await lines('list_changes', { limit: 1 });
+  expect(change).toMatchObject({ titleId: added.titleId, app: 'Example assistant' });
 });
 
 test('words of others stay in data, one line for each item', async () => {

@@ -89,7 +89,7 @@ export const listChangesTool = defineTool({
   name: 'list_changes',
   title: 'List recent changes',
   description: [
-    'Lists recent writes to the library, newest first: who made each, to what, and what differs. Use it to review what was done, or to find a change that was a mistake.',
+    'Lists recent writes to the library, newest first: who made each, to what, and what differs. Use it to review what was done, or to find a change that was a mistake, which undo_change can put back.',
     'It is not a viewing history: use search_library or get_stub for what the owner watched and thought.',
   ].join('\n'),
   scope: 'library:read',
@@ -106,12 +106,13 @@ export const listChangesTool = defineTool({
       const found = await listChanges(ports, { ...asked, limit });
       const items = found.items.map(shown);
       const next = cursorText(found.next);
-      const lines = items.map(({ changeId, action, entity, actor, title, fields }) => {
+      const lines = items.map(({ changeId, action, entity, actor, clientName, title, fields }) => {
         const changed = fields.map(({ name, before, after }) => {
           return { name, before: shortened(before), after: shortened(after) };
         });
         const { titleId = null, name = null, year = null } = title ?? {};
-        return { changeId, action, entity, actor, titleId, name, year, changed };
+        const who = { actor, ...(clientName !== null && { app: clientName }) };
+        return { changeId, action, entity, ...who, titleId, name, year, changed };
       });
       const whole = 'get_stub gives the whole of a title as it is now.';
       const heading = `Changes: ${items.length}. ${whole}${moreText(next)}`;

@@ -16,3 +16,28 @@ The tokens are the characters divided by four, a usual rule of thumb for English
 `scripts/mcp/taste-profile.test.ts` holds both parts to a little more than this. Raising a limit in `src/domain/taste-profile.ts` fails it.
 
 Taste rules are never cut. Fifty of the longest take about all of the 40,000 characters that any answer is held to, and the other lists are then left empty, with their totals. The text then says that the rules took the room and names the tools that give the rest.
+
+## What a write answers
+
+Every tool that writes gives one result for each item, in the order sent: what became of it, the title it was about, the records as they are now, and the `writeId` that undoes it. No result is ever left out, so in a long answer the texts are cut shorter instead, at 100 characters or fewer. `get_stub` has the whole.
+
+Each write needs an `idempotencyKey`. It belongs to the app's client ID and lasts 30 days. With the same key and the same request, the first answer comes back and nothing is written.
+
+`resolve_suggestions` does not take `replace`, which the owner's app has. It would overwrite what the owner said, and the tool says that it is not destructive. An answer is changed by undoing the earlier one first.
+
+## The CPU time of a full batch
+
+Workers Free allows 10 ms of CPU time for a request. This is how long the Worker's own JavaScript ran, in the built Worker under `workerd`, with D1 on the same computer (Apple M4, 25 December 2026). Each is the median of 29 requests, after a first one that is slower.
+
+| Request                                       | Median  | Longest | First   |
+| --------------------------------------------- | ------- | ------- | ------- |
+| `log_viewings`, 25 with 300 characters each   | 5.2 ms  | 7.1 ms  | 12.5 ms |
+| `update_stubs`, 25 with tags                  | 6.5 ms  | 7.4 ms  | 7.3 ms  |
+| `record_suggestions`, 25                      | 5.4 ms  | 6.2 ms  | 6.9 ms  |
+| `log_viewings`, 25 with 3,000 characters each | 11.6 ms | 14.2 ms | 8.0 ms  |
+| `log_viewings`, one                           | 1.9 ms  | 3.0 ms  | 1.8 ms  |
+| `check_titles`, 25                            | 1.2 ms  | 3.2 ms  | 1.7 ms  |
+
+The figures come from a profiler that looked every 0.1 ms, and any wait longer than two looks was left out. Cloudflare's computers may well be slower, so a full batch can go over 10 ms there, and one with very long reactions probably does. Nothing stands out as slow: the time goes to reading and checking records. It grows with the viewings that the titles have already, which were up to 30 each. **What a full batch takes on Cloudflare has not been measured.** Look at the CPU time of `/mcp` in the Worker's metrics after the first real batches.
+
+If Cloudflare stops a request, either all of it was saved or nothing was. Sent again with the same key, it gives the right answer in both cases.

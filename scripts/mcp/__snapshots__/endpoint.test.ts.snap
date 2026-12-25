@@ -152,7 +152,7 @@ Asks Wikidata and TVmaze on the internet, so send the name of a title only, and 
                   ],
                 },
                 "records": {
-                  "description": "Where the catalogues have it. Empty for a title from the library.",
+                  "description": "Where the catalogues have it, which add_title takes as it is. Empty for a title from the library.",
                   "items": {
                     "properties": {
                       "externalId": {
@@ -2444,7 +2444,7 @@ Series that may still get seasons are asked about weekly, or near it. Dropped se
         "openWorldHint": false,
         "readOnlyHint": true,
       },
-      "description": "Lists recent writes to the library, newest first: who made each, to what, and what differs. Use it to review what was done, or to find a change that was a mistake.
+      "description": "Lists recent writes to the library, newest first: who made each, to what, and what differs. Use it to review what was done, or to find a change that was a mistake, which undo_change can put back.
 It is not a viewing history: use search_library or get_stub for what the owner watched and thought.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
