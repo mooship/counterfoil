@@ -83,6 +83,20 @@ test('a version of a stub that is not there is stale', async () => {
   expect(refusedIn(result)).toMatchObject({ code: 'conflict', current: [] });
 });
 
+test('having seen no stub is stale once there is one, and holds while there is none', async () => {
+  const [first, second] = [
+    await library.update([{ titleId, seen: null, status: 'want' }]),
+    await library.update([{ titleId, seen: null, status: 'paused' }]),
+  ];
+
+  const { stub } = acceptedIn(first);
+  expect(stub).toMatchObject({ status: 'want', version: 1 });
+  expect(refusedIn(second)).toMatchObject({
+    code: 'conflict',
+    current: [{ entity: 'stub', record: stub }],
+  });
+});
+
 test('an update that changes nothing writes nothing', async () => {
   const first = acceptedIn(await library.update([{ titleId, ...everything }]));
   const before = await library.changes();

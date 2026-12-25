@@ -8,8 +8,8 @@ import type { RecordedChange } from '#application/ports/change-log.ts';
 import { type Change, recordIdOf } from '#domain/change.ts';
 import type { Cursor } from '#domain/page.ts';
 import type { Stub } from '#domain/stub.ts';
+import { createUuidV7 } from '#domain/uuid-v7.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
-import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { createExamples, saveAll } from './examples.ts';
 import {
   createD1Storage,

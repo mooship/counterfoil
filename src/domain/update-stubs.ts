@@ -9,8 +9,8 @@ const { status, rating, reaction, whereWatched, tags } = stubSchema.shape;
 const stubUpdateSchema = z
   .strictObject({
     titleId: idSchema,
-    /** What the caller has seen, to be told if there is something newer. */
-    seen: seenStubSchema.optional(),
+    /** What the caller has seen, or null for no stub, to be told if there is something newer. */
+    seen: seenStubSchema.nullable().optional(),
     status: status.optional(),
     rating: rating.optional(),
     reaction: reaction.optional(),

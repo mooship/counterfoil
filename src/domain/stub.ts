@@ -21,8 +21,9 @@ export const seenStubSchema = z.strictObject({
   version: stubSchema.shape.version,
 });
 
-export function isLatest(seen: z.infer<typeof seenStubSchema>, stub: Stub | null): boolean {
-  return seen.id === stub?.id && seen.version === stub.version;
+/** Null is for a caller that saw a title with no stub, so that one made since is not written over. */
+export function isLatest(seen: z.infer<typeof seenStubSchema> | null, stub: Stub | null): boolean {
+  return seen?.id === stub?.id && seen?.version === stub?.version;
 }
 
 export type Stub = z.infer<typeof stubSchema>;

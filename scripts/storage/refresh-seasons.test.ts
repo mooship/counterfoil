@@ -2,7 +2,7 @@ import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { CatalogueProvider, CatalogueTitle } from '#application/ports/catalogue-provider.ts';
 import { refreshSeasons, SERIES_PER_STEP } from '#application/refresh-seasons.ts';
-import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import { createUuidV7 } from '#domain/uuid-v7.ts';
 import { readLibrary } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
 import { createD1Storage, openD1Storage } from './storage-under-test.ts';

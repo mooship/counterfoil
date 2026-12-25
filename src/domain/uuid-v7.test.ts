@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { idSchema } from '#domain/record.ts';
+import { idSchema } from './record.ts';
 import { createUuidV7 } from './uuid-v7.ts';
 
 function generatorAt(times: number[]) {

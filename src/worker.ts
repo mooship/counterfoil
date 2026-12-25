@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { createApi } from '#api/api.ts';
 import { createScheduledHandler } from '#api/scheduled.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
+import { createUuidV7 } from '#domain/uuid-v7.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
@@ -23,7 +24,6 @@ import { createD1Taste } from '#infrastructure/d1/taste.ts';
 import { takeOverConsole } from '#infrastructure/log.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
-import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { createMcp } from '#mcp/answer.ts';
 
 declare global {

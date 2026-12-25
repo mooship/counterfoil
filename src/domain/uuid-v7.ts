@@ -1,5 +1,3 @@
-import type { NewId } from '#application/ports/new-id.ts';
-
 /**
  * Follows RFC 9562. The 12 bits after the time count the IDs made in the same
  * millisecond, because a Worker's clock stands still while it computes, and the
@@ -8,7 +6,7 @@ import type { NewId } from '#application/ports/new-id.ts';
 export function createUuidV7(source: {
   now: () => number;
   randomBytes: (length: number) => Uint8Array;
-}): NewId {
+}): () => string {
   let lastTime = 0;
   let count = 0;
 

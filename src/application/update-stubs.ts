@@ -32,7 +32,8 @@ export function updateStubs(
   const request = { operation: 'update_stubs', input, sender };
   return answerRequest(ports, request, (make) =>
     planStubs(ports.library, input.stubs, make, (item, draft) => {
-      if (item.seen && !isLatest(item.seen, draft.entry.stub)) return { isStale: true };
+      if (item.seen !== undefined && !isLatest(item.seen, draft.entry.stub))
+        return { isStale: true };
       if (!draft.hasStatus && item.status === undefined) return { reply: refuse('status_needed') };
       draft.stub = change(draft, item);
       draft.hasStatus = true;

@@ -5,13 +5,13 @@ import type { Library } from '#application/ports/library.ts';
 import type { PreferenceStore } from '#application/ports/preferences.ts';
 import type { Seasons } from '#application/ports/seasons.ts';
 import type { Taste } from '#application/ports/taste.ts';
+import { createUuidV7 } from '#domain/uuid-v7.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
 import { createD1PreferenceStore } from '#infrastructure/d1/preference-store.ts';
 import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
 import { createD1Taste } from '#infrastructure/d1/taste.ts';
-import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
 
