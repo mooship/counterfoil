@@ -603,12 +603,9 @@
   "sources_manual": "Typed in by you.",
   "source_changed": "Text from this source may have been shortened or changed.",
 
+  "reload_unsaved": "Reloading will lose what you have not saved.",
   "update_ready": "Update ready",
   "update_action": "Update",
-  "update_unsaved_title": "Update and lose your words?",
-  "update_unsaved_what": "Updating reloads the app. What you have typed and not saved will be lost.",
-  "update_anyway": "Update anyway",
-  "update_keep": "Keep editing",
   "install_heading": "Install on your iPhone",
   "install_intro": "On your Home Screen, this opens like any other app.",
   "install_step_safari": "Open this page in Safari.",

@@ -24,5 +24,3 @@ export const notice = style({
 globalStyle(`body:has(.${notice}) main :is(a, button, input, textarea, select, [tabindex])`, {
   scrollMarginBottom: `calc(${size.target} * 4)`,
 });
-
-export const warning = style({ display: 'grid', justifyItems: 'start', gap: space.md });

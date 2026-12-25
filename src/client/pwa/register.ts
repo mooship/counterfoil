@@ -1,10 +1,15 @@
-import { createElement, type ReactNode } from 'react';
+import { buttonClass } from '../components/button.tsx';
+import { mayReload } from '../frame/use-fetched.ts';
+import { m } from '../paraglide/messages.js';
+import * as styles from './update-notice.css.ts';
 
 /*
- * The worker and its updates. Fetched after the library is drawn, and the notice with its sheet
- * only once there is something to say, so that the first load carries next to nothing.
+ * The worker and its updates. All of it is fetched after the library is drawn, so that the first
+ * load carries next to nothing. The notice is two elements, and needs no component.
  */
 const WORKER = '/sw.js';
+/** The frame's element for the notice, which is there before there is anything to announce. */
+const SLOT = 'update';
 
 type Policy = { createScriptURL(input: string): unknown };
 /** As much of `window.trustedTypes` as is used, which TypeScript does not declare. */
@@ -26,41 +31,32 @@ function workerAddress(): string {
   return policy.createScriptURL(WORKER) as string;
 }
 
-/*
- * Whether a reload would lose words. Each field that is typed into is noted with what it held
- * before. A search is not noted, as nothing typed into it is meant to be kept.
- */
-const WORDS =
-  'textarea, input:not([type]), input[type="text"], input[type="url"], input[type="email"]';
-
-type Field = HTMLInputElement | HTMLTextAreaElement;
-const before = new Map<Field, string>();
-
-function note({ target }: Event) {
-  if (!(target instanceof Element && target.matches(WORDS))) return;
-  const field = target as Field;
-  if (!before.has(field)) before.set(field, field.value);
+/** `onAccept` loads the new version, which is only ever done when the owner asks. */
+function showUpdate(onAccept: () => void) {
+  const notice = document.createElement('div');
+  notice.className = styles.notice;
+  const words = document.createElement('p');
+  words.textContent = m.update_ready();
+  const update = document.createElement('button');
+  update.type = 'button';
+  update.className = buttonClass({ kind: 'quiet' });
+  update.textContent = m.update_action();
+  update.addEventListener('click', onAccept);
+  notice.append(words, update);
+  document.getElementById(SLOT)?.replaceChildren(notice);
 }
 
-const hasUnsavedWords = () =>
-  [...before].some(([field, value]) => field.isConnected && field.value !== value);
-
-/**
- * Registers the worker, and hands `show` what to say when a new version of the app waits to be
- * let in.
- */
+/** Registers the worker, and says when a new version of the app waits to be let in. */
 export async function register(
-  show: (notice: ReactNode) => void,
   container: ServiceWorkerContainer = navigator.serviceWorker,
   reload: () => void = () => location.reload(),
 ): Promise<void> {
-  // Adding it again changes nothing.
-  document.addEventListener('beforeinput', note, { capture: true });
   // Without one the app works, and needs a connection to open.
   const registration = await container.register(workerAddress()).catch(() => null);
   if (!registration) return;
 
   function accept() {
+    if (!mayReload()) return;
     const waiting = registration?.waiting;
     // Another tab has let it in already.
     if (!waiting) return reload();
@@ -68,12 +64,9 @@ export async function register(
     waiting.postMessage('update');
   }
 
-  async function offer() {
+  function offer() {
     // Without an active worker it is the first install, which is no news.
-    if (!(registration?.active && registration.waiting)) return;
-    // Fetched only now, as it brings the sheet and its controls.
-    const { UpdateNotice } = await import('./update-notice.tsx');
-    show(createElement(UpdateNotice, { hasUnsavedWords, onAccept: accept }));
+    if (registration?.active && registration.waiting) showUpdate(accept);
   }
 
   offer();
@@ -89,8 +82,8 @@ export async function register(
 let started = false;
 
 /** Once for the page, where there can be a worker. */
-export function start(show: (notice: ReactNode) => void): void {
+export function start(): void {
   if (started || !('serviceWorker' in navigator)) return;
   started = true;
-  register(show);
+  register();
 }

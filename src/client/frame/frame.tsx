@@ -15,7 +15,6 @@ import {
 import { BlankStub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { m } from '../paraglide/messages.js';
-import { showUpdate, UpdateSlot } from '../pwa/update-slot.tsx';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
@@ -73,7 +72,8 @@ export function Frame({
     <div className={styles.frame}>
       <nav className={styles.nav} aria-label={m.tabs_label()}>
         <p className={styles.wordmark}>{m.app_name()}</p>
-        <UpdateSlot />
+        {/* Filled by the service worker's code, which is fetched later. */}
+        <div id="update" role="status" />
         <ul className={styles.tabs}>
           {tabs.map((each) => (
             <li key={each.path}>
@@ -322,7 +322,7 @@ const BEFORE_THE_WORKER = 3000;
 /** Only a build has a worker. Outside the component, as the compiler takes no `import()` there. */
 function startWorker() {
   if (!import.meta.env.PROD) return;
-  import('../pwa/register.ts').then(({ start }) => start(showUpdate)).catch(() => {});
+  import('../pwa/register.ts').then((worker) => worker.start()).catch(() => {});
 }
 
 /**

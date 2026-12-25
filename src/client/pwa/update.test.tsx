@@ -8,7 +8,6 @@ import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
 import { createQueryClient } from '../server/queries.ts';
 import { register } from './register.ts';
-import { showUpdate } from './update-slot.tsx';
 
 /** A worker of a browser, as much of one as registering and updating look at. */
 function fakeWorker() {
@@ -80,15 +79,15 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  showUpdate(null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   for (const field of document.querySelectorAll('body > input, body > textarea')) field.remove();
 });
 
 test('registers the worker at its one address, through Trusted Types', async () => {
   const worker = fakeContainer();
 
-  await register(showUpdate, worker.as);
+  await register(worker.as);
 
   const [address] = worker.container.register.mock.calls[0] ?? [];
   expect(String(address)).toBe('/sw.js');
@@ -99,7 +98,7 @@ test('registers the worker at its one address, through Trusted Types', async () 
 test('says nothing while there is no new version', async () => {
   await openApp();
 
-  await register(showUpdate, fakeContainer().as);
+  await register(fakeContainer().as);
 
   await expect.element(notice()).not.toBeInTheDocument();
 });
@@ -107,7 +106,7 @@ test('says nothing while there is no new version', async () => {
 test('the first install is not an update', async () => {
   await openApp();
 
-  await register(showUpdate, fakeContainer({ waiting: true, active: false }).as);
+  await register(fakeContainer({ waiting: true, active: false }).as);
 
   await expect.element(notice()).not.toBeInTheDocument();
 });
@@ -115,7 +114,7 @@ test('the first install is not an update', async () => {
 test('says that a version which was waiting is ready', async () => {
   const screen = await openApp();
 
-  await register(showUpdate, fakeContainer({ waiting: true }).as);
+  await register(fakeContainer({ waiting: true }).as);
 
   await expect.element(notice()).toBeVisible();
   await expect.element(update()).toBeVisible();
@@ -128,7 +127,7 @@ test('keeps what has focus clear of the taller bar', async () => {
   const margin = () => Number.parseFloat(getComputedStyle(heading()).scrollMarginBottom);
   const before = margin();
 
-  await register(showUpdate, fakeContainer({ waiting: true }).as);
+  await register(fakeContainer({ waiting: true }).as);
   await expect.element(notice()).toBeVisible();
 
   expect(margin()).toBeGreaterThanOrEqual(
@@ -139,7 +138,7 @@ test('keeps what has focus clear of the taller bar', async () => {
 test('says when a version arrives while the app is open', async () => {
   await openApp();
   const worker = fakeContainer();
-  await register(showUpdate, worker.as);
+  await register(worker.as);
 
   worker.arrive();
 
@@ -150,7 +149,7 @@ test('reloads only once the update is accepted, and the new worker has taken ove
   await openApp();
   const worker = fakeContainer({ waiting: true });
   const reload = vi.fn();
-  await register(showUpdate, worker.as, reload);
+  await register(worker.as, reload);
 
   worker.takeOver();
   expect(reload).not.toHaveBeenCalled();
@@ -167,7 +166,7 @@ test('reloads at once when another tab has already let the new worker in', async
   await openApp();
   const worker = fakeContainer({ waiting: true });
   const reload = vi.fn();
-  await register(showUpdate, worker.as, reload);
+  await register(worker.as, reload);
 
   worker.registration.waiting = null;
   await update().click();
@@ -175,58 +174,50 @@ test('reloads at once when another tab has already let the new worker in', async
   expect(reload).toHaveBeenCalledTimes(1);
 });
 
+const warning = 'Reloading will lose what you have not saved.';
+
 test.for(['input', 'textarea'] as const)(
   'warns before unsaved words in an %s are lost',
   async (element) => {
     await openApp();
     const worker = fakeContainer({ waiting: true });
-    await register(showUpdate, worker.as);
+    await register(worker.as);
     await typeInto(element, 'Slow, and worth it');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
 
     await update().click();
 
-    const warning = page.getByRole('dialog');
-    await expect.element(warning.getByText(/will be lost/)).toBeVisible();
-    await warning.getByRole('button', { name: 'Keep editing' }).click();
+    expect(confirm).toHaveBeenCalledWith(warning);
     expect(worker.registration.waiting?.postMessage).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
     await update().click();
-    await warning.getByRole('button', { name: 'Update anyway' }).click();
     expect(worker.registration.waiting?.postMessage).toHaveBeenCalledWith('update');
   },
 );
 
-test('does not warn about a field that is as it was, or has gone', async () => {
+test.for([
+  ['a field that is empty again', 'textbox'],
+  ['a search, which is not meant to be kept', 'searchbox'],
+] as const)('does not warn about %s', async ([, role]) => {
   await openApp();
   const worker = fakeContainer({ waiting: true });
-  await register(showUpdate, worker.as);
-  const field = await typeInto('input', 'gone');
-  field.remove();
-  await typeInto('textarea', 'and undone');
-  await page.getByRole('textbox', { name: 'Reaction' }).fill('');
-
-  await update().click();
-
-  expect(worker.registration.waiting?.postMessage).toHaveBeenCalledWith('update');
-  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
-});
-
-test('a search is not words to lose', async () => {
-  await openApp();
-  const worker = fakeContainer({ waiting: true });
-  await register(showUpdate, worker.as);
+  await register(worker.as);
   const field = document.body.appendChild(document.createElement('input'));
-  field.type = 'search';
-  field.setAttribute('aria-label', 'Search');
-  await page.getByRole('searchbox').fill('silt');
+  field.type = role === 'searchbox' ? 'search' : 'text';
+  field.setAttribute('aria-label', 'Words');
+  await page.getByRole(role).fill('silt');
+  if (role === 'textbox') await page.getByRole(role).fill('');
+  const confirm = vi.spyOn(window, 'confirm');
 
   await update().click();
 
+  expect(confirm).not.toHaveBeenCalled();
   expect(worker.registration.waiting?.postMessage).toHaveBeenCalledWith('update');
 });
 
 test('looks for a new version when the app is come back to', async () => {
   const worker = fakeContainer();
-  await register(showUpdate, worker.as);
+  await register(worker.as);
 
   document.dispatchEvent(new Event('visibilitychange'));
 
@@ -237,5 +228,5 @@ test('does without a worker where one cannot be had', async () => {
   const worker = fakeContainer();
   worker.container.register.mockRejectedValue(new Error('not allowed'));
 
-  await expect(register(showUpdate, worker.as)).resolves.toBeUndefined();
+  await expect(register(worker.as)).resolves.toBeUndefined();
 });

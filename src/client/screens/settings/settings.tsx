@@ -88,10 +88,10 @@ export function SettingsScreen() {
               kind="quiet"
               onClick={() => {
                 timeZoneHeading.current?.focus();
-                timeZone.prepare();
+                timeZone.retry();
               }}
             >
-              {m.try_again()}
+              {timeZone.retryLabel}
             </Button>
           </div>
         ) : (
