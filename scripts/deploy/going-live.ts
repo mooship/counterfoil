@@ -1,21 +1,20 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { scriptsIn, siteProblems, waitForSite } from './check-site.ts';
 import { failureIssue, listed, short } from './issue.ts';
 import type { Job, Outcome } from './job.ts';
 import { limits } from './limits.ts';
 import { type LiveVersion, messageFor, readIfLive, servingVersion } from './live-version.ts';
+import { builtPage, writeOutput } from './output.ts';
 import { recordPassed } from './passed.ts';
 import { settingsFingerprint } from './settings.ts';
 
 /** Never throws, because what it returns goes into the issue. */
 async function rollBack(job: Job, from: string, to: LiveVersion): Promise<string> {
-  const { world, settings, say, quote, cloudflare, wrangler, worker } = job;
-  const { ok, output } = await wrangler
-    .rollBack(to.versionId, `Instead of ${from}`)
-    .catch(() => ({ ok: false, output: 'Wrangler could not be started.' }));
+  const { world, settings, say, quote, cloudflare, cf, worker } = job;
+  const { ok, output, withOlderSecrets } = await cf
+    .rollBack(worker, to.versionId, `Instead of ${from}`)
+    .catch(() => ({ ok: false, output: 'cf could not be started.', withOlderSecrets: false }));
   if (!ok) say(quote(output));
-  // What Cloudflare serves counts, whatever Wrangler says.
+  // What Cloudflare serves counts, whatever `cf` says.
   const serving = await servingVersion(cloudflare, worker).catch(() => 'unknown');
   if (serving === 'unknown') {
     return `**Somebody has to look.** The way back to ${short(to.commit)} was asked for, but Cloudflare did not say which version is live.`;
@@ -26,12 +25,15 @@ async function rollBack(job: Job, from: string, to: LiveVersion): Promise<string
   }
   const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, []);
   const problems = await waitForSite(look, world, limits.site);
-  // An upload that Wrangler had given up on could have landed since.
+  // An upload that `cf` had given up on could have landed since.
   if ((await servingVersion(cloudflare, worker).catch(() => serving)) !== to.versionId) {
     say('Another version has taken its place.');
     return `**${short(to.commit)} is not live**, though it was for a moment. Another version took its place. This needs somebody now.`;
   }
-  const state = `${short(to.commit)} is live again. The database was not changed back.`;
+  const token = withOlderSecrets
+    ? ' It brought back the setup token that it had. If you have changed that since, change it again.'
+    : '';
+  const state = `${short(to.commit)} is live again. The database was not changed back.${token}`;
   say(state);
   return problems.length === 0
     ? state
@@ -67,14 +69,18 @@ export async function goLive(
   fallback: LiveVersion | undefined,
   isNewAddress: boolean,
 ): Promise<Outcome> {
-  const { world, settings, say, quote, cloudflare, wrangler, commit, worker } = job;
-  const page = readFileSync(join(world.repository.folder, 'dist/client/index.html'), 'utf8');
+  const { world, settings, say, quote, cloudflare, cf, commit, worker } = job;
+  const { folder } = world.repository;
   const origin = { commit, settings: settingsFingerprint(settings) };
   // Later the owner changes it in Cloudflare (docs/recovering-access.md), which must win.
   const secrets = live ? undefined : { SETUP_TOKEN: settings.SETUP_TOKEN };
-  const { ok, output } = await wrangler.deploy(messageFor(origin), secrets);
+  const { ok, output } = await cf.deploy(
+    (privateFolder) => writeOutput(folder, settings, privateFolder),
+    messageFor(origin),
+    secrets,
+  );
   if (!ok) {
-    say(`Wrangler could not finish the deployment.\n${quote(output)}`);
+    say(`cf could not finish the deployment.\n${quote(output)}`);
     // The code goes live before its address is set, so a failure does not mean that nothing changed.
     // What it had sent when it was stopped may also land a little later.
     const isUnchanged = async () =>
@@ -88,10 +94,11 @@ export async function goLive(
       say(live ? 'The old version goes on serving.' : 'Nothing is live.');
       return { ok: false };
     }
-    return giveUp(job, commit, ['Wrangler could not finish putting it live'], fallback);
+    return giveUp(job, commit, ['`cf` could not finish putting it live'], fallback);
   }
 
-  const look = () => siteProblems(world.fetch, settings.PUBLIC_ORIGIN, scriptsIn(page));
+  const look = () =>
+    siteProblems(world.fetch, settings.PUBLIC_ORIGIN, scriptsIn(builtPage(folder)));
   const problems = await waitForSite(look, world, isNewAddress ? limits.newSite : limits.site);
   if (problems.length > 0) return giveUp(job, commit, problems, fallback);
   say(`${short(commit)} is live, and every check passes.`);

@@ -8,10 +8,10 @@ import {
   readLibraryRows,
   tablesPresent,
 } from './backup.ts';
+import { createCf } from './cf.ts';
 import { createCloudflare } from './cloudflare.ts';
 import type { Run } from './commands.ts';
 import { Stopped } from './stopped.ts';
-import { createWrangler } from './wrangler.ts';
 
 const required = [
   'CLOUDFLARE_API_TOKEN',
@@ -62,25 +62,14 @@ export async function restore(options: Options): Promise<void> {
     throw new Stopped(`Update this copy of the repository. It lacks ${lacking.join(', ')}.`);
   }
 
-  const wrangler = createWrangler({
+  const cf = createCf({
     repository,
     account,
-    configure: (migrationsFolder) => ({
-      name: 'restore',
-      d1_databases: [
-        {
-          binding: 'DB',
-          database_name: 'restored',
-          database_id: value('NEW_DATABASE_ID'),
-          migrations_dir: migrationsFolder,
-        },
-      ],
-    }),
     run: options.run,
     environment: options.plainEnvironment,
   });
   const migrations = new Map([...all].filter(([file]) => manifest.migrations.includes(file)));
-  const { ok, output } = await wrangler.migrate(migrations);
+  const { ok, output } = await cf.migrate(value('NEW_DATABASE_ID'), migrations);
   if (!ok) throw new Stopped(`The tables could not be made.\n${output}`);
   await loadRows(query, lines);
   const different = differences(lines, await readLibraryRows(query));

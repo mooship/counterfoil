@@ -1,6 +1,4 @@
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
-import { experimental_readRawConfig, type Unstable_RawConfig } from 'wrangler';
 import { configurationNames, readConfiguration } from '#infrastructure/configuration.ts';
 
 /** What the owner fills in, as GitHub's `production` environment holds it. */
@@ -17,10 +15,13 @@ export const settingNames = [
 type SettingName = (typeof settingNames)[number];
 
 /** Every other one is needed. The app has a default for the time zone, which is wrong for most. */
-const optional: readonly SettingName[] = ['EXTRA_REDIRECT_URIS'];
+const defaults: Partial<Record<SettingName, string>> = {
+  EXTRA_REDIRECT_URIS: '',
+  WEB_ANALYTICS: 'off',
+};
 
 /** What the Worker reads as ordinary variables. SETUP_TOKEN is a secret, so it is not here. */
-const workerVariables = configurationNames.filter((name) => name !== 'SETUP_TOKEN');
+export const workerVariables = configurationNames.filter((name) => name !== 'SETUP_TOKEN');
 
 /** An optional one that is not set is an empty text. */
 export type Settings = Record<SettingName, string>;
@@ -53,11 +54,13 @@ export function readSettings(environment: Record<string, string | undefined>): S
   const values = settingNames.map((name) => [name, environment[name]?.trim() ?? ''] as const);
   if (values.every(([, value]) => value === '')) return { state: 'absent' };
   const missing = values
-    .filter(([name, value]) => value === '' && !optional.includes(name))
+    .filter(([name, value]) => value === '' && defaults[name] === undefined)
     .map(([name]) => name);
   if (missing.length > 0) return { state: 'incomplete', names: missing };
 
-  const settings = Object.fromEntries(values) as Settings;
+  const settings = Object.fromEntries(
+    values.map(([name, value]) => [name, value || (defaults[name] ?? '')]),
+  ) as Settings;
   const names = invalidNames(settings);
   return names.length > 0 ? { state: 'invalid', names } : { state: 'ready', settings };
 }
@@ -80,34 +83,6 @@ export function privateValues(environment: Record<string, string | undefined>): 
     ...addresses,
     ...addresses.map((address) => URL.parse(address)?.hostname ?? ''),
   ];
-}
-
-/** The repository's own configuration, with this instance's values in place of the placeholders. */
-export function productionConfig(
-  repository: string,
-  settings: Settings,
-  migrations: string,
-): Unstable_RawConfig & { name: string } {
-  const { rawConfig } = experimental_readRawConfig({
-    config: resolve(repository, 'wrangler.jsonc'),
-  });
-  const [database] = rawConfig.d1_databases ?? [];
-  if (!(rawConfig.name && rawConfig.main && rawConfig.assets?.directory && database)) {
-    throw new Error('wrangler.jsonc has lost its name, main, assets or database');
-  }
-  return {
-    ...rawConfig,
-    name: rawConfig.name,
-    // The file is written to a folder of its own, so its paths cannot be relative.
-    main: resolve(repository, rawConfig.main),
-    assets: { ...rawConfig.assets, directory: resolve(repository, rawConfig.assets.directory) },
-    d1_databases: [
-      { ...database, database_id: settings.D1_DATABASE_ID, migrations_dir: migrations },
-    ],
-    kv_namespaces: [{ binding: 'OAUTH_KV', id: settings.OAUTH_KV_ID }],
-    vars: Object.fromEntries(workerVariables.map((name) => [name, settings[name]])),
-    routes: [{ pattern: new URL(settings.PUBLIC_ORIGIN).hostname, custom_domain: true }],
-  };
 }
 
 /**

@@ -1,38 +1,65 @@
-import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import type { D1Database } from '@cloudflare/workers-types';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { createTestHarness, type TestHarness } from 'wrangler';
+import { join } from 'node:path';
+import { describe, expect, test } from 'vitest';
+import configuration from '../../cloudflare.config.ts';
 import { git, readMigrations } from '../migrations/history.ts';
-import { scriptsIn, siteProblems, waitForSite } from './check-site.ts';
+import { reasonsIn } from './cf.ts';
+import { waitForSite } from './check-site.ts';
 import { createCloudflare } from './cloudflare.ts';
 import { plainEnvironment, type Run, run } from './commands.ts';
 import { checkLiveCode, databaseTests } from './live-tests.ts';
 import { readLiveVersion } from './live-version.ts';
+import { fillIn, type WorkerConfig } from './output.ts';
 import { canAffectApp } from './plan.ts';
 import { createRedactor } from './redact.ts';
 import { environment, secrets } from './rehearsal.ts';
-import { productionConfig, readSettings, type Settings, settingsFingerprint } from './settings.ts';
+import { readSettings, type Settings, settingsFingerprint } from './settings.ts';
 
 const settings = environment as Settings;
 
+const built = {
+  ...configuration.worker,
+  env: { ...configuration.worker.env, WEB_ANALYTICS: { type: 'text', value: 'off' } },
+} as unknown as WorkerConfig;
+
 test('the settings take the place of the placeholders, and secrets stay out', () => {
-  const config = productionConfig('.', settings, '/migrations');
+  const config = fillIn(built, settings);
 
   expect(config).toMatchObject({
     name: 'counterfoil',
-    main: resolve('src/worker.ts'),
-    workers_dev: false,
-    preview_urls: false,
-    routes: [{ pattern: 'stubs.example', custom_domain: true }],
-    d1_databases: [{ binding: 'DB', database_id: secrets.D1_DATABASE_ID }],
-    vars: { TIME_ZONE: 'Europe/London', PUBLIC_ORIGIN: 'https://stubs.example' },
+    workersDev: false,
+    previewUrls: false,
+    domains: ['stubs.example'],
+    env: {
+      DB: { type: 'd1', id: secrets.D1_DATABASE_ID },
+      OAUTH_KV: { type: 'kv', id: secrets.OAUTH_KV_ID },
+      TIME_ZONE: { type: 'text', value: 'Europe/London' },
+      PUBLIC_ORIGIN: { type: 'text', value: 'https://stubs.example' },
+      SETUP_TOKEN: { type: 'secret' },
+    },
   });
   const text = JSON.stringify(config);
   expect(text).not.toMatch(/0{32}|0{8}-0{4}/);
   for (const name of ['SETUP_TOKEN', 'CLOUDFLARE_API_TOKEN', 'BACKUPS_KV_ID'] as const) {
     expect(text).not.toContain(secrets[name]);
+  }
+});
+
+test.for([
+  ['with other analytics', { WEB_ANALYTICS: { type: 'text', value: 'on' } }, 'WEB_ANALYTICS'],
+  ['without being told about them', { WEB_ANALYTICS: { type: 'secret' } }, 'WEB_ANALYTICS'],
+  ['with a secret that nobody sends', { OTHER: { type: 'secret' } }, 'SETUP_TOKEN, OTHER'],
+  ['without its secret', { SETUP_TOKEN: { type: 'text', value: '' } }, 'only secret'],
+  ['without a database', { DB: { type: 'text', value: '' } }, 'lost its database'],
+] as const)('an app that was built %s never goes live', ([, change, message]) => {
+  expect(() => fillIn({ ...built, env: { ...built.env, ...change } }, settings)).toThrow(message);
+});
+
+test('analytics are off unless they are turned on', () => {
+  for (const WEB_ANALYTICS of [undefined, '']) {
+    const result = readSettings({ ...environment, WEB_ANALYTICS });
+    expect(result).toMatchObject({ state: 'ready', settings: { WEB_ANALYTICS: 'off' } });
   }
 });
 
@@ -56,8 +83,10 @@ test('addresses that more apps may return to are optional, and reach the Worker'
   const result = readSettings(without);
   expect(result).toMatchObject({ state: 'ready', settings: { EXTRA_REDIRECT_URIS: '' } });
 
-  const { vars } = productionConfig('.', settings, '/migrations');
-  expect(vars).toMatchObject({ EXTRA_REDIRECT_URIS: secrets.EXTRA_REDIRECT_URIS });
+  expect(fillIn(built, settings).env['EXTRA_REDIRECT_URIS']).toEqual({
+    type: 'text',
+    value: secrets.EXTRA_REDIRECT_URIS,
+  });
   const more = { ...settings, EXTRA_REDIRECT_URIS: 'https://third.example/' };
   expect(settingsFingerprint(more)).not.toBe(settingsFingerprint(settings));
 });
@@ -95,7 +124,7 @@ test.for([
   ['migrations/meta/_journal.json', false],
   ['migrations/0006_note.sql', true],
   ['pnpm-lock.yaml', true],
-  ['wrangler.jsonc', true],
+  ['cloudflare.config.ts', true],
   ['public/_headers', true],
   ['something-new', true],
 ] as const)('a change to %s can affect the app: %s', ([path, expected]) => {
@@ -153,86 +182,52 @@ describe('Cloudflare', () => {
   });
 });
 
-describe('the checks after going live', () => {
-  const origin = 'https://stubs.example';
-  const folder = resolve('dist', 'site-checks');
-  let server: TestHarness;
-  const fetch = (url: string, init?: RequestInit) =>
-    server.fetch(url.slice(origin.length), init as object) as unknown as Promise<Response>;
-
-  // The real Worker with the configuration that production gets.
-  beforeAll(async () => {
-    mkdirSync(join(folder, 'client'), { recursive: true });
-    writeFileSync(join(folder, 'client/_headers'), readFileSync('public/_headers'));
-    writeFileSync(
-      join(folder, 'client/index.html'),
-      '<div id="root"></div><script type="module" crossorigin src="/assets/index-1.js"></script>',
-    );
-    const { routes: _, ...config } = productionConfig('.', settings, resolve('migrations'));
-    const configPath = join(folder, 'wrangler.json');
-    const assets = { ...config.assets, directory: join(folder, 'client') };
-    writeFileSync(configPath, JSON.stringify({ ...config, assets }));
-    const vars = { ...config.vars, SETUP_TOKEN: secrets.SETUP_TOKEN };
-    server = createTestHarness({ workers: [{ configPath, vars }] });
-    await server.listen();
-    await server.getWorker().applyD1Migrations('DB');
-  }, 30_000);
-  afterAll(async () => {
-    await server.close();
-    rmSync(folder, { recursive: true });
-  });
-
-  test('pass on the real Worker, and only for the version that was built', async () => {
-    const html = readFileSync(join(folder, 'client/index.html'), 'utf8');
-    expect(scriptsIn(html)).toEqual(['/assets/index-1.js']);
-
-    expect(await siteProblems(fetch, origin, scriptsIn(html))).toEqual([]);
-    expect(await siteProblems(fetch, origin, ['/assets/index-2.js'])).toEqual([
-      '/ is still another version',
-    ]);
-  });
-
-  test('find a site that answers with something else, or not at all', async () => {
-    const wrong = await siteProblems(async () => new Response('Welcome'), origin, []);
-    expect(wrong).toContain('/mcp answers 200 and not 401');
-    expect(wrong).toContain('/ is not the app');
-    expect(wrong.join()).not.toContain(origin);
-
-    const silent = await siteProblems(() => Promise.reject(new Error(origin)), origin, []);
-    expect(silent).toHaveLength(6);
-    expect(silent[0]).toBe('/healthz does not answer');
-  });
-
-  test('see a database that does not work, and tell a stranger nothing about it', async () => {
-    const { DB } = await server.getWorker<{ DB: D1Database }>().getEnv();
-    await DB.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
-    expect(await siteProblems(fetch, origin, [])).toEqual([
-      '/api/passkeys answers 500 and not 401',
-    ]);
-    await DB.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
-    expect(await siteProblems(fetch, origin, [])).toEqual([]);
-  });
-
-  test('need two passes in a row, and end in time', async () => {
-    const clock = () => {
-      let time = 0;
-      const wait = async (milliseconds: number) => {
-        time += milliseconds;
-      };
-      return { now: () => new Date(time), wait };
+test('the checks after going live need two passes in a row, and end in time', async () => {
+  const clock = () => {
+    let time = 0;
+    const wait = async (milliseconds: number) => {
+      time += milliseconds;
     };
-    const answers = [['a'], [], ['b'], [], []];
-    expect(await waitForSite(async () => answers.shift() ?? ['c'], clock(), 1)).toEqual([]);
-    let looks = 0;
-    const turns = async () => (looks++ % 2 === 0 ? [] : ['b']);
-    expect(await waitForSite(turns, clock(), 1)).toHaveLength(1);
-    expect(looks).toBeLessThanOrEqual(7);
-  });
+    return { now: () => new Date(time), wait };
+  };
+  const answers = [['a'], [], ['b'], [], []];
+  expect(await waitForSite(async () => answers.shift() ?? ['c'], clock(), 1)).toEqual([]);
+  let looks = 0;
+  const turns = async () => (looks++ % 2 === 0 ? [] : ['b']);
+  expect(await waitForSite(turns, clock(), 1)).toHaveLength(1);
+  expect(looks).toBeLessThanOrEqual(7);
+});
+
+test('of what cf says when it fails, only what holds no setting is kept', () => {
+  const output = [
+    '├  Deploy',
+    '▲  The local configuration differs from the remote configuration of your Worker:',
+    '│     vars: {',
+    '│  -    TIME_ZONE: "Somewhere/Private"',
+    '│  +    TIME_ZONE: "Europe/London"',
+    '│  +    CONTACT_URL: "https://a-long-private-addr..."',
+    '│  env.PUBLIC_ORIGIN ("https://a-long-private-addre...")   Environment Variable',
+    '■  Aborting the upload operation because of conflicts.',
+    '',
+    '{"error":{"kind":"api","message":"It did not complete.\\nTwice.","errors":[{"code":1}]}}',
+  ].join('\n');
+
+  expect(reasonsIn(output).split('\n')).toEqual([
+    '▲  The local configuration differs from the remote configuration of your Worker:',
+    '■  Aborting the upload operation because of conflicts.',
+    'Different: TIME_ZONE, CONTACT_URL.',
+    'It did not complete.',
+    'Twice.',
+  ]);
+  for (const unclear of ['env.CONTACT_URL ("https://a-long-priv...")', '{"error":half']) {
+    expect(reasonsIn(unclear)).toBe('cf did not say why it failed.');
+  }
 });
 
 describe('the live version on the new schema', () => {
   test('every test that uses a database is run', () => {
-    const others = /^scripts\/(migrations|deploy)\//;
+    // These look at the database itself, or at the tools, and not at the app's own code.
+    const others = /^scripts\/((migrations|deploy)\/|local-commands\.test\.ts$)/;
     const files = globSync('scripts/**/*.test.ts').filter((file) => !others.test(file));
     const usesDatabase = /openD1Storage|openDatabase|openLocalDatabases/;
     const missed = files.filter(

@@ -6,6 +6,10 @@ import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
 import { type BuiltServer, buildForProduction, serve } from './built-worker.ts';
+import { scriptsIn, siteProblems } from './deploy/check-site.ts';
+import { fillIn, type WorkerConfig } from './deploy/output.ts';
+import { environment, secrets } from './deploy/rehearsal.ts';
+import type { Settings } from './deploy/settings.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
 
 const vars = {
@@ -258,6 +262,72 @@ test('sign-in attempts are limited', async () => {
   // The tests above may have used up a few.
   expect(statuses.slice(0, limit / 2)).toEqual(Array(limit / 2).fill(404));
   expect(statuses).toContain(429);
+});
+
+describe('the checks after a release, on the app with the settings that a release gives it', () => {
+  const origin = secrets.PUBLIC_ORIGIN;
+  let released: BuildOutputWorker;
+  let live: BuiltServer;
+  const look = (at: BuiltServer, scripts: readonly string[] = []) =>
+    siteProblems(
+      (url, init) =>
+        at.fetch(url.slice(origin.length), init as object) as unknown as Promise<Response>,
+      origin,
+      scripts,
+    );
+
+  beforeAll(async () => {
+    const config = fillIn(worker.config as unknown as WorkerConfig, environment as Settings);
+    released = { ...worker, config: config as unknown as BuildOutputWorker['config'] };
+    live = await serve(released, { SETUP_TOKEN: secrets.SETUP_TOKEN });
+  }, 30_000);
+  afterAll(() => live.close());
+
+  test('pass, and only for the version that was built', async () => {
+    const scripts = scriptsIn(files.get('index.html') ?? '');
+    expect(scripts.join()).toContain('/assets/');
+
+    expect(await look(live, scripts)).toEqual([]);
+    expect(await look(live, ['/assets/index-2.js'])).toEqual(['/ is still another version']);
+  });
+
+  test('find an app that has lost its setup token', async () => {
+    const without = await serve(released, {});
+    onTestFinished(() => without.close());
+    expect(await look(without)).toContain('/healthz answers 503 and not 200');
+  });
+
+  test('find a page that has lost its content policy', async () => {
+    const problems = await siteProblems(
+      async (url, init) => {
+        const answer = await live.fetch(url.slice(origin.length), init as object);
+        const headers = new Headers([...answer.headers]);
+        if (url === `${origin}/`) headers.delete('Content-Security-Policy');
+        return new Response(await answer.text(), { status: answer.status, headers });
+      },
+      origin,
+      [],
+    );
+    expect(problems).toEqual(['/ lacks Content-Security-Policy']);
+  });
+
+  test('find a site that answers with something else, or not at all', async () => {
+    const wrong = await siteProblems(async () => new Response('Welcome'), origin, []);
+    expect(wrong).toContain('/mcp answers 200 and not 401');
+    expect(wrong).toContain('/ is not the app');
+    expect(wrong.join()).not.toContain(origin);
+
+    const silent = await siteProblems(() => Promise.reject(new Error(origin)), origin, []);
+    expect(silent).toHaveLength(6);
+    expect(silent[0]).toBe('/healthz does not answer');
+  });
+
+  test('see a database that does not work, and tell a stranger nothing about it', async () => {
+    await live.database.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
+    expect(await look(live)).toEqual(['/api/passkeys answers 500 and not 401']);
+    await live.database.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
+    expect(await look(live)).toEqual([]);
+  });
 });
 
 describe('in a browser', () => {

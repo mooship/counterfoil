@@ -1,4 +1,5 @@
 import type { MigrationFiles } from '../migrations/history.ts';
+import type { Cf } from './cf.ts';
 import type { Cloudflare, Storage } from './cloudflare.ts';
 import type { Run } from './commands.ts';
 import type { Issue } from './issue.ts';
@@ -6,7 +7,6 @@ import { limits } from './limits.ts';
 import type { Repository } from './repository.ts';
 import type { Settings } from './settings.ts';
 import { Stopped } from './stopped.ts';
-import type { Wrangler } from './wrangler.ts';
 
 export type World = {
   /** Holds the owner's values, and whatever else the workflow gives. */
@@ -35,7 +35,7 @@ export type Job = {
   worker: string;
   commit: string;
   cloudflare: Cloudflare;
-  wrangler: Wrangler;
+  cf: Cf;
   migrations: MigrationFiles;
   /** The owner's own, which the app cannot reach. */
   storage: Storage;

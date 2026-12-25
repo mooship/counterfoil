@@ -79,14 +79,14 @@ export async function migrateProduction(
   pending: readonly string[],
   backup: string,
 ): Promise<void> {
-  const { settings, say, quote, cloudflare, storage, wrangler, migrations } = job;
+  const { settings, say, quote, cloudflare, storage, cf, migrations } = job;
   const { query, bookmark } = cloudflare.database(settings.D1_DATABASE_ID);
   requireTime(job);
   // Whoever has only this cannot use it without the owner's account.
   say(`The database just before the migrations is at bookmark ${await bookmark()}`);
   // Before, because a run can be cut off in the middle of it.
   await markChanged(storage, backup);
-  const { ok, output } = await wrangler.migrate(migrations);
+  const { ok, output } = await cf.migrate(settings.D1_DATABASE_ID, migrations);
   const applied = await appliedMigrations(query).catch(() => undefined);
   if (applied && !pending.some((name) => applied.includes(name))) {
     // It holds nothing that is gone, and must not push out one that does.

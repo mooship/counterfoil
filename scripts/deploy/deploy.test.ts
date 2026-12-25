@@ -57,7 +57,7 @@ describe('before anything', () => {
   });
 
   test('a Worker that this workflow did not make is left alone', async () => {
-    world.addVersion(undefined);
+    world.addForeignVersion();
 
     expect(await world.deploy()).toEqual({ ok: false });
 
@@ -293,7 +293,7 @@ test('a version that cannot be uploaded leaves the old one', async () => {
   expect(world.liveCommit()).toBe(live);
 });
 
-test('an upload that lands after Wrangler gave up is found, and undone', async () => {
+test('an upload that lands after cf gave up is found, and undone', async () => {
   const live = await world.start();
   const late = world.commit({ 'src/worker.ts': 'export default { late: 1 };' });
   world.faults.deployStopsAt = 'too late';
@@ -445,7 +445,7 @@ describe('a run that was cut off after going live', () => {
 
 test('going back never brings back a secret that was changed in the dashboard', async () => {
   await world.start();
-  world.addVersion(undefined);
+  world.addForeignVersion();
   const changed = world.liveVersion();
   const cut = world.commit({ 'src/worker.ts': 'export default { cut: 1 };' });
   world.faults.killedAfterUpload = true;
@@ -524,7 +524,7 @@ test('a value cut by the limit on what is printed does not show its end', async 
   await world.start();
   world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
   world.faults.deployStopsAt = 'upload';
-  world.faults.wranglerSays = `${secrets.PUBLIC_ORIGIN}${'x'.repeat(2_990)}`;
+  world.faults.cfSays = `${secrets.PUBLIC_ORIGIN}${'x'.repeat(2_990)}`;
 
   await world.deploy();
 
@@ -571,7 +571,7 @@ describe('merges that are close together', () => {
 
   test('a secret changed in the dashboard does not hide which commit is live', async () => {
     await world.start();
-    world.addVersion(undefined);
+    world.addForeignVersion();
     const next = world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
 
     expect(await world.deploy()).toEqual({ ok: true });
@@ -585,7 +585,7 @@ test('no private value is printed, or handed to a program that has no need of it
   world.commit({ 'migrations/9001_note.sql': addColumn });
   world.faults.deployStopsAt = 'hostname';
   const everything = Object.values(secrets);
-  world.faults.wranglerSays = `Refused: ${everything.join(' ')} ${encodeURIComponent(secrets.CONTACT_URL)}`;
+  world.faults.cfSays = `Refused: ${everything.join(' ')} ${encodeURIComponent(secrets.CONTACT_URL)}`;
 
   const { issue } = await world.deploy();
 
@@ -603,8 +603,13 @@ test('no private value is printed, or handed to a program that has no need of it
   }
   for (const { command, env } of world.environmentsSeen) {
     const names = Object.keys(env).filter((name) => name in environment);
+    const isBuild = command === 'pnpm build';
     expect(names).toEqual(
-      command.startsWith('pnpm') ? [] : ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'],
+      command.startsWith('pnpm')
+        ? isBuild
+          ? ['WEB_ANALYTICS']
+          : []
+        : ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'],
     );
   }
 });

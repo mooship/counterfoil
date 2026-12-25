@@ -12,7 +12,7 @@ export async function buildForProduction(): Promise<BuildOutputWorker> {
   // A separate process without Vitest's variables, or Vite would build for tests.
   const { VITEST: _, ...environment } = process.env;
   execFileSync('pnpm', ['build'], {
-    env: { ...environment, NODE_ENV: 'production' },
+    env: { ...environment, NODE_ENV: 'production', WEB_ANALYTICS: 'off' },
     // Shown only if it fails.
     stdio: 'pipe',
   });
@@ -64,12 +64,12 @@ export async function serve(worker: BuildOutputWorker, values: Record<string, st
       },
     ],
   });
-  await migrate(
-    (await runtime.getD1Database('DB')) as unknown as D1Database,
-    readMigrations('migrations'),
-  );
+  // The same interface, from Miniflare's own copy of the types.
+  const database = (await runtime.getD1Database('DB')) as unknown as D1Database;
+  await migrate(database, readMigrations('migrations'));
   const root = await runtime.ready;
   return {
+    database,
     fetch: (path: string, init?: Parameters<typeof runtime.dispatchFetch>[1]) =>
       runtime.dispatchFetch(new URL(path, root), init),
     getLogs: () => logs,

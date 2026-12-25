@@ -1,16 +1,32 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { securityHeaders } from '#api/security-headers.ts';
+import { dirname, join, resolve } from 'node:path';
+import {
+  cleanBuildOutputDir,
+  getWorkerAssetsDir,
+  getWorkerBundleDir,
+  getWorkerConfigPath,
+  writeRootConfig,
+} from '@cloudflare/build-output-utils';
+import configuration from '../../cloudflare.config.ts';
 import type { LocalDatabase } from '../local-d1.ts';
 import { git, readMigrations } from '../migrations/history.ts';
 import { applySql } from '../migrations/library.ts';
-import { queryLocally } from './backup.ts';
-import type { Run } from './commands.ts';
+import { type Run, run as runProgram } from './commands.ts';
 import { deploy } from './deploy.ts';
 import { messageFor } from './live-version.ts';
+import type { WorkerConfig } from './output.ts';
 import { createRepository } from './repository.ts';
 import { type Settings, settingsFingerprint } from './settings.ts';
+import { type Binding, createStandIn, Refusal, type Upload } from './stand-in.ts';
 
 /** Invented, with the form of real ones. */
 export const secrets = {
@@ -33,41 +49,61 @@ export const environment = {
   GITHUB_TOKEN: 'invented-github-token',
 };
 
-const bookmark = '00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683';
+const page = (commit: string) =>
+  `<div id="root"></div><script type="module" src="/assets/${commit}.js"></script>`;
 
-type Version = { id: string; number: number; message: string | undefined; secrets: string[] };
-const uuidFor = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
+/** What a build leaves behind, from the real configuration, for a Worker that does nothing. */
+async function writeBuild(folder: string, analytics: string | undefined, headers: boolean) {
+  const { entrypoint: _, ...worker } = configuration.worker;
+  await cleanBuildOutputDir(folder);
+  await writeRootConfig({ root: folder, buildContext: { isPreview: false, mode: 'production' } });
+  mkdirSync(getWorkerBundleDir(folder), { recursive: true });
+  mkdirSync(getWorkerAssetsDir(folder), { recursive: true });
+  writeFileSync(join(getWorkerBundleDir(folder), 'index.js'), 'export default {};');
+  const commit = git(folder, 'rev-parse', 'HEAD').trim();
+  writeFileSync(join(getWorkerAssetsDir(folder), 'index.html'), page(commit));
+  if (headers) cpSync('public/_headers', join(getWorkerAssetsDir(folder), '_headers'));
+  const env = {
+    ...worker.env,
+    ...(analytics && { WEB_ANALYTICS: { type: 'text', value: analytics } }),
+  };
+  const manifest = { type: 'partial', mainModule: 'index.js', modules: {} };
+  writeFileSync(getWorkerConfigPath(folder), JSON.stringify({ ...worker, env, manifest }));
+}
+
+/** What `cf` makes of a binding, as far as the stand-in looks at it. */
+function asUploaded([name, { type, id, value }]: [string, WorkerConfig['env'][string]]): Binding[] {
+  if (type === 'text') return [{ name, type: 'plain_text', text: String(value) }];
+  if (type === 'd1') return [{ name, type, database_id: id }];
+  if (type === 'kv') return [{ name, type: 'kv_namespace', namespace_id: id }];
+  return type === 'secret' ? [] : [{ name, type }];
+}
 
 /**
- * Everything that a deployment touches, with nothing real in it: Cloudflare's API, KV,
- * Wrangler, GitHub and the site itself, around a real local D1 and a real Git repository.
- * A test changes `faults` to say what goes wrong.
+ * Everything that a deployment touches, with nothing real in it: Cloudflare, GitHub and the
+ * site itself, around a real local D1 and a real Git repository. A test changes `faults` to
+ * say what goes wrong. `cf` is only imitated, because the real one takes a second
+ * each time, until `useRealCf` is called.
  */
 export function openRehearsal({ d1, migrate }: LocalDatabase) {
-  const query = queryLocally(d1);
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-rehearsal-'));
-
-  const kv = new Map<string, string>();
-  const versions: Version[] = [];
-  /** Version numbers, the latest first. */
-  const deployed: number[] = [];
+  const cloudflare = createStandIn({
+    d1,
+    token: secrets.CLOUDFLARE_API_TOKEN,
+    worker: configuration.worker.name,
+    origin: secrets.PUBLIC_ORIGIN,
+    resources: [secrets.D1_DATABASE_ID, secrets.OAUTH_KV_ID, secrets.BACKUPS_KV_ID],
+  });
+  const { kv, versions, deployed, events, site, query } = cloudflare;
   const issues: { title: string; state: 'open' | 'closed' }[] = [];
-  /** What changed something, in order. */
-  const events: string[] = [];
   const printed: string[] = [];
   const environmentsSeen: { command: string; env: Record<string, string> }[] = [];
-  const site = { worker: undefined as string | undefined, resolves: false };
-  const faults = {
-    storePart: (_key: string) => false,
-    changeStored: (_key: string, value: string) => value,
-    deployStopsAt: undefined as 'upload' | 'too late' | 'hostname' | undefined,
-    rollback: false,
+  /** The folders that `cf` ran in. */
+  const privateFolders: string[] = [];
+  let listening: { address: string; close: () => void } | undefined;
+  const faults = Object.assign(cloudflare.faults, {
     liveTests: true,
-    brokenCommits: new Set<string>(),
-    wranglerSays: '',
-    duringRead: async (_sql: string) => {},
-    /** What Cloudflare's API is too busy for. */
-    busy: (_path: string) => false,
+    cfSays: '',
     siteHangs: false,
     /** The run is stopped for good as soon as the new version is live. */
     killedAfterUpload: false,
@@ -75,7 +111,10 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     minutesOfLiveTests: 0,
     takesOverAfterRollback: false,
     duringMigration: () => {},
-  };
+    /** The build pays no attention to the setting that it is given. */
+    buildIgnoresAnalytics: false,
+    buildLosesHeaders: false,
+  });
   let time = Date.UTC(2026, 11, 24, 10);
   /** What Cloudflare finishes only later, by itself. */
   let later = () => {};
@@ -83,92 +122,11 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     time += milliseconds;
   };
 
-  const commitOf = (number: number | undefined) =>
-    /^commit (\w+)/.exec(versions.find((version) => version.number === number)?.message ?? '')?.[1];
-  const versionById = (id: string) => versions.find((version) => version.id === id);
-
-  const json = (result: unknown, status = 200, errors: unknown[] = []) =>
-    Response.json({ success: status < 400, result, errors, messages: [] }, { status });
-
-  async function answerCloudflare(url: URL, init: RequestInit): Promise<Response> {
-    const path = url.pathname.replace(/^\/client\/v4\/accounts\/[^/]+/, '');
-    const authorised = new Headers(init.headers).get('Authorization');
-    if (authorised !== `Bearer ${secrets.CLOUDFLARE_API_TOKEN}`) {
-      return json(null, 403, [{ code: 10000, message: 'Authentication error' }]);
-    }
-    if (faults.busy(path)) return json(null, 503);
-    if (path.endsWith('/query')) {
-      const { sql, params } = JSON.parse(String(init.body)) as { sql: string; params: unknown[] };
-      await faults.duringRead(sql);
-      return json([{ results: await query(sql, params), success: true }]);
-    }
-    if (path.endsWith('/time_travel/bookmark')) return json({ bookmark });
-    if (path.endsWith('/keys')) {
-      const names = [...kv.keys()].filter((key) =>
-        key.startsWith(url.searchParams.get('prefix') ?? ''),
-      );
-      return json(names.sort().map((name) => ({ name })));
-    }
-    if (path.includes('/values/')) {
-      const key = decodeURIComponent(path.split('/values/')[1] ?? '');
-      if (init.method === 'PUT') {
-        if (faults.storePart(key))
-          return json(null, 400, [{ code: 10033, message: 'No more writes' }]);
-        kv.set(key, faults.changeStored(key, String(init.body)));
-        if (key.endsWith('/manifest')) events.push('backup');
-        if (key.includes('/part-')) events.push('part');
-        return json({});
-      }
-      if (init.method === 'DELETE') return json(kv.delete(key));
-      const value = kv.get(key);
-      return value === undefined ? json(null, 404) : new Response(value);
-    }
-    if (path.startsWith('/workers/domains')) {
-      const hostname = url.searchParams.get('hostname');
-      return json(site.worker ? [{ hostname, service: site.worker }] : []);
-    }
-    if (path.endsWith('/deployments')) {
-      if (deployed.length === 0) {
-        return json(null, 404, [{ code: 10007, message: 'This Worker does not exist' }]);
-      }
-      return json({
-        deployments: deployed.map((number) => ({
-          versions: [{ version_id: uuidFor(number), percentage: 100 }],
-        })),
-      });
-    }
-    const version = versionById(path.split('/versions/')[1] ?? '');
-    if (!version) return json(null, 404, [{ code: 7003, message: 'No route' }]);
-    const { id, number, message } = version;
-    return json({ id, number, ...(message && { annotations: { 'workers/message': message } }) });
-  }
-
-  function answerSite(path: string): Response {
-    const commit = commitOf(deployed[0]) ?? '';
-    const headers = { ...securityHeaders } as Record<string, string>;
-    const origin = secrets.PUBLIC_ORIGIN;
-    if (path === '/healthz') {
-      const broken = faults.brokenCommits.has(commit);
-      return Response.json({ status: 'ok' }, { status: broken ? 503 : 200, headers });
-    }
-    if (path === '/api/passkeys') {
-      return Response.json({ error: { code: 'not_signed_in' } }, { status: 401, headers });
-    }
-    if (path === '/mcp') {
-      headers['WWW-Authenticate'] =
-        `Bearer realm="OAuth", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`;
-      return new Response('{}', { status: 401, headers });
-    }
-    if (path.startsWith('/.well-known')) {
-      return Response.json({ issuer: origin, resource: `${origin}/mcp` }, { headers });
-    }
-    const page = `<div id="root"></div><script type="module" src="/assets/${commit}.js"></script>`;
-    return new Response(page, { headers });
-  }
-
   const fetch = async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(String(input));
-    if (url.hostname === 'api.cloudflare.com') return answerCloudflare(url, init);
+    if (url.hostname === 'api.cloudflare.com') {
+      return cloudflare.answerCloudflare(new Request(url, init));
+    }
     if (url.hostname === 'api.github.com') return Response.json(issues);
     if (url.origin === secrets.PUBLIC_ORIGIN) {
       if (faults.siteHangs) {
@@ -176,75 +134,104 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
         if (url.pathname === '/healthz') pass(15_000);
         throw new Error('Too slow');
       }
-      return answerSite(url.pathname);
+      return cloudflare.answerSite(url.pathname);
     }
     throw new Error(`Nothing answers at ${url}`);
   };
 
-  const run: Run = async (command, args, { cwd, env }) => {
-    const words = args.filter((arg) => !arg.startsWith('/')).join(' ');
-    environmentsSeen.push({ command: `${command} ${words}`, env });
-    if (command === 'pnpm') {
-      if (args[0] === 'build') {
-        pass(faults.minutesOfBuild * 60_000);
-        mkdirSync(join(cwd, 'dist/client'), { recursive: true });
-        const head = git(cwd, 'rev-parse', 'HEAD').trim();
-        const html = `<div id="root"></div><script type="module" src="/assets/${head}.js"></script>`;
-        writeFileSync(join(cwd, 'dist/client/index.html'), html);
-      }
-      if (args.includes('vitest')) {
-        events.push(
-          `live tests with ${[...readMigrations(join(cwd, 'migrations')).keys()].at(-1)}`,
-        );
-        pass(faults.minutesOfLiveTests * 60_000);
-        return { ok: faults.liveTests, output: 'no such column: stubs.colour' };
-      }
-      return { ok: true, output: '' };
-    }
+  async function build(cwd: string, analytics: string | undefined) {
+    pass(faults.minutesOfBuild * 60_000);
+    const seen = faults.buildIgnoresAnalytics ? 'on' : analytics;
+    await writeBuild(cwd, seen, !faults.buildLosesHeaders);
+  }
 
-    const config = JSON.parse(readFileSync(args[args.indexOf('--config') + 1] ?? '', 'utf8'));
-    if (args[0] === 'd1') {
-      events.push('migrate');
-      try {
-        faults.duringMigration();
-        await migrate(readMigrations(config.d1_databases[0].migrations_dir));
-        return { ok: true, output: '' };
-      } catch (error) {
-        return { ok: false, output: `${faults.wranglerSays}${error}` };
-      }
-    }
-    if (args[0] === 'rollback') {
-      events.push('roll back');
-      const version = versionById(args[1] ?? '');
-      if (faults.rollback || !version) return { ok: false, output: 'Not possible' };
-      const [left] = deployed;
-      deployed.unshift(version.number);
-      if (faults.takesOverAfterRollback && left) later = () => deployed.unshift(left);
-      return { ok: true, output: '' };
-    }
-    if (faults.deployStopsAt === 'upload') return { ok: false, output: faults.wranglerSays };
-    const position = args.indexOf('--secrets-file');
-    const given = position < 0 ? {} : JSON.parse(readFileSync(args[position + 1] ?? '', 'utf8'));
-    const upload = () => {
-      events.push('go live');
-      addVersion(args[args.indexOf('--message') + 1], Object.keys(given));
+  function imitateDeploy(args: readonly string[], cwd: string): void {
+    const config = JSON.parse(readFileSync(getWorkerConfigPath(cwd), 'utf8')) as WorkerConfig;
+    const assets = getWorkerAssetsDir(cwd);
+    const given: Record<string, string> = args.includes('--secrets-file')
+      ? JSON.parse(readFileSync(join(cwd, 'secrets.json'), 'utf8'))
+      : {};
+    const headers = join(assets, '_headers');
+    const sent: Upload = {
+      bindings: [
+        ...Object.entries(config.env).flatMap(asUploaded),
+        given['SETUP_TOKEN']
+          ? { name: 'SETUP_TOKEN', type: 'secret_text', text: given['SETUP_TOKEN'] }
+          : { name: 'SETUP_TOKEN', type: 'inherit' },
+      ],
+      annotations: { 'workers/message': args[args.indexOf('--message') + 1] ?? '' },
+      ...(existsSync(headers) && {
+        assets: { config: { _headers: readFileSync(headers, 'utf8') } },
+      }),
     };
+    const html = readFileSync(join(assets, 'index.html'), 'utf8');
+    const goLive = () => cloudflare.release(cloudflare.upload(sent, html).id, false);
     if (faults.deployStopsAt === 'too late') {
-      later = upload;
-      return { ok: false, output: 'It took too long.' };
+      later = goLive;
+      throw new Error('It took too long.');
     }
-    upload();
-    if (faults.deployStopsAt === 'hostname') return { ok: false, output: faults.wranglerSays };
+    goLive();
+    if (faults.deployStopsAt === 'hostname') throw new Refusal(403, 10000, 'Authentication error');
     site.worker = config.name;
-    if (faults.killedAfterUpload) throw new Error('GitHub has ended the job');
+  }
+
+  async function imitateCf(args: readonly string[], cwd: string): Promise<void> {
+    if (args[0] === 'd1') {
+      faults.duringMigration();
+      return migrate(readMigrations(join(cwd, 'migrations')));
+    }
+    if (args[0] === 'deploy') return imitateDeploy(args, cwd);
+    const { versions: asked } = JSON.parse(args[args.indexOf('--body') + 1] ?? '');
+    const [left] = deployed;
+    cloudflare.release(asked[0].version_id, args.includes('--bypass-deployment-checks'));
+    if (faults.takesOverAfterRollback && left) later = () => deployed.unshift(left);
+  }
+
+  const runCf: Run = async (command, args, { cwd, env, minutes }) => {
+    privateFolders.push(cwd);
+    if (args[0] === 'd1') events.push('migrate');
+    if (args[0] === 'workers' && !args.includes('--bypass-deployment-checks')) {
+      events.push('roll back');
+    }
+    if (listening) {
+      // Without this it could reach a real account.
+      if (env['CLOUDFLARE_API_TOKEN'] !== secrets.CLOUDFLARE_API_TOKEN) throw new Error(command);
+      return runProgram(resolve('node_modules/.bin/cf'), args, {
+        cwd,
+        minutes,
+        env: {
+          ...env,
+          PATH: process.env['PATH'] ?? '',
+          CI: 'true',
+          CLOUDFLARE_API_BASE_URL: listening.address,
+        },
+      });
+    }
+    try {
+      await imitateCf(args, cwd);
+    } catch (error) {
+      const errors = error instanceof Refusal ? [{ code: error.code }] : [];
+      const message = faults.cfSays || (error instanceof Error ? error.message : '');
+      return { ok: false, output: `\n${JSON.stringify({ error: { message, errors } })}\n` };
+    }
+    if (args[0] === 'deploy' && faults.killedAfterUpload) {
+      throw new Error('GitHub has ended the job');
+    }
     return { ok: true, output: '' };
   };
 
-  function addVersion(message: string | undefined, names: string[] = []) {
-    const number = versions.length + 1;
-    versions.push({ id: uuidFor(number), number, message, secrets: names });
-    deployed.unshift(number);
-  }
+  const run: Run = async (command, args, options) => {
+    const { cwd, env } = options;
+    environmentsSeen.push({ command: `${command} ${args.join(' ')}`, env });
+    if (command !== 'pnpm') return runCf(command, args, options);
+    if (args[0] === 'build') await build(cwd, env['WEB_ANALYTICS']);
+    if (args.includes('vitest')) {
+      events.push(`live tests with ${[...readMigrations(join(cwd, 'migrations')).keys()].at(-1)}`);
+      pass(faults.minutesOfLiveTests * 60_000);
+      return { ok: faults.liveTests, output: 'no such column: stubs.colour' };
+    }
+    return { ok: true, output: '' };
+  };
 
   /** Commits these files as well as what was there. Returns the commit. */
   function commit(files: Record<string, string>): string {
@@ -270,9 +257,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
 
   git(folder, 'init', '--quiet', '--initial-branch=main');
   cpSync('migrations', join(folder, 'migrations'), { recursive: true });
-  cpSync('wrangler.jsonc', join(folder, 'wrangler.jsonc'));
   commit({
-    '.gitignore': 'dist/',
+    '.gitignore': '.cloudflare/',
     'src/worker.ts': 'export default {};',
     'scripts/storage/example.test.ts': '',
   });
@@ -287,16 +273,28 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     events,
     printed,
     environmentsSeen,
+    privateFolders,
+    requests: cloudflare.requests,
+    changeInDashboard: cloudflare.changeInDashboard,
+    /** From now on the real `cf` runs, and finds the stand-in in place of Cloudflare. */
+    async useRealCf(): Promise<void> {
+      listening = await cloudflare.listen();
+    },
     site,
     faults,
     fetch: fetch as typeof globalThis.fetch,
     run,
     commit,
-    addVersion,
+    /** As if somebody else had made it, or had changed the setup token in the dashboard. */
+    addForeignVersion() {
+      const last = cloudflare.serving();
+      if (last) cloudflare.changeInDashboard({ token: `changed after ${last.number}` });
+      else deployed.unshift(cloudflare.addVersion({ bindings: [] }).number);
+    },
     /** As somebody does by hand in the dashboard. */
     deployAgain: (number: number) => deployed.unshift(number),
     checkOut: (one: string) => git(folder, 'checkout', '--quiet', one),
-    liveCommit: () => commitOf(deployed[0]),
+    liveCommit: () => cloudflare.serving()?.commit,
     liveVersion: () => deployed[0],
     /** As a first deployment leaves it, with a library that has filled up since. */
     async start(): Promise<string> {
@@ -304,10 +302,14 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       await applySql(d1, readFileSync('scripts/migrations/seed.sql', 'utf8'));
       const commit = git(folder, 'rev-parse', 'HEAD').trim();
       const settings = settingsFingerprint(environment as Settings);
-      addVersion(messageFor({ commit, settings }));
-      const versionId = uuidFor(versions.length);
-      kv.set('passed', JSON.stringify({ commit, settings, versionId, number: versions.length }));
-      site.worker = 'counterfoil';
+      const annotations = { 'workers/message': messageFor({ commit, settings }) };
+      const token = { name: 'SETUP_TOKEN', type: 'secret_text', text: secrets.SETUP_TOKEN };
+      const headers = { config: { _headers: readFileSync('public/_headers', 'utf8') } };
+      const upload = { bindings: [token], annotations, assets: headers };
+      const { id: versionId, number } = cloudflare.addVersion(upload, page(commit));
+      deployed.unshift(number);
+      kv.set('passed', JSON.stringify({ commit, settings, versionId, number }));
+      site.worker = configuration.worker.name;
       return commit;
     },
     now: () => time,
@@ -330,7 +332,10 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
         print: (line) => printed.push(line),
       });
     },
-    close: () => rmSync(folder, { recursive: true }),
+    close() {
+      listening?.close();
+      rmSync(folder, { recursive: true });
+    },
   };
 }
 

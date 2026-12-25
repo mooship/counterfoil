@@ -1,6 +1,8 @@
 import { join } from 'node:path';
+import configuration from '../../cloudflare.config.ts';
 import { readMigrations } from '../migrations/history.ts';
 import { removeOldBackups } from './backup.ts';
+import { createCf } from './cf.ts';
 import { siteProblems, waitForSite } from './check-site.ts';
 import { createCloudflare } from './cloudflare.ts';
 import { appliedMigrations, backUp, migrateProduction } from './database.ts';
@@ -10,12 +12,12 @@ import { type Job, type Outcome, requireTime, type World } from './job.ts';
 import { limits } from './limits.ts';
 import { checkLiveCode } from './live-tests.ts';
 import { type LiveVersion, readLiveVersion } from './live-version.ts';
+import { checkBuild } from './output.ts';
 import { isSameCode, readPassed, recordPassed } from './passed.ts';
 import { decide } from './plan.ts';
 import { createRedactor } from './redact.ts';
-import { privateValues, productionConfig, readSettings, settingsFingerprint } from './settings.ts';
+import { privateValues, readSettings, settingsFingerprint } from './settings.ts';
 import { Stopped } from './stopped.ts';
-import { createWrangler } from './wrangler.ts';
 
 async function whatToDo(job: Job, live: LiveVersion | undefined, rolledBack: string | undefined) {
   const { world, settings, cloudflare, commit, worker, migrations } = job;
@@ -31,7 +33,7 @@ async function whatToDo(job: Job, live: LiveVersion | undefined, rolledBack: str
 
   const hostname = new URL(settings.PUBLIC_ORIGIN).hostname;
   const owner = await cloudflare.workerAt(hostname);
-  // Wrangler takes an address away from another Worker or DNS record without asking.
+  // `cf` takes an address away from another Worker or DNS record without asking.
   if (owner ? owner !== worker : await world.resolves(hostname)) {
     throw new Stopped('The hostname in PUBLIC_ORIGIN is already used by something else.');
   }
@@ -109,9 +111,14 @@ async function moveOn(job: Job, { live, rolledBack, fallback, problems: known }:
 
   const { folder } = world.repository;
   const environment = world.plainEnvironment;
-  const inFolder = { cwd: folder, env: environment, minutes: limits.build };
-  const build = await world.run('pnpm', ['build'], inFolder);
+  const build = await world.run('pnpm', ['build'], {
+    cwd: folder,
+    // Not a secret, and the only setting that changes what is built.
+    env: { ...environment, WEB_ANALYTICS: settings.WEB_ANALYTICS },
+    minutes: limits.build,
+  });
   if (!build.ok) throw new Stopped(`The app could not be built.\n${quote(build.output)}`);
+  checkBuild(folder, settings);
   if (pending.length > 0) {
     say(`Migrations to apply: ${pending.join(', ')}.`);
     if (fallback && fallback.commit !== commit) {
@@ -211,14 +218,13 @@ export async function deploy(world: World): Promise<Outcome> {
       say,
       quote,
       startedAt,
-      worker: productionConfig(folder, settings, '').name,
+      worker: configuration.worker.name,
       commit: repository.head(),
       cloudflare,
       storage: cloudflare.storage(settings.BACKUPS_KV_ID),
-      wrangler: createWrangler({
+      cf: createCf({
         repository: folder,
         account,
-        configure: (migrationsFolder) => productionConfig(folder, settings, migrationsFolder),
         run: world.run,
         environment: world.plainEnvironment,
       }),
