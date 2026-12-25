@@ -108,7 +108,7 @@ test('the privacy page needs no session, and takes the look and the chosen theme
   expect(html).toContain('<html lang="en-GB">');
   expect(html).toContain('<link rel="stylesheet" href="/assets/index.css">');
   expect(html).toContain('as="font"');
-  expect(html.match(/<script[^>]*>/g)).toEqual(['<script src="/theme.js">']);
+  expect(html.match(/<script[^>]*>/gi)).toEqual(['<script src="/theme.js">']);
   expect(html).toContain('data-privacy');
   expect(html.match(/<a href="\/">/g)).toHaveLength(2);
 });
