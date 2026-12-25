@@ -3,7 +3,7 @@ import * as fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { RequestResult, Sender } from '#application/answer-request.ts';
 import { createInMemoryStorage } from '#application/in-memory/storage.ts';
-import { acceptedIn, codesIn, createUseCases } from '#application/in-memory/use-cases.ts';
+import { acceptedIn, codesIn, createUseCases, owner } from '#application/in-memory/use-cases.ts';
 import type { RecordedChange } from '#application/ports/change-log.ts';
 import { type Change, recordIdOf } from '#domain/change.ts';
 import type { Cursor } from '#domain/page.ts';
@@ -109,10 +109,17 @@ test('no request of 25 items needs more than half of the queries allowed', async
   actor.ports.library.save = async (...writes) => {
     const rival = inD1(local.d1);
     rival.wait(1000);
-    await rival.update(titleIds.map((titleId) => ({ titleId, rating: 1 })));
+    await rival.update(
+      titleIds.map((titleId) => ({ titleId, rating: 1 })),
+      owner,
+    );
     return save(...writes);
   };
-  const untagged = titleIds.map((titleId) => ({ titleId, tags: null }));
+  const untagged = (await library.findEntries(titleIds)).map((entry) => ({
+    titleId: entry?.title.id,
+    seen: { id: entry?.stub?.id, version: entry?.stub?.version },
+    tags: null,
+  }));
   await count('lost race', (sender) => actor.update(untagged, sender), 'conflict');
 
   expect(counts).toEqual({
@@ -473,7 +480,7 @@ test('the largest reply of every operation stays below 1 MB, and fits in the dat
       'log_viewings',
       await lose(
         () => actor.log(each({ reaction, isRewatch: true })),
-        () => actor.update(each({ rating: 1 })),
+        () => actor.update(each({ rating: 1 }), owner),
       ),
       ['conflict'],
     );
@@ -484,7 +491,7 @@ test('the largest reply of every operation stays below 1 MB, and fits in the dat
       'log_viewings',
       await lose(
         () => actor.log(days.map((day) => ({ ...day, completed: true }))),
-        () => actor.update([{ titleId: oneId, rating: 2 }]),
+        () => actor.update([{ titleId: oneId, rating: 2 }], owner),
       ),
       ['conflict'],
     );

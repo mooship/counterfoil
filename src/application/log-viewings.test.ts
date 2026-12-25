@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+import { acceptedIn, codesIn, createTestLibrary, owner, refusedIn } from './in-memory/use-cases.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
 
@@ -43,7 +43,6 @@ test('the example of the specification is logged in one request', async () => {
 test('every change says who made it, through what, and what was there before and after', async () => {
   const { id: titleId } = await library.addTitle();
   const first = acceptedIn(await library.log([{ titleId, ...onADay }]));
-  const owner = { actor: 'owner', clientId: null, clientName: null } as const;
   const second = acceptedIn(await library.log([{ titleId, isRewatch: true }], owner));
 
   const [viewing, stub, ...earlier] = await library.changes();
@@ -305,7 +304,7 @@ test('finishing a viewing does not bring back a rating that was cleared', async 
   const { id: titleId } = await library.addTitle();
   const begun = { titleId, ...onADay, completed: false, rating: 5, resultingStatus: 'dropped' };
   await library.log([begun]);
-  await library.update([{ titleId, rating: null }]);
+  await library.update([{ titleId, rating: null }], owner);
 
   const plain = acceptedIn(await library.log([{ titleId, ...onADay }]));
   expect(plain).toMatchObject({ outcome: 'already_logged', notSaved: [] });
@@ -320,7 +319,7 @@ test('finishing a viewing does not bring back a rating that was cleared', async 
 test('a rating that finishing did not use says nothing of the film', async () => {
   const { id: titleId } = await library.addTitle();
   await library.log([{ titleId, ...onADay, completed: false, rating: 5 }]);
-  await library.update([{ titleId, rating: null }]);
+  await library.update([{ titleId, rating: null }], owner);
 
   const finished = acceptedIn(
     await library.log([{ titleId, ...onADay, completed: true, rating: 8 }]),

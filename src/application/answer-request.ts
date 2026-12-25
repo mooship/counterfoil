@@ -44,9 +44,14 @@ export function refuse(
 export function accept(
   outcome: Accepted['outcome'],
   records: LibraryRecord[],
-  notSaved: Accepted['notSaved'] = [],
+  {
+    notSaved = [],
+    removed = [],
+    formerStatus = null,
+  }: Partial<Pick<Accepted, 'notSaved' | 'removed' | 'formerStatus'>> = {},
 ): Accepted {
-  return { ok: true, outcome, records, notSaved, writeId: null, wasUndone: false };
+  const told = { records, removed, formerStatus, notSaved };
+  return { ok: true, outcome, ...told, writeId: null, wasUndone: false };
 }
 
 /** What a use case makes its records and changes from. The time is the same for all of them. */

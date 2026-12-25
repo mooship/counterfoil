@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
-import { acceptedIn, createTestLibrary } from '#application/in-memory/use-cases.ts';
+import { acceptedIn, createTestLibrary, owner } from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
 import { createApi, type LogEntry } from '../api.ts';
 
@@ -467,7 +467,7 @@ describe('writing', () => {
 
   test('a conflict answers with the record as it is now', async () => {
     const seen = await example.entry(titleId).then((entry) => entry?.stub);
-    await example.update([{ titleId, rating: 3 }]);
+    await example.update([{ titleId, rating: 3 }], owner);
     const { stub } = (await example.entry(titleId)) ?? {};
 
     const { status, reply } = await example.send('PATCH /api/stubs', {
