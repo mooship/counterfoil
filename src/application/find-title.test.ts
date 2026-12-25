@@ -83,7 +83,8 @@ test('a catalogue match that the library has is given its ID, and is not listed 
 
   expect(shown(await find('lantern'))).toEqual([
     ['Lantern', 1960, found, null],
-    ['Lantern Harbour', 1987, renamed, null],
+    // Linking it gave it the catalogue's name too, which it is found by.
+    ['My harbour film', 1987, renamed, null],
     ['Lantern', 1987, null, null],
   ]);
 });
@@ -113,4 +114,36 @@ test('still gives the library when a catalogue fails, and names it', async () =>
 
   expect(found.candidates).toHaveLength(1);
   expect(found.failures).toEqual([{ provider: 'wikidata', reason: 'unavailable' }]);
+});
+
+test('looks at names only, so that no number of reactions hides a title', async () => {
+  const { ports, addTitle, update } = await library();
+  const { id } = await addTitle({ name: 'The Red Lanterns', year: 2002 });
+  await update([{ titleId: id, status: 'want' }]);
+  for (let place = 0; place < 30; place += 1) {
+    const other = await addTitle({ name: `Paper Boats ${place}` });
+    await update([{ titleId: other.id, status: 'watched', reaction: 'That lantern!' }]);
+  }
+  const none = createInMemoryCatalogue([]);
+  const catalogues = { wikidata: none, tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }) };
+
+  const found = await findTitle({ ...ports, catalogues }, { text: 'lantern' }, signal);
+
+  expect(found.candidates.map(({ titleId }) => titleId)).toEqual([id]);
+  expect(found.isCutShort).toBe(false);
+});
+
+test.for([
+  ['its original name', 'originalName'],
+  ['another name', 'alternativeNames'],
+])('finds a title by %s', async ([, field]) => {
+  const { find, addTitle } = await library();
+  const { id } = await addTitle({
+    name: 'The Harbour',
+    ...(field === 'originalName'
+      ? { originalName: 'Zeehaven' }
+      : { alternativeNames: ['Zeehaven'] }),
+  });
+
+  expect((await find('zeehav')).candidates.map(({ titleId }) => titleId)).toEqual([id]);
 });

@@ -1,5 +1,4 @@
 import type { CatalogueQuery, ProviderId } from '#domain/catalogue.ts';
-import { nameKey } from '#domain/search-text.ts';
 import type { Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Title } from '#domain/title.ts';
@@ -7,8 +6,8 @@ import { findInCatalogues } from './find-in-catalogues.ts';
 import type { Catalogues } from './ports/catalogue-provider.ts';
 import type { Library } from './ports/library.ts';
 
-/** As many stubs as are looked through for names that only hold the words. */
-const STUBS_LOOKED_AT = 20;
+/** As many titles as are read for names that only hold the words. */
+const NAMES_LOOKED_AT = 20;
 
 type Candidate = Pick<
   Title,
@@ -37,8 +36,8 @@ function held({ title, stub }: { title: Title; stub: Stub | null }): Candidate {
 
 /**
  * What could be meant by a name: what the library has, then what the catalogues have. The
- * library is asked for titles of exactly this name, with a stub or without one, and then
- * for stubs with a name that holds it.
+ * library is asked for titles of exactly this name, and then for names that hold its words,
+ * each with a stub or without one.
  */
 export async function findTitle(
   {
@@ -46,22 +45,16 @@ export async function findTitle(
     library,
   }: {
     catalogues: Catalogues;
-    library: Pick<Library, 'matchNames' | 'listStubs' | 'findEntriesByExternalId'>;
+    library: Pick<Library, 'matchNames' | 'searchNames' | 'findEntriesByExternalId'>;
   },
   query: CatalogueQuery,
   signal: AbortSignal,
 ) {
   const { text, kind } = query;
   const [named = { entries: [], isCutShort: false }] = await library.matchNames([text]);
-  const listed = await library.listStubs({ text, kind }, { limit: STUBS_LOOKED_AT });
-  const wanted = nameKey(text);
-  const holds = ({ title }: { title: Title }) =>
-    [title.name, title.originalName, ...title.alternativeNames].some(
-      (name) => name !== null && nameKey(name).includes(wanted),
-    );
+  const holding = await library.searchNames(query, NAMES_LOOKED_AT);
   const own = new Map(
-    [...named.entries.filter(({ title }) => !kind || title.kind === kind), ...listed.items]
-      .filter(holds)
+    [...named.entries.filter(({ title }) => !kind || title.kind === kind), ...holding.entries]
       // A title that both found keeps the place that it had first.
       .map((entry) => [entry.title.id, entry] as const),
   );
@@ -83,7 +76,7 @@ export async function findTitle(
   return {
     candidates: [...[...own.values()].map(held), ...others],
     /** The library may have more of this name than were looked at. */
-    isCutShort: named.isCutShort || listed.next !== null,
+    isCutShort: named.isCutShort || holding.isCutShort,
     failures,
   };
 }

@@ -1,9 +1,10 @@
 import { recordIdOf } from '#domain/change.ts';
-import { nameKey, wordsIn } from '#domain/search-text.ts';
+import { foldWord, nameKey, wordsIn } from '#domain/search-text.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
 import type { Jobs } from '../ports/jobs.ts';
 import {
+  type CheckedEntry,
   type Library,
   type LibraryEntry,
   type ListedStub,
@@ -39,6 +40,33 @@ function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
 
 function nameKeysOf({ title }: LibraryEntry): string[] {
   return [title.name, title.originalName ?? title.name, ...title.alternativeNames].map(nameKey);
+}
+
+function checkedOf({ title, stub, viewings, suggestions }: LibraryEntry): CheckedEntry {
+  const { id, kind, name, year, endYear, runtimeMinutes } = title;
+  const seasons = viewings.flatMap(({ seasonNumber }) => seasonNumber ?? []);
+  const dates = viewings.flatMap(({ watchedOn }) => watchedOn ?? []).sort();
+  return {
+    title: { id, kind, name, year, endYear, runtimeMinutes },
+    stub: stub && { status: stub.status, rating: stub.rating },
+    watched: {
+      times: viewings.length,
+      seasons: [...new Set(seasons)].sort((one, other) => one - other),
+      lastOn: dates.at(-1) ?? null,
+    },
+    suggestions: suggestions.map(({ id, outcome, outcomeReason, updatedAt }) => {
+      return { id, outcome, outcomeReason, updatedAt };
+    }),
+  };
+}
+
+/** Whether these words are all among those of the names, the last perhaps unfinished. */
+function holdsWords(entry: LibraryEntry, text: string): boolean {
+  const own = nameKeysOf(entry).flatMap((key) => key.split(' '));
+  const wanted = wordsIn(text).map(foldWord);
+  const last = wanted.pop();
+  if (last === undefined) return false;
+  return wanted.every((word) => own.includes(word)) && own.some((word) => word.startsWith(last));
 }
 
 /** What tests of the use cases store things in. It keeps the same contract as D1. */
@@ -94,6 +122,20 @@ export function createInMemoryStorage(newId: NewId): {
           isCutShort: containing.length > MAX_NAME_MATCHES,
         };
       }),
+    findChecked: async (ids) =>
+      (await library.findEntries(ids)).map((entry) => entry && checkedOf(entry)),
+    matchChecked: async (names) =>
+      (await library.matchNames(names)).map(({ entries, isCutShort }) => {
+        return { entries: entries.map(checkedOf), isCutShort };
+      }),
+    searchNames: async ({ text, kind }, limit) => {
+      const found = entriesIn(state)
+        .filter((entry) => !kind || entry.title.kind === kind)
+        .filter((entry) => holdsWords(entry, text))
+        .sort((one, other) => one.title.name.length - other.title.name.length);
+      const entries = found.slice(0, limit).map(({ title, stub }) => ({ title, stub }));
+      return { entries, isCutShort: found.length > limit };
+    },
     listStubs: async (filter, page) =>
       pageOf(
         entriesIn(state)
