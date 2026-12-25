@@ -13,7 +13,7 @@ const choiceSchema = z.object({ query: requestQuerySchema, access: accessSchema 
 export function connectedAppRoutes(ports: ConnectPorts) {
   const { apps, now } = ports;
   return new Hono<ApiEnvironment>()
-    .get('/', async (context) => {
+    .get('/connected-apps', async (context) => {
       const connected = await apps.list(now());
       return context.json({
         connectedApps: connected.map(
@@ -29,12 +29,12 @@ export function connectedAppRoutes(ports: ConnectPorts) {
         ),
       });
     })
-    .post('/connection-options', async (context) => {
+    .post('/connected-apps/connection-options', async (context) => {
       const body = await readJsonBody(context, choiceSchema);
       if (!body) return failure(context, 'invalid_input');
       return context.json({ options: await askToConnect(ports, context.var.session, body) });
     })
-    .delete('/:id', async (context) =>
+    .delete('/connected-apps/:id', async (context) =>
       (await apps.remove(context.req.param('id')))
         ? context.body(null, 204)
         : failure(context, 'not_found'),

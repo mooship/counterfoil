@@ -8,7 +8,9 @@ import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts'
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
+import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1PreferenceStore } from '#infrastructure/d1/preference-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
 import { createD1Taste } from '#infrastructure/d1/taste.ts';
 import { createOAuth } from '#infrastructure/oauth/provider.ts';
@@ -82,7 +84,8 @@ export function createInstance(
     newId,
     now,
     hash: sha256,
-    timeZone: 'UTC',
+    preferences: createD1PreferenceStore(d1),
+    configuredTimeZone: 'UTC',
   };
   const answerMcp = createMcp(library);
   const oauth = createOAuth({
@@ -102,6 +105,7 @@ export function createInstance(
       instanceName: 'Stubs',
       publicOrigin: origin,
       library,
+      settings: { ...library, jobs: createD1JobStore(d1) },
       oauth,
       loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),
       ports: {

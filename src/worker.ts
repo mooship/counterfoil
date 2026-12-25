@@ -15,6 +15,7 @@ import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
 import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1PreferenceStore } from '#infrastructure/d1/preference-store.ts';
 import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
 import { createD1Taste } from '#infrastructure/d1/taste.ts';
@@ -62,7 +63,8 @@ function createLibraryPorts({ publicOrigin, contactUrl, timeZone }: Configuratio
     newId,
     now: () => new Date(),
     hash: sha256,
-    timeZone,
+    preferences: createD1PreferenceStore(env.DB),
+    configuredTimeZone: timeZone,
   };
 }
 
@@ -96,6 +98,7 @@ function createInstance(configuration: Configuration) {
       now,
     },
     library,
+    settings: { ...library, jobs: createD1JobStore(env.DB) },
     allowAttempt: async (key: string) => (await env.AUTH_LIMITER.limit({ key })).success,
     allowMcpRequest: async (key: string) => (await env.MCP_LIMITER.limit({ key })).success,
   };

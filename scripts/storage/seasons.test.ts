@@ -492,7 +492,7 @@ describe.each(implementations)('%s', (_name, create) => {
       newId: make.newId,
       now: () => new Date(time),
       hash: async (text) => text,
-      timeZone: 'UTC',
+      configuredTimeZone: 'UTC',
     });
     const lastChange = async () => {
       time += 60_000;
