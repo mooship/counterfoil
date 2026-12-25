@@ -19,9 +19,13 @@ Taste rules are never cut. Fifty of the longest take about all of the 40,000 cha
 
 ## What a write answers
 
-Every tool that writes gives one result for each item, in the order sent: what became of it, the title it was about, the records as they are now, and the `writeId` that undoes it. No result is ever left out, so in a long answer the texts are cut shorter instead, at 100 characters or fewer. `get_stub` has the whole.
+Every tool that writes gives one result for each item, in the order sent: what became of it, the title it was about, the records as they are now, and the `writeId` that undoes it. An undo also gives, as `removed`, what it took away, as it was until then: up to ten records, with viewings last. `formerStatus` is the status that a request replaced, which logging a viewing does unasked.
+
+No result is ever left out, so in a long answer the texts are cut shorter instead, at 100 characters or fewer. Of a stub's tags, only the first ones are given, whole, with how many more there are. If there is no room for any text, the tags and the place are left out altogether. `get_stub` has the whole.
 
 Each write needs an `idempotencyKey`. It belongs to the app's client ID and lasts 30 days. With the same key and the same request, the first answer comes back and nothing is written.
+
+`update_stubs` refuses, as a conflict, to replace or clear a rating, a reaction, tags or a place unless the assistant sends `seen`, the version of the stub that it read. A new status, and filling in what is empty, need no `seen`. The owner's app shows what is there, so the rule is for assistants only.
 
 `resolve_suggestions` does not take `replace`, which the owner's app has. It would overwrite what the owner said, and the tool says that it is not destructive. An answer is changed by undoing the earlier one first.
 
@@ -40,4 +44,4 @@ Workers Free allows 10 ms of CPU time for a request. This is how long the Worker
 
 The figures come from a profiler that looked every 0.1 ms, and any wait longer than two looks was left out. Cloudflare's computers may well be slower, so a full batch can go over 10 ms there, and one with very long reactions probably does. Nothing stands out as slow: the time goes to reading and checking records. It grows with the viewings that the titles have already, which were up to 30 each. **What a full batch takes on Cloudflare has not been measured.** Look at the CPU time of `/mcp` in the Worker's metrics after the first real batches.
 
-If Cloudflare stops a request, either all of it was saved or nothing was. Sent again with the same key, it gives the right answer in both cases.
+If Cloudflare stops a request, either all of it was saved or nothing was. Sent again with the same key, it gives the right answer in both cases. If nothing was saved and it is stopped again, the batch is too large: send it in smaller parts, each with a new key. Send it once more with the old key first, so that nothing is logged twice.
