@@ -1,0 +1,253 @@
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { openLocalDatabases } from '../local-d1.ts';
+import { backedUp, leftOut, readLibraryRows } from './backup.ts';
+import { openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
+import { restore } from './restore.ts';
+
+// Each backup starts a database of its own, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
+const names = Array.from({ length: 24 }, (_, index) => `PRODUCTION_${index}`);
+let databases: Awaited<ReturnType<typeof openLocalDatabases>>;
+const open = () => {
+  const next = databases.databases[names.pop() ?? ''];
+  if (!next) throw new Error('There are more tests than databases');
+  return openRehearsal(next);
+};
+let world: Rehearsal;
+beforeAll(async () => {
+  databases = await openLocalDatabases(names);
+});
+afterAll(() => databases.close());
+beforeEach(async () => {
+  world = open();
+  await world.start();
+});
+afterEach(() => world.close());
+
+const said = () => world.printed.join('\n');
+const whole = (kind: string) =>
+  [...world.kv.keys()].filter((key) => key.startsWith(`${kind}/`) && key.endsWith('/manifest'));
+const week = 7 * 24 * 60 * 60_000;
+
+/** As earlier weeks left them, the oldest first. */
+function addEarlier(count: number, marks = ['checked']): string[] {
+  return Array.from({ length: count }, (_, index) => {
+    const day = String(index + 1).padStart(2, '0');
+    const name = `weekly/2026-01-${day}T02-37-00.000Z-abc1234`;
+    for (const part of ['part-0001', 'manifest', ...marks]) world.kv.set(`${name}/${part}`, '{}');
+    return name;
+  });
+}
+const left = (earlier: string[]) => earlier.filter((name) => world.kv.has(`${name}/manifest`));
+
+test('it only reads the database, and asks for nothing but that and the storage', async () => {
+  const asked: string[] = [];
+  world.faults.duringRead = async (sql) => {
+    asked.push(sql);
+  };
+
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+
+  expect(whole('weekly')).toHaveLength(1);
+  expect(whole('backup')).toEqual([]);
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.filter((sql) => !/^(SELECT|PRAGMA table_(list|info))\b/.test(sql))).toEqual([]);
+  const paths = [
+    `POST /d1/database/${secrets.D1_DATABASE_ID}/query`,
+    `GET /d1/database/${secrets.D1_DATABASE_ID}/time_travel/bookmark`,
+  ];
+  const storage = `/storage/kv/namespaces/${secrets.BACKUPS_KV_ID}/`;
+  expect(
+    world.requests.filter(
+      (one) => !(paths.includes(one) || one.split(' ')[1]?.startsWith(storage)),
+    ),
+  ).toEqual([]);
+  expect(world.environmentsSeen).toEqual([]);
+});
+
+test('the owner restores a weekly backup into an empty database, and it is the same library', async () => {
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+  const target = open();
+  for (const [key, value] of world.kv) target.kv.set(key, value);
+  const printed: string[] = [];
+  const restoreNamed = (name?: string) =>
+    restore({
+      environment: { ...secrets, NEW_DATABASE_ID: secrets.D1_DATABASE_ID },
+      plainEnvironment: {},
+      name,
+      repository: world.folder,
+      fetch: target.fetch,
+      run: target.run,
+      wait: async () => {},
+      print: (line) => printed.push(line),
+    });
+
+  await restoreNamed();
+  expect(printed).toEqual([expect.stringMatching(/^weekly\/2026-12-24T/)]);
+  await restoreNamed(printed[0]);
+
+  const original = await readLibraryRows(world.query);
+  expect(original.length).toBeGreaterThan(backedUp.length);
+  expect(await readLibraryRows(target.query)).toEqual(original);
+  target.close();
+});
+
+test('nothing that lets anybody in is in it', async () => {
+  // Found by what their columns are called, so that a new one cannot be forgotten.
+  const tables = await world.query("SELECT name, sql FROM sqlite_master WHERE type = 'table'");
+  const secretive = tables
+    .filter(({ sql }) => /passkey|token|credential|challenge|public_key/i.test(String(sql)))
+    .map(({ name }) => String(name));
+  expect(secretive).toEqual(expect.arrayContaining(['passkeys', 'sessions', 'connected_apps']));
+
+  await world.backUpWeekly();
+
+  const parts = [...world.kv].filter(([key]) => /^weekly\/.*\/part-/.test(key));
+  const rows = parts.flatMap(([, text]) => text.split('\n').map((line) => JSON.parse(line)));
+  const held = new Set(rows.map(([table]) => table));
+  expect(held.size).toBe(backedUp.length);
+  expect([...secretive, ...leftOut].filter((table) => held.has(table))).toEqual([]);
+  const everything = [...world.kv.values()].join();
+  for (const table of secretive) {
+    const [row = {}] = await world.query(`SELECT * FROM "${table}"`);
+    const values = Object.entries(row).filter(([name]) => /hash|_key|credential/.test(name));
+    for (const [, value] of values) if (value) expect(everything).not.toContain(String(value));
+  }
+});
+
+test('the last 12 are kept, and those of deployments are left alone', async () => {
+  const earlier = addEarlier(14);
+  world.kv.set('backup/2020-01-01T00-00-00Z-abc1234/manifest', '{}');
+
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+
+  expect(left(earlier)).toEqual(earlier.slice(3));
+  expect(whole('weekly')).toHaveLength(12);
+  expect(whole('backup')).toHaveLength(1);
+  // Nothing is left over of those that went.
+  expect([...world.kv.keys()].filter((key) => key.startsWith(earlier[0] ?? ''))).toEqual([]);
+});
+
+test('a deployment removes no weekly backup', async () => {
+  const earlier = addEarlier(14);
+  world.commit({ 'migrations/9001_note.sql': 'ALTER TABLE tags ADD note text;' });
+
+  expect(await world.deploy()).toEqual({ ok: true });
+
+  expect(whole('backup')).toHaveLength(1);
+  expect(left(earlier)).toEqual(earlier);
+});
+
+test('nothing old is removed until the new one was read back and is right', async () => {
+  const earlier = addEarlier(14);
+  world.faults.changeStored = (key, value) =>
+    key.includes('/part-') ? value.replace('Orchard Street', 'Orchard Lane') : value;
+
+  expect(await world.backUpWeekly()).toEqual({ ok: false });
+  expect(said()).toContain('A part of the backup has changed');
+  expect(left(earlier)).toEqual(earlier);
+
+  world.faults.changeStored = (_, value) => value;
+  world.faults.storePart = (key) => key.endsWith('/manifest');
+  expect(await world.backUpWeekly()).toEqual({ ok: false });
+  expect(left(earlier)).toEqual(earlier);
+});
+
+test('those that were never found to be right cannot push out one that was', async () => {
+  const wrong = addEarlier(20, []);
+  const good = 'weekly/2025-12-28T02-37-00.000Z-abc1234';
+  world.kv.set(`${good}/manifest`, '{}');
+  world.kv.set(`${good}/checked`, 'yes');
+
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+
+  expect(left([good])).toEqual([good]);
+  expect(left(wrong)).toEqual([]);
+});
+
+test('a backup counts even if an old one could not be removed', async () => {
+  addEarlier(14);
+  world.faults.removals = true;
+
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+  expect(said()).toContain('Old backups could not be removed');
+});
+
+test.for([
+  ['paused', { AGENT_PAUSED: 'true' }, 'AGENT_PAUSED is set'],
+  ['half filled in', { BACKUPS_KV_ID: '' }, 'incomplete. Look at: BACKUPS_KV_ID'],
+  ['given a wrong value', { D1_DATABASE_ID: 'counterfoil' }, 'invalid. Look at: D1_DATABASE_ID'],
+  // A green run would say that there is a backup.
+  [
+    'not filled in',
+    Object.fromEntries(Object.keys(secrets).map((name) => [name, ''])),
+    'not filled in yet',
+  ],
+] as const)('an environment that is %s fails, and says so', async ([, changes, message]) => {
+  expect(await world.backUpWeekly(changes)).toEqual({ ok: false });
+  expect(said()).toContain(message);
+  expect(world.requests).toEqual([]);
+});
+
+test('an empty database is a failure, because it must be the wrong one', async () => {
+  const empty = open();
+  expect(await empty.backUpWeekly()).toEqual({ ok: false });
+  expect(empty.printed.join('\n')).toContain('No migration was ever applied to this database');
+  expect(whole('weekly')).toEqual([]);
+  empty.close();
+});
+
+test('a database that is ahead of this commit is not copied', async () => {
+  await world.query("INSERT INTO d1_migrations (name) VALUES ('9000_other.sql')");
+  expect(await world.backUpWeekly()).toEqual({ ok: false });
+  expect(said()).toContain('has migrations that this commit lacks: 9000_other.sql');
+  expect(whole('weekly')).toEqual([]);
+});
+
+test('a migration that is merged but not live yet does not matter', async () => {
+  world.commit({ 'migrations/9001_note.sql': 'ALTER TABLE tags ADD note text;' });
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+});
+
+test('what it prints holds no value of the environment and nothing of the library', async () => {
+  world.faults.missingResources.add(secrets.D1_DATABASE_ID);
+  await world.backUpWeekly();
+  world.faults.missingResources.clear();
+  await world.backUpWeekly();
+
+  expect(world.printed.length).toBeGreaterThan(1);
+  for (const value of Object.values(secrets)) expect(said()).not.toContain(value);
+  // Neither the titles, nor how many there are.
+  expect(said()).not.toMatch(/Paper Lighthouse|Orchard|\b\d+ (rows|titles)/);
+});
+
+test('each deployment says how old the newest weekly backup is, and warns if that is too old', async () => {
+  const deploy = async () => {
+    world.printed.length = 0;
+    expect(await world.deploy()).toEqual({ ok: true });
+    return said();
+  };
+  expect(await deploy()).toContain('::warning::There is no weekly backup yet.');
+
+  await world.backUpWeekly();
+  world.pass(week);
+  expect(await deploy()).toMatch(/^Days since the newest weekly backup: 7\.$/m);
+  expect(said()).not.toContain('::warning::');
+
+  world.pass(2 * week);
+  expect(await deploy()).toContain('::warning::Days since the newest weekly backup: 21.');
+
+  // One that was never found to be right does not count.
+  world.kv.set(`weekly/${new Date(world.now()).toISOString().replaceAll(':', '-')}/manifest`, '{}');
+  expect(await deploy()).toContain('::warning::Days since the newest weekly backup: 21.');
+});
+
+test('a deployment goes on if nobody can say how old the backup is', async () => {
+  world.faults.busy = (path) => path.endsWith('/keys');
+  world.commit({ 'src/worker.ts': 'export default { next: 1 };' });
+
+  expect(await world.deploy()).toEqual({ ok: true });
+  expect(said()).toContain('How old the newest weekly backup is could not be found out.');
+  expect(world.events).toEqual(['go live']);
+});

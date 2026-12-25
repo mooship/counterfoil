@@ -44,6 +44,7 @@ const PART_BYTES = 20 * 1024 * 1024;
 /** Well below D1's 2,000,000 bytes for one parameter. */
 const PARAMETER_BYTES = 500_000;
 const KEPT = 5;
+const WEEKLY_KEPT = 12;
 
 /**
  * The first part of every name. Those of a deployment and those of every week are kept apart,
@@ -69,6 +70,7 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const manifestKey = (name: string) => `${name}/manifest`;
 const changedKey = (name: string) => `${name}/changed`;
+const checkedKey = (name: string) => `${name}/checked`;
 
 export function queryLocally(d1: D1Database): Query {
   return async (sql, parameters = []) => {
@@ -235,12 +237,14 @@ export function differences(one: Lines, other: Lines): string[] {
   return backedUp.filter((table) => textOf(one, table) !== textOf(other, table));
 }
 
-export async function listBackups(storage: Storage, kind: BackupKind): Promise<string[]> {
-  const keys = await storage.list(`${kind}/`);
-  return keys
+const wholeIn = (keys: readonly string[]): string[] =>
+  keys
     .filter((key) => key.endsWith('/manifest'))
     .map((key) => key.slice(0, -'/manifest'.length))
     .sort();
+
+export async function listBackups(storage: Storage, kind: BackupKind): Promise<string[]> {
+  return wholeIn(await storage.list(`${kind}/`));
 }
 
 /** Says that the database is changed after this backup, so that it holds what may be gone. */
@@ -250,21 +254,49 @@ export const markChanged = (storage: Storage, name: string): Promise<void> =>
 export const unmarkChanged = (storage: Storage, name: string): Promise<void> =>
   storage.remove(changedKey(name));
 
-/**
- * Keeps the latest backups from before a change, and apart from those the latest of runs
- * that changed nothing. However many of them fail, they cannot push out the ones that matter.
- */
-export async function removeOldBackups(storage: Storage): Promise<void> {
-  const keys = await storage.list('backup/');
-  const whole = await listBackups(storage, 'backup');
-  const isChanged = (name: string) => keys.includes(changedKey(name));
-  const kept = [
-    ...whole.filter(isChanged).slice(-KEPT),
-    ...whole.filter((name) => !isChanged(name)).slice(-KEPT),
-  ];
+/** Says that this backup was read back and is right. */
+export const markChecked = (storage: Storage, name: string): Promise<void> =>
+  storage.put(checkedKey(name), 'yes');
+
+/** Removes all but some of one kind, and whatever is left of those that were never finished. */
+async function removeOld(
+  storage: Storage,
+  kind: BackupKind,
+  keep: (whole: readonly string[], keys: readonly string[]) => readonly string[],
+): Promise<void> {
+  const keys = await storage.list(`${kind}/`);
+  const whole = wholeIn(keys);
+  const kept = keep(whole, keys);
   const newest = whole.at(-1) ?? '';
   for (const key of keys) {
     const name = key.slice(0, key.lastIndexOf('/'));
     if (!kept.includes(name) && name < newest) await storage.remove(key);
   }
+}
+
+/**
+ * Keeps the latest backups from before a change, and apart from those the latest of runs
+ * that changed nothing. However many of them fail, they cannot push out the ones that matter.
+ */
+export const removeOldBackups = (storage: Storage): Promise<void> =>
+  removeOld(storage, 'backup', (whole, keys) => {
+    const isChanged = (name: string) => keys.includes(changedKey(name));
+    return [
+      ...whole.filter(isChanged).slice(-KEPT),
+      ...whole.filter((name) => !isChanged(name)).slice(-KEPT),
+    ];
+  });
+
+const checkedOnly = (whole: readonly string[], keys: readonly string[]) =>
+  whole.filter((name) => keys.includes(checkedKey(name)));
+
+/** Keeps the latest that are known to be right, which others cannot push out. */
+export const removeOldWeekly = (storage: Storage): Promise<void> =>
+  removeOld(storage, 'weekly', (whole, keys) => checkedOnly(whole, keys).slice(-WEEKLY_KEPT));
+
+/** The day on which the newest weekly backup that is known to be right was taken, in UTC. */
+export async function newestWeekly(storage: Storage): Promise<Date | undefined> {
+  const keys = await storage.list('weekly/');
+  const day = checkedOnly(wholeIn(keys), keys).at(-1)?.slice('weekly/'.length).split('T')[0];
+  return day ? new Date(day) : undefined;
 }

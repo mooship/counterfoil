@@ -97,6 +97,7 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
   let pageHash = '';
   const faults = {
     storePart: (_key: string) => false,
+    removals: false,
     changeStored: (_key: string, value: string) => value,
     deployStopsAt: undefined as 'upload' | 'too late' | 'hostname' | 'schedule' | undefined,
     /** The settings that belong to no version, such as those of the logs, are refused. */
@@ -217,7 +218,10 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
       if (key.includes('/part-')) events.push('part');
       return json({});
     }
-    if (request.method === 'DELETE') return json(kv.delete(key));
+    if (request.method === 'DELETE') {
+      if (faults.removals) throw new Refusal(400, 10033, 'No more removals');
+      return json(kv.delete(key));
+    }
     const value = kv.get(key);
     return value === undefined ? json(null, 404) : new Response(value);
   }

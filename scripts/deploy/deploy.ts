@@ -18,6 +18,7 @@ import { isSameCode, readPassed, recordPassed } from './passed.ts';
 import { decide } from './plan.ts';
 import { readSettings, requireReady, settingsFingerprint } from './settings.ts';
 import { Stopped } from './stopped.ts';
+import { sayHowOldWeeklyIs } from './weekly.ts';
 
 async function whatToDo(job: Job, { live, rolledBack, isUnfinished = false }: Serving) {
   const { world, settings, cloudflare, commit, worker, migrations } = job;
@@ -197,6 +198,8 @@ export function deploy(world: World): Promise<Outcome> {
       token: settings.CLOUDFLARE_API_TOKEN,
     };
     const cloudflare = createCloudflare(account, world);
+    const storage = cloudflare.storage(settings.BACKUPS_KV_ID);
+    await sayHowOldWeeklyIs(storage, world.now(), say);
     return work({
       world,
       settings,
@@ -206,7 +209,7 @@ export function deploy(world: World): Promise<Outcome> {
       worker: configuration.worker.name,
       commit: repository.head(),
       cloudflare,
-      storage: cloudflare.storage(settings.BACKUPS_KV_ID),
+      storage,
       cf: createCf({
         repository: folder,
         account,

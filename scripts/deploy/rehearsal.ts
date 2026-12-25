@@ -23,11 +23,13 @@ import { git, readMigrations } from '../migrations/history.ts';
 import { applySql } from '../migrations/library.ts';
 import { type Run, run as runProgram } from './commands.ts';
 import { deploy } from './deploy.ts';
+import type { World } from './job.ts';
 import { messageFor } from './live-version.ts';
 import type { WorkerConfig } from './output.ts';
 import { createRepository } from './repository.ts';
-import { type Settings, settingsFingerprint } from './settings.ts';
+import { backupSettingNames, type Settings, settingsFingerprint } from './settings.ts';
 import { type Binding, createStandIn, Refusal, type Upload } from './stand-in.ts';
+import { backUpWeekly } from './weekly.ts';
 
 /** Invented, with the form of real ones. */
 export const secrets = {
@@ -271,6 +273,27 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     return git(folder, 'rev-parse', 'HEAD').trim();
   }
 
+  /** What a run is given when it starts, a minute after whatever came before. */
+  function worldNow(changes: Record<string, string | undefined> = {}): World {
+    pass(60_000);
+    return {
+      environment: { ...environment, ...changes },
+      plainEnvironment: { PATH: '/bin' },
+      repository: createRepository(folder),
+      fetch: fetch as typeof globalThis.fetch,
+      run,
+      wait: async (milliseconds) => {
+        pass(milliseconds);
+        const happens = later;
+        later = () => {};
+        happens();
+      },
+      now: () => new Date(time),
+      resolves: async () => site.resolves,
+      print: (line) => printed.push(line),
+    };
+  }
+
   git(folder, 'init', '--quiet', '--initial-branch=main');
   cpSync('migrations', join(folder, 'migrations'), { recursive: true });
   commit({
@@ -330,24 +353,12 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       return commit;
     },
     now: () => time,
-    deploy: (changes: Record<string, string | undefined> = {}) => {
-      pass(60_000);
-      return deploy({
-        environment: { ...environment, ...changes },
-        plainEnvironment: { PATH: '/bin' },
-        repository: createRepository(folder),
-        fetch: fetch as typeof globalThis.fetch,
-        run,
-        wait: async (milliseconds) => {
-          pass(milliseconds);
-          const happens = later;
-          later = () => {};
-          happens();
-        },
-        now: () => new Date(time),
-        resolves: async () => site.resolves,
-        print: (line) => printed.push(line),
-      });
+    pass,
+    deploy: (changes: Record<string, string | undefined> = {}) => deploy(worldNow(changes)),
+    /** Given no more than the workflow gives it. */
+    backUpWeekly: (changes: Record<string, string | undefined> = {}) => {
+      const given = Object.fromEntries(backupSettingNames.map((name) => [name, secrets[name]]));
+      return backUpWeekly({ ...worldNow(), environment: { ...given, ...changes } });
     },
     close() {
       listening?.close();
