@@ -98,6 +98,8 @@ attribution. Wherever a title with TVmaze's facts is shown, the screens are to:
 
 - name TVmaze and link to the series there;
 - name the licence, CC BY-SA 4.0, and link to it;
+- do this too for a list of new seasons, even if the title's `source` does not name TVmaze: seasons
+  always come from there, and storing them does not change the title;
 - say that the text may have been changed: the licence asks for changes to be indicated, and
   summaries lose their markup and may be shortened, and genre names are put in lower case.
 
@@ -114,6 +116,12 @@ At least 20 calls every 10 seconds for each IP address. Above that a call may be
 429, and TVmaze asks for a short pause and another attempt, which Counterfoil makes: after one
 second and then two, or as `Retry-After` says, within the time allowed for the call. TVmaze
 keeps its own answers for an hour, so a change can take that long to show.
+
+The weekly refresh of seasons asks about five series every ten minutes, one after another. With
+every attempt repeated, that is 15 requests. If TVmaze is down or busy, it leaves the rest for ten
+minutes later, beginning with the series it had just asked about. A series that gets no answer in
+six steps in a row counts as failed, and is asked about again in the next week's run. A record with
+another ID than the one asked for is refused.
 
 ### Endpoints
 
@@ -135,6 +143,14 @@ shows. The app is to fetch them through its own proxy (SPEC.md 6.5).
 - Specials are not seasons, and are left out.
 - A language that is not in the list in `tvmaze-language.ts` is left unknown.
 - Other names for a series are not read.
+- A series that has ended by the title's own end year is not asked about, so one that is revived is
+  not noticed until the owner changes that year. One that has ended only by TVmaze's word is asked
+  about every twelve weeks.
+- A season's premiere date before 1900 or more than ten years ahead is taken as unknown, and no more
+  than 100 seasons are read.
+- Seasons that TVmaze renumbers or withdraws stay as they were, beside the new ones.
+- Seasons are stored by the weekly run only, so a series that was just linked has none for up to a
+  week, and one whose title has an end year by then never gets any.
 
 ## Two catalogues, one title
 
@@ -166,8 +182,8 @@ A title with facts from both has `source` `wikidata+tvmaze` and `source_licence`
 
 Searches are kept for a day and titles for 30 days, through the `CatalogueCache` port. Keys are
 SHA-256 digests of the provider and the question, so no search text is part of an address.
-Failures and missing titles are not kept, and what is read back is checked again. A job that
-refreshes titles must ask the provider without the cache.
+Failures and missing titles are not kept, and what is read back is checked again. The weekly
+refresh of seasons asks TVmaze without the cache.
 
 The cache is the [Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/),
 available on Workers Free, with its calls counted among the 50 subrequests of a request

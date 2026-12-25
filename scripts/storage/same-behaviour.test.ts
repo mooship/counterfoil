@@ -1,7 +1,9 @@
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createInMemoryStorage } from '#application/in-memory/storage.ts';
+import type { JobState } from '#application/ports/jobs.ts';
 import type { KeyedRequest, SaveResult, Write } from '#application/ports/library.ts';
+import type { RefreshedSeries } from '#application/ports/seasons.ts';
 import type { Change } from '#domain/change.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
@@ -31,11 +33,17 @@ const flag = fc.boolean();
 const names = fc.subarray(['cosy', 'rainy', 'snug']);
 const externalIds = fc
   .array(fc.constantFrom('1', '2', '3'), { maxLength: 2 })
-  .map((ids) => ids.map((externalId) => ({ provider: 'example', externalId })));
+  .map((ids) => ids.map((externalId) => ({ provider: 'tvmaze', externalId })));
 
 /** Numbers pick from whatever there is by then, among it records long since changed or deleted. */
 const item = fc.oneof(
-  fc.record({ do: fc.constant('add title'), externalIds, genres: names, withStub: flag }),
+  fc.record({
+    do: fc.constant('add title'),
+    externalIds,
+    genres: names,
+    withStub: flag,
+    isSeries: flag,
+  }),
   fc.record({ do: fc.constant('edit title'), which: small, externalIds, genres: names }),
   fc.record({ do: fc.constant('correct kind'), which: small, takesViewings: flag }),
   fc.record({ do: fc.constant('delete title'), which: small, takesAll: flag }),
@@ -74,7 +82,31 @@ const step = fc.oneof(
     }),
   },
   { weight: 2, arbitrary: fc.record({ do: fc.constant('undo'), which: small }) },
+  // What a catalogue said of some titles, which another step may have been first to save.
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      do: fc.constant('refresh'),
+      titles: fc.uniqueArray(small, { maxLength: 3 }),
+      externalId: fc.constantFrom('1', '2', '3'),
+      endYear: fc.constantFrom(null, null, 2026),
+      seasons: fc.uniqueArray(
+        fc.record({
+          number: fc.integer({ min: 1, max: 3 }),
+          name: fc.constantFrom(null, 'Winter'),
+          episodeCount: fc.constantFrom(null, 6),
+          premieredOn: fc.constantFrom(null, '2024-05-01', '2027-01-01'),
+        }),
+        { selector: ({ number }) => number, maxLength: 3 },
+      ),
+      isLate: flag,
+    }),
+  },
 );
+type Refresh = Extract<
+  typeof step extends fc.Arbitrary<infer Value> ? Value : never,
+  { do: 'refresh' }
+>;
 
 /** Turns steps into writes. It remembers every version of every record, so many writes are stale. */
 function createActor() {
@@ -109,7 +141,11 @@ function createActor() {
         if (!('withStub' in wanted)) return [];
         const added = keep(
           titles,
-          make.title({ externalIds: wanted.externalIds, genres: wanted.genres }),
+          make.title({
+            kind: wanted.isSeries ? 'series' : 'film',
+            externalIds: wanted.externalIds,
+            genres: wanted.genres,
+          }),
         );
         const change = make.change('title', null, added);
         if (!wanted.withStub) return [change];
@@ -210,6 +246,13 @@ function createActor() {
       saves.push(writes);
       return writes;
     },
+    refreshed: ({ titles: wanted, externalId, endYear, seasons }: Refresh) =>
+      [...new Set(wanted.flatMap((which) => pick(titles, which)?.id ?? []))].map((titleId) => ({
+        titleId,
+        externalId,
+        endYear,
+        seasons,
+      })),
     ids: () => ({
       titles: [...new Set(titles.map(({ id }) => id))],
       suggestions: [...new Set(suggestions.map(({ id }) => id))],
@@ -246,8 +289,45 @@ async function outcomeOf(
   return { ...saved, results, undone: saved.undone.map(numbered).sort() };
 }
 
+/** Saves the step as a job would, days after the one before, and says what is left to ask about. */
+async function refresh(
+  { seasons, jobs }: Storage,
+  place: number,
+  refreshed: readonly RefreshedSeries[],
+  isLate: boolean,
+) {
+  const provider = 'tvmaze';
+  const now = new Date(Date.UTC(2026, 11, 25 + place));
+  const before = await jobs.find('season_refresh');
+  const first: JobState = {
+    name: 'season_refresh',
+    stepId: 'first',
+    startedAt: now,
+    finishedAt: null,
+    position: null,
+    stepsBegun: 0,
+    done: 0,
+    failed: 0,
+    errorCode: null,
+  };
+  if (!before) await jobs.save(first, null, now);
+  const { stepId, done, ...job } = before ?? first;
+  const next = { ...job, stepId: `step ${place}`, done: done + refreshed.length };
+  const seen = isLate ? 'another' : stepId;
+  return {
+    isSaved: await seasons.saveStep({ provider, refreshed, job: next, seen, now }),
+    ongoing: await seasons.listOngoing({
+      provider,
+      after: null,
+      year: 2026,
+      askedBefore: new Date(Date.UTC(2026, 11, 24 + place)),
+      limit: 5,
+    }),
+  };
+}
+
 async function everythingIn(
-  { library, changeLog, taste }: Storage,
+  { library, changeLog, taste, seasons, jobs }: Storage,
   numbered: ReturnType<typeof createNumbering>,
   ids: { titles: string[]; suggestions: string[] },
 ) {
@@ -262,6 +342,18 @@ async function everythingIn(
       await taste.listTasteRules({ active: true }, page),
       await taste.listTasteRules({ active: false }, page),
     ],
+    newSeasons: [
+      await seasons.listNew({ includeDropped: false }, page),
+      await seasons.listNew({ includeDropped: true }, { limit: 1 }),
+    ].map(({ items, next }) => ({ items, end: next?.sortedBy })),
+    ongoing: await seasons.listOngoing({
+      provider: 'tvmaze',
+      after: null,
+      year: 2026,
+      askedBefore: new Date(Date.UTC(2026, 11, 27)),
+      limit: 100,
+    }),
+    jobs: await jobs.listRuns(),
     changes: changes.toReversed().map(({ writeId, ...change }) => [numbered(writeId), change]),
   };
 }
@@ -276,6 +368,14 @@ test('both versions do the same with any run of saves, replays and undos', async
         (storage) => ({ storage, numbered: createNumbering() }),
       );
       for (const [place, wanted] of steps.entries()) {
+        if ('seasons' in wanted) {
+          const refreshed = actor.refreshed(wanted);
+          const [inMemory, inD1] = await Promise.all(
+            versions.map(({ storage }) => refresh(storage, place, refreshed, wanted.isLate)),
+          );
+          expect(inD1).toEqual(inMemory);
+          continue;
+        }
         const writes =
           'items' in wanted
             ? actor.writesFor(wanted.items)
@@ -398,4 +498,118 @@ test('both versions find the same words in any script', async () => {
     ),
     { numRuns: 100 },
   );
+}, 120_000);
+
+test('both versions know the same seasons after any run of refreshes, viewings and new links', async () => {
+  const day = fc.constantFrom('2025-02-10', '2025-06-30', '2026-01-04', '2026-12-31');
+  const which = fc.nat({ max: 2 });
+  const change = fc.oneof(
+    {
+      weight: 3,
+      arbitrary: fc.record({
+        do: fc.constant('refresh'),
+        endYear: fc.constantFrom(null, null, null, 2026),
+        seasons: fc.array(
+          fc.record({
+            number: fc.integer({ min: 1, max: 4 }),
+            name: fc.constantFrom(null, 'Winter', 'Summer'),
+            episodeCount: fc.constantFrom(null, 6, 8),
+            premieredOn: fc.option(day),
+          }),
+          { maxLength: 4 },
+        ),
+      }),
+    },
+    fc.record({
+      do: fc.constant('watch'),
+      which,
+      seasonNumber: fc.integer({ min: 0, max: 4 }),
+      watchedOn: day,
+      datePrecision: fc.constantFrom('day', 'month', 'year', 'unknown'),
+      createdAt: day,
+      status: fc.constantFrom('watching', 'watching', 'dropped'),
+    }),
+    fc.record({ do: fc.constant('link'), which }),
+    fc.record({ do: fc.constant('return'), which }),
+  );
+  let found = 0;
+  await fc.assert(
+    fc.asyncProperty(fc.array(change, { minLength: 2, maxLength: 12 }), async (changes) => {
+      await local.empty();
+      const make = createExamples();
+      const versions = [createInMemoryStorage(createTestIds()), createD1Storage(local.d1)];
+      const save = async (...writes: Write[]) => {
+        for (const { library } of versions) await saveAll(library, writes);
+      };
+      const all = [0, 1, 2].map((place) => {
+        const title = make.title({
+          kind: 'series',
+          externalIds: [{ provider: 'tvmaze', externalId: `${place}` }],
+        });
+        return { title, stub: make.stub(title, { status: 'watching' }), viewings: [] as Viewing[] };
+      });
+      await save(...all.map((series) => make.creation(series)));
+
+      for (const [place, wanted] of changes.entries()) {
+        if ('seasons' in wanted) {
+          const { endYear, seasons } = wanted;
+          // Each series gets another part of the answer, and one of them an outdated link.
+          const refreshed = all.map(({ title }, nth) => ({
+            titleId: title.id,
+            externalId: `${nth}`,
+            endYear,
+            seasons: seasons.filter(
+              ({ number }, own) =>
+                number % 3 !== nth && seasons.findIndex((each) => each.number === number) === own,
+            ),
+          }));
+          const [one, other] = await Promise.all(
+            versions.map((storage) => refresh(storage, place, refreshed, false)),
+          );
+          expect(other).toEqual(one);
+        } else {
+          const series = all[wanted.which];
+          if (!series) throw new Error('There is no such series');
+          const { title, stub, viewings } = series;
+          if ('watchedOn' in wanted) {
+            const { seasonNumber, status, datePrecision } = wanted;
+            const viewing = make.viewing(stub, null, {
+              seasonNumber,
+              datePrecision,
+              watchedOn: datePrecision === 'unknown' ? null : wanted.watchedOn,
+              createdAt: new Date(`${wanted.createdAt}T23:59:59Z`),
+            });
+            const edit = make.edit(stub, { status });
+            await save({ changes: [edit.change, make.change('viewing', null, viewing)] });
+            series.stub = edit.after;
+            viewings.push(viewing);
+          } else if (wanted.do === 'link') {
+            const isOwn = title.externalIds[0]?.externalId === `${wanted.which}`;
+            const externalId = isOwn ? `other ${wanted.which}` : `${wanted.which}`;
+            series.title = { ...title, externalIds: [{ provider: 'tvmaze', externalId }] };
+            await save({ changes: [make.change('title', title, series.title)] });
+          } else {
+            const parts = [
+              make.change('title', title, null),
+              make.change('stub', stub, null),
+              ...viewings.map((viewing) => make.change('viewing', viewing, null)),
+            ];
+            await save({ changes: parts });
+            await save(make.creation(series));
+          }
+        }
+        const lists = [];
+        for (const { seasons } of versions) {
+          const whole = await seasons.listNew({ includeDropped: true }, { limit: 100 });
+          const page = await seasons.listNew({ includeDropped: false }, { limit: 1 });
+          lists.push({ whole: whole.items, page: page.items, end: page.next?.sortedBy });
+        }
+        expect(lists[1]).toEqual(lists[0]);
+        found += lists[0]?.whole.length ?? 0;
+      }
+    }),
+    { numRuns: 100 },
+  );
+  // Nothing is shown by runs in which nothing is ever new.
+  expect(found).toBeGreaterThan(10);
 }, 120_000);

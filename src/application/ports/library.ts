@@ -74,6 +74,12 @@ type NameMatches = {
 
 export const MAX_NAME_MATCHES = 50;
 
+/**
+ * How many viewings of one title have their reactions searched: of those that have one, the
+ * ones logged last. All of them together would not fit in one row of the search index. The view `title_search_text`
+ * has the same number.
+ */
+export const MAX_SEARCHED_VIEWINGS = 100;
 /** What titles with a stub have, and how many of them have it. */
 type LabelCount = { name: string; titles: number };
 type Labels = Record<'genres' | 'tags' | 'languages', LabelCount[]>;

@@ -1,15 +1,25 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { ChangeLog } from '#application/ports/change-log.ts';
+import type { Jobs } from '#application/ports/jobs.ts';
 import type { Library } from '#application/ports/library.ts';
+import type { Seasons } from '#application/ports/seasons.ts';
 import type { Taste } from '#application/ports/taste.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
+import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
 import { createD1Taste } from '#infrastructure/d1/taste.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
 
-export type Storage = { library: Library; changeLog: ChangeLog; taste: Taste };
+export type Storage = {
+  library: Library;
+  changeLog: ChangeLog;
+  taste: Taste;
+  seasons: Seasons;
+  jobs: Jobs;
+};
 
 let generators = 0;
 
@@ -40,8 +50,15 @@ export async function openD1Storage() {
     async empty(): Promise<void> {
       const tables = [
         ...['stub_tags', 'viewings', 'stubs', 'tags', 'suggestions', 'taste_rules'],
-        ...['title_genres', 'genres', 'title_external_ids', 'titles'],
-        ...['changes', 'idempotency_keys'],
+        ...[
+          'title_genres',
+          'genres',
+          'title_external_ids',
+          'seasons',
+          'season_refreshes',
+          'titles',
+        ],
+        ...['changes', 'idempotency_keys', 'scheduled_jobs'],
       ];
       await d1.batch(
         [
@@ -55,9 +72,12 @@ export async function openD1Storage() {
 }
 
 export function createD1Storage(d1: D1Database): Storage {
+  const newId = createTestIds();
   return {
-    library: createD1Library(d1, createTestIds()),
+    library: createD1Library(d1, newId),
     changeLog: createD1ChangeLog(d1),
     taste: createD1Taste(d1),
+    seasons: createD1SeasonStore(d1, newId),
+    jobs: createD1JobStore(d1),
   };
 }
