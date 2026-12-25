@@ -42,6 +42,10 @@ let analyticsWorker: BuildOutputWorker;
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'counterfoil-production-'));
   analyticsWorker = await buildForProduction(join(folder, 'analytics'), 'on');
+}, 30_000);
+
+// On its own, because one build can take most of a slow machine's time for a step.
+beforeAll(async () => {
   // Last, so that what is left behind is a build as it is by default.
   worker = await buildForProduction(join(folder, 'plain'), undefined);
   const client = worker.assetsDir ?? '';
