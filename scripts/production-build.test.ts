@@ -214,9 +214,8 @@ test('the address with a slash at its end leads to the privacy page', async () =
   expect(response.headers.get('Location')).toBe('/privacy');
 });
 
-test('a build refuses any other word for WEB_ANALYTICS', () => {
-  expect(() => build('yes', 'pipe')).toThrow('WEB_ANALYTICS must be');
-  expect(() => build('', 'pipe')).toThrow('WEB_ANALYTICS must be');
+test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
+  expect(() => build(word, 'pipe')).toThrow('WEB_ANALYTICS must be');
 });
 
 describe.for([
