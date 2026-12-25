@@ -1,5 +1,6 @@
 import { globalStyle, style } from '@vanilla-extract/css';
-import { media } from '../design/media.ts';
+import { pageHeading } from '../design/headings.ts';
+import { hover, media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, motion, radius, shadow, size, space, text } = tokens;
@@ -21,6 +22,17 @@ export const frame = style({
   },
 });
 
+/** What scrolls does not show behind the clock, where the page reaches up to it. */
+globalStyle(`${frame}::before`, {
+  content: '',
+  position: 'fixed',
+  zIndex: 1,
+  top: 0,
+  insetInline: 0,
+  height: 'env(safe-area-inset-top)',
+  backgroundColor: color.bg,
+});
+
 /** The tabs and what was last saved: before the page in the document, and below it on a phone. */
 export const foot = style({
   order: 1,
@@ -33,8 +45,12 @@ export const foot = style({
 
 export const nav = style({
   backgroundColor: color.surface,
-  paddingBottom: 'env(safe-area-inset-bottom)',
-  paddingInline: 'env(safe-area-inset-left) env(safe-area-inset-right)',
+  borderTop: `${size.border} solid ${color.divider}`,
+  // The bar that an iPhone draws there needs less than all of its inset, and less than that looks
+  // like a hole under the tabs. Without an inset this is below nothing, and so nothing.
+  paddingBottom: `calc(env(safe-area-inset-bottom) - ${space.sm})`,
+  // The fill of the first tab starts where the page does.
+  paddingInline: `max(${space.md} - ${tabEdge}, env(safe-area-inset-left)) max(${space.md} - ${tabEdge}, env(safe-area-inset-right))`,
   '@media': {
     [media.wide]: {
       position: 'sticky',
@@ -46,6 +62,8 @@ export const nav = style({
       display: 'flex',
       flexDirection: 'column',
       gap: space.xl,
+      borderTop: 0,
+      borderInlineEnd: `${size.border} solid ${color.divider}`,
       padding: space.md,
       paddingLeft: `max(${space.md}, env(safe-area-inset-left))`,
     },
@@ -90,13 +108,13 @@ export const tab = style({
   textAlign: 'center',
   textDecoration: 'none',
   overflowWrap: 'anywhere',
-  touchAction: 'manipulation',
   selectors: {
     // Filled, which no focus ring looks like, and unmistakable in one row or two.
     '&[aria-current]': { color: color.bg, backgroundColor: color.ink },
     '&:focus-visible': { outlineOffset: `calc(-1 * ${size.focus})` },
   },
   '@media': {
+    [hover]: { selectors: { '&:hover:not([aria-current])': { color: color.ink } } },
     [media.wide]: {
       justifyContent: 'flex-start',
       paddingInline: space.sm,
@@ -190,11 +208,10 @@ export const skip = style({
   },
 });
 
+/** Further from what it is the name of than the parts of that are from each other. */
 export const heading = style({
-  fontSize: `min(${text.xxl}, ${size.masthead})`,
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
+  ...pageHeading,
+  marginBlockEnd: space.xs,
   overflowWrap: 'anywhere',
 });
 
@@ -224,9 +241,9 @@ export const above = style([
         height: space.xs,
         marginInlineStart: size.border,
         borderStyle: 'solid',
-        borderWidth: `0 0 ${size.focus} ${size.focus}`,
+        borderWidth: `0 0 ${size.dash} ${size.dash}`,
         borderColor: 'currentColor',
-        transform: 'rotate(45deg) scale(0.8)',
+        transform: 'rotate(45deg)',
       },
     },
   },
