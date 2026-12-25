@@ -95,6 +95,18 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 - A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
 - Leaving it returns focus to the link that opened it, without moving the list.
 
+## The installed app
+
+Built for an iPhone first. The icon is a stub with its perforation: two bars for a title, stock of the fourth category on the light theme's `ink`, which stands out on a light and a dark home screen. `public/icon.svg` is the only drawing, and `pnpm icons` makes the others from it. Its dark form is what a browser's tab shows in the dark.
+
+The bar above the app takes the theme's `bg`, also when a theme is chosen over the system's. A sheet stands on the on-screen keyboard. The page does not bounce past its ends.
+
+"Update ready" is said at the foot of a phone, above the tabs, and under the name in the rail. It takes nothing over, and nothing is reloaded until it is pressed. With words typed and not saved, pressing it asks first. Settings says in four steps how to install, and says nothing once installed.
+
+| Home screen icon                                                                         | Update ready                                                                     | Install steps                                                                           |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| ![The icon at 180 and 60 pixels on a light and a dark ground](docs/screenshots/icon.png) | ![Update ready above the tabs](docs/screenshots/iphone-16-plus-update-light.png) | ![The steps to install, in Settings](docs/screenshots/iphone-16-plus-install-light.png) |
+
 ## The title page
 
 The ticket first, at its larger size, then what is the owner's: the poster to know it by, the reaction marked in the ticket's colour, and the tags. Then the viewings, seasons, suggestions and what the catalogue says, parted by dashed rules. Sources come last, each with its licence.

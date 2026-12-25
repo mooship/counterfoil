@@ -65,7 +65,7 @@ Streaming availability is left out because the obvious source is unsuitable (sec
 | MCP | `@modelcontextprotocol/server` 2.x | Stateless, no Durable Object |
 | MCP auth | `@cloudflare/workers-oauth-provider` 1.x | OAuth 2.1 provider inside the Worker |
 | Owner sign-in | Passkeys through SimpleWebAuthn | Face ID on the phone, no password, no third-party identity provider |
-| PWA | vite-plugin-pwa | Precache and update flow |
+| PWA | A service worker written by hand | Precache and update flow. See ADR 6 |
 | Translations | Paraglide JS | Compiled, typed, tree-shaken messages |
 | Language | TypeScript 7, strict | |
 | Lint and format | Biome 2 | One tool |
@@ -182,6 +182,7 @@ How this is kept true:
 |---|---|---|
 | `/*` | Static assets, falling back to the SPA | Public shell, no data |
 | `/privacy` | Static page | Public |
+| `/manifest.webmanifest` | Hono, which knows the instance's name | Public |
 | `/api/*` | Hono | Session cookie |
 | `/api/auth/*` | Hono | Public, rate limited |
 | `/api/image/:id` | Hono image proxy | Session cookie |
