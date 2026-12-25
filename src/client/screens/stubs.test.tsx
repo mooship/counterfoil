@@ -603,8 +603,9 @@ test('search, filters and scroll survive a change of tab', async () => {
   window.scrollTo(0, 1500);
   await expect.poll(() => window.scrollY).toBe(1500);
 
-  await screen.getByRole('link', { name: 'Add' }).click();
-  await expect.element(screen.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible();
+  // Not Add, whose sheet covers the tabs once it is open.
+  await screen.getByRole('link', { name: 'Settings' }).click();
+  await expect.element(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await screen.getByRole('link', { name: 'Stubs' }).click();
 
   await expect.element(searchBox(screen)).toHaveValue('invented');
