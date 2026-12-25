@@ -38,6 +38,7 @@ function workerOf(version: string, caches: ReturnType<typeof fakeCaches>) {
   };
   const windows: object[] = [{}];
   const server = { gone: new Set<string>() };
+  const skipWaiting = vi.fn();
   const fetch = async (path: string) => {
     const isPage = path === '/' || server.gone.has(path);
     return new Response(isPage ? '<html></html>' : 'code', {
@@ -62,7 +63,7 @@ function workerOf(version: string, caches: ReturnType<typeof fakeCaches>) {
     { claim: async () => {}, matchAll: async () => windows },
     registration,
     fetch,
-    vi.fn(),
+    skipWaiting,
     { origin: 'http://localhost' },
   );
   const run = async (type: 'install' | 'activate') => {
@@ -80,6 +81,8 @@ function workerOf(version: string, caches: ReturnType<typeof fakeCaches>) {
     registration,
     windows,
     server,
+    skipWaiting,
+    post: (message: { data: unknown; origin: string }) => listeners.get('message')?.(message),
   };
 }
 
@@ -139,5 +142,21 @@ test.for(['installing', 'waiting'] as const)(
     await current.activate();
 
     expect(Object.keys(kept(caches))).toEqual(['shell-b', 'shell-c']);
+  },
+);
+
+test.for([
+  ['from the app', 'http://localhost', 1],
+  // Not every browser may fill it in, and no update must be impossible to accept.
+  ['with no origin given', '', 1],
+  ['from another origin', 'https://other.example', 0],
+] as const)(
+  'a request to take over that comes %s is weighed by its origin',
+  ([, origin, times]) => {
+    const worker = workerOf('a', fakeCaches());
+
+    worker.post({ data: 'update', origin });
+
+    expect(worker.skipWaiting).toHaveBeenCalledTimes(times);
   },
 );
