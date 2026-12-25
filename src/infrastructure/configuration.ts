@@ -31,7 +31,7 @@ const environmentSchema = z.object({
     .pipe(z.array(z.string().refine(isRedirectUri)).max(20)),
 });
 
-/** What the deployment has to hand over (scripts/deploy/settings.ts). */
+/** Every setting that is read, each of which the deployment has to declare. */
 export const configurationNames = environmentSchema.keyof().options;
 
 export type Configuration = {
