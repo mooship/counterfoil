@@ -3,7 +3,7 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { lazy, type ReactNode, useEffect, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
@@ -312,7 +312,7 @@ test('a library with more than a page says that it shows the newest', async () =
   await expect.element(screen.getByText('The newest 1 title', { exact: true })).toBeVisible();
 });
 
-test('an empty library offers two ways in', async () => {
+test('an empty library offers only what works today, and says what is coming', async () => {
   serve();
 
   const { screen } = await open('/');
@@ -322,12 +322,11 @@ test('an empty library offers two ways in', async () => {
     .toBeVisible();
   const address = screen.getByText(`${location.origin}/mcp`);
   await expect.element(address).toBeVisible();
-  // Set in the app's own face, and the link that looks like a button is not underlined.
+  // Set in the app's own face.
   expect(getComputedStyle(address.element()).fontFamily).toContain('Archivo');
-  const add = screen.getByRole('link', { name: 'Add a title' }).element();
-  expect(getComputedStyle(add).textDecorationLine).toBe('none');
-  await screen.getByRole('link', { name: 'Add a title' }).click();
-  await expect.element(heading(screen, 'Add')).toHaveFocus();
+  await expect.element(screen.getByText(/Claude can search your library/)).toBeVisible();
+  await expect.element(screen.getByText(/coming/)).toBeVisible();
+  expect(screen.getByRole('main').getByRole('link').elements()).toEqual([]);
 });
 
 test('says that it is loading under the heading, with the tabs in place', async () => {
@@ -536,18 +535,105 @@ test('that there is no network is said where it can be seen, however far down th
   expect(notice.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 });
 
-test('large text on a small phone does not break a word of the sign-in heading', async () => {
-  await page.viewport(320, 640);
-  document.documentElement.style.fontSize = '200%';
-  serve({ session: false });
-  const { screen } = await open('/');
+/**
+ * Sets the headings much wider than the condensed face does, as a system's own face would where
+ * the app's has not arrived. Forced, so that it is the same on every system.
+ */
+function forceWideHeadings() {
+  const style = document.createElement('style');
+  style.textContent = `h1, h2, h3 { font-family: 'Archivo Variable' !important; font-stretch: 115% !important; }`;
+  document.head.append(style);
+  return () => style.remove();
+}
 
-  const word = screen.getByRole('heading', { level: 1, name: 'Counterfoil' });
-  await expect.element(word).toBeVisible();
+/** The words of visible headings that are cut across two lines. */
+async function cutWords(): Promise<string[]> {
+  await document.fonts.load('800 32px "Archivo Variable"');
   await document.fonts.ready;
-  const range = document.createRange();
-  range.selectNodeContents(word.element());
-  expect(range.getClientRects()).toHaveLength(1);
+  const cut: string[] = [];
+  for (const title of document.querySelectorAll('h1, h2, h3')) {
+    const text = title.firstChild;
+    if (!(text instanceof Text) || !title.checkVisibility()) continue;
+    for (const { 0: word, index } of text.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + word.length);
+      if (range.getClientRects().length > 1) cut.push(word);
+    }
+  }
+  return cut;
+}
+
+test.for([
+  ['sign-in', '/', { session: false }, 'Counterfoil'],
+  ['setup', '/setup', {}, 'Set up Counterfoil'],
+  ['an empty library', '/', {}, 'Stubs'],
+  ['the library', '/', { items: [listed(1, 'Lantern'), listed(2, 'something')] }, 'Stubs'],
+  ['Up next', '/up-next', {}, 'Up next'],
+  ['Add', '/add', {}, 'Add'],
+  ['Settings', '/settings', {}, 'Settings'],
+] as const)(
+  'large text on a small phone cuts no word of a heading on %s',
+  async ([, address, server, name]) => {
+    await page.viewport(320, 640);
+    document.documentElement.style.fontSize = '200%';
+    serve(server as Server);
+    const restore = forceWideHeadings();
+
+    const { screen } = await open(address);
+    await expect.element(heading(screen, name)).toBeVisible();
+    await expect.poll(() => document.body.textContent).not.toContain('Loading');
+
+    expect(await cutWords()).toEqual([]);
+    restore();
+  },
+);
+
+test('a phone on its side leaves the rail room for its name', async () => {
+  await page.viewport(932, 430);
+  serve();
+  const insets = { top: 0, left: 59, bottom: 21, right: 59 };
+  await cdp().send('Emulation.setSafeAreaInsetsOverride', { insets });
+  try {
+    const { screen } = await open('/');
+    const name = screen.getByRole('navigation').getByText('Counterfoil');
+    await expect.element(name).toBeVisible();
+    const before = name.element().getBoundingClientRect();
+    expect(before.left).toBeGreaterThanOrEqual(59);
+    await document.fonts.ready;
+    const range = document.createRange();
+    range.selectNodeContents(name.element());
+    expect(range.getClientRects()).toHaveLength(1);
+  } finally {
+    await cdp().send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+  }
+});
+
+test.for([
+  ['/up-next', 'Up next'],
+  ['/add', 'Add'],
+  ['/nowhere', 'There is no page here'],
+] as const)('%s says what it has to say on a blank ticket', async ([address, name]) => {
+  serve();
+
+  const { screen } = await open(address);
+  await expect.element(heading(screen, name)).toBeVisible();
+
+  await expect.poll(() => document.querySelector('[data-blank]')).not.toBeNull();
+  const face = document.querySelector('[data-blank] > *');
+  expect(face && getComputedStyle(face).borderRightStyle).toBe('dashed');
+});
+
+test('sign-in is a ticket, with the button on the part that tears off', async () => {
+  serve({ session: false });
+
+  const { screen } = await open('/');
+  const button = screen.getByRole('button', { name: 'Sign in' });
+  await expect.element(button).toBeVisible();
+
+  const [face, stub] = document.querySelectorAll('[data-blank] > *');
+  expect(face && getComputedStyle(face).borderBottomStyle).toBe('dashed');
+  expect(stub?.contains(button.element())).toBe(true);
 });
 
 test('what could not be refreshed is kept, and said to be out of date', async () => {

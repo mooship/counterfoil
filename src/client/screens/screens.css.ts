@@ -25,7 +25,7 @@ export const lead = style({ color: color.muted, fontSize: text.md, fontWeight: f
 export const way = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
 
 export const wayHeading = style({
-  fontSize: text.xl,
+  fontSize: `min(${text.xl}, ${size.headline})`,
   fontWeight: font.weightDisplay,
   fontStretch: font.stretchDisplay,
   lineHeight: font.leadingDisplay,

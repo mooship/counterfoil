@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { Button } from '../components/button.tsx';
+import { BlankStub } from '../components/stub.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
@@ -33,38 +34,43 @@ export function SignInPage({
   }, []);
 
   return (
-    <main className={styles.page} data-page>
-      <h1 className={styles.wordmark} tabIndex={-1} ref={takesFocus ? focus : undefined}>
-        {m.app_name()}
-      </h1>
-      <p role="status">{isPending ? m.device_prompt() : prompt}</p>
-      <div className={styles.actions}>
-        <Button
-          pending={isPending}
-          onClick={() =>
-            attempt(async () => {
-              await signIn();
-              onSignedIn();
-            })
-          }
-        >
-          {m.sign_in()}
-        </Button>
-        {onClear && (
-          <Button
-            kind="quiet"
-            onClick={(event) => {
-              focusPageHeading(event.currentTarget);
-              onClear();
-            }}
-          >
-            {m.clear_device()}
-          </Button>
-        )}
-      </div>
-      <p role="alert" className={styles.failure}>
-        {failure?.message}
-      </p>
+    <main className={styles.door} data-page>
+      <BlankStub
+        below={
+          <>
+            <Button
+              pending={isPending}
+              onClick={() =>
+                attempt(async () => {
+                  await signIn();
+                  onSignedIn();
+                })
+              }
+            >
+              {m.sign_in()}
+            </Button>
+            {onClear && (
+              <Button
+                kind="quiet"
+                onClick={(event) => {
+                  focusPageHeading(event.currentTarget);
+                  onClear();
+                }}
+              >
+                {m.clear_device()}
+              </Button>
+            )}
+            <p role="alert" className={styles.failure}>
+              {failure?.message}
+            </p>
+          </>
+        }
+      >
+        <h1 className={styles.wordmark} tabIndex={-1} ref={takesFocus ? focus : undefined}>
+          {m.app_name()}
+        </h1>
+        <p role="status">{isPending ? m.device_prompt() : prompt}</p>
+      </BlankStub>
     </main>
   );
 }

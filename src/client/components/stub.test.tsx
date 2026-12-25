@@ -184,3 +184,33 @@ test('tears instantly with reduced motion', async () => {
   expect(end.getAnimations()).toEqual([]);
   expect(getComputedStyle(end).display).toBe('none');
 });
+
+test('a torn stub leaves a pale trace where its end was, and a whole one has none', async () => {
+  const traceOf = (container: Element) => {
+    const trace = container.querySelector('[data-trace]');
+    if (!trace) throw new Error('The stub has no trace');
+    return trace;
+  };
+  const whole = await render(<Stub {...lampRoom} />);
+  expect(traceOf(whole.container).checkVisibility()).toBe(false);
+  await whole.unmount();
+
+  const torn = await render(<Stub {...lampRoom} torn />);
+
+  const trace = traceOf(torn.container);
+  expect(trace.checkVisibility()).toBe(true);
+  expect(trace.getAttribute('aria-hidden')).toBe('true');
+  expect(trace.textContent).toBe('');
+  expect(Number(getComputedStyle(trace).opacity)).toBeLessThan(0.5);
+  // In its own title's colour, and where the end stood: the stub is as wide as a whole one.
+  const ticket = torn.container.querySelector('article > :first-child') as Element;
+  expect(getComputedStyle(trace).backgroundColor).toBe(getComputedStyle(ticket).backgroundColor);
+  expect(trace.getBoundingClientRect().right).toBe(
+    torn.container.querySelector('article')?.getBoundingClientRect().right,
+  );
+  await cdp().send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'forced-colors', value: 'active' }],
+  });
+  // Where colours are the system's, an outline would make it look whole.
+  expect(trace.checkVisibility()).toBe(false);
+});

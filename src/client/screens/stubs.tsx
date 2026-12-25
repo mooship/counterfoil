@@ -1,7 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { stubColourFor } from '#domain/stub-colour.ts';
-import { button } from '../components/button.css.ts';
 import { BlankStub, Stub } from '../components/stub.tsx';
 import { formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
@@ -70,23 +68,14 @@ export function StubsScreen() {
   );
 }
 
-/** One blank ticket for each way of putting something in. */
+/** Only what works today: there is no way yet to put anything in. */
 function EmptyLibrary() {
   return (
     <div className={styles.empty}>
       <h2 className={styles.lead}>{m.empty_title()}</h2>
       <BlankStub>
         <section className={styles.way}>
-          <h2 className={styles.wayHeading}>{m.empty_add_heading()}</h2>
-          <p>{m.empty_add()}</p>
-          <Link to="/add" className={button({ kind: 'primary' })}>
-            {m.empty_add_action()}
-          </Link>
-        </section>
-      </BlankStub>
-      <BlankStub>
-        <section className={styles.way}>
-          <h2 className={styles.wayHeading}>{m.empty_connect_heading()}</h2>
+          <h3 className={styles.wayHeading}>{m.empty_connect_heading()}</h3>
           <p>{m.empty_connect()}</p>
           <code className={styles.address}>{`${location.origin}/mcp`}</code>
         </section>

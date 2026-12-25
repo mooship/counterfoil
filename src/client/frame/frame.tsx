@@ -12,6 +12,7 @@ import {
   useState,
   ViewTransition,
 } from 'react';
+import { BlankStub } from '../components/stub.tsx';
 import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, Waiting } from '../states/states.tsx';
@@ -85,9 +86,11 @@ export function Frame({
             {Other ? (
               <Other params={match?.params as Record<string, string>} />
             ) : (
-              <Link to="/" className={styles.link}>
-                {m.missing_back()}
-              </Link>
+              <BlankStub>
+                <Link to="/" className={styles.link}>
+                  {m.missing_back()}
+                </Link>
+              </BlankStub>
             )}
           </Page>
         )}

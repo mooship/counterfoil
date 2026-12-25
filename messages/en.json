@@ -152,16 +152,13 @@
     }
   ],
   "empty_title": "Your library is empty",
-  "empty_add_heading": "Add something",
-  "empty_add": "Put in a film or a series that you have watched, or want to.",
-  "empty_add_action": "Add a title",
-  "empty_connect_heading": "Or connect Claude",
-  "empty_connect": "Add this address to Claude as a custom connector, then tell it what you have watched.",
+  "empty_connect_heading": "Connect Claude",
+  "empty_connect": "Claude can search your library at this address. Adding titles, here and through Claude, is coming.",
 
   "up_next_title": "Nothing to show yet",
   "up_next_empty": "What you want to watch, new seasons and suggestions from Claude will be listed here. This screen is still being built.",
-  "add_title": "Not ready yet",
-  "add_empty": "You will add a title and log a viewing here. This screen is still being built.",
+  "add_title": "Coming soon",
+  "add_empty": "You will be able to add titles here and through Claude. We are still building both.",
 
   "theme_label": "Theme",
   "theme_system": "Same as this device",

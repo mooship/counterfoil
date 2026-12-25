@@ -1,6 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { type ReactNode, useRef, useSyncExternalStore } from 'react';
 import { Button } from '../components/button.tsx';
+import { BlankStub } from '../components/stub.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './states.css.ts';
@@ -85,8 +86,12 @@ export function StaleNotice({ isStale, onRetry }: { isStale: boolean; onRetry: (
 export function EmptyState({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className={styles.panel}>
-      <h2 className={styles.heading}>{title}</h2>
-      {children}
+      <BlankStub>
+        <div className={styles.words}>
+          <h2 className={styles.heading}>{title}</h2>
+          {children}
+        </div>
+      </BlankStub>
     </div>
   );
 }

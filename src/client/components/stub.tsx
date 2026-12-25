@@ -52,16 +52,25 @@ export function Stub({
         </div>
       </div>
       <div className={`${styles.end} ${stock}`} aria-hidden="true" />
+      <span className={`${styles.trace} ${stock}`} aria-hidden="true" data-trace />
     </article>
   );
 }
 
-/** A ticket with nothing printed on it yet, which holds what would put something on one. */
-export function BlankStub({ children }: { children: ReactNode }) {
+/**
+ * A ticket with nothing printed on it yet, which holds what would put something on one. With
+ * something for the part that tears off, it stands upright, torn across.
+ */
+export function BlankStub({ children, below }: { children: ReactNode; below?: ReactNode }) {
+  const upright = below !== undefined;
   return (
-    <div className={styles.blank}>
-      <div className={`${styles.ticket} ${styles.plainStock}`}>{children}</div>
-      <div className={`${styles.end} ${styles.plainStock}`} aria-hidden="true" />
+    <div className={upright ? styles.blankUpright : styles.blank} data-blank>
+      <div className={upright ? styles.uprightFace : styles.blankFace}>{children}</div>
+      {upright ? (
+        <div className={styles.uprightEnd}>{below}</div>
+      ) : (
+        <div className={styles.blankEnd} aria-hidden="true" />
+      )}
     </div>
   );
 }

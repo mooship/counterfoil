@@ -18,6 +18,7 @@ export const quiet = style({ color: color.muted });
 
 export const panel = style({
   display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
   justifyItems: 'start',
   gap: space.md,
   maxWidth: size.sheet,
@@ -25,7 +26,10 @@ export const panel = style({
 
 export const words = style({ display: 'grid', gap: space.xs });
 
-export const heading = style({ fontSize: text.lg, fontWeight: font.weightStrong });
+export const heading = style({
+  fontSize: `min(${text.lg}, ${size.headline})`,
+  fontWeight: font.weightStrong,
+});
 
 const stuck = {
   position: 'sticky',

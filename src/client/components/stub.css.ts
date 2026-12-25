@@ -21,16 +21,76 @@ export const stub = style({
   height: '100%',
 });
 
-/** No colour of a title's own, and the text of any other surface. */
-export const blank = style([stub, { color: color.ink, height: 'auto' }]);
+const column = { gridRow: 1, gridColumn: 2 } as const;
 
-/** Its border shows the shape where forced colours remove the stock. */
-export const plainStock = style({
+/** No colour of a title's own, and the text of any other surface. */
+export const blank = style({
+  display: 'grid',
+  gridTemplateColumns: `minmax(0, 1fr) ${space.xl}`,
+  color: color.ink,
+});
+
+/** Torn across instead, for a ticket that stands alone. */
+export const blankUpright = style({ display: 'grid', color: color.ink });
+
+/** A half circle bitten out of two corners, which is where a ticket is made to tear. */
+function notched(first: string, second: string, along: 'height' | 'width') {
+  const bite = (at: string) =>
+    `radial-gradient(circle at ${at}, transparent ${space.sm}, currentColor calc(${space.sm} * 1.04))`;
+  return {
+    maskImage: `${bite(first)}, ${bite(second)}`,
+    maskSize: along === 'height' ? '100% 51%' : '51% 100%',
+    maskPosition: along === 'height' ? 'top, bottom' : 'left, right',
+    maskRepeat: 'no-repeat',
+  };
+}
+
+const face = style({
+  minWidth: 0,
+  overflowWrap: 'anywhere',
+  padding: space.md,
   backgroundColor: color.surface,
+  // Its border shows the shape where forced colours remove the stock.
   borderWidth: size.border,
   borderStyle: 'solid',
   borderColor: 'transparent',
 });
+
+export const blankFace = style([
+  face,
+  {
+    ...notched('100% 0', '100% 100%', 'height'),
+    borderRightWidth: size.focus,
+    borderRightStyle: 'dashed',
+    borderRightColor: color.line,
+  },
+]);
+
+export const blankEnd = style([face, { ...notched('0 0', '0 100%', 'height'), padding: 0 }]);
+
+export const uprightFace = style([
+  face,
+  {
+    ...notched('0 100%', '100% 100%', 'width'),
+    display: 'grid',
+    gap: space.md,
+    paddingBlock: space.xl,
+    borderBottomWidth: size.focus,
+    borderBottomStyle: 'dashed',
+    borderBottomColor: color.line,
+  },
+]);
+
+export const uprightEnd = style([
+  face,
+  {
+    ...notched('0 0', '100% 0', 'width'),
+    display: 'grid',
+    justifyItems: 'start',
+    gap: space.xs,
+    paddingBlock: space.lg,
+  },
+]);
 
 export const stock = recipe({
   base: {
@@ -54,6 +114,8 @@ export const stock = recipe({
 
 export const ticket = style({
   ...perforatedAlong('right'),
+  gridRow: 1,
+  gridColumn: 1,
   display: 'flex',
   flexDirection: 'column',
   gap: space.xs,
@@ -63,8 +125,23 @@ export const ticket = style({
   paddingInline: `${space.md} ${space.lg}`,
 });
 
+/** What is left where the end was: its own colour, pale, so that a column of stubs stays straight. */
+export const trace = style({
+  ...perforatedAlong('left'),
+  ...column,
+  display: 'none',
+  opacity: 0.28,
+  selectors: { '[data-torn] > &': { display: 'block' } },
+  // With the system's colours an outline here would make the ticket look whole.
+  '@media': { [media.forcedColors]: { selectors: { '[data-torn] > &': { display: 'none' } } } },
+});
+
 export const end = style({
   ...perforatedAlong('left'),
+  ...column,
+  // Falls in front of the trace.
+  position: 'relative',
+  zIndex: 1,
   transformOrigin: 'bottom left',
   selectors: {
     '[data-torn] > &': {
@@ -97,12 +174,30 @@ export const title = recipe({
     prominent: { true: {}, false: {} },
   },
   compoundVariants: [
-    { variants: { size: 'short', prominent: false }, style: { fontSize: text.xxl } },
-    { variants: { size: 'medium', prominent: false }, style: { fontSize: text.xl } },
-    { variants: { size: 'long', prominent: false }, style: { fontSize: text.lg } },
-    { variants: { size: 'short', prominent: true }, style: { fontSize: text.xxxl } },
-    { variants: { size: 'medium', prominent: true }, style: { fontSize: text.xxl } },
-    { variants: { size: 'long', prominent: true }, style: { fontSize: text.xl } },
+    {
+      variants: { size: 'short', prominent: false },
+      style: { fontSize: `min(${text.xxl}, ${size.headline})` },
+    },
+    {
+      variants: { size: 'medium', prominent: false },
+      style: { fontSize: `min(${text.xl}, ${size.headline})` },
+    },
+    {
+      variants: { size: 'long', prominent: false },
+      style: { fontSize: `min(${text.lg}, ${size.headline})` },
+    },
+    {
+      variants: { size: 'short', prominent: true },
+      style: { fontSize: `min(${text.xxxl}, ${size.headline})` },
+    },
+    {
+      variants: { size: 'medium', prominent: true },
+      style: { fontSize: `min(${text.xxl}, ${size.headline})` },
+    },
+    {
+      variants: { size: 'long', prominent: true },
+      style: { fontSize: `min(${text.xl}, ${size.headline})` },
+    },
   ],
 });
 

@@ -11,7 +11,8 @@ export const frame = style({
   '@media': {
     [media.wide]: {
       display: 'grid',
-      gridTemplateColumns: `${size.rail} minmax(0, 1fr)`,
+      // A phone on its side has its notch in the rail's share.
+      gridTemplateColumns: `calc(${size.rail} + env(safe-area-inset-left)) minmax(0, 1fr)`,
       alignItems: 'start',
     },
   },
@@ -132,7 +133,7 @@ export const page = style({
 });
 
 export const heading = style({
-  fontSize: text.xxl,
+  fontSize: `min(${text.xxl}, ${size.masthead})`,
   fontWeight: font.weightDisplay,
   fontStretch: font.stretchDisplay,
   lineHeight: font.leadingDisplay,

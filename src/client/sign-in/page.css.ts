@@ -24,6 +24,19 @@ export const heading = style({
   lineHeight: font.leadingDisplay,
 });
 
+/** A ticket in the middle of the screen. */
+export const door = style({
+  display: 'grid',
+  alignContent: 'center',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  width: '100%',
+  maxWidth: size.ticket,
+  minHeight: size.screen,
+  marginInline: 'auto',
+  padding: space.md,
+  overflowWrap: 'anywhere',
+});
+
 export const wordmark = style([heading, { fontSize: `min(${text.xxxl}, ${size.masthead})` }]);
 
 /** Unseen at first, so that a quick answer does not make it flash. */
