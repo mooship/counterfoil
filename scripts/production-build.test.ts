@@ -370,8 +370,10 @@ describe('the checks after a release, on the app with the settings that a releas
     );
 
   beforeAll(async () => {
-    const config = fillIn(worker.config as unknown as WorkerConfig, environment as Settings);
-    released = { ...worker, config: config as unknown as BuildOutputWorker['config'] };
+    // A release always tells the build about analytics, which the other build was not told.
+    const settings = { ...environment, WEB_ANALYTICS: 'on' } as Settings;
+    const config = fillIn(analyticsWorker.config as unknown as WorkerConfig, settings);
+    released = { ...analyticsWorker, config: config as unknown as BuildOutputWorker['config'] };
     live = await serve(released, { SETUP_TOKEN: secrets.SETUP_TOKEN });
   }, 30_000);
   afterAll(() => live.close());
