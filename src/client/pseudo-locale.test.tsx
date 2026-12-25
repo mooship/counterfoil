@@ -8,6 +8,7 @@ import { Sheet } from './components/sheet.tsx';
 import { ConsentPage } from './connect/consent-page.tsx';
 import './design/global.css.ts';
 import { createAppRouter } from './frame/routes.tsx';
+import { forgetDevice } from './offline/queue.ts';
 import { m } from './paraglide/messages.js';
 import { createQueryClient } from './server/queries.ts';
 import { SetupPage } from './sign-in/setup-page.tsx';
@@ -184,6 +185,12 @@ async function open(address: string, { session = true, library = items } = {}) {
   return render(<App router={createAppRouter({ history })} queryClient={createQueryClient()} />);
 }
 
+/** Nothing is kept, so that the next screen is opened as if on another device. */
+async function leave(screen: Awaited<ReturnType<typeof open>>) {
+  await screen.unmount();
+  await forgetDevice();
+}
+
 test('longer words fit a small phone on every screen', async () => {
   await page.viewport(320, 640);
 
@@ -191,19 +198,19 @@ test('longer words fit a small phone on every screen', async () => {
   await expect.element(screen.getByText('Silt')).toBeVisible();
   // A title, its rating, and nothing else that a message did not give.
   await fits(['Silt', '8']);
-  await screen.unmount();
+  await leave(screen);
 
   screen = await open('/', { library: [] });
   await expect.element(screen.getByText(/\/mcp/)).toBeVisible();
   await fits([`${location.origin}/mcp`]);
-  await screen.unmount();
+  await leave(screen);
 
   for (const address of ['/up-next', '/add', '/settings', '/nowhere']) {
     screen = await open(address);
     await expect.element(screen.getByRole('heading', { level: 1 })).toBeVisible();
     await expect.element(screen.getByRole('main').getByRole('status').first()).toBeInTheDocument();
     await fits();
-    await screen.unmount();
+    await leave(screen);
   }
 
   for (const [address, others] of [
@@ -219,7 +226,7 @@ test('longer words fit a small phone on every screen', async () => {
       .element(screen.getByRole('main').getByRole('heading', { level: 2 }).first())
       .toBeVisible();
     await fits([...others]);
-    await screen.unmount();
+    await leave(screen);
   }
 
   screen = await open('/', { session: false });

@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -110,7 +111,7 @@ type Server = {
   catalogue?: () => Response;
   preferences?: () => Response;
   /** What to answer a write with, by its request. A thrown error is a lost connection. */
-  write?: (sent: Sent, count: number) => Response | undefined;
+  write?: (sent: Sent, count: number) => Response | Promise<undefined> | undefined;
 };
 
 function serve({ entries = [], catalogue, preferences, write }: Server = {}) {
@@ -152,7 +153,7 @@ function serve({ entries = [], catalogue, preferences, write }: Server = {}) {
     const request = `${method} ${path}`;
     const one = { request, key: new Headers(init?.headers).get('Idempotency-Key'), body };
     sent.push(one);
-    const answer = write?.(one, writes);
+    const answer = await write?.(one, writes);
     if (answer) return answer;
     return Response.json(replyTo(request, body, writes, entries));
   });
@@ -222,6 +223,13 @@ async function open(address = '/add') {
 }
 
 const phone = () => page.viewport(430, 900);
+
+/** Said above every screen for as long as something has not reached the server. */
+const waits = (screen: Awaited<ReturnType<typeof open>>['screen']) =>
+  screen.getByText(/waiting to be sent\.$/).filter({ hasText: /^\d/ });
+
+/** As when the owner comes back to the app, which is when it sends what waits. */
+const returnToApp = () => dispatchEvent(new Event('focus'));
 
 const lamp = () => entry(1, 'The Lamp Room');
 const bay = () =>
@@ -399,10 +407,10 @@ test('a title can be put on Up next, not watched yet', async () => {
         .or(screen.getByText('Added Tide Table to Up next.')),
     )
     .toBeVisible();
-  expect(sent[1]?.body).toEqual({ stubs: [{ titleId: id(50), status: 'want' }] });
+  expect(sent[1]?.body).toEqual({ stubs: [{ titleId: id(50), status: 'want', seen: null }] });
 });
 
-test('a lost connection keeps what was typed, and trying again does not add or log twice', async () => {
+test('what was not answered waits, and is sent again as the same one when the app is returned to', async () => {
   await phone();
   const { sent } = serve({
     write: (_, count) => {
@@ -417,19 +425,20 @@ test('a lost connection keeps what was typed, and trying again does not add or l
   await dialog.getByRole('textbox', { name: 'What you thought' }).fill('Good.');
 
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
-  await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
-  await expect
-    .element(dialog.getByRole('textbox', { name: 'What you thought' }))
-    .toHaveValue('Good.');
-  await dialog.getByRole('button', { name: 'Log viewing' }).click();
 
   await expect.element(dialog).not.toBeInTheDocument();
+  const said = screen.getByRole('region', { name: 'Last change' }).getByRole('status');
+  await expect.element(said).toHaveTextContent('A viewing of Tide Table is waiting to be sent.');
+  await expect.element(waits(screen)).toBeVisible();
+  returnToApp();
+
+  await expect.element(waits(screen)).not.toBeInTheDocument();
   expect(sent.map(({ request }) => request)).toEqual([
     'POST /api/titles',
     'POST /api/viewings',
     'POST /api/viewings',
   ]);
-  expect(sent[2]?.key).toBe(sent[1]?.key);
+  expect(sent[2]).toEqual(sent[1]);
 });
 
 test('a title that the library has by name is offered, or added as a different one', async () => {
@@ -672,7 +681,7 @@ const refusal = () =>
 
 const bodies = (sent: Sent[]) => sent.map(({ body }) => body);
 
-test('a retry sends the same season and day, whatever has changed since', async () => {
+test('what waits is sent with the season and day it was logged with, whatever has changed since', async () => {
   await phone();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime('2026-03-01T09:59:00Z');
@@ -687,20 +696,19 @@ test('a retry sends the same season and day, whatever has changed since', async 
       throw new TypeError('offline');
     },
   });
-  const { screen, queryClient } = await open();
+  const { screen } = await open();
   const dialog = screen.getByRole('dialog');
   await userEvent.keyboard('bay');
   await dialog.getByRole('button', { name: 'Lantern Bay' }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
-  await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
-  // Past midnight where the instance is, and with the library read again.
+  await expect.element(waits(screen)).toBeVisible();
+
+  // Past midnight where the instance is.
   vi.setSystemTime('2026-03-01T10:01:00Z');
-  await queryClient.invalidateQueries();
-  await expect.element(dialog.getByRole('combobox', { name: 'Season' })).toHaveValue('2');
+  returnToApp();
 
-  await dialog.getByRole('button', { name: 'Log viewing' }).click();
-
-  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(waits(screen)).not.toBeInTheDocument();
+  expect(sent[0]?.body).toMatchObject({ viewings: [{ seasonNumber: 2, watchedOn: '2026-03-01' }] });
   expect(sent[1]).toEqual(sent[0]);
 });
 
@@ -990,13 +998,13 @@ function watchTears(isStub: (article: Element) => boolean) {
 test('a title’s stub does not tear while the form is over it', async () => {
   await phone();
   const lantern = lamp();
+  const { promise, resolve } = Promise.withResolvers<undefined>();
   serve({
     entries: [lantern],
-    write: (_, count) => {
-      if (count > 1) return undefined;
-      // Watched at the server, though the answer never arrives.
+    write: () => {
+      // Watched at the server, though the answer is still on its way.
       if (lantern.stub) lantern.stub = { ...lantern.stub, status: 'watched' };
-      throw new TypeError('offline');
+      return promise;
     },
   });
   const { screen, queryClient } = await open(`/titles/${id(1)}`);
@@ -1004,13 +1012,13 @@ test('a title’s stub does not tear while the form is over it', async () => {
   await screen.getByRole('button', { name: 'Log a viewing' }).click();
   const dialog = screen.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
-  await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
+  await expect.element(dialog.getByText('Saving.')).toBeInTheDocument();
 
   await queryClient.invalidateQueries();
 
   await expect.element(stub).toMatchTextContent(/Watched/);
   await expect.element(stub).not.toHaveAttribute('data-torn');
-  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  resolve(undefined);
   await expect.element(dialog).not.toBeInTheDocument();
   await expect.element(stub).toHaveAttribute('data-torn');
 });
@@ -1076,12 +1084,12 @@ test('the form for adding does without the time zone until it sends, and says th
 });
 
 /** A server that logs the viewing it is first sent, and loses the answer. */
-function lost(others: (sent: Sent, count: number) => Response | undefined = () => undefined) {
+function lost() {
   return serve({
     entries: [lamp()],
     write: (one, count) => {
       if (count === 1) throw new TypeError('offline');
-      if (one.request !== 'POST /api/viewings') return others(one, count);
+      if (one.request !== 'POST /api/viewings') return undefined;
       return Response.json({
         isRepeat: true,
         items: [
@@ -1102,25 +1110,23 @@ function lost(others: (sent: Sent, count: number) => Response | undefined = () =
   });
 }
 
-async function sendAndLose() {
+test('a viewing corrected before it was answered is not logged twice, but corrected', async () => {
   await phone();
-  const { screen } = await open();
-  const dialog = screen.getByRole('dialog');
-  await userEvent.keyboard('lamp');
-  await dialog.getByRole('button', { name: 'The Lamp Room' }).click();
-  await dialog.getByRole('button', { name: 'Log viewing' }).click();
-  await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
-  return { screen, dialog };
-}
-
-test('a form changed after a lost answer corrects what was saved, and logs no second', async () => {
   const { sent } = lost();
-  const { screen, dialog } = await sendAndLose();
-  await dialog.getByRole('radio', { name: '9' }).click();
-
+  const { screen } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: 'Log a viewing' }).click();
+  const dialog = screen.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(screen.getByText('Not sent yet', { exact: true })).toBeVisible();
+  await expect.element(screen.getByText('Watched, change not sent yet')).toBeVisible();
+
+  await screen.getByRole('button', { name: /Edit the viewing/ }).click();
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
 
   await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(waits(screen)).not.toBeInTheDocument();
   expect(sent.map(({ request }) => request)).toEqual([
     'POST /api/viewings',
     'POST /api/viewings',
@@ -1132,154 +1138,82 @@ test('a form changed after a lost answer corrects what was saved, and logs no se
     seen: { id: id(101), version: 4 },
     rating: 9,
   });
-  await expect.element(screen.getByText('Logged a viewing of The Lamp Room.')).toBeVisible();
 });
 
-test('where what was saved cannot be corrected, it says so and logs no second', async () => {
-  const { sent } = lost(() =>
-    Response.json({ error: { code: 'conflict', message: 'No.', current: [] } }, { status: 409 }),
-  );
-  const { screen, dialog } = await sendAndLose();
-  await dialog.getByRole('radio', { name: '9' }).click();
-
-  await dialog.getByRole('button', { name: 'Log viewing' }).click();
-
-  await expect.element(dialog).not.toBeInTheDocument();
-  expect(sent.filter(({ request }) => request === 'POST /api/viewings')).toHaveLength(2);
-  await expect.element(screen.getByText(/was already saved, without your last/)).toBeVisible();
-  await expect
-    .element(screen.getByRole('region', { name: 'Just saved' }).getByRole('link'))
-    .toHaveAttribute('href', `/titles/${id(1)}`);
-});
-
-const MAYBE = 'A viewing of The Lamp Room may have been logged. Look on its page or in Activity.';
-
-async function leaveBy(dialog: ReturnType<typeof page.getByRole>, way: string) {
-  await dialog.getByRole('button', { name: way, exact: true }).click();
-  if (way === 'Close') await dialog.getByRole('button', { name: 'Close without saving' }).click();
-}
-
-// The app cannot tell these two apart, and must send the viewing in neither.
-const fates = {
-  'never got it': () =>
-    serve({
-      entries: [lamp()],
-      write: (_, count) => {
-        if (count === 1) throw new TypeError('offline');
-        return undefined;
-      },
-    }),
-  'did get it': () => lost(),
-};
-
-test.for(
-  (['Close', 'Choose another title'] as const).flatMap((way) =>
-    (['never got it', 'did get it'] as const).map((fate) => [way, fate] as const),
-  ),
-)('“%s” after a lost answer sends nothing, when the server %s', async ([way, fate]) => {
-  const { sent } = fates[fate]();
-  const { screen, dialog } = await sendAndLose();
-
-  await leaveBy(dialog, way);
-
-  await expect.element(screen.getByText(MAYBE)).toBeVisible();
-  expect(sent.map(({ request }) => request)).toEqual(['POST /api/viewings']);
-});
-
-/** A title is added by hand, which the server calls Made, and the answer to its viewing is lost. */
-async function addAndLose(undo: () => Response | undefined) {
+test('Undo of what may have arrived asks what became of it, and undoes that', async () => {
   await phone();
-  const server = serve({
-    write: (one, count) => {
-      if (count === 2) throw new TypeError('offline');
-      if (one.request === 'POST /api/changes/undo') return undo();
-      return undefined;
-    },
-  });
-  const { screen } = await open();
-  const dialog = screen.getByRole('dialog');
-  await userEvent.keyboard('Tide Table');
-  await dialog.getByRole('button', { name: /by hand/ }).click();
-  await dialog.getByRole('button', { name: 'Log viewing' }).click();
-  await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
-  return { ...server, screen, dialog };
-}
+  const { sent } = lost();
+  const { screen } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: 'Log a viewing' }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: 'Log viewing' }).click();
 
-const leavings = {
-  Close: (dialog: ReturnType<typeof page.getByRole>) => leaveBy(dialog, 'Close'),
-  'Not watched yet': async (dialog: ReturnType<typeof page.getByRole>) => {
-    await dialog.getByRole('radio', { name: 'Not watched yet' }).click();
-    await dialog.getByRole('button', { name: 'Add to Up next' }).click();
-  },
-};
+  await screen.getByRole('button', { name: 'Undo' }).click();
 
-const outcomes = {
-  // Undone, so there was no viewing to be in the way.
-  'never got it': { undo: () => undefined, said: 'Nothing of Made was saved.' },
-  // Refused, because there is one.
-  'did get it': {
-    undo: () => Response.json({ error: { code: 'newer_change', message: 'No.' } }, { status: 409 }),
-    said: 'A viewing of Made may have been logged. Look on its page or in Activity.',
-  },
-};
-
-test.for(
-  (['Close', 'Not watched yet'] as const).flatMap((way) =>
-    (['never got it', 'did get it'] as const).map((fate) => [way, fate] as const),
-  ),
-)(
-  'leaving by “%s” takes a new title back only by its undo, when the server %s the viewing',
-  async ([way, fate]) => {
-    const { undo, said: told } = outcomes[fate];
-    const said =
-      way === 'Not watched yet'
-        ? told.replace('logged.', 'logged, so it was not added to Up next.')
-        : told;
-    const { sent, screen, dialog } = await addAndLose(undo);
-
-    await leavings[way](dialog);
-
-    await expect.element(dialog).not.toBeInTheDocument();
-    await expect.element(screen.getByText(said)).toBeVisible();
-    expect(sent.map(({ request }) => request)).toEqual([
-      'POST /api/titles',
-      'POST /api/viewings',
-      'POST /api/changes/undo',
-    ]);
-  },
-);
-
-test('a discard that cannot reach the server says that a viewing may have been logged', async () => {
-  serve({
-    entries: [lamp()],
-    write: () => {
-      throw new TypeError('offline');
-    },
-  });
-  const { screen, dialog } = await sendAndLose();
-
-  await leaveBy(dialog, 'Close');
-
-  await expect.element(screen.getByText(MAYBE)).toBeVisible();
+  await expect.element(screen.getByText('Undone')).toBeVisible();
+  expect(sent.map(({ request }) => request)).toEqual([
+    'POST /api/viewings',
+    'POST /api/viewings',
+    'POST /api/changes/undo',
+  ]);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(sent[2]?.body).toEqual({ writeId: id(901) });
+  await expect.element(waits(screen)).not.toBeInTheDocument();
 });
 
-test('Back from an untouched form after a lost answer says that it may have been logged', async () => {
+test('Undo of what was never sent takes it off the device, and sends nothing', async () => {
   await phone();
-  serve({
-    entries: [lamp()],
-    write: () => {
-      throw new TypeError('offline');
-    },
-  });
-  const { screen, history } = await open(`/titles/${id(1)}`);
+  const { sent } = serve({ entries: [lamp()] });
+  const { screen } = await open(`/titles/${id(1)}`);
   await screen.getByRole('button', { name: 'Log a viewing' }).click();
   const dialog = screen.getByRole('dialog');
+  await expect.element(dialog.getByRole('button', { name: 'Log viewing' })).toBeVisible();
+  onlineManager.setOnline(false);
+  onTestFinished(() => onlineManager.setOnline(true));
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
-  await expect.element(dialog.getByRole('alert')).not.toHaveTextContent('');
+  await expect.element(waits(screen)).toBeVisible();
 
-  history.back();
+  await screen.getByRole('button', { name: 'Undo' }).click();
 
-  await expect.element(screen.getByText(MAYBE)).toBeVisible();
+  await expect.element(screen.getByText('Undone')).toBeVisible();
+  await expect.element(waits(screen)).not.toBeInTheDocument();
+  onlineManager.setOnline(true);
+  returnToApp();
+  await expect.element(screen.getByText('No viewings are logged yet.')).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test('a conflict over the same field shows both versions, and either can be kept', async () => {
+  await phone();
+  const series = bay();
+  const { sent } = serve({
+    entries: [series],
+    write: (_, count) =>
+      count > 1
+        ? undefined
+        : Response.json(
+            { error: { code: 'conflict', message: 'No.', current: [] } },
+            { status: 409 },
+          ),
+  });
+  const { screen } = await open(`/titles/${id(2)}`);
+  await screen.getByRole('button', { name: /Edit the viewing/ }).click();
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('radio', { name: '9' }).click();
+  series.stub = series.stub && { ...series.stub, version: 4 };
+  series.viewings = series.viewings.map((viewing) => ({ ...viewing, rating: 2 }));
+
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+
+  const versions = (name: string) => dialog.getByRole('term').filter({ hasText: name });
+  await expect.element(versions('Yours')).toBeVisible();
+  await expect.element(versions('In your library now')).toBeVisible();
+  await expect.element(dialog.getByText('Rated 9 out of 10')).toBeVisible();
+  await expect.element(dialog.getByText('Rated 2 out of 10')).toBeVisible();
+  expect((await axe.run(document.body)).violations).toEqual([]);
+  await dialog.getByRole('button', { name: 'Keep what is in the library' }).click();
+  await expect.element(dialog.getByRole('radio', { name: '2', exact: true })).toBeChecked();
+  await expect.element(versions('Yours')).not.toBeInTheDocument();
+  expect(sent).toHaveLength(1);
 });
 
 test('a day picked over one that has since been forgotten elsewhere is kept', async () => {
@@ -1310,7 +1244,7 @@ test('that it is a different one is not said of the next title', async () => {
   await phone();
   const { sent } = serve({
     write: (_, count) => {
-      if (count === 2) throw new TypeError('offline');
+      if (count === 2) return refusal();
       if (count !== 1) return undefined;
       const record = entry(7, 'Tide Table').title;
       const current = [{ entity: 'title', record }];
@@ -1326,7 +1260,7 @@ test('that it is a different one is not said of the next title', async () => {
   await dialog.getByRole('button', { name: /by hand/ }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await dialog.getByRole('button', { name: 'It is a different one' }).click();
-  await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
+  await expect.element(dialog.getByRole('alert')).not.toMatchTextContent(/already|^$/);
 
   await dialog.getByRole('button', { name: 'Choose another title' }).click();
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Salt');

@@ -93,10 +93,11 @@ test('an undo whose answer was lost is sent again as the same one', async () => 
   await screen.getByRole('button', { name: 'Change something' }).click();
 
   await screen.getByRole('button', { name: 'Undo' }).click();
-  await expect.element(screen.getByRole('alert')).toMatchTextContent(/could not be reached/);
-  await screen.getByRole('button', { name: 'Undo' }).click();
+  await expect.element(screen.getByText('The undo is waiting to be sent.')).toBeVisible();
+  // As when the owner comes back to the app.
+  dispatchEvent(new Event('focus'));
 
-  await expect.element(screen.getByText('Undone')).toBeVisible();
+  await expect.poll(() => sent.length).toBe(3);
   // The one that was done is not sent again, and the other has the key that it had.
   expect(sent.map(({ body }) => body)).toEqual([
     { writeId: WRITE },

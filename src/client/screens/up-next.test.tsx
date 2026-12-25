@@ -105,6 +105,10 @@ const paths: Record<string, Part> = {
 const failure = () =>
   Response.json({ error: { code: 'internal', message: 'No.' } }, { status: 500 });
 
+/** Decided, unlike a failure, after which the answer would wait to be sent again. */
+const refusal = () =>
+  Response.json({ error: { code: 'invalid_input', message: 'No.' } }, { status: 400 });
+
 /** Watched, so no part of the watchlist. */
 const seen = { ...wanted(8, 'Old Favourite'), stub: { ...wanted(8, 'x').stub, status: 'watched' } };
 
@@ -551,7 +555,7 @@ test('after the last one, focus goes to the heading of the section', async () =>
   await expect.element(screen.getByText(/Ask Claude/)).toBeVisible();
 });
 
-test('the row leaves at once, and comes back if saving fails', async () => {
+test('the row leaves at once, and comes back if it is refused', async () => {
   let answer = (_: Response) => {};
   const { state } = serve();
   state.write = () =>
@@ -563,15 +567,35 @@ test('the row leaves at once, and comes back if saving fails', async () => {
   await press(screen, 'Lantern Bay', 'Add to Up next');
   await expect.element(screen.getByText('You liked slow films by the sea.')).not.toBeVisible();
 
-  answer(failure());
+  answer(refusal());
 
   await expect.element(screen.getByText('You liked slow films by the sea.')).toBeVisible();
   await expect
     .element(card(screen, 'Lantern Bay').getByRole('alert'))
-    .toHaveTextContent(
-      'Your answer to Lantern Bay was not saved. Something went wrong on the server.',
-    );
+    .toHaveTextContent('Your answer to Lantern Bay was not saved. The request is not valid.');
   expect(screen.getByRole('button', { name: 'Undo' }).elements()).toEqual([]);
+});
+
+test('an answer that did not arrive waits, and its card stays away', async () => {
+  const { state, sent } = serve();
+  let isDown = true;
+  state.write = () => (isDown ? failure() : Response.json({}));
+  const { screen } = await open();
+
+  await press(screen, 'Lantern Bay', 'Add to Up next');
+
+  await expect
+    .element(screen.getByText('Your answer about Lantern Bay is waiting to be sent.'))
+    .toBeVisible();
+  await expect.element(screen.getByText('You liked slow films by the sea.')).not.toBeVisible();
+  await expect.element(screen.getByText('1 change is waiting to be sent.')).toBeVisible();
+
+  isDown = false;
+  state.suggestions = state.suggestions.slice(1);
+  dispatchEvent(new Event('focus'));
+
+  await expect.element(screen.getByText('1 change is waiting to be sent.')).not.toBeInTheDocument();
+  expect(sent[1]).toEqual(sent[0]);
 });
 
 test('a suggestion answered elsewhere is said to be, when it has gone', async () => {
@@ -721,9 +745,9 @@ test.for(['Close', 'Back'] as const)('%s leaves the question without answering',
   expect(sent).toEqual([]);
 });
 
-test('what was typed is kept if saving fails', async () => {
+test('what was typed is kept if it is refused', async () => {
   const { state } = serve();
-  state.write = failure;
+  state.write = refusal;
   const { screen } = await open();
   await press(screen, 'Lantern Bay', 'Not for me');
   await why(screen).getByRole('textbox').fill('Too long');

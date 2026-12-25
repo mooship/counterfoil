@@ -673,6 +673,7 @@ test('offline, it says so, and that nothing has been loaded yet', async () => {
 test('that there is no network is said where it can be seen, however far down the page is', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
+  await expect.element(screen.getByLabelText('Note')).toBeVisible();
   await scrollPage(400);
   await expect.poll(() => window.scrollY).toBe(400);
 
@@ -729,7 +730,9 @@ test.for([
     const restore = forceWideHeadings();
 
     const { screen } = await open(address);
-    await expect.element(heading(screen, name)).toBeVisible();
+    // The form of Add, which opens by itself, hides the page from assistive technology.
+    const title = { level: 1, name, exact: true, includeHidden: true };
+    await expect.element(screen.getByRole('heading', title)).toBeVisible();
     await expect.poll(() => document.body.textContent).not.toContain('Loading');
 
     expect(await cutWords()).toEqual([]);
@@ -1004,7 +1007,9 @@ test('a screen whose code could not be fetched offline says so, and offers to lo
 
   await goTo(screen, 'Add');
 
-  await expect.element(screen.getByText(/You are offline, and this has not/)).toBeVisible();
+  // Said of the failure, and not of the wait before it.
+  const words = 'You are offline, and this has not been loaded yet.';
+  await expect.element(screen.getByText(words, { exact: true })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Reload the page' }).elements()).toEqual([]);
   expect(reloadPage).not.toHaveBeenCalled();
   // The connection returns while another tab is in front.
@@ -1033,6 +1038,8 @@ function watchTabs() {
 test('the code of another tab is not fetched until it is reached for, however long it takes', async () => {
   serve({ items: [listed(1, 'Silt')] });
   const { screens, fetched } = watchTabs();
+  // The pointer of the test before may rest where a tab is about to be.
+  await userEvent.hover(document.documentElement, { position: { x: 1, y: 1 } });
   // They still run by themselves, so that the library arrives as usual.
   vi.useFakeTimers({
     toFake: ['setTimeout', 'clearTimeout', 'requestIdleCallback', 'cancelIdleCallback'],
