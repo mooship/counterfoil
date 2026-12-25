@@ -21,7 +21,7 @@ import { MAX_DISLIKED_RATING, MIN_LIKED_RATING } from '#domain/taste-profile.ts'
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
 import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
-import { titleColumns, titleRefSchema, valuesOf, viewingReactionColumns } from './columns.ts';
+import { titleColumns, titleRefSchema, valuesOf } from './columns.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import { stubs, suggestions, tasteRules, titles, viewings } from './schema.ts';
 
@@ -40,6 +40,13 @@ const titleRef = {
  * The names in these subqueries are written out, because Drizzle drops a column's table
  * when a query has only one.
  */
+
+/** Of the latest viewing of the stub that has a reaction, by season, date and then age. */
+const latestReaction = (column: 'reaction' | 'season_number') => sql`(
+  select ${sql.raw(column)} from viewings
+  where viewings.stub_id = stubs.id and viewings.reaction is not null
+  order by viewings.season_number desc, viewings.watched_on desc, viewings.id desc limit 1
+)`;
 
 /** Of the newest change to a taste rule. Change IDs sort by time. */
 const lastChangeOfRule = (column: 'actor' | 'client_name') => sql`(
@@ -106,7 +113,8 @@ export function createD1Taste(d1: D1Database): Taste {
         db
           .select({
             ...profiled,
-            ...viewingReactionColumns,
+            viewingReaction: latestReaction('reaction').mapWith(String).as('viewing_reaction'),
+            reactionSeason: latestReaction('season_number').mapWith(Number).as('reaction_season'),
           })
           .from(stubs)
           .crossJoin(titles)

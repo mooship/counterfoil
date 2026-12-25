@@ -33,19 +33,6 @@ export const stubColumns = {
   )`.mapWith(parseJson),
 };
 
-/** Of the latest viewing of the stub that has a reaction, by season, date and then age. */
-const latestReaction = (column: 'reaction' | 'season_number') => sql`(
-  select ${sql.raw(column)} from viewings
-  where viewings.stub_id = stubs.id and viewings.reaction is not null
-  order by viewings.season_number desc, viewings.watched_on desc, viewings.id desc limit 1
-)`;
-
-/** What was said of a viewing, for a list that has one line for each stub. */
-export const viewingReactionColumns = {
-  viewingReaction: latestReaction('reaction').mapWith(String).as('viewing_reaction'),
-  reactionSeason: latestReaction('season_number').mapWith(Number).as('reaction_season'),
-};
-
 /** Enough of a title to know which one is meant. */
 export const titleRefSchema = titleSchema
   .pick({ kind: true, name: true, year: true })

@@ -5,7 +5,6 @@ import { stubSchema } from '#domain/stub.ts';
 import { listStubsSchema } from '#domain/stub-filter.ts';
 import { PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { titleSchema } from '#domain/title.ts';
-import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { dataText, defineTool } from './tool.ts';
 
@@ -50,15 +49,15 @@ const foundSchema = titleSchema
       .shape,
   )
   .extend({
-    reaction: z.string().max(PROFILE_TEXT_LIMIT).nullable(),
-    isReactionCut: z.boolean().describe('Whether the owner wrote more than is given here.'),
-    viewingReaction: z
+    // To give what was said of a viewing as well took a page of 50 from 620 rows read to 1,058.
+    reaction: z
       .string()
       .max(PROFILE_TEXT_LIMIT)
       .nullable()
-      .describe('What the owner said of the latest season or viewing that they said anything of.'),
-    isViewingReactionCut: z.boolean(),
-    viewingReactionSeason: seasonNumberSchema.describe('Null for a film.'),
+      .describe(
+        'Of the title as a whole. Null does not mean that nothing was said of a viewing or season.',
+      ),
+    isReactionCut: z.boolean().describe('Whether the owner wrote more than is given here.'),
     lastWatchedOn: z.iso
       .date()
       .nullable()
@@ -88,7 +87,7 @@ export const searchLibraryTool = defineTool({
   description: [
     "Searches the owner's stubs. A stub is the owner's record of one film or series that they have watched, are watching, paused, dropped or want to watch. Without filters it lists all of them. One or two distinctive words, with `kind`, work best. Plots are not searched.",
     'Results are titles, not viewings, by newest viewing, then those with no dated viewing. If `next` is not null there are more, so do not count or say "all" from one page.',
-    'Null means that nothing is recorded: say so, and never guess a rating, a reaction or a date. `rating` and `reaction` are of the title as a whole. Of its viewings, one reaction is given and no rating, so words that were found may be in another. Running time is not given.',
+    'Null means that nothing is recorded: say so, and never guess. But `rating` and `reaction` are of the title as a whole, and null there does not cover its viewings or seasons. Words can be found in a reaction to a viewing, which is not shown: say that it is there, not that nothing was written. Running time is not given.',
     'A title that is not found has no stub, which does not prove that the owner never saw it. If several fit, ask the owner which one they mean.',
   ].join('\n'),
   scope: 'library:read',

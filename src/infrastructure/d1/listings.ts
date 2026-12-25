@@ -8,7 +8,7 @@ import { stubSchema } from '#domain/stub.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
-import { stubColumns, titleColumns, valuesOf, viewingReactionColumns } from './columns.ts';
+import { stubColumns, titleColumns, valuesOf } from './columns.ts';
 import { genres, stubs, stubTags, tags, titleGenres, titles, viewings } from './schema.ts';
 
 /** Each word is quoted, so nothing that was typed can be read as FTS5 syntax. */
@@ -73,7 +73,6 @@ function stubsByNewestViewing(db: DrizzleD1Database, filter: StubFilter, after: 
         stub: stubColumns,
         lastWatchedOn: viewings.watchedOn,
         lastWatchedPrecision: viewings.datePrecision,
-        ...viewingReactionColumns,
       })
       .from(viewings)
       // SQLite keeps to the order of a cross join, and would otherwise sort every stub.
@@ -104,7 +103,6 @@ function stubsWithoutDate(db: DrizzleD1Database, filter: StubFilter, after: SQL 
       stub: stubColumns,
       lastWatchedOn: sql<null>`null`,
       lastWatchedPrecision: sql<'unknown'>`'unknown'`,
-      ...viewingReactionColumns,
     })
     .from(stubs)
     .crossJoin(titles)
@@ -150,10 +148,10 @@ export function createListings(
           : [];
 
       const items = [...dated, ...undated].map(
-        ({ title, stub, ...ofViewings }): ListedStub => ({
+        ({ title, stub, ...lastWatched }): ListedStub => ({
           title: titleSchema.parse(title),
           stub: stubSchema.parse(stub),
-          ...ofViewings,
+          ...lastWatched,
         }),
       );
       return toPage(items, size, ({ stub, lastWatchedOn }) => ({

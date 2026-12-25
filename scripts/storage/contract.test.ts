@@ -1016,33 +1016,6 @@ describe.each(implementations)('%s', (_name, create) => {
       ]);
     });
 
-    test('a stub comes with the reaction to its latest viewing that has one', async () => {
-      const series = make.title({ kind: 'series' });
-      const stub = make.stub(series, { reaction: 'Of it all' });
-      const viewings = [
-        make.viewing(stub, '2024-01-01', { seasonNumber: 2, reaction: 'Slower' }),
-        make.viewing(stub, '2025-01-01', { seasonNumber: 1, reaction: 'Again' }),
-        make.viewing(stub, '2025-02-01', { seasonNumber: 3 }),
-      ];
-      const film = make.title();
-      const filmStub = make.stub(film);
-      const undated = make.viewing(filmStub, null, { reaction: 'The lighthouse' });
-      const plain = make.title();
-      await save(
-        make.creation({ title: series, stub, viewings }),
-        make.creation({ title: film, stub: filmStub, viewings: [undated] }),
-        make.creation({ title: plain, stub: make.stub(plain) }),
-      );
-
-      const { items } = await storage.library.listStubs({}, { limit: 5 });
-
-      expect(items).toMatchObject([
-        { stub: { reaction: 'Of it all' }, viewingReaction: 'Slower', reactionSeason: 2 },
-        { viewingReaction: null, reactionSeason: null },
-        { stub: { reaction: null }, viewingReaction: 'The lighthouse', reactionSeason: null },
-      ]);
-    });
-
     test('a page is stable when something newer arrives', async () => {
       const add = async (day: string) => {
         const title = make.title();

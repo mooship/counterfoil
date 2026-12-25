@@ -22,9 +22,6 @@ export type ListedStub = {
   lastWatchedOn: string | null;
   /** A month or a year is stored as its first day, which nobody may take for the day it was. */
   lastWatchedPrecision: DatePrecision;
-  /** Of the latest viewing that has one, by season, date and then age. The words of a search may be in it. */
-  viewingReaction: string | null;
-  reactionSeason: number | null;
 };
 
 type ListedViewing = { title: Title; viewing: Viewing };

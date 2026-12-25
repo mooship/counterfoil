@@ -11,7 +11,7 @@ import {
 } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import type { Taste } from '../ports/taste.ts';
-import { latestReaction, readProfile, refOf } from './profile.ts';
+import { readProfile, refOf } from './profile.ts';
 import { findRepeat, save } from './save.ts';
 import { byId, entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
@@ -30,7 +30,6 @@ function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
       stub,
       lastWatchedOn: newest?.watchedOn ?? null,
       lastWatchedPrecision: newest?.datePrecision ?? 'unknown',
-      ...latestReaction(viewings),
     },
   ];
 }
