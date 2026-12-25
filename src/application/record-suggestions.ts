@@ -44,7 +44,7 @@ function recordsFor(entry: LibraryEntry, suggestion: Suggestion): LibraryRecord[
 
 function unchanged(entry: LibraryEntry, { suggestion, write }: Open, { reason }: Item) {
   const notSaved: 'reason'[] = suggestion.reason === reason ? [] : ['reason'];
-  return { reply: accept('unchanged', recordsFor(entry, suggestion), notSaved), write };
+  return { reply: accept('unchanged', recordsFor(entry, suggestion), { notSaved }), write };
 }
 
 function added(entry: LibraryEntry, { titleId, reason }: Item, { at, newId, change }: Making) {

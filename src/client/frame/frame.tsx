@@ -19,6 +19,7 @@ import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
+import { measureBar } from './keep-clear.ts';
 import {
   ListTabContext,
   PageFrameContext,
@@ -26,6 +27,7 @@ import {
   SavedContext,
   ShownPathContext,
 } from './page-context.ts';
+import { onArrival } from './pointer.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
 import { SavedMessage } from './saved.tsx';
@@ -81,7 +83,7 @@ export function Frame({
       {/* What is at the foot of a phone, before the page so that it is soon got to. */}
       <div className={styles.foot}>
         <SavedMessage saved={saved} onDone={() => setSaved(null)} />
-        <nav className={styles.nav} aria-label={m.tabs_label()}>
+        <nav ref={measureBar} className={styles.nav} aria-label={m.tabs_label()}>
           <p className={styles.wordmark}>{m.app_name()}</p>
           {/* Filled by the service worker's code, which is fetched later. */}
           <div id="update" role="status" />
@@ -97,7 +99,7 @@ export function Frame({
                   onPointerEnter={each.prepare}
                   onFocus={each.prepare}
                   onClick={(event) => {
-                    // By the address, as what is drawn can be a moment behind a quick press.
+                    // Not `tab`, which stays the last one until the next has been drawn.
                     if (router.latestLocation.pathname !== each.path || !each.again) return;
                     // Or the link would go to where it is, and close what this opens.
                     event.preventDefault();
@@ -217,7 +219,7 @@ function useArrival(
     entranceRef.current = false;
     const target = led ?? document.getElementById(headingId(path));
     awaitedRef.current = target ? null : path;
-    target?.focus({ preventScroll: true });
+    target?.focus(onArrival);
     // A list beside a title gets its columns back when that closes, which can carry the stub
     // out of sight. A phone's list was not laid out anew, and stays where it was.
     if (hasPanes) led?.scrollIntoView({ block: 'nearest' });
@@ -255,7 +257,7 @@ function Page({
     if (!heading || !awaitedRef) return;
     if (awaitedRef.current === path) {
       awaitedRef.current = null;
-      heading.focus({ preventScroll: true });
+      heading.focus(onArrival);
     }
     return () => {
       if (document.activeElement === heading) awaitedRef.current = path;

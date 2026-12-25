@@ -133,18 +133,6 @@ test('leaves the design gallery out', () => {
   expect(everything).not.toContain('Georgia');
 });
 
-test('drawing the library does not bring the schema library with it', () => {
-  // All that is loaded before the library can be used: React and the router, and then the app.
-  const chunks = ['index', 'signed-in-app'].map((chunk) => {
-    const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
-    return [...files].find(([file]) => name.test(file))?.[1] ?? '';
-  });
-
-  expect(chunks).not.toContain('');
-  expect(chunks.join('')).toContain('torn');
-  expect(chunks.join('')).not.toContain('ZodLiteral');
-});
-
 test('preloads the Latin font and no other', () => {
   const html = files.get('index.html') ?? '';
   const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map(([link]) => link);
@@ -333,6 +321,33 @@ describe.for([
     },
   );
 
+  test.for(['/', '/titles/example', '/elsewhere', '/privacy'])(
+    'Cloudflare may add its script to %s only if the policy lets it run',
+    async (path) => {
+      const mayNotChange = setting === 'off' ? ', no-transform' : '';
+      expect((await ask(path)).headers.get('Cache-Control')).toBe(
+        `public, max-age=0, must-revalidate${mayNotChange}`,
+      );
+    },
+  );
+
+  // Told not to change them, Cloudflare would send them without compression.
+  test('scripts and styles may be compressed on their way', async () => {
+    const names = [
+      ...(await (await ask('/')).text()).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g),
+    ];
+    expect(names.length).toBeGreaterThan(1);
+    for (const [, name = ''] of names) {
+      expect((await built.fetch(name)).headers.get('Cache-Control')).toBe(
+        'public, max-age=0, must-revalidate',
+      );
+    }
+  });
+
+  test('the setup page is never stored, or changed on its way', async () => {
+    expect((await ask('/setup')).headers.get('Cache-Control')).toBe('no-store, no-transform');
+  });
+
   test('the privacy page says what the screens are allowed', async () => {
     const response = await ask('/privacy');
 
@@ -408,12 +423,6 @@ test('an invalid configuration refuses every request to the Worker without revea
   await expect.poll(() => JSON.stringify(misconfigured.getLogs())).toContain('PUBLIC_ORIGIN');
   expect(JSON.stringify(misconfigured.getLogs())).not.toContain('private-value');
   await misconfigured.close();
-});
-
-test('the setup page is never stored, or changed on its way', async () => {
-  const { headers } = await server.fetch('/setup');
-
-  expect(headers.get('Cache-Control')).toBe('no-store, no-transform');
 });
 
 test('sign-in attempts are limited', async () => {
@@ -624,6 +633,14 @@ describe('in a browser', () => {
     // And the worker's code, which comes last and must not slip out of what is counted.
     expect(scripts.some((path) => /^assets\/register-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
+    // Drawing the library does not bring the schema library with it, in whichever file it were.
+    const code = scripts.map((path) => files.get(path)).join('');
+    expect(code).toContain('torn');
+    expect(code).not.toContain('ZodLiteral');
+    // theme.js, the entry, the app, what the consent page shares with it, and the worker's code.
+    // Many more means that files were split apart again, as by a top-level await in main.tsx,
+    // and each is then compressed alone. One more or fewer is worth knowing the reason of.
+    expect(scripts, scripts.join(' ')).toHaveLength(5);
     // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
     expect(
       scripts.filter((path) =>
@@ -631,6 +648,37 @@ describe('in a browser', () => {
       ),
     ).toEqual([]);
   }, 30_000);
+
+  const failed = { status: 0 };
+  // As after a deployment has taken the file away, where the app's page is given instead.
+  const replaced = { status: 200, contentType: 'text/html', body: '<p>' };
+  const library = { path: '/', file: 'signed-in-app', reloaded: 'Sign in' };
+  const consent = {
+    path: '/authorize?client_id=example',
+    file: 'consent-page',
+    reloaded: 'Connect an app to',
+  };
+  test.for([
+    { name: 'the library, when the network fails', ...library, answer: failed },
+    { name: 'the library, when another build has its place', ...library, answer: replaced },
+    { name: 'the consent page', ...consent, answer: failed },
+  ])(
+    'a page that cannot be fetched says so and can be loaded again: $name',
+    async ({ path, file, answer, reloaded }) => {
+      const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+      const address = `**/assets/${file}-*.js`;
+      await page.route(address, (route) =>
+        answer.status === 0 ? route.abort() : route.fulfill(answer),
+      );
+      await page.goto(`${vars.PUBLIC_ORIGIN}${path}`);
+      await page.getByRole('heading', { name: 'This did not load' }).waitFor();
+
+      await page.unroute(address);
+      await page.getByRole('button', { name: 'Reload the page' }).click();
+
+      await page.getByText(reloaded).first().waitFor();
+    },
+  );
 
   test('the owner logs, corrects and undoes by hand, and a lost answer logs nothing twice', async () => {
     const logServer = await serve(worker, vars);
@@ -666,6 +714,9 @@ describe('in a browser', () => {
       await page.getByRole('link', { name: 'Stubs' }).click();
       await page.getByRole('heading', { name: 'Stubs', level: 1 }).waitFor();
       await page.getByRole('link', { name }).click();
+      // The page that was left stays until the new one is ready, and a series has its own
+      // button to edit a viewing, which would be pressed in its place.
+      await page.getByRole('heading', { name, level: 1 }).waitFor();
     }
 
     await addByHand('The Paper Lighthouse', 'Film');

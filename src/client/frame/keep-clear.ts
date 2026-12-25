@@ -26,3 +26,21 @@ export function keepClearOfStrip(strip: Element | null | undefined) {
     root.style.scrollPaddingBottom = '';
   };
 }
+
+/**
+ * Notes how tall the bar of tabs of a phone is, for frame.css to keep what has focus above it.
+ * Large text, the safe area and the offer of an update all make it taller. Beside the page, on a
+ * wide screen, the foot it stands in has no box of its own, and nothing lies over the page.
+ */
+export function measureBar(bar: HTMLElement | null) {
+  if (!bar) return;
+  const { style } = document.documentElement;
+  const observer = new ResizeObserver(() => {
+    style.setProperty('--bar', `${bar.parentElement?.offsetHeight ? bar.offsetHeight : 0}px`);
+  });
+  observer.observe(bar);
+  return () => {
+    observer.disconnect();
+    style.removeProperty('--bar');
+  };
+}

@@ -40,3 +40,10 @@ globalStyle(':focus-visible', {
   outline: `${tokens.size.focus} solid ${tokens.color.accent}`,
   outlineOffset: tokens.size.focus,
 });
+
+// No ring after a press (frame/pointer.ts), save on what is typed in or chosen from a list. The
+// second is for choices, which are ringed round their label. The mark on the open title's stub is no ring.
+globalStyle(
+  ':root[data-pointer] :focus-visible:not(textarea, select, input:not([type="checkbox"], [type="radio"]), article [aria-current="page"]), :root[data-pointer] label:has(:focus-visible)',
+  { outline: 'none', boxShadow: 'none' },
+);

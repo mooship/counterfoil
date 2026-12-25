@@ -171,11 +171,12 @@ export function decide(d1: D1Database, items: Items, claim?: { key: string; resp
   return d1
     .prepare(
       `INSERT INTO changes
-        (id, actor, client_name, operation, entity, entity_id, before, after, created_at, write_id)
-      SELECT item.value ->> 'id', item.value ->> 'actor', item.value ->> 'clientName',
-        item.value ->> 'operation', item.value ->> 'entity', item.value ->> 'entityId',
-        item.value ->> 'before', item.value ->> 'after', item.value ->> 'createdAt',
-        item.value ->> 'writeId'
+        (id, actor, client_id, client_name, operation, entity, entity_id, before, after, created_at,
+          write_id)
+      SELECT item.value ->> 'id', item.value ->> 'actor', item.value ->> 'clientId',
+        item.value ->> 'clientName', item.value ->> 'operation', item.value ->> 'entity',
+        item.value ->> 'entityId', item.value ->> 'before', item.value ->> 'after',
+        item.value ->> 'createdAt', item.value ->> 'writeId'
       FROM json_each(?) AS item
       WHERE ${conditions.join(' AND ')}
       RETURNING write_id AS writeId`,

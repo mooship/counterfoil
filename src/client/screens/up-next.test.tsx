@@ -829,3 +829,51 @@ test.for([
   const sheet = screen.getByRole('dialog').element();
   expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth);
 });
+
+// The counterfoil joins on below, and a ring outside the stub would be drawn over it.
+test('the ring of a suggested stub is inside it, clear of its counterfoil', async () => {
+  serve();
+  const { screen } = await open();
+  const link = card(screen, 'Lantern Bay').getByRole('link', { name: 'Lantern Bay' });
+  await expect.element(link).toBeVisible();
+
+  (link.element() as HTMLElement).focus();
+  await userEvent.keyboard('{Shift}{ArrowDown}');
+
+  const look = getComputedStyle(link.element());
+  expect(look.outlineStyle).toBe('solid');
+  expect(Number.parseFloat(look.outlineOffset)).toBe(-Number.parseFloat(look.outlineWidth));
+  // A band of the surface sets the ring off from the stock at the stub's edge.
+  expect(look.boxShadow).toContain('inset');
+});
+
+test('after a press, a focused stub has neither the ring nor the band inside it', async () => {
+  serve();
+  const { screen } = await open();
+  const link = card(screen, 'Lantern Bay').getByRole('link', { name: 'Lantern Bay' });
+  await expect.element(link).toBeVisible();
+  await heading(screen, 'Watchlist').click();
+
+  (link.element() as HTMLElement).focus({ focusVisible: true });
+
+  const look = getComputedStyle(link.element());
+  expect(look.outlineStyle).toBe('none');
+  expect(look.boxShadow).toBe('none');
+});
+
+// As in Safari, which gives a pressed button no focus, and would ring what is focused next.
+test('after a press on a button of a card, the next stub takes focus without a ring', async () => {
+  serve();
+  const { screen } = await open();
+  const add = card(screen, 'Lantern Bay').getByRole('button', { name: 'Add to Up next' });
+  await expect.element(add).toBeVisible();
+  add.element().addEventListener('mousedown', (event) => event.preventDefault());
+
+  await add.click();
+
+  const next = suggestedOf(screen).getByRole('link', { name: 'The Glass Tram' });
+  await expect.element(next).toHaveFocus();
+  const look = getComputedStyle(next.element());
+  expect(look.outlineStyle).toBe('none');
+  expect(look.boxShadow).toBe('none');
+});

@@ -172,6 +172,7 @@ async function twin(): Promise<[string, string]> {
         {
           id: library.newId(),
           actor: 'owner',
+          clientId: null,
           clientName: null,
           operation: 'example',
           createdAt: library.ports.now(),

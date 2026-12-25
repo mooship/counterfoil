@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import type { Stub } from '#domain/stub.ts';
-import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+import { acceptedIn, codesIn, createTestLibrary, owner, refusedIn } from './in-memory/use-cases.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
 let titleId: string;
@@ -23,13 +23,14 @@ const everything = {
 test('what is left out stays as it is, and null clears', async () => {
   await library.update([{ titleId, ...everything }]);
 
-  const kept = acceptedIn(await library.update([{ titleId, rating: 9 }]));
+  const kept = acceptedIn(await library.update([{ titleId, rating: 9 }], owner));
   expect(kept.stub).toMatchObject({ ...everything, rating: 9, version: 2 });
 
   const cleared = acceptedIn(
-    await library.update([
-      { titleId, rating: null, reaction: null, whereWatched: null, tags: null },
-    ]),
+    await library.update(
+      [{ titleId, rating: null, reaction: null, whereWatched: null, tags: null }],
+      owner,
+    ),
   );
   expect(cleared.stub).toMatchObject({
     status: 'watched',
@@ -123,4 +124,36 @@ test('a version of an earlier stub is stale, even if the number is the same', as
   const result = await library.update([{ titleId, seen: versionOf(first), rating: 2 }]);
 
   expect(refusedIn(result)).toMatchObject({ code: 'conflict', current: [{ record: second }] });
+});
+
+test.each([
+  ['rating', { rating: 2 }],
+  ['reaction', { reaction: null }],
+  ['place', { whereWatched: 'At home' }],
+  ['tags', { tags: ['rainy'] }],
+])('an assistant that has not seen the stub cannot replace its %s', async (_what, fields) => {
+  const { stub } = acceptedIn(await library.update([{ titleId, ...everything }]));
+
+  const refused = refusedIn(await library.update([{ titleId, ...fields }]));
+  expect(refused).toMatchObject({ code: 'conflict', current: [{ record: stub }] });
+
+  const seen = versionOf(stub);
+  expect(codesIn(await library.update([{ titleId, seen, ...fields }]))).toEqual(['saved']);
+});
+
+test('an assistant may move the status and fill what is empty without having seen the stub', async () => {
+  await library.update([{ titleId, status: 'want', rating: 7 }]);
+
+  const filled = { titleId, status: 'watched', reaction: 'Slow', tags: ['cosy'], rating: 7 };
+  expect(codesIn(await library.update([filled]))).toEqual(['saved']);
+});
+
+test('one request may correct in a later item what an earlier one filled', async () => {
+  const made = await library.update([
+    { titleId, status: 'want', rating: 7 },
+    { titleId, rating: 8 },
+  ]);
+
+  expect(codesIn(made)).toEqual(['saved', 'saved']);
+  expect(acceptedIn(made).stub).toMatchObject({ rating: 8 });
 });

@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import '../design/global.css.ts';
+import '../frame/pointer.ts';
 import { Button } from './button.tsx';
 import { Choice } from './choice.tsx';
 import { RatingInput } from './rating-input.tsx';
@@ -131,6 +132,50 @@ test('each option of a choice is big enough to press', async () => {
 
   for (const option of screen.getByRole('radio').elements())
     expect(option.closest('label')?.offsetHeight).toBeGreaterThanOrEqual(44);
+});
+
+test('a sheet that is closed by a press gives focus back without a ring', async () => {
+  const screen = await render(<Example />);
+  const opener = screen.getByRole('button', { name: 'Open' });
+  (opener.element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+
+  await screen.getByRole('button', { name: 'Close' }).click();
+
+  await expect.element(opener).toHaveFocus();
+  expect(getComputedStyle(opener.element()).outlineStyle).toBe('none');
+});
+
+// Safari gives a pressed button no focus of its own, and the sheet would have none to give back.
+test('a sheet opened by a press gives focus back to what opened it, without a ring', async () => {
+  const screen = await render(<Example />);
+  const opener = screen.getByRole('button', { name: 'Open' });
+  opener.element().addEventListener('mousedown', (event) => event.preventDefault());
+  await opener.click();
+  await expect.element(screen.getByRole('dialog', { name: 'Log a viewing' })).toBeVisible();
+
+  await screen.getByRole('button', { name: 'Close' }).click();
+
+  await expect.element(opener).toHaveFocus();
+  expect(getComputedStyle(opener.element()).outlineStyle).toBe('none');
+});
+
+// Enter in a field sends the form by a click that the browser makes up on the button.
+test('Enter in a field sends the form and leaves the focus in the field', async () => {
+  const sent = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+  const screen = await render(
+    <form onSubmit={sent}>
+      <TextField label="Note" name="note" />
+      <Button type="submit">Save</Button>
+    </form>,
+  );
+  const field = screen.getByRole('textbox', { name: 'Note' });
+  await field.click();
+
+  await userEvent.keyboard('Dull{Enter}');
+
+  expect(sent).toHaveBeenCalledOnce();
+  await expect.element(field).toHaveFocus();
 });
 
 test('a sheet takes focus, closes with Escape and gives focus back', async () => {

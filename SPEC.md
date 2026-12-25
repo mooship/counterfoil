@@ -350,6 +350,10 @@ Rules:
 | `delete_viewing` | Remove a viewing logged by mistake | Yes |
 | `undo_change` | Reverse a change from `list_changes` if nothing newer depends on it | Yes |
 
+`log_viewings` has one exception to "No": it moves the status of a stub that is there, from `want` or `dropped` to `watched` for example. It never replaces a rating or a reaction, and its answer gives the former status, so that the owner can be told.
+
+An assistant that replaces or clears a rating, a reaction, tags or a place with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict.
+
 No tool deletes the whole library, exports it in bulk, or changes authentication. Those stay in the app.
 
 ### 5.5 Server instructions
@@ -366,6 +370,7 @@ Owner: "Finished season 1 of Silo last night. 8/10, loved the set design."
 
 ```json
 {
+  "idempotencyKey": "5f0c...",
   "viewings": [
     {
       "titleId": "0197...",
