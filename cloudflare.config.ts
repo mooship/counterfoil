@@ -1,0 +1,78 @@
+// biome-ignore lint/correctness/noUndeclaredDependencies: Read while building, and never part of the Worker.
+import { bindings, defineConfig, triggers } from 'cf/config';
+
+/**
+ * The Worker and what it uses. Everything here is generic on purpose: an instance's name,
+ * hostname, IDs and values live in its protected GitHub environment. `cf build` writes this to
+ * `.cloudflare/output`, which is where a release puts its own in.
+ */
+export default defineConfig({
+  worker: {
+    name: 'counterfoil',
+    entrypoint: './src/worker.ts',
+    compatibilityDate: '2026-12-16',
+    // An app that connects may name a page about itself, which the Worker then fetches. This keeps
+    // such a request on the public internet, and the OAuth library fetches nothing without it.
+    compatibilityFlags: ['global_fetch_strictly_public'],
+    workersDev: false,
+    previewUrls: false,
+    // The one trigger for all scheduled work, as an account may have only five. Every run does one
+    // small step of whatever is due, or reads one row if nothing is. Six in an hour get through
+    // 2,000 series in three days of the seven. They keep off the full hour, when others start.
+    triggers: [triggers.scheduled({ schedule: '3,13,23,33,43,53 * * * *' })],
+    assets: {
+      notFoundHandling: 'single-page-application',
+      // Without these, a missing route would answer an OAuth or MCP request with the app's HTML.
+      runWorkerFirst: [
+        '/privacy',
+        '/api',
+        '/api/*',
+        '/mcp',
+        '/mcp/*',
+        '/authorize',
+        '/authorize/*',
+        '/token',
+        '/token/*',
+        '/register',
+        '/register/*',
+        '/.well-known/*',
+        '/healthz',
+      ],
+    },
+    env: {
+      // The Worker makes the page at /authorize out of the app's own.
+      ASSETS: bindings.assets(),
+      // A placeholder. Local development needs no real database, and a release fills in its own.
+      DB: bindings.d1({ name: 'counterfoil', id: '00000000-0000-4000-8000-000000000000' }),
+      // Tokens of connected apps. A placeholder too.
+      OAUTH_KV: bindings.kv({ id: '00000000000000000000000000000000' }),
+      AUTH_LIMITER: bindings.rateLimit({
+        // Shared by every Worker of the account that uses the same number.
+        namespace: '7106',
+        // Signing in takes two requests.
+        simple: { limit: 20, period: 60 },
+      }),
+      MCP_LIMITER: bindings.rateLimit({
+        namespace: '7107',
+        // One question to an assistant can take many requests, and Claude's servers share addresses.
+        simple: { limit: 300, period: 60 },
+      }),
+      // What `.dev.vars` sets. Only names that are declared here are read from it.
+      INSTANCE_NAME: bindings.secret(),
+      PUBLIC_ORIGIN: bindings.secret(),
+      CONTACT_URL: bindings.secret(),
+      WEB_ANALYTICS: bindings.secret(),
+      TIME_ZONE: bindings.secret(),
+      EXTRA_REDIRECT_URIS: bindings.secret(),
+      SETUP_TOKEN: bindings.secret(),
+    },
+    observability: {
+      redactQueryString: true,
+      // Every request is logged, as an instance has one user. Invocation logs hold addresses and
+      // headers, which must never be logged.
+      logs: { enabled: true, headSamplingRate: 1, invocationLogs: false },
+      // Traces hold full addresses, locations and storage keys, and nothing can remove them.
+      traces: { enabled: false },
+    },
+  },
+});

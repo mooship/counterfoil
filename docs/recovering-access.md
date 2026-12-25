@@ -102,9 +102,9 @@ Put it in `SETUP_TOKEN` in the dashboard, and keep it out of chats and tickets. 
 
 If setup says that it is closed or the token is not right, either the token is not the new one or the 15 minutes are over.
 
-## With Wrangler instead
+## With `cf` instead
 
-The same can be done from a terminal. It needs more: a copy of this repository, Node and pnpm, `pnpm install`, and `pnpm exec wrangler login` with your own account.
+The same can be done from a terminal. It needs more: a copy of this repository, Node and pnpm, `pnpm install`, and `pnpm exec cf auth login` with your own account. Type `pnpm exec cf` in full: `pnpm cf` is for local work, and never reaches your account.
 
-- For the token: `pnpm exec wrangler secret put SETUP_TOKEN --name <your Worker>`, which asks for the value, so that it stays out of your shell's history.
-- For a statement: `pnpm exec wrangler d1 execute <your database> --remote --command "<the statement>"`.
+- For the token: `pnpm exec cf workers secrets update SETUP_TOKEN --worker <your Worker>`. It asks for the type, which is `secret_text`, and then for the value, so that it stays out of your shell's history.
+- For a statement: `pnpm exec cf d1 query <your database's ID> --sql "<the statement>"`.

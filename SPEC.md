@@ -445,7 +445,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - Passkeys only, with user verification required.
 - **First run:** opening `/setup` with `SETUP_TOKEN` enrols the first passkey. Once one exists, setup closes.
 - **More devices:** add further passkeys from Settings while signed in.
-- **Recovery:** the owner rotates `SETUP_TOKEN` with Wrangler and runs a documented command to reopen setup for 15 minutes ([docs/recovering-access.md](docs/recovering-access.md)). Control of the Cloudflare account is the root of trust.
+- **Recovery:** the owner rotates `SETUP_TOKEN` in Cloudflare's dashboard or with `cf`, and runs a documented command to reopen setup for 15 minutes ([docs/recovering-access.md](docs/recovering-access.md)). Control of the Cloudflare account is the root of trust.
 - Challenges are single use, expire after five minutes, and are good only for the purpose and session they were made for. They are signed and not stored, so a request writes nothing until a passkey or the setup token has been checked: anyone can ask to sign in, and the free plan limits writes. A used one is recorded in D1, because KV is eventually consistent.
 - The signing key is derived from `SETUP_TOKEN` with HKDF and a label of its own. Rotating the token voids unanswered challenges and leaves sessions open. The token must be 32 random bytes in base64, because anyone can test guesses against a challenge.
 - A setup token works once, and stays used even if its passkey is deleted.
@@ -965,7 +965,7 @@ Limits as read on 24 December 2026: 100,000 requests a day, 10ms of CPU time per
 - Changes that cannot affect the running app, such as documentation, do not deploy.
 - **Rolling back restores the code, not the database.** Every migration must therefore work with the code of the previous deployment. Dropping or renaming a column or table takes two merges: the first stops using it, and the second removes it once the first is confirmed live in production.
 - The first production deployment waits until `main` requires its checks.
-- `wrangler.jsonc` in the repository is generic and contains nothing about any real instance. The first instance's hostname and values live in the protected production environment, which only `main` can use.
+- `cloudflare.config.ts` in the repository is generic and contains nothing about any real instance. The first instance's hostname and values live in the protected production environment, which only `main` can use.
 - There are no preview deployments or preview URLs.
 - release-please maintains versions and the changelog from commit messages, for people who run their own copy.
 - Workers Logs is on, following the logging rules in 14.2. Settings shows the last run and result of each scheduled job.

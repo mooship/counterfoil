@@ -202,7 +202,7 @@ available on Workers Free, with its calls counted among the 50 subrequests of a 
 | A custom domain                 | It works, in each data centre apart, and may evict at will |
 | `workers.dev`                   | Not stated. If nothing is kept, every call asks again      |
 | Dashboard editor and Playground | It does nothing                                            |
-| Local Wrangler                  | Simulated, which the tests rely on                         |
+| `pnpm dev`                      | Simulated, which the tests rely on                         |
 
 ## Manual entry
 

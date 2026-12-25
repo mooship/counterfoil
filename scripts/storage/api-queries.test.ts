@@ -5,6 +5,7 @@ import { recordSuggestions } from '#application/record-suggestions.ts';
 import { recordSuggestionsSchema } from '#domain/record-suggestions.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createInstance, newDevice, seedPasskey } from '../sign-in/instance.ts';
+import { createExamples, saveAll } from './examples.ts';
 import { createD1Storage, createTestIds, openD1Storage } from './storage-under-test.ts';
 import { watch } from './watched-d1.ts';
 
@@ -84,10 +85,16 @@ test('no request of the app needs more than half of the queries allowed', async 
   };
   const idIn = ({ records }: Reply) => records[0]?.record.id ?? '';
 
-  const titleIds: string[] = [];
-  for (let place = 0; place < 25; place += 1) {
-    titleIds.push(idIn(await ask('POST /api/titles', { kind: 'series', name: `Title ${place}` })));
-  }
+  const added = await ask('POST /api/titles', { kind: 'series', name: 'Title 0' });
+  const make = createExamples();
+  const others = Array.from({ length: 24 }, (_, place) =>
+    make.title({ kind: 'series', name: `Title ${place + 1}` }),
+  );
+  await saveAll(
+    createD1Storage(local.d1).library,
+    others.map((title) => make.creation({ title })),
+  );
+  const titleIds = [idIn(added), ...others.map(({ id }) => id)];
   const [titleId = ''] = titleIds;
   const each = (fields: object) => titleIds.map((id) => ({ titleId: id, ...fields }));
   const day = { watchedOn: '2026-12-01', datePrecision: 'day' };
