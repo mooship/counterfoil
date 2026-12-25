@@ -4,7 +4,7 @@ import { BlankStub } from '../components/stub.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
-import { signIn } from './requests.ts';
+import { signIn } from './passkeys.ts';
 import { useAttempt } from './use-attempt.ts';
 
 type SignInPageProps = {

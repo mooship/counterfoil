@@ -1,4 +1,3 @@
-import { Button as BaseButton } from '@base-ui/react/button';
 import type { MouseEvent, ReactNode } from 'react';
 import * as styles from './button.css.ts';
 
@@ -26,18 +25,22 @@ export function Button({
   onPointerEnter,
 }: ButtonProps) {
   return (
-    <BaseButton
+    <button
       className={styles.button({ kind, pending })}
-      type={type}
-      disabled={pending}
-      focusableWhenDisabled
+      type={type === 'submit' ? 'submit' : 'button'}
+      // Not `disabled`, which would drop the focus.
+      aria-disabled={pending || undefined}
       aria-busy={pending || undefined}
-      onClick={onClick}
+      onClick={(event) => {
+        // Also stops the form, which Enter in a field sends by pressing this.
+        if (pending) event.preventDefault();
+        else onClick?.(event);
+      }}
       onFocus={onFocus}
       onBlur={onBlur}
       onPointerEnter={onPointerEnter}
     >
       {children}
-    </BaseButton>
+    </button>
   );
 }
