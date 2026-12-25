@@ -8,7 +8,7 @@ import type { Title } from '#domain/title.ts';
  * answer that holds a title goes through here.
  */
 
-export function shownTitle({ imageRef, ...title }: Title) {
+function shownTitle({ imageRef, ...title }: Title) {
   return { ...title, hasImage: imageRef !== null };
 }
 

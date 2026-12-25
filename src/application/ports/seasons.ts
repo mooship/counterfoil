@@ -23,7 +23,7 @@ export type RefreshStep = {
 
 type NewSeason = { title: Title; season: Season };
 
-export type TitleSeason = Season & { isNew: boolean };
+type TitleSeason = Season & { isNew: boolean };
 
 /**
  * The seasons of series. They are what a catalogue says and not what the owner did, so they
