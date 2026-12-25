@@ -1,4 +1,4 @@
-import { foldWord, wordsIn } from './search-text.ts';
+import { foldedWordsIn } from './search-text.ts';
 import type { Stub } from './stub.ts';
 import type { StubFilter } from './stub-filter.ts';
 import type { Title } from './title.ts';
@@ -10,7 +10,7 @@ import type { Title } from './title.ts';
 
 /** The words of some texts, folded, each between spaces, so that a search is quick to repeat. */
 export function searchIndexOf(texts: readonly (string | null)[]): string {
-  const words = texts.flatMap((text) => (text ? wordsIn(text).map(foldWord) : []));
+  const words = texts.flatMap((text) => (text ? foldedWordsIn(text) : []));
   return ` ${words.join(' ')} `;
 }
 
@@ -20,7 +20,7 @@ export function searchIndexOf(texts: readonly (string | null)[]): string {
  */
 export function wordMatcher(text = ''): (index: string) => boolean {
   if (text.trim() === '') return () => true;
-  const wanted = wordsIn(text).map(foldWord);
+  const wanted = foldedWordsIn(text);
   const unfinished = wanted.pop();
   if (unfinished === undefined) return () => false;
   const needed = [...wanted.map((word) => ` ${word} `), ` ${unfinished}`];

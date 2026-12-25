@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
-import { foldWord, nameKey, wordsIn } from './search-text.ts';
+import { foldedWordsIn, foldWord, nameKey, wordsIn } from './search-text.ts';
 
 test('words are runs of letters and digits', () => {
   expect(wordsIn('Say "Lantern": it\'s 24-hour, 東京!')).toEqual([
@@ -35,4 +35,13 @@ test('names have the same key if their words are the same', () => {
   expect(nameKey('Sh\u014dgun: Part 2')).toBe(nameKey('shogun part 2'));
   expect(nameKey('Dark')).not.toBe(nameKey('Dark Matter'));
   expect(nameKey('?')).toBe('?');
+});
+
+test('folding a text in one pass gives the words that folding each word does', async () => {
+  await fc.assert(
+    fc.property(fc.string({ unit: 'binary' }), (text) => {
+      expect(foldedWordsIn(text)).toEqual(wordsIn(text).map(foldWord));
+    }),
+    { numRuns: 1000 },
+  );
 });
