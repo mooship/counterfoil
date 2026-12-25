@@ -50,6 +50,15 @@ test('nothing is meant to use a real account while it runs locally', () => {
   expect(JSON.stringify(worker.config)).not.toContain('"remote"');
 });
 
+test('MCP requests are limited to 300 a minute', () => {
+  expect(worker.config.env?.['MCP_LIMITER']).toMatchObject({ simple: { limit: 300, period: 60 } });
+});
+
+test('no source map is built, which a deployment would upload', () => {
+  expect(globSync('.cloudflare/output/**/*.js')).not.toEqual([]);
+  expect(globSync('.cloudflare/output/**/*.map')).toEqual([]);
+});
+
 test('leaves the design gallery out', () => {
   const everything = [...files.values()].join('\n');
 

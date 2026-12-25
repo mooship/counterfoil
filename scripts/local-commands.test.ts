@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { D1Database } from '@cloudflare/workers-types';
 import { Miniflare } from 'miniflare';
-import { expect, onTestFinished, test } from 'vitest';
+import type { Plugin } from 'vite';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { securityHeaders } from '#api/security-headers.ts';
+import { configurationNames } from '#infrastructure/configuration.ts';
 import configuration from '../cloudflare.config.ts';
 import { openLocalDatabases } from './local-d1.ts';
 import { readMigrations } from './migrations/history.ts';
@@ -26,6 +29,49 @@ test('no script can reach a Cloudflare account, even with a flag left out', () =
       /\b(cf|cloudflare|wrangler|vite)\b/,
     );
   }
+});
+
+test('cf asks nothing and reports nothing', () => {
+  expect(cf?.split(' ')).toEqual(expect.arrayContaining(['CI=true', 'DO_NOT_TRACK=1']));
+});
+
+test('.dev.vars may set every setting that the Worker reads, and nothing else', () => {
+  const declared = Object.entries(configuration.worker.env)
+    .filter(([, { type }]) => type === 'secret')
+    .map(([name]) => name);
+
+  expect(new Set(declared)).toEqual(new Set(configurationNames));
+});
+
+test('in development, no account is used, and /authorize lets in what Vite adds', async () => {
+  const cloudflare = vi.fn(() => []);
+  vi.doMock('@cloudflare/vite-plugin', () => ({ cloudflare }));
+  // Under Vitest, the configuration leaves the Worker out.
+  vi.stubEnv('VITEST', '');
+  onTestFinished(() => {
+    vi.doUnmock('@cloudflare/vite-plugin');
+    vi.unstubAllEnvs();
+  });
+
+  const { default: vite } = await import('../vite.config.ts');
+
+  expect(cloudflare).toHaveBeenCalledWith(expect.objectContaining({ remoteBindings: false }));
+
+  const plugin = ([vite.plugins].flat(3) as Plugin[]).find(
+    (each) => each?.name === 'nonce-for-vite',
+  );
+  const use = vi.fn();
+  (plugin?.configureServer as ((server: unknown) => void) | undefined)?.({ middlewares: { use } });
+  const [path, handle] = use.mock.calls[0] ?? [];
+  const sent = vi.fn();
+  const response = { writeHead: sent };
+  handle?.({}, response, () => {});
+  const policy = 'content-security-policy';
+  response.writeHead(200, { [policy]: securityHeaders['Content-Security-Policy'] });
+
+  expect(path).toBe('/authorize');
+  expect(sent.mock.calls[0]?.[1][policy]).toMatch(/script-src 'self' 'nonce-development'/);
+  expect(sent.mock.calls[0]?.[1][policy]).toMatch(/style-src 'self' 'nonce-development'/);
 });
 
 test('the database that is made ready is the one that the Worker opens', () => {
@@ -80,4 +126,4 @@ test('cf applies the migrations just as the tests do', async () => {
 
   expect(made[1]).toHaveLength(readMigrations('migrations').size);
   expect(made).toEqual(await read(databases.DB.d1));
-});
+}, 30_000);

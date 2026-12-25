@@ -12,9 +12,9 @@ export async function buildForProduction(): Promise<BuildOutputWorker> {
   // A separate process without Vitest's variables, or Vite would build for tests.
   const { VITEST: _, ...environment } = process.env;
   execFileSync('pnpm', ['build'], {
-    env: { ...environment, NODE_ENV: 'production' },
-    // Shown only if it fails.
-    stdio: 'pipe',
+    env: { ...environment, NODE_ENV: 'production', BUILD_LOG_LEVEL: 'warn' },
+    // Or a warning of the build would be seen by nobody.
+    stdio: 'inherit',
   });
   return (await readBuildOutput('.')).workers.default;
 }
