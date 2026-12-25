@@ -128,6 +128,7 @@ test.for([
   ['logs', 'Each request is logged'],
   ['counting visits', 'Cloudflare Web Analytics is'],
   ['how long', 'Cloudflare can restore deleted data'],
+  ['backups', 'Weekly backups keep what was deleted for about 12 weeks.'],
   ['copies and deleting', 'There is no button for this yet'],
 ])('says something of %s', async ([, words]) => {
   for (const webAnalytics of [true, false]) {
