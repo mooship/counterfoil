@@ -141,7 +141,7 @@ shows. No other source gives images, so this is the only host that the app fetch
 A browser never asks TVmaze. It asks `/api/image/:id` for the image of a title, and the
 server fetches it, without following redirects, within five seconds and up to 1 MiB. Only
 JPEG, PNG and WebP pass, and the type that the answer names has to match the first bytes. A
-good image is kept in Cloudflare's cache for 30 days, and by the owner's browser for a day.
+good image is kept in Cloudflare's cache for 30 days, and not by the browser.
 Each request to TVmaze carries the same User-Agent as above.
 
 ### Known limits

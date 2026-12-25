@@ -53,7 +53,7 @@ async function setUp(stored: Parameters<typeof createInMemoryImages>[0] = { [add
 }
 
 describe('GET /api/image/:id', () => {
-  test('gives the bytes with the type that was checked, to be kept by this browser only', async () => {
+  test('gives the bytes with the type that was checked, which no browser may keep', async () => {
     const { get, id, logs } = await setUp();
 
     const response = await get(`/api/image/${id}`);
@@ -62,7 +62,7 @@ describe('GET /api/image/:id', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(image.bytes);
     expect(Object.fromEntries(response.headers)).toMatchObject({
       'content-type': 'image/png',
-      'cache-control': 'private, max-age=86400',
+      'cache-control': 'no-store',
       'cross-origin-resource-policy': 'same-origin',
       'x-content-type-options': 'nosniff',
     });

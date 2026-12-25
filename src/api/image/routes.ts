@@ -7,12 +7,13 @@ import { answerNoTitle } from '../library/answer.ts';
 import { noQuery } from '../library/input.ts';
 
 /*
- * Private, unlike every other answer: the browser may keep an image for a day, so that a
- * page does not fetch it at each visit, and nothing between it and the server may.
+ * The browser may not keep an image, as it may keep nothing else of `/api`, so that signing
+ * out or ending a session leaves no poster on the device. Cloudflare's cache of the
+ * provider's image keeps this quick.
  */
 const headersFor = (type: string) => ({
   'Content-Type': type,
-  'Cache-Control': 'private, max-age=86400',
+  'Cache-Control': 'no-store',
   'Cross-Origin-Resource-Policy': 'same-origin',
 });
 
