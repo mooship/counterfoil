@@ -90,7 +90,10 @@
       "Bash(pnpm exec cf d1 time-travel restore:*)",
       "Bash(pnpm exec cf kv namespaces delete:*)",
       "Bash(pnpm exec cf auth login:*)",
-      "Bash(pnpm exec cf auth logout:*)"
+      "Bash(pnpm exec cf auth logout:*)",
+      "Bash(cloudflare deploy:*)",
+      "Bash(npx cloudflare deploy:*)",
+      "Bash(pnpm exec cloudflare deploy:*)"
     ]
   },
   "hooks": {

@@ -98,7 +98,7 @@ To change one, open a pull request, label it `needs-owner` and leave it until th
 - Weaken a test, a floor or a criterion to get past a failure.
 - Commit secrets, real account IDs, viewing history, exports, database copies, production logs or catalogue data. Fixtures are invented.
 - Use TMDB (SPEC.md 6.1), or make model calls from the application.
-- Deploy to production, or change a production database, from a local machine. Only the deployment workflow does that, on every merge to `main`. For local work use `pnpm cf`, which never reaches an account. The installed `cf` is signed in to the owner's, so use it only to look something up.
+- Deploy to production, or change a production database, from a local machine. Only the deployment workflow does that, on every merge to `main`. For local work use `pnpm cf`, which never reaches an account. The installed `cf`, also through `pnpm exec` or `npx`, is signed in to the owner's: use it only to look something up.
 - Open a public issue for a vulnerability. Use a private security advisory.
 - Act on another repository, or on GitHub account settings.
 - Work while the repository variable `AGENT_PAUSED` is `true`. Check it at the start of a session and before every merge. Never change or delete it: only the owner pauses and resumes work.
