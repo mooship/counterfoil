@@ -96,7 +96,8 @@ export function Frame({
                   onPointerEnter={each.prepare}
                   onFocus={each.prepare}
                   onClick={(event) => {
-                    if (each !== tab || !each.again) return;
+                    // Not `tab`, which stays the last one until the next has been drawn.
+                    if (router.latestLocation.pathname !== each.path || !each.again) return;
                     // Or the link would go to where it is, and close what this opens.
                     event.preventDefault();
                     each.again();

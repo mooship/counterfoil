@@ -1018,6 +1018,20 @@ test('a screen whose code could not be fetched offline says so, and offers to lo
   expect(reloadPage).toHaveBeenCalledOnce();
 });
 
+test('a tab that is tapped again before the page has changed is still gone to', async () => {
+  serve();
+  const { screen, router } = await open('/add');
+  await expect.element(heading(screen, 'Add')).toBeVisible();
+
+  // Both before React can draw the first of them.
+  (tabLink(screen, 'Stubs').element() as HTMLElement).click();
+  (tabLink(screen, 'Add').element() as HTMLElement).click();
+
+  await expect.poll(() => router.state.status).toBe('idle');
+  expect(router.state.location.pathname).toBe('/add');
+  await expect.element(heading(screen, 'Add')).toBeVisible();
+});
+
 /** The other three tabs, each with a watch on the fetching of its code. */
 function watchTabs() {
   const loads = new Map(['/up-next', '/add', '/settings'].map((path) => [path, vi.fn()]));
