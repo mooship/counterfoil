@@ -28,3 +28,4 @@ CLAUDE.local.md
 .DS_Store
 *.log
 .vitest/
+.cloudflare/

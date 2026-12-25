@@ -6,6 +6,7 @@ WEB_ANALYTICS="off"
 # Yours, such as "Europe/London". It decides what day it is until you choose another in Settings, and is UTC if left out.
 TIME_ZONE="UTC"
 # Only for an app that returns to an address of its own. Claude and local tools need no entry.
-# EXTRA_REDIRECT_URIS="https://app.example/callback"
+# One looks like https://app.example/callback.
+EXTRA_REDIRECT_URIS=""
 # Too short on purpose, so that nothing starts until you replace it with: openssl rand -base64 32
 SETUP_TOKEN="replace-me"

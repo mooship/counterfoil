@@ -9,6 +9,8 @@ import { BlankStub } from '../components/stub.tsx';
 import { TextField } from '../components/text-field.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
+import { useFetched } from '../frame/use-fetched.ts';
+import { useSettled } from '../frame/use-settled.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
@@ -21,8 +23,6 @@ import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
 import { StubList } from './stub-list.tsx';
 import * as styles from './stubs.css.ts';
-import { useFetched } from './use-fetched.ts';
-import { useSettled } from './use-settled.ts';
 
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;

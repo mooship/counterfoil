@@ -2,12 +2,13 @@ import { onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { lazy, type ReactNode, useEffect, useState } from 'react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
 import './design/global.css.ts';
+import { loadSignInPage } from './frame/load-sign-in-page.ts';
 import { reloadPage } from './frame/reload.ts';
 import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
@@ -15,6 +16,7 @@ import { useSheet } from './frame/use-sheet.ts';
 import { api, ask } from './server/api.ts';
 import { createQueryClient, LoadFailure } from './server/queries.ts';
 
+vi.mock('./frame/load-sign-in-page.ts', { spy: true });
 vi.mock('./frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 afterEach(() => {
@@ -260,6 +262,29 @@ test('a refused request leads to sign-in, and loses nothing that was typed', asy
 
   await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
   await expect.element(heading(screen, 'Add')).toHaveFocus();
+});
+
+test('if sign-in cannot be fetched that is said, what was typed is kept, and it can be tried again', async () => {
+  const { state } = serve();
+  usePasskey();
+  const { screen } = await open('/add', withScreen('/add', Draft));
+  await screen.getByLabelText('Note').fill('Half a thought');
+  // Every time until tried again, as strict mode asks twice.
+  vi.mocked(loadSignInPage).mockRejectedValue(new TypeError('Failed to fetch'));
+  onTestFinished(() => {
+    vi.mocked(loadSignInPage).mockRestore();
+  });
+
+  state.session = false;
+  await screen.getByRole('button', { name: 'Ask' }).click();
+
+  await expect.element(screen.getByText('The sign-in page did not load.')).toBeVisible();
+  await expect.element(heading(screen, 'This did not load')).toHaveFocus();
+  vi.mocked(loadSignInPage).mockRestore();
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
 });
 
 test('a library that was refused is asked for again after signing in', async () => {

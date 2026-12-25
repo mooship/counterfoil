@@ -5,9 +5,8 @@ import { useSettled } from './use-settled.ts';
 const SLOW_AFTER = 500;
 
 /**
- * Code that is not fetched until it is about to be used, such as a sheet and its controls, so
- * that it does not weigh on showing the library. A failure is kept here, or it would take the
- * screen.
+ * Code that is not fetched until it is about to be used, so that it does not weigh on showing
+ * the library. A failure is kept here, or it would take the screen.
  */
 export function useFetched<Value>(isOpen: boolean, fetch: () => Promise<Value>) {
   const [fetched, setFetched] = useState<{ value: Value }>();
@@ -21,7 +20,7 @@ export function useFetched<Value>(isOpen: boolean, fetch: () => Promise<Value>) 
     );
   }
 
-  // Asked for by the history too, which no press of a button goes with.
+  // Asked for by what is on screen, or by the history, which no press of a button goes with.
   const isWanted = isOpen && !fetched;
   const loadWanted = useEffectEvent(load);
   useEffect(() => {
@@ -33,7 +32,7 @@ export function useFetched<Value>(isOpen: boolean, fetch: () => Promise<Value>) 
 
   return {
     value: fetched?.value,
-    /** Ahead of a press: on a pointer over the button, or focus on it. */
+    /** Ahead of a press, or to try again. */
     prepare: () => {
       if (!fetched) load();
     },
