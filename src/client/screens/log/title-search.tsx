@@ -6,6 +6,7 @@ import { Button } from '../../components/button.tsx';
 import { StubRow } from '../../components/stub-row.tsx';
 import { TextField } from '../../components/text-field.tsx';
 import { visuallyHidden } from '../../design/visually-hidden.css.ts';
+import { useSettled } from '../../frame/use-settled.ts';
 import { m } from '../../paraglide/messages.js';
 import { searchStubs, unite } from '../../search/search-stubs.ts';
 import {
@@ -17,7 +18,6 @@ import {
 } from '../../server/queries.ts';
 import { useIsOnline } from '../../states/states.tsx';
 import { detailsOf, ratingOf, statuses } from '../stub-face.ts';
-import { useSettled } from '../use-settled.ts';
 import * as styles from './log.css.ts';
 
 /** How long typing has to pause before the server and the catalogues are asked. */
@@ -125,7 +125,6 @@ export function TitleSearch({
             {held.map((item) => (
               <li key={item.title.id}>
                 <StubRow
-                  isNarrow
                   name={item.title.name}
                   details={detailsOf(item.title)}
                   status={statuses[item.stub.status]()}

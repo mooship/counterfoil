@@ -34,7 +34,7 @@ export type ApiEnvironment = {
   };
 };
 
-/** As long as the rate limits in wrangler.jsonc count for. */
+/** As long as the rate limits in cloudflare.config.ts count for. */
 const RETRY_AFTER_SECONDS = 60;
 
 const sendJson: SendFailure = (context, code) =>

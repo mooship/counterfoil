@@ -16,7 +16,8 @@ export type Tab = {
   again?: () => void;
 };
 
-function screenOf(load: () => Promise<ComponentType>) {
+/** A screen in a file of its own, fetched when it is first shown. */
+export function screenOf(load: () => Promise<ComponentType>) {
   const asModule = async () => ({ default: await load() });
   return { load: asModule, Screen: lazy(asModule) };
 }
@@ -52,6 +53,6 @@ export const tabs: readonly Tab[] = [
   {
     path: '/settings',
     name: m.tab_settings,
-    ...screenOf(async () => (await import('../screens/settings.tsx')).SettingsScreen),
+    ...screenOf(async () => (await import('../screens/settings/settings.tsx')).SettingsScreen),
   },
 ];

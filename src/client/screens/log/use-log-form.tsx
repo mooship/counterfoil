@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../../components/button.tsx';
-import { usePart } from '../../frame/use-part.ts';
+import { useFetched } from '../../frame/use-fetched.ts';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { Waiting } from '../../states/states.tsx';
@@ -18,7 +18,7 @@ export function useLogForm(name: string) {
   const sheet = useSheet(name);
   const [request, setRequest] = useState<LogRequest>();
   const [isGone, setGone] = useState(false);
-  const { part, prepare, isSlow, hasFailed } = usePart(loadLogSheet, sheet.open);
+  const { value, prepare, isSlow, hasFailed } = useFetched(sheet.open, loadLogSheet);
 
   function open(asked: Asked) {
     prepare();
@@ -49,7 +49,7 @@ export function useLogForm(name: string) {
       </div>
     ),
     /** The form, once its code has arrived, and what it is to be given. */
-    Form: part?.LogSheet,
+    Form: value?.LogSheet,
     props: { sheet, request },
   };
 }

@@ -80,6 +80,7 @@ function millisecondsFor(work: () => void): number {
   return performance.now() - from;
 }
 
+// Time is asked for here, as that is the requirement: 2,000 titles searched as one types.
 test('takes in a page and then searches 2,000 titles, each in under 50 milliseconds', () => {
   const library = invent(2000);
   prepareStubs(library.slice(0, 1950));

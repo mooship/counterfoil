@@ -2,7 +2,7 @@ import { createContext, use, useEffect, useEffectEvent, useState } from 'react';
 import { m } from '../paraglide/messages.js';
 import * as styles from './saved.css.ts';
 import type { UndoState } from './saved-actions.tsx';
-import { usePart } from './use-part.ts';
+import { useFetched } from './use-fetched.ts';
 
 export type Saved = {
   /** What was done, already translated, such as "Viewing logged.". */
@@ -49,7 +49,7 @@ function Shown({ saved, onDone }: { saved: Saved; onDone: () => void }) {
   const [isPointed, setIsPointed] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   // Fetched when there is first something to take back, so that the first load is not.
-  const actions = usePart(loadActions, true).part;
+  const actions = useFetched(true, loadActions).value;
   const isHeld = isPointed || isFocused || undo === 'undoing';
 
   const goAway = useEffectEvent(onDone);

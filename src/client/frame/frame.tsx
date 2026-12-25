@@ -24,6 +24,7 @@ import type { Page as OtherPage } from './routes.tsx';
 import { type Saved, SavedContext, SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
 import { useHasPanes } from './use-has-panes.ts';
+import { whenIdle } from './when-idle.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -57,6 +58,7 @@ export function Frame({
   const list = fallback ? tabs.find((each) => each.path === (from ?? fallback)) : undefined;
   const beside = hasPanes ? list : undefined;
   const current = tab ?? beside;
+  const above = tabs.find((each) => each.path === route?.options.staticData?.under);
   // A tab is made when it is first opened, and then kept.
   const [opened, setOpened] = useState<readonly Tab[]>([]);
   if (current && !opened.includes(current)) setOpened([...opened, current]);
@@ -65,11 +67,6 @@ export function Frame({
   const awaitedRef = useArrival(path, name, tab !== undefined, hasPanes, entranceRef);
   const [saved, setSaved] = useState<(Saved & { number: number }) | null>(null);
   const say = (next: Saved) => setSaved((last) => ({ ...next, number: (last?.number ?? 0) + 1 }));
-
-  useEffect(() => {
-    // A failure here is met, and said, when the tab is opened.
-    for (const each of tabs) each.load?.().catch(() => {});
-  }, [tabs]);
 
   return (
     <div className={styles.frame}>
@@ -93,8 +90,8 @@ export function Frame({
                     event.preventDefault();
                     each.again();
                   }}
-                  // Marked, though not the page: what is open was opened from it.
-                  {...(!tab && each === list && { 'aria-current': 'true' })}
+                  // Marked, though not the page: what is open was opened from it, or is under it.
+                  {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
                 >
                   {each.name()}
                 </Link>
@@ -126,6 +123,7 @@ export function Frame({
                     <ListTabContext value={each.path}>
                       <each.Screen />
                     </ListTabContext>
+                    <FetchAhead tabs={tabs} />
                   </Page>
                 </ViewTransition>
               </Activity>
@@ -135,12 +133,16 @@ export function Frame({
                 key={path}
                 path={path}
                 name={name}
+                above={above}
                 entries={entries}
                 isBeside={beside !== undefined}
                 awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
               >
                 {Other ? (
-                  <Other params={match?.params as Record<string, string>} />
+                  <>
+                    <Other params={match?.params as Record<string, string>} />
+                    <FetchAhead tabs={tabs} />
+                  </>
                 ) : (
                   <div className={styles.ticket}>
                     <BlankStub>
@@ -218,6 +220,7 @@ function useArrival(
 function Page({
   path,
   name,
+  above,
   entries,
   isBeside = false,
   awaitedRef,
@@ -225,6 +228,8 @@ function Page({
 }: {
   path: string;
   name: string;
+  /** The tab that the page is under. */
+  above?: Tab | undefined;
   entries: number;
   isBeside?: boolean;
   /** Given for a page that draws its own heading. */
@@ -263,6 +268,11 @@ function Page({
       data-page
       {...(isBeside && { 'aria-labelledby': headingId(path) })}
     >
+      {above && (
+        <Link to={above.path} className={styles.above}>
+          {m.back_to({ page: above.name() })}
+        </Link>
+      )}
       {!ownHeading && heading}
       <CatchBoundary
         getResetKey={() => `${failures} ${entries}`}
@@ -316,4 +326,21 @@ function Fault() {
       onAction={reloadPage}
     />
   );
+}
+
+/**
+ * Fetches the code of every tab once the screen beside it has something to show. Until then
+ * React runs no effect here, so nothing competes with what the owner is waiting for.
+ */
+function FetchAhead({ tabs }: { tabs: readonly Tab[] }) {
+  useEffect(
+    () =>
+      whenIdle(() => {
+        // A failure here is met, and said, when the tab is opened.
+        for (const tab of tabs) tab.load?.().catch(() => {});
+      }),
+    [tabs],
+  );
+
+  return null;
 }

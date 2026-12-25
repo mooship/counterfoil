@@ -11,7 +11,8 @@ import { BlankStub } from '../components/stub.tsx';
 import { TextField } from '../components/text-field.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
-import { usePart } from '../frame/use-part.ts';
+import { useFetched } from '../frame/use-fetched.ts';
+import { useSettled } from '../frame/use-settled.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
@@ -24,7 +25,6 @@ import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
 import { StubList } from './stub-list.tsx';
 import * as styles from './stubs.css.ts';
-import { useSettled } from './use-settled.ts';
 
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;
@@ -54,6 +54,8 @@ const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
 function usePrepared(data: Parameters<typeof itemsOf>[0]) {
   useEffect(() => prepareStubs(itemsOf(data)), [data]);
 }
+
+const loadSheet = async () => (await loadFilterSheet()).FilterSheet;
 
 /**
  * What fits: at once from what is on the device, and then from the server, whose answer is
@@ -149,8 +151,8 @@ export function StubsScreen() {
   const said = useSettled(found.isSettled ? countText : '', SAY_AFTER);
   const chips = chipsOf(filters, setFilters);
 
-  const filterSheet = usePart(loadFilterSheet, sheet.open);
-  const FilterSheetPart = filterSheet.part?.FilterSheet;
+  // Fetched only when Filters is about to be used, so that it does not weigh on the library.
+  const filterSheet = useFetched(sheet.open, loadSheet);
 
   function choose(chosen: ListLayout) {
     keepLayout(chosen);
@@ -305,8 +307,8 @@ export function StubsScreen() {
         hasFailed={paging?.isFetchNextPageError ?? false}
         onLoad={() => paging?.fetchNextPage({ cancelRefetch: false })}
       />
-      {FilterSheetPart && (
-        <FilterSheetPart
+      {filterSheet.value && (
+        <filterSheet.value
           {...sheet}
           filters={filters}
           onChange={setFilters}

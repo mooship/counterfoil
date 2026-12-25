@@ -43,3 +43,4 @@ INSERT INTO connected_apps (id, client_id, client_name, redirect_host, scopes, r
 INSERT INTO recent_registrations (id, count, created_at, updated_at) VALUES ('recent', 2, 3, 4);
 INSERT INTO scheduled_jobs (name, step_id, started_at, finished_at, position, steps_begun, done, failed, error_code, created_at, updated_at) VALUES
 	('season_refresh', 'step-1', 1, 4, 'title-series', 1, 2, 1, 'internal', 1, 4);
+INSERT INTO preferences (id, time_zone, created_at, updated_at) VALUES ('owner', 'Europe/Helsinki', 1, 2);

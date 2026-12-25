@@ -45,6 +45,12 @@ export const cover = style({
     },
     '&:focus-visible': { outline: `${size.focus} solid ${color.accent}` },
   },
+  // The system's colours may not tell the mark of the open title from focus, so its line does.
+  '@media': {
+    [media.forcedColors]: {
+      selectors: { '&[aria-current="page"]:not(:focus-visible)': { outlineStyle: 'dashed' } },
+    },
+  },
 });
 
 const column = { gridRow: 1, gridColumn: 2 } as const;

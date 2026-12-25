@@ -2,12 +2,13 @@ import { onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { lazy, type ReactNode, useEffect, useState } from 'react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
 import './design/global.css.ts';
+import { loadSignInPage } from './frame/load-sign-in-page.ts';
 import { reloadPage } from './frame/reload.ts';
 import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
@@ -15,6 +16,7 @@ import { useSheet } from './frame/use-sheet.ts';
 import { api, ask } from './server/api.ts';
 import { createQueryClient, LoadFailure } from './server/queries.ts';
 
+vi.mock('./frame/load-sign-in-page.ts', { spy: true });
 vi.mock('./frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 afterEach(() => {
@@ -86,6 +88,7 @@ function serve(server: Server = {}) {
       return new Response(null, { status: 204 });
     }
     if (!state.session) return signedOut();
+    if (path === '/api/preferences') return Response.json({ timeZone: 'Europe/London' });
     return state.library?.() ?? Response.json({ items: state.items, next: state.next });
   });
   vi.stubGlobal('fetch', fetch);
@@ -261,6 +264,29 @@ test('a refused request leads to sign-in, and loses nothing that was typed', asy
   await expect.element(heading(screen, 'Add')).toHaveFocus();
 });
 
+test('if sign-in cannot be fetched that is said, what was typed is kept, and it can be tried again', async () => {
+  const { state } = serve();
+  usePasskey();
+  const { screen } = await open('/add', withScreen('/add', Draft));
+  await screen.getByLabelText('Note').fill('Half a thought');
+  // Every time until tried again, as strict mode asks twice.
+  vi.mocked(loadSignInPage).mockRejectedValue(new TypeError('Failed to fetch'));
+  onTestFinished(() => {
+    vi.mocked(loadSignInPage).mockRestore();
+  });
+
+  state.session = false;
+  await screen.getByRole('button', { name: 'Ask' }).click();
+
+  await expect.element(screen.getByText('The sign-in page did not load.')).toBeVisible();
+  await expect.element(heading(screen, 'This did not load')).toHaveFocus();
+  vi.mocked(loadSignInPage).mockRestore();
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
+});
+
 test('a library that was refused is asked for again after signing in', async () => {
   const { state } = serve({ items: [listed(1, 'Silt')] });
   usePasskey();
@@ -299,7 +325,10 @@ test('signing out works even if the session has already ended', async () => {
   const { state } = serve();
   const { screen } = await open('/settings');
   await expect.element(heading(screen, 'Settings')).toBeVisible();
+  // What the page asks for has arrived, or its refusal would sign out before the button does.
+  await expect.element(screen.getByText('Time zone now: Europe/London')).toBeVisible();
 
+  localStorage.setItem('layout', 'list');
   state.session = false;
   await screen.getByRole('button', { name: 'Sign out' }).click();
 
@@ -307,6 +336,8 @@ test('signing out works even if the session has already ended', async () => {
     .element(screen.getByRole('status'))
     .toHaveTextContent('Sign in with your passkey to open your library.');
   await expect.element(screen.getByRole('alert')).toBeEmptyDOMElement();
+  // The choice of grid or list goes with the rest of what the device held.
+  expect(localStorage.getItem('layout')).toBeNull();
 });
 
 test('the library shows its stubs, with status and rating in words', async () => {
@@ -944,6 +975,24 @@ test('the code of the other tabs is fetched before it is asked for', async () =>
   await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
 });
 
+test('the code of the other tabs does not compete with a library that is still loading', async () => {
+  let answer: ((response: Response) => void) | undefined;
+  serve({ library: () => new Promise((resolve) => (answer = resolve)) });
+  const load = vi.fn(async () => ({ default: () => null }));
+  const { screen } = await open(
+    '/',
+    tabs.map((tab) => (tab.path === '/settings' ? { ...tab, load } : tab)),
+  );
+  await expect.poll(() => answer).toBeDefined();
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  expect(load).not.toHaveBeenCalled();
+
+  answer?.(Response.json({ items: [listed(1, 'Silt')], next: null }));
+
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
+});
+
 test('reaching the bar by keyboard leaves the page where it was', async () => {
   serve();
   const { screen } = await open('/add', withScreen('/add', Long));
@@ -1038,7 +1087,7 @@ test('the theme follows the system unless one is chosen, and is kept', async () 
   serve();
   const { screen } = await open('/settings');
   const option = (name: string) => screen.getByRole('radio', { name });
-  await expect.element(option('Same as this device')).toBeChecked();
+  await expect.element(option('Automatic')).toBeChecked();
 
   await option('Dark').click();
   expect(document.documentElement.dataset['theme']).toBe('dark');
@@ -1048,7 +1097,7 @@ test('the theme follows the system unless one is chosen, and is kept', async () 
   await loadThemeScript();
   expect(document.documentElement.dataset['theme']).toBe('dark');
 
-  await option('Same as this device').click();
+  await option('Automatic').click();
   expect(document.documentElement.dataset['theme']).toBeUndefined();
   await loadThemeScript();
   expect(document.documentElement.dataset['theme']).toBeUndefined();
@@ -1127,6 +1176,7 @@ test.for(['light', 'dark'] as const)(
       } else {
         await expect.element(heading(screen, name)).toHaveFocus();
       }
+      await expect.poll(() => document.body.textContent).not.toContain('Loading');
       expect(await problems()).toEqual([]);
     }
     state.session = false;

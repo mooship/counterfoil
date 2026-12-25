@@ -1,13 +1,17 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { globSync, readFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
-import { createTestHarness, experimental_readRawConfig, type TestHarness } from 'wrangler';
 import { securityHeaders } from '#api/security-headers.ts';
+import { createUseCases } from '#application/in-memory/use-cases.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
+import { type BuiltServer, buildForProduction, serve } from './built-worker.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
+import { createD1Storage } from './storage/storage-under-test.ts';
 
 const vars = {
   INSTANCE_NAME: 'Stubs',
@@ -23,61 +27,47 @@ const vars = {
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
-let folder: string;
+let worker: BuildOutputWorker;
 let files: Map<string, string>;
-let server: TestHarness;
-
-/**
- * The Worker and its settings as they are deployed, with this test's build of
- * the app. The settings go in a folder of their own, because Wrangler would let
- * a developer's own .dev.vars override the values under test.
- */
-async function serve(name: string, vars: Record<string, string>): Promise<TestHarness> {
-  const { rawConfig } = experimental_readRawConfig({ config: 'wrangler.jsonc' });
-  const configPath = join(folder, name, 'wrangler.json');
-  mkdirSync(join(folder, name));
-  writeFileSync(
-    configPath,
-    JSON.stringify({
-      ...rawConfig,
-      main: resolve('src/worker.ts'),
-      assets: { ...rawConfig.assets, directory: resolve(folder, 'client') },
-      d1_databases: rawConfig.d1_databases?.map((database) => ({
-        ...database,
-        migrations_dir: resolve('migrations'),
-      })),
-    }),
-  );
-  const harness = createTestHarness({ workers: [{ configPath, vars }] });
-  await harness.listen();
-  await harness.getWorker().applyD1Migrations('DB');
-  return harness;
-}
+let server: BuiltServer;
 
 beforeAll(async () => {
-  mkdirSync('dist', { recursive: true });
-  folder = mkdtempSync(join('dist', 'production-'));
-  // A separate process without Vitest's variables, or Vite would build for tests.
-  const { VITEST: _, ...environment } = process.env;
-  execFileSync(
-    'node_modules/.bin/vite',
-    ['build', '--logLevel', 'error', '--outDir', join(folder, 'client')],
-    {
-      env: { ...environment, NODE_ENV: 'production' },
-    },
-  );
+  worker = await buildForProduction();
+  const client = worker.assetsDir ?? '';
   files = new Map(
-    globSync(`${folder}/client/**/*.*`).map((file) => [
-      relative(join(folder, 'client'), file),
+    globSync(`${client}/**/*.*`).map((file) => [
+      relative(client, file),
       readFileSync(file, 'utf8'),
     ]),
   );
-  server = await serve('configured', vars);
+  server = await serve(worker, vars);
 }, 30_000);
 
-afterAll(async () => {
-  await server.close();
-  rmSync(folder, { recursive: true });
+afterAll(() => server.close());
+
+test('no address or header gets into the logs, and the Worker has no address but its own', () => {
+  expect(worker.config).toMatchObject({
+    workersDev: false,
+    previewUrls: false,
+    observability: {
+      redactQueryString: true,
+      logs: { enabled: true, headSamplingRate: 1, invocationLogs: false },
+      traces: { enabled: false },
+    },
+  });
+});
+
+test('nothing is meant to use a real account while it runs locally', () => {
+  expect(JSON.stringify(worker.config)).not.toContain('"remote"');
+});
+
+test('MCP requests are limited to 300 a minute', () => {
+  expect(worker.config.env?.['MCP_LIMITER']).toMatchObject({ simple: { limit: 300, period: 60 } });
+});
+
+test('no source map is built, which a deployment would upload', () => {
+  expect(globSync('.cloudflare/output/**/*.js')).not.toEqual([]);
+  expect(globSync('.cloudflare/output/**/*.map')).toEqual([]);
 });
 
 test('leaves the design gallery out', () => {
@@ -147,7 +137,7 @@ test('discovery says where to connect, and that apps may publish their own detai
   const metadata = await server.fetch('/.well-known/oauth-authorization-server');
   expect(await metadata.json()).toMatchObject({
     issuer: vars.PUBLIC_ORIGIN,
-    // False if wrangler.jsonc loses the flag that keeps such requests on the public internet.
+    // False if cloudflare.config.ts loses the flag that keeps such requests on the public internet.
     client_id_metadata_document_supported: true,
   });
 });
@@ -250,7 +240,7 @@ test('the Worker logs what it did and nothing about the request', async () => {
 });
 
 test('an invalid configuration refuses every request to the Worker without revealing a value', async () => {
-  const misconfigured = await serve('misconfigured', {
+  const misconfigured = await serve(worker, {
     ...vars,
     PUBLIC_ORIGIN: 'private-value',
   });
@@ -291,11 +281,11 @@ test('sign-in attempts are limited', async () => {
 });
 
 describe('in a browser', () => {
-  let signInServer: TestHarness;
+  let signInServer: BuiltServer;
   let browser: Browser;
 
   beforeAll(async () => {
-    signInServer = await serve('sign-in', vars);
+    signInServer = await serve(worker, vars);
     browser = await chromium.launch();
   }, 30_000);
 
@@ -348,7 +338,7 @@ describe('in a browser', () => {
   }, 30_000);
 
   test('the signed-in library needs no more JavaScript than its budget', async () => {
-    const budgetServer = await serve('budget', vars);
+    const budgetServer = await serve(worker, vars);
     onTestFinished(() => budgetServer.close());
     const { page, addresses } = await openPage(browser, budgetServer, vars.PUBLIC_ORIGIN);
     await addVirtualAuthenticator(page);
@@ -374,7 +364,7 @@ describe('in a browser', () => {
   }, 30_000);
 
   test('the owner logs, corrects and undoes by hand, and a lost answer logs nothing twice', async () => {
-    const logServer = await serve('logging', vars);
+    const logServer = await serve(worker, vars);
     onTestFinished(() => logServer.close());
     const { page } = await openPage(browser, logServer, vars.PUBLIC_ORIGIN);
     // The catalogues are other people's, and a test asks nothing of them.
@@ -467,8 +457,8 @@ describe('in a browser', () => {
     await page.getByText('Setup is closed, or the token is not right.').waitFor();
   });
 
-  test('the owner lets an app in from the page, and the app then reaches the library', async () => {
-    const appServer = await serve('connecting', vars);
+  test('the owner lets an app in, undoes what it did in Activity, and disconnects it', async () => {
+    const appServer = await serve(worker, vars);
     onTestFinished(() => appServer.close());
     const callback = 'http://127.0.0.1:3118/callback';
     const verifier = 'an-invented-verifier-that-is-long-enough-for-the-rule';
@@ -538,6 +528,43 @@ describe('in a browser', () => {
       }),
     });
     expect(await reached.text()).toContain('Nothing in the library fits.');
+
+    // The app writes, and the owner undoes that and then ends the connection.
+    const DB = await appServer.database();
+    const connected = await DB.prepare('SELECT id, client_name AS name FROM connected_apps').first<{
+      id: string;
+      name: string;
+    }>();
+    const { add } = createUseCases({
+      ...createD1Storage(DB),
+      newId: createUuidV7({
+        now: Date.now,
+        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      }),
+      now: () => new Date(),
+      hash: sha256,
+      configuredTimeZone: 'UTC',
+    });
+    await add(
+      { kind: 'film', name: 'Invented Lantern', year: 1998, isDifferent: true },
+      { actor: 'assistant', clientId: connected?.id ?? '', clientName: connected?.name ?? '' },
+    );
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/activity`);
+    await page.getByText(/^The app .*Example assistant/).waitFor();
+    await page.getByRole('button', { name: /^Undo this change to .*Invented Lantern/ }).click();
+    await page.getByText('Undone', { exact: true }).waitFor();
+    expect(await DB.prepare('SELECT count(*) AS left FROM titles').first('left')).toBe(0);
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/apps`);
+    await page.getByRole('button', { name: /^Disconnect .*Example assistant/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+    await page.getByText(/is disconnected\.$/).waitFor();
+    const refused = await appServer.fetch('/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(refused.status).toBe(401);
+
     // Nothing listens at the app's address here.
     expect(problems.filter((problem) => !problem.includes('Failed to load'))).toEqual([]);
     expect(JSON.stringify(appServer.getLogs())).not.toMatch(

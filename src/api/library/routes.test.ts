@@ -54,6 +54,7 @@ function createExample() {
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze', isDown: true }),
         },
       },
+      settings: { ...owned.ports, jobs: owned.jobs },
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
       ports: {
         secrets: { hash: async (token: string) => token },
@@ -146,10 +147,12 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
   },
   'POST /api/taste-rules': { body: () => ({ kind: 'prefer', text: 'heists' }), keyed: true },
   'POST /api/changes/undo': { body: () => ({ changeId: known.changeId }), keyed: true },
+  'PUT /api/preferences': { body: () => ({ timeZone: 'Europe/Helsinki' }), keyed: false },
 };
 
 const lists = ['GET /api/suggestions/open', 'GET /api/taste-rules', 'GET /api/changes'];
 const reads = [...lists, 'GET /api/stubs/labels', 'GET /api/titles/:id'];
+const aboutTheInstance = ['GET /api/preferences', 'GET /api/about'];
 /** Tested with signing in, connecting apps and images: scripts/sign-in, scripts/connect, ../image. */
 const testedElsewhere = /^\/api\/(auth|passkeys|sessions|sign-out|connected-apps|image)(\/|$)/;
 /** What anyone may ask for. A route that is not here must be under /api, and so private. */
@@ -207,11 +210,11 @@ describe('every route', () => {
     }
   });
 
-  test('about the library is tested here', () => {
+  test('about the library or the instance is tested here', () => {
     const own = routesOf(example).filter(
       (route) => !publicRoutes.includes(route) && !testedElsewhere.test(route.split(' ')[1] ?? ''),
     );
-    expect(own.sort()).toEqual([...Object.keys(bodies), ...reads].sort());
+    expect(own.sort()).toEqual([...Object.keys(bodies), ...reads, ...aboutTheInstance].sort());
   });
 });
 
@@ -609,5 +612,78 @@ describe('writing', () => {
     expect(reply.error?.current).toEqual([
       { entity: 'title', record: expect.objectContaining({ id: titleId, source: 'wikidata' }) },
     ]);
+  });
+});
+
+describe('settings', () => {
+  const timeZone = async () => (await example.send('GET /api/preferences')).reply['timeZone'];
+
+  test('the time zone is what the instance was set up with, until another is chosen', async () => {
+    expect(await timeZone()).toBe('UTC');
+
+    await example.send('PUT /api/preferences', { body: { timeZone: 'Pacific/Kiritimati' } });
+
+    expect(await timeZone()).toBe('Pacific/Kiritimati');
+    // It is 24 December in UTC, and the next day there.
+    const log = (watchedOn: string) =>
+      example.send('POST /api/viewings', {
+        body: { viewings: [{ titleId, watchedOn, datePrecision: 'day' }] },
+      });
+    expect((await log('2026-12-25')).status).toBe(200);
+    expect((await log('2026-12-26')).reply.error?.code).toBe('date_in_future');
+  });
+
+  test('another time zone leaves the days that were logged as they are', async () => {
+    const before = await example.entry(titleId);
+
+    await example.send('PUT /api/preferences', { body: { timeZone: 'Pacific/Pago_Pago' } });
+
+    expect(await example.entry(titleId)).toEqual(before);
+  });
+
+  test.each([['Middle/Earth'], ['+02:00'], [''], [null], [7], ['x'.repeat(5000)]])(
+    'refuses %s as a time zone, and keeps the one there was',
+    async (wrong) => {
+      const { status, reply } = await example.send('PUT /api/preferences', {
+        body: { timeZone: wrong },
+      });
+
+      expect([status, reply.error?.code]).toEqual([400, 'invalid_input']);
+      expect(await timeZone()).toBe('UTC');
+    },
+  );
+
+  test('says which version runs, where facts come from and how the last jobs went', async () => {
+    const { headers, reply } = await example.send('GET /api/about');
+
+    expect(headers.get('Cache-Control')).toBe('no-store');
+    expect(reply['version']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(reply['sources']).toEqual([
+      expect.objectContaining({ name: 'Wikidata', licence: 'CC0-1.0' }),
+      expect.objectContaining({ name: 'TVmaze', url: 'https://www.tvmaze.com/' }),
+    ]);
+    expect(reply['jobs']).toEqual([]);
+
+    const run = {
+      name: 'season_refresh',
+      startedAt: new Date(1),
+      finishedAt: new Date(2),
+      done: 12,
+      failed: 1,
+      errorCode: 'passed_over',
+    } as const;
+    const state = { ...run, stepId: 'one', position: 'private', stepsBegun: 1 };
+    await example.jobs.save(state, null, new Date(2));
+
+    // Not where the job had got to, which is the ID of a title.
+    expect((await example.send('GET /api/about')).reply['jobs']).toEqual([
+      JSON.parse(JSON.stringify(run)),
+    ]);
+  });
+
+  test.each(aboutTheInstance)('%s takes nothing in its address', async (route) => {
+    const { status, reply } = await example.send(`${route}?search=private`);
+
+    expect([status, reply.error?.code]).toEqual([400, 'invalid_input']);
   });
 });

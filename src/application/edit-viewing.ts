@@ -12,6 +12,7 @@ import {
 } from './answer-request.ts';
 import { canonicalJson } from './canonical-json.ts';
 import type { LogPorts } from './log-viewings.ts';
+import { readTimeZone } from './preferences.ts';
 
 /** The viewing as it is to be. What was not said stays. */
 function corrected(viewing: Viewing, input: EditViewing): Viewing {
@@ -76,7 +77,7 @@ export function editViewing(
       return [{ reply: refuse(code) }];
     }
     const day = knownPartOf(made);
-    if (day !== null && day > todayIn(ports.timeZone, at)) {
+    if (day !== null && day > todayIn(await readTimeZone(ports), at)) {
       return [{ reply: refuse('date_in_future') }];
     }
     const records = (now: Viewing, its: Stub) => [
