@@ -17,6 +17,7 @@ export const dark: Theme = {
     ink: '#E9F0ED',
     muted: '#A3B3AD',
     line: '#6B7C76',
+    divider: '#2F3C37',
     accent: '#8FB0FF',
     onAccent: '#0E1513',
     danger: '#FF9A90',
