@@ -23,6 +23,8 @@ export const count = style({
   fontSize: text.sm,
   color: color.muted,
   fontVariantNumeric: 'tabular-nums',
+  // Beside the search, which can give up room, a short number is not broken in two.
+  '@media': { [media.wide]: { flexBasis: 'auto', minWidth: 'max-content' } },
 });
 
 export const layout = style({ marginInlineStart: 'auto' });

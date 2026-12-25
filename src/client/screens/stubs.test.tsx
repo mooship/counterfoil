@@ -930,18 +930,19 @@ test('closing a title that no longer fits the filter leaves focus on the heading
   await expect.poll(names).toEqual(['Shōgun Winter']);
 });
 
-test.for([900, 1200])(
+test.for([900, 1200, 1440])(
   'beside a title at %ipx, the toolbar fits the narrower list',
   async (width) => {
     await page.viewport(width, 800);
-    serve();
+    holdTheEnd();
+    serve({ size: 3 });
     const { screen } = await open();
-    await expect.element(screen.getByText('Silt')).toBeVisible();
-    await screen.getByRole('link', { name: 'Silt' }).click();
+    await expect.element(screen.getByText('The newest 3 titles').first()).toBeVisible();
+    await screen.getByRole('main').getByRole('link').first().click();
     await expect.element(screen.getByRole('link', { name: 'Close' })).toBeVisible();
 
     const list = (document.querySelector('search') as HTMLElement).getBoundingClientRect();
-    const pane = screen.getByRole('region', { name: 'Silt' }).element().getBoundingClientRect();
+    const pane = (document.querySelectorAll('[data-page]')[1] as Element).getBoundingClientRect();
     for (const control of [
       searchBox(screen).element(),
       button(screen, 'Filters').element(),
@@ -953,6 +954,11 @@ test.for([900, 1200])(
       expect(box.right).toBeLessThanOrEqual(list.right + 1);
     }
     expect(list.right).toBeLessThan(pane.left);
+    // A short number is not broken in two while the search could give it room.
+    const count = screen.getByText('The newest 3 titles').first().element() as HTMLElement;
+    expect(count.offsetHeight).toBeLessThan(
+      2 * Number.parseFloat(getComputedStyle(count).lineHeight),
+    );
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   },
 );
