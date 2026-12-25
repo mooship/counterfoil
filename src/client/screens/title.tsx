@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Link, useRouter } from '@tanstack/react-router';
 import { type MouseEvent, useEffect, useState, ViewTransition } from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
+import { button } from '../components/button.css.ts';
 import { Button } from '../components/button.tsx';
 import { BlankStub, Stub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
@@ -96,7 +97,7 @@ export function TitleScreen({ params }: TitleScreenProps) {
       ) : error ? (
         <Problem message={error.message} action={m.try_again()} onAction={() => refetch()} />
       ) : (
-        <Waiting />
+        <Waiting drawn="part" />
       )}
       {log.Form && (
         <log.Form
@@ -156,7 +157,7 @@ function Missing() {
             {m.title_missing_heading()}
           </h1>
           <p>{m.title_missing()}</p>
-          <Link to="/" className={frame.link}>
+          <Link to="/" className={button({ kind: 'primary' })}>
             {m.missing_back()}
           </Link>
         </div>

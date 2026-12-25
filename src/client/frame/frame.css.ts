@@ -218,36 +218,30 @@ export const heading = style({
 /** A ticket is no wider than it reads well. */
 export const ticket = style({ maxWidth: size.sheet });
 
-export const link = style({
+/** The way back from a page that belongs to a tab, as an installed app has no button for it. */
+export const above = style({
   display: 'inline-flex',
   alignItems: 'center',
   justifySelf: 'start',
   minHeight: size.target,
   color: color.accent,
-});
-
-/** The way back from a page that belongs to a tab, as an installed app has no button for it. */
-export const above = style([
-  link,
-  {
-    gap: space.xs,
-    marginBlockEnd: `calc(-1 * ${space.sm})`,
-    textDecoration: 'none',
-    fontWeight: font.weightStrong,
-    selectors: {
-      '&::before': {
-        content: '',
-        width: space.xs,
-        height: space.xs,
-        marginInlineStart: size.border,
-        borderStyle: 'solid',
-        borderWidth: `0 0 ${size.dash} ${size.dash}`,
-        borderColor: 'currentColor',
-        transform: 'rotate(45deg)',
-      },
+  gap: space.xs,
+  marginBlockEnd: `calc(-1 * ${space.sm})`,
+  textDecoration: 'none',
+  fontWeight: font.weightStrong,
+  selectors: {
+    '&::before': {
+      content: '',
+      width: space.xs,
+      height: space.xs,
+      marginInlineStart: size.border,
+      borderStyle: 'solid',
+      borderWidth: `0 0 ${size.dash} ${size.dash}`,
+      borderColor: 'currentColor',
+      transform: 'rotate(45deg)',
     },
   },
-]);
+});
 
 // Keeps what has focus in the page from hiding behind the bar, however tall that has grown
 // (keep-clear.ts). Not set as padding on the window, which would also scroll the page to reach the
