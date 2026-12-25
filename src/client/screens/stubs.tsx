@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query';
-import { useDeferredValue, useRef, useState } from 'react';
+import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState } from 'react';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { Button } from '../components/button.tsx';
 import { Chips } from '../components/chips.tsx';
@@ -13,13 +13,17 @@ import { m } from '../paraglide/messages.js';
 import { searchStubs, unite } from '../search/search-stubs.ts';
 import { type ListedStub, searchQuery, stubsQuery, watchingQuery } from '../server/queries.ts';
 import { StaleNotice } from '../states/states.tsx';
+import { chipsOf, type Filters } from './filters.ts';
 import { keepLayout, type ListLayout, readLayout } from './list-layout.ts';
 import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
-import { chipsOf, FilterSheet, type Filters } from './stub-filters.tsx';
 import { StubList } from './stub-list.tsx';
 import * as styles from './stubs.css.ts';
 import { useSettled } from './use-settled.ts';
+
+// The sheet and its controls are not needed to show the library, so they follow it.
+const loadFilterSheet = () => import('./stub-filters.tsx');
+const FilterSheet = lazy(async () => ({ default: (await loadFilterSheet()).FilterSheet }));
 
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;
@@ -127,6 +131,16 @@ export function StubsScreen() {
   // Read out once typing has paused, and not at every letter.
   const said = useSettled(isNarrowed && found.isSettled ? countText : '', SAY_AFTER);
   const chips = chipsOf(filters, setFilters);
+
+  const [hasSheet, setHasSheet] = useState(false);
+
+  useEffect(() => {
+    // Fetched ahead, so that losing the network does not matter. A failure is met on opening.
+    loadFilterSheet().then(
+      () => setHasSheet(true),
+      () => {},
+    );
+  }, []);
 
   function choose(chosen: ListLayout) {
     keepLayout(chosen);
@@ -256,13 +270,17 @@ export function StubsScreen() {
         hasFailed={paging?.isFetchNextPageError ?? false}
         onLoad={() => paging?.fetchNextPage({ cancelRefetch: false })}
       />
-      <FilterSheet
-        {...sheet}
-        filters={filters}
-        onChange={setFilters}
-        loaded={found.loaded}
-        count={isWaiting || hasMore || !isNarrowed ? undefined : count}
-      />
+      {(hasSheet || sheet.open) && (
+        <Suspense>
+          <FilterSheet
+            {...sheet}
+            filters={filters}
+            onChange={setFilters}
+            loaded={found.loaded}
+            count={isWaiting || hasMore || !isNarrowed ? undefined : count}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
