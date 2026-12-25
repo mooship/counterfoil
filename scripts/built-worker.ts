@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BuildOutputWorker, readBuildOutput } from '@cloudflare/build-output-utils';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -7,16 +7,30 @@ import { Miniflare, Response, resolveLocalBindings } from 'miniflare';
 import { migrate } from './local-d1.ts';
 import { readMigrations } from './migrations/history.ts';
 
-/** Builds the app and the Worker as a release does. What comes out is what would be deployed. */
-export async function buildForProduction(): Promise<BuildOutputWorker> {
+/** Builds as a release does, with `WEB_ANALYTICS` as given in the build's environment. */
+export function build(webAnalytics: string | undefined, stdio: 'inherit' | 'pipe' = 'inherit') {
   // A separate process without Vitest's variables, or Vite would build for tests.
-  const { VITEST: _, ...environment } = process.env;
+  const { VITEST: _, WEB_ANALYTICS: __, ...environment } = process.env;
   execFileSync('pnpm', ['build'], {
-    env: { ...environment, NODE_ENV: 'production', BUILD_LOG_LEVEL: 'warn' },
-    // Or a warning of the build would be seen by nobody.
-    stdio: 'inherit',
+    env: {
+      ...environment,
+      NODE_ENV: 'production',
+      BUILD_LOG_LEVEL: 'warn',
+      ...(webAnalytics !== undefined && { WEB_ANALYTICS: webAnalytics }),
+    },
+    // Inherited, or a warning of the build would be seen by nobody.
+    stdio,
   });
-  return (await readBuildOutput('.')).workers.default;
+}
+
+/** What comes out is what would be deployed. It is kept, as the next build writes over it. */
+export async function buildForProduction(
+  into: string,
+  webAnalytics: string | undefined,
+): Promise<BuildOutputWorker> {
+  build(webAnalytics);
+  cpSync('.cloudflare/output', join(into, '.cloudflare/output'), { recursive: true });
+  return (await readBuildOutput(into)).workers.default;
 }
 
 /** The built Worker with its own settings and an empty database, in the real Workers runtime. */
