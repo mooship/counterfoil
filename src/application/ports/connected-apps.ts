@@ -35,7 +35,7 @@ export type ConnectedAppStore = {
   /** False if the owner's session has ended. */
   add(app: ConnectedApp, by: SessionUse): Promise<boolean>;
   find(id: string, now: Date): Promise<ConnectedApp | null>;
-  /** Only those that have collected their tokens. */
+  /** Those too that were approved and have not collected their tokens yet. */
   list(now: Date): Promise<ConnectedApp[]>;
   /** Lets an app collect its first tokens. Of any number of tries, one succeeds. */
   connect(id: string, renewal: Renewal): Promise<boolean>;

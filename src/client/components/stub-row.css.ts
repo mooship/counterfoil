@@ -49,6 +49,9 @@ export const words = style({
   flexWrap: 'wrap',
   alignItems: 'baseline',
   columnGap: space.md,
+});
+
+export const columns = style({
   '@container': {
     [media.columns]: {
       display: 'grid',

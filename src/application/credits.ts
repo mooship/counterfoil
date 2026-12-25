@@ -51,6 +51,12 @@ export function combinedSource(sources: readonly ProviderId[]) {
   };
 }
 
+/** Every catalogue that a title may have facts from, with its front page. */
+export const catalogueCredits: readonly Credit[] = PRECEDENCE.map((source) => {
+  const { name, licence, licenceUrl, home } = CATALOGUES[source];
+  return { source, name, licence, licenceUrl, url: home };
+});
+
 /** One for each catalogue that a title has facts from, and none for one typed by hand. */
 export function creditsOf({
   source,

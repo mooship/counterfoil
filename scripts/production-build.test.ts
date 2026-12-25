@@ -5,15 +5,19 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import axe from 'axe-core';
-import { type Browser, chromium, type Page } from 'playwright';
+import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
+import { createUseCases } from '#application/in-memory/use-cases.ts';
+import { sha256 } from '#infrastructure/sha-256.ts';
+import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
 import { scriptsIn, siteProblems } from './deploy/check-site.ts';
 import { fillIn, type WorkerConfig } from './deploy/output.ts';
 import { environment, secrets } from './deploy/rehearsal.ts';
 import type { Settings } from './deploy/settings.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
+import { createD1Storage } from './storage/storage-under-test.ts';
 
 const vars = {
   INSTANCE_NAME: 'Stubs',
@@ -28,6 +32,38 @@ const vars = {
  * and can be used. What other screens fetch afterwards, when it is idle, does not count.
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
+
+/**
+ * Follows the scripts and sheets that are in flight, which is where all that the app fetches
+ * for a screen is seen. Playwright's own `networkidle` never comes here, as the check of the
+ * session leaves its answer's body unread.
+ */
+function watchFetches(page: Page) {
+  const inFlight = new Set<Request>();
+  page.on('request', (request) => {
+    if (['script', 'stylesheet'].includes(request.resourceType())) inFlight.add(request);
+  });
+  page.on('requestfinished', (request) => inFlight.delete(request));
+  page.on('requestfailed', (request) => inFlight.delete(request));
+  /** Done once nothing is in flight, and the page has had turns in which to ask for more. */
+  return async () => {
+    do {
+      await expect.poll(() => inFlight.size).toBe(0);
+      // A message, as the faked clock holds back timers and idle callbacks but not these.
+      for (let turn = 0; turn < 2; turn += 1) {
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const { port1, port2 } = new MessageChannel();
+              port1.addEventListener('message', resolve, { once: true });
+              port1.start();
+              port2.postMessage(null);
+            }),
+        );
+      }
+    } while (inFlight.size > 0);
+  };
+}
 
 let worker: BuildOutputWorker;
 let files: Map<string, string>;
@@ -97,10 +133,15 @@ test('leaves the design gallery out', () => {
 });
 
 test('drawing the library does not bring the schema library with it', () => {
-  const chunk = [...files].find(([name]) => /^assets\/stubs-.*\.js$/.test(name))?.[1] ?? '';
+  // The screen, the tickets that it shares with Up next, and the colour that each is given.
+  const chunks = ['stubs', 'stub-list', 'stub-colour'].map((chunk) => {
+    const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
+    return [...files].find(([file]) => name.test(file))?.[1] ?? '';
+  });
 
-  expect(chunk).toContain('torn');
-  expect(chunk).not.toContain('ZodLiteral');
+  expect(chunks).not.toContain('');
+  expect(chunks.join('')).toContain('torn');
+  expect(chunks.join('')).not.toContain('ZodLiteral');
 });
 
 test('preloads the Latin font and no other', () => {
@@ -458,9 +499,10 @@ describe('the checks after a release, on the app with the settings that a releas
   });
 
   test('see a database that does not work, and tell a stranger nothing about it', async () => {
-    await live.database.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
+    const database = await live.database();
+    await database.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
     expect(await look(live)).toEqual(['/api/passkeys answers 500 and not 401']);
-    await live.database.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
+    await database.prepare('ALTER TABLE elsewhere RENAME TO sessions').run();
     expect(await look(live)).toEqual([]);
   });
 });
@@ -535,8 +577,13 @@ describe('in a browser', () => {
     await library.waitFor();
     const before = addresses.length;
 
+    // So that time can be made to pass, without waiting for it.
+    await page.clock.install();
+    const fetched = watchFetches(page);
     await page.reload();
     await library.waitFor();
+    await page.clock.fastForward(60_000);
+    await fetched();
 
     const scripts = [...new Set(addresses.slice(before))]
       .map((address) => new URL(address).pathname.slice(1))
@@ -546,6 +593,10 @@ describe('in a browser', () => {
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
+    // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
+    expect(
+      scripts.filter((path) => /^assets\/(up-next|add|settings)-[\w-]{8}\.js$/.test(path)),
+    ).toEqual([]);
   }, 30_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
@@ -650,7 +701,7 @@ describe('in a browser', () => {
     await page.getByText('Setup is closed, or the token is not right.').waitFor();
   });
 
-  test('the owner lets an app in from the page, and the app then reaches the library', async () => {
+  test('the owner lets an app in, undoes what it did in Activity, and disconnects it', async () => {
     const appServer = await serve(worker, vars);
     onTestFinished(() => appServer.close());
     const callback = 'http://127.0.0.1:3118/callback';
@@ -721,6 +772,43 @@ describe('in a browser', () => {
       }),
     });
     expect(await reached.text()).toContain('Nothing in the library fits.');
+
+    // The app writes, and the owner undoes that and then ends the connection.
+    const DB = await appServer.database();
+    const connected = await DB.prepare('SELECT id, client_name AS name FROM connected_apps').first<{
+      id: string;
+      name: string;
+    }>();
+    const { add } = createUseCases({
+      ...createD1Storage(DB),
+      newId: createUuidV7({
+        now: Date.now,
+        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      }),
+      now: () => new Date(),
+      hash: sha256,
+      configuredTimeZone: 'UTC',
+    });
+    await add(
+      { kind: 'film', name: 'Invented Lantern', year: 1998, isDifferent: true },
+      { actor: 'assistant', clientId: connected?.id ?? '', clientName: connected?.name ?? '' },
+    );
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/activity`);
+    await page.getByText(/^The app .*Example assistant/).waitFor();
+    await page.getByRole('button', { name: /^Undo this change to .*Invented Lantern/ }).click();
+    await page.getByText('Undone', { exact: true }).waitFor();
+    expect(await DB.prepare('SELECT count(*) AS left FROM titles').first('left')).toBe(0);
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/apps`);
+    await page.getByRole('button', { name: /^Disconnect .*Example assistant/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+    await page.getByText(/is disconnected\.$/).waitFor();
+    const refused = await appServer.fetch('/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(refused.status).toBe(401);
+
     // Nothing listens at the app's address here.
     expect(problems.filter((problem) => !problem.includes('Failed to load'))).toEqual([]);
     expect(JSON.stringify(appServer.getLogs())).not.toMatch(

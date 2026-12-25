@@ -5,11 +5,12 @@ import type { NewId } from '#application/ports/new-id.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import type { LinkedSeries, RefreshStep, Seasons } from '#application/ports/seasons.ts';
 import { seasonSchema } from '#domain/season.ts';
+import { stubColourSchema } from '#domain/stub-colour.ts';
 import { titleSchema } from '#domain/title.ts';
 import { titleColumns } from './columns.ts';
 import { saveJob } from './job-store.ts';
 import { withSafeErrors } from './safe-errors.ts';
-import { seasons, titles } from './schema.ts';
+import { seasons, stubs, titles } from './schema.ts';
 
 const dayOf = (milliseconds: SQL) => sql`date(${milliseconds} / 1000, 'unixepoch')`;
 
@@ -155,6 +156,7 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
       const rows = await db
         .select({
           title: titleColumns,
+          colour: stubs.colour,
           season: {
             id: seasons.id,
             number: seasons.number,
@@ -167,15 +169,20 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
         .from(newest)
         .crossJoin(seasons)
         .crossJoin(titles)
-        .where(sql`${eq(seasons.id, sql`newest.season_id`)} and ${eq(titles.id, seasons.titleId)}`)
+        .crossJoin(stubs)
+        .where(
+          sql`${eq(seasons.id, sql`newest.season_id`)} and ${eq(titles.id, seasons.titleId)}
+            and ${eq(stubs.titleId, titles.id)}`,
+        )
         .orderBy(sql`newest.new_from desc, newest.season_id desc`);
       const { items, next } = toPage(rows, size, ({ season, newFrom: sortedBy }) => ({
         sortedBy,
         id: season.id,
       }));
       return {
-        items: items.map(({ title, season }) => ({
+        items: items.map(({ title, colour, season }) => ({
           title: titleSchema.parse(title),
+          colour: stubColourSchema.nullable().parse(colour),
           season: seasonSchema.parse(season),
         })),
         next,

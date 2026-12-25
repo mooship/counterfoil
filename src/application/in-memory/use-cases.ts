@@ -67,7 +67,7 @@ export function createTestLibrary() {
     newId,
     now: () => new Date(time),
     hash: async (text) => `hash of ${text}`,
-    timeZone: 'UTC',
+    configuredTimeZone: 'UTC',
   };
   const useCases = createUseCases(ports);
   return {

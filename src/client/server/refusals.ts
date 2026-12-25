@@ -2,7 +2,7 @@ import type { ApiError } from '#api/client-type.ts';
 import { m } from '../paraglide/messages.js';
 
 /** The server's refusals in the words of this app, which can be translated. */
-const refusals: Record<ApiError['code'] | 'not_all_saved', () => string> = {
+const refusals = {
   invalid_input: m.refused_invalid_input,
   wrong_origin: m.refused_wrong_origin,
   not_signed_in: m.refused_not_signed_in,
@@ -20,7 +20,14 @@ const refusals: Record<ApiError['code'] | 'not_all_saved', () => string> = {
   too_large: m.refused_too_large,
   misconfigured: m.refused_misconfigured,
   internal: m.refused_internal,
-};
+  // Why one write was refused. The others are said by the screens that can meet them.
+  conflict: m.refused_conflict,
+  change_not_found: m.refused_change_not_found,
+  already_undone: m.refused_already_undone,
+  newer_change: m.refused_newer_change,
+  rule_not_found: m.refused_rule_not_found,
+  too_many_rules: m.refused_too_many_rules,
+} satisfies Record<ApiError['code'] | 'not_all_saved', () => string> & Record<string, () => string>;
 
 /** By the code where this app knows it, and as the server said it where it does not. */
 export function messageFor({ code, message }: { code?: string; message: string }): string {

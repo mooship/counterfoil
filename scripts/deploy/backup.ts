@@ -17,6 +17,7 @@ export const backedUp = [
   'stub_tags',
   'suggestions',
   'taste_rules',
+  'preferences',
   'changes',
 ] as const;
 

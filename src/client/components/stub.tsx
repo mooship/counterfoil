@@ -8,8 +8,8 @@ type StubProps = {
   name: string;
   /** Kind and year, already translated: "Series, 2023". */
   details: string;
-  /** Always in words, because the colour means nothing. */
-  status: string;
+  /** Always in words, because the colour means nothing. Left off where the list says it. */
+  status?: string;
   /** `value` and `outOf` are drawn, and `label` is read aloud in their place. */
   rating?: { value: number | string; outOf: string; label: string } | undefined;
   colour: StubColour;
@@ -58,7 +58,7 @@ export function Stub({
         </Heading>
         <p className={styles.details}>{details}</p>
         <div className={styles.foot}>
-          <p>{status}</p>
+          {status !== undefined && <p>{status}</p>}
           {rating && (
             <p>
               <span className={styles.rating} aria-hidden="true">

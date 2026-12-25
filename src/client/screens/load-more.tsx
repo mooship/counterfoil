@@ -12,11 +12,16 @@ export function LoadMore({
   isLoading,
   hasFailed,
   onLoad,
+  more = m.load_more(),
+  done = m.load_done(),
 }: {
   hasMore: boolean;
   isLoading: boolean;
   hasFailed: boolean;
   onLoad: () => void;
+  /** What the button says, where there is more than one list on a screen. */
+  more?: string;
+  done?: string;
 }) {
   const place = useRef<HTMLDivElement>(null);
   // Stays while it has focus, which would otherwise fall to the top of the page.
@@ -49,7 +54,7 @@ export function LoadMore({
         onFocus={() => setHeld(true)}
         onBlur={() => setHeld(false)}
       >
-        {hasMore ? m.load_more() : m.load_done()}
+        {hasMore ? more : done}
       </Button>
     </div>
   );
