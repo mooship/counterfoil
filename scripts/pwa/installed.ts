@@ -14,6 +14,7 @@ import { sha256 } from '#infrastructure/sha-256.ts';
 import { addVirtualAuthenticator } from '../sign-in/browser.ts';
 import { createD1Storage } from '../storage/storage-under-test.ts';
 import { nextBuild, serveOnThisComputer } from './behind.ts';
+import { testOffline } from './offline.ts';
 
 /** As coming back to the app tells it. */
 const comeBack = "document.dispatchEvent(new Event('visibilitychange'))";
@@ -246,19 +247,7 @@ export function testTheInstalledApp(
       expect(await cached()).toEqual(before);
     }, 30_000);
 
-    test.for(['/', '/settings'])(
-      '%s opens without a connection, and says that the server cannot be reached',
-      async (path) => {
-        await page.context().setOffline(true);
-
-        const response = await open(path);
-
-        expect(response?.fromServiceWorker()).toBe(true);
-        await page.getByRole('button', { name: 'Try again' }).waitFor();
-        expect(await heading('The server cannot be reached').count()).toBe(1);
-        await page.context().setOffline(false);
-      },
-    );
+    testOffline(() => ({ page, server }), cached);
 
     // Last of those that need the worker.
     test('the worker that ADR 6 gives for switching off removes itself and what it kept', async () => {

@@ -52,6 +52,7 @@ export async function serveOnThisComputer(
 ) {
   let server: BuiltServer | undefined;
   let deployed: string | undefined;
+  let lost = { path: '', isLosing: false, keys: [] as unknown[] };
 
   const front = createServer(async (request, reply) => {
     const path = request.url ?? '/';
@@ -81,6 +82,10 @@ export async function serveOnThisComputer(
       redirect: 'manual',
     });
     if (!response) return reply.writeHead(503).end();
+    if (path === lost.path && request.method !== 'GET') {
+      lost.keys.push(request.headers['idempotency-key']);
+      if (lost.isLosing) return request.socket.destroy();
+    }
     const answer = [...response.headers].filter(
       ([name]) =>
         !['content-encoding', 'content-length', 'transfer-encoding', 'set-cookie'].includes(name),
@@ -103,6 +108,14 @@ export async function serveOnThisComputer(
     deployNext(next = nextBuild(deployed ?? worker.assetsDir ?? '')) {
       if (deployed) rmSync(deployed, { recursive: true });
       deployed = next;
+    },
+    /**
+     * What is sent to `path` is still done, but its answer never arrives, until `isLosing` is
+     * false. One would not be enough, as a browser may itself send a request again.
+     */
+    loseAnswers(path: string) {
+      lost = { path, isLosing: true, keys: [] };
+      return lost;
     },
     async close() {
       front.closeAllConnections();

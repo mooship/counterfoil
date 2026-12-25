@@ -752,9 +752,15 @@ describe('in a browser', () => {
     });
     await page.getByRole('button', { name: 'Log a viewing' }).click();
     await form.getByText('Don’t remember').click();
-    await form.getByRole('button', { name: 'Log viewing' }).click();
-    await form.getByText('The server could not be reached.', { exact: false }).waitFor();
     await save();
+    const waiting = page.getByText('1 change is waiting to be sent.');
+    await waiting.waitFor();
+    // On return to the app it is asked about again, and is not logged twice.
+    await page.evaluate("dispatchEvent(new Event('focus'))");
+    await waiting.waitFor({ state: 'hidden' });
+    await said
+      .getByText('A viewing of The Paper Lighthouse is waiting', { exact: false })
+      .waitFor();
     await viewings.nth(1).waitFor();
     expect(await viewings.count()).toBe(2);
   }, 30_000);
