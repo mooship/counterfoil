@@ -15,6 +15,8 @@ type SignInPageProps = {
   onSignedIn: () => void;
   /** Offered where what the owner was using is still held, unseen, behind this page. */
   onClear?: (() => Promise<void>) | undefined;
+  /** How many changes would be lost with it. */
+  unsent?: number;
 };
 
 const focus = (heading: HTMLElement | null) => heading?.focus();
@@ -24,9 +26,11 @@ export function SignInPage({
   takesFocus = false,
   onSignedIn,
   onClear,
+  unsent = 0,
 }: SignInPageProps) {
   const { failure, isPending, attempt } = useAttempt();
   const [isUnfinished, setIsUnfinished] = useState(false);
+  const [isWarned, setIsWarned] = useState(false);
   const prompt = hasEnded ? m.sign_in_again() : m.sign_in_prompt();
 
   // The page it stands in place of left its own name on the window.
@@ -55,15 +59,19 @@ export function SignInPage({
               <Button
                 kind="quiet"
                 onClick={(event) => {
+                  if (unsent > 0 && !isWarned) return setIsWarned(true);
                   focusPageHeading(event.currentTarget);
                   onClear().catch(() => setIsUnfinished(true));
                 }}
               >
-                {m.clear_device()}
+                {isWarned ? m.clear_device_anyway() : m.clear_device()}
               </Button>
             )}
             <p role="alert" className={styles.failure}>
-              {failure?.message ?? (isUnfinished && m.clear_unfinished())}
+              {failure?.message ??
+                (isUnfinished
+                  ? m.clear_unfinished()
+                  : isWarned && m.unsent_warning({ count: unsent }))}
             </p>
             {/* Not once a session has ended: leaving would lose what is typed behind this page. */}
             {!hasEnded && (

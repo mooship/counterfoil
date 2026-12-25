@@ -5,6 +5,7 @@ import { Detail, Row, Rows } from '../../components/rows.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { formatDateTime, formatDay, formatWhen } from '../../i18n/locale.ts';
+import { useQueue } from '../../offline/queue.ts';
 import { m } from '../../paraglide/messages.js';
 import { passkeysQuery, sessionsQuery } from '../../server/settings.ts';
 import { endSession, removePasskey } from '../../sign-in/owner-requests.ts';
@@ -154,6 +155,7 @@ function PasskeyRow({
               <strong>{m.passkey_remove_here()}</strong>
             </p>
           )}
+          {isHere && <Unsent />}
         </ConfirmSheet>
       )}
     </Row>
@@ -209,7 +211,20 @@ function SessionRow({
         onConfirm={onEnd}
       >
         <p>{m.session_end_what()}</p>
+        {isCurrent && <Unsent />}
       </ConfirmSheet>
     </Row>
+  );
+}
+
+/** What signing out here would lose. */
+function Unsent() {
+  const count = useQueue().length;
+  return (
+    count > 0 && (
+      <p>
+        <strong>{m.unsent_warning({ count })}</strong>
+      </p>
+    )
   );
 }

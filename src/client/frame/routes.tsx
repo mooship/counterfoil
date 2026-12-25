@@ -11,7 +11,7 @@ import type { ComponentType } from 'react';
 import { m } from '../paraglide/messages.js';
 import { SessionGate } from './session-gate.tsx';
 import { settingsPages } from './settings-pages.ts';
-import { tabs as appTabs, type Tab } from './tabs.ts';
+import { tabs as appTabs, screenOf, type Tab } from './tabs.ts';
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -52,6 +52,12 @@ const appPages: readonly Page[] = [
     beside: '/',
     ownHeading: true,
     Screen: lazyRouteComponent(() => import('../screens/title.tsx'), 'TitleScreen'),
+  },
+  {
+    path: 'waiting',
+    name: m.waiting_title,
+    under: '/',
+    ...screenOf(async () => (await import('../screens/waiting.tsx')).WaitingScreen),
   },
   ...settingsPages,
 ];

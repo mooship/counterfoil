@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { BlankStub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
+import { WaitingNotice } from '../offline/waiting-notice.tsx';
 import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
@@ -96,7 +97,8 @@ export function Frame({
                   onPointerEnter={each.prepare}
                   onFocus={each.prepare}
                   onClick={(event) => {
-                    if (each !== tab || !each.again) return;
+                    // By the address, as what is drawn can be a moment behind a quick press.
+                    if (router.latestLocation.pathname !== each.path || !each.again) return;
                     // Or the link would go to where it is, and close what this opens.
                     event.preventDefault();
                     each.again();
@@ -113,6 +115,7 @@ export function Frame({
       </div>
       <main className={beside ? styles.split : styles.main}>
         <OfflineNotice />
+        <WaitingNotice />
         {beside && (
           <a
             className={styles.skip}

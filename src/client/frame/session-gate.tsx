@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, useEffect, useRef, useState } from 'react';
+import { useQueue } from '../offline/queue.ts';
+import { useOffline } from '../offline/start.ts';
 import { m } from '../paraglide/messages.js';
 import { leaveSession, resetFailed, sessionQuery } from '../server/queries.ts';
 import { fetchWithSession, onSessionEnded } from '../server/session.ts';
@@ -28,6 +30,8 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
   const [hasBeenIn, setHasBeenIn] = useState(session === 'in');
   if (session === 'in' && !hasBeenIn) setHasBeenIn(true);
   useSessionWatch();
+  useOffline(session);
+  const unsent = useQueue().length;
   // Whoever is signed in does not wait for it.
   const signInPage = useFetched(session === 'out' || session === 'ended', loadSignInPage);
 
@@ -40,7 +44,7 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
 
   async function clear() {
     // First what can be seen, which needs no server.
-    leaveSession(client);
+    await leaveSession(client);
     announceSignOut();
     // Another tab may have signed in again since, with the same cookie.
     await signOut();
@@ -74,6 +78,7 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
             takesFocus={hasBeenIn}
             onSignedIn={enter}
             onClear={session === 'ended' ? clear : undefined}
+            unsent={unsent}
           />
         ) : signInPage.hasFailed ? (
           // In its place, so that what is kept behind it stays.
@@ -109,7 +114,7 @@ function useSessionWatch() {
     const stopRefusals = onSessionEnded(() =>
       client.setQueryData(sessionQuery.queryKey, (now) => (now === 'in' ? 'ended' : now)),
     );
-    const stopOthers = onSignedOutElsewhere(() => leaveSession(client));
+    const stopOthers = onSignedOutElsewhere(() => void leaveSession(client));
     return () => {
       removeEventListener('focus', check);
       removeEventListener('pageshow', shown);

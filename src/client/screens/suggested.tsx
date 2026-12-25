@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { MAX_REASON_LENGTH } from '#domain/bounds.ts';
@@ -9,12 +10,13 @@ import { StubRow } from '../components/stub-row.tsx';
 import { TextField } from '../components/text-field.tsx';
 import { useSaved } from '../frame/page-context.ts';
 import { useSheet } from '../frame/use-sheet.ts';
+import { changeOf } from '../offline/change.ts';
+import { useQueue } from '../offline/queue.ts';
+import { stubIn, submit } from '../offline/send.ts';
 import { m } from '../paraglide/messages.js';
-import { api } from '../server/api.ts';
 import { itemsOf } from '../server/queries.ts';
 import { messageFor } from '../server/refusals.ts';
 import type { Suggested as Item } from '../server/up-next-queries.ts';
-import { useWrite } from '../server/write.ts';
 import { useTitleLink } from './listed-ticket.tsx';
 import { detailsOf } from './stub-face.ts';
 import * as styles from './up-next.css.ts';
@@ -71,7 +73,11 @@ export function Suggested({ list }: { list: List<Item> }) {
   const names = useId();
   const nameOf = ({ suggestion }: Item) => `${names}${suggestion.id}`;
   const form = useRef<HTMLFormElement>(null);
-  const write = useWrite();
+  const client = useQueryClient();
+  /** Answered, though the server has not been told yet. */
+  const waiting = useQueue().flatMap((each) =>
+    each.kind === 'answer' ? each.body.suggestions.map(({ suggestionId }) => suggestionId) : [],
+  );
   const say = useSaved();
   /** Being sent, or saved when the list was as old as this. */
   const [gone, setGone] = useState<ReadonlyMap<string, 'sending' | number>>(new Map());
@@ -85,7 +91,7 @@ export function Suggested({ list }: { list: List<Item> }) {
 
   const isHidden = ({ suggestion }: Item) => {
     const at = gone.get(suggestion.id);
-    return at === 'sending' || at === list.dataUpdatedAt;
+    return at === 'sending' || at === list.dataUpdatedAt || waiting.includes(suggestion.id);
   };
   const isEmpty = !list.hasNextPage && items.every(isHidden);
   /** Of one that has since left the list, and so has no card to say it on. */
@@ -104,26 +110,31 @@ export function Suggested({ list }: { list: List<Item> }) {
     const seen = list.dataUpdatedAt;
     setGone((map) => withEntry(map, id, 'sending'));
     setFailures((map) => withEntry(map, id));
-    const json = { suggestions: [{ suggestionId: id, ...given }] };
-    const result = await write(json, (header) => api.suggestions.$patch({ json, header }));
-    if (!result.ok) {
+    const { name, kind, year, endYear } = title;
+    const about = { titleId: title.id, name, kind, year, endYear };
+    const change = changeOf('answer', about, { suggestions: [{ suggestionId: id, ...given }] });
+    const result = await submit(client, [change]);
+    if (result.state === 'refused') {
       setGone((map) => withEntry(map, id));
-      setFailures((map) => withEntry(map, id, wordsFor(result.error, title.name)));
+      setFailures((map) => withEntry(map, id, wordsFor(result.error, name)));
+      return;
+    }
+    if (result.state === 'waiting') {
+      // Hidden for as long as it waits, by the queue.
+      setGone((map) => withEntry(map, id));
+      say({ message: m.waiting_answered({ name }), writeIds: [change.id], about });
       return;
     }
     setGone((map) => withEntry(map, id, seen));
-    const [reply] = result.value.items;
-    const isKept = reply?.records.some(
-      (each) => each.entity === 'stub' && each.record.status !== 'want',
-    );
-    const { name } = title;
+    const [reply] = result.replies;
+    const isKept = reply && (stubIn(reply)?.status ?? 'want') !== 'want';
     const message =
       given.outcome === 'dismissed'
         ? m.suggestion_dismissed({ name })
         : isKept
           ? m.suggestion_kept({ name })
           : m.suggestion_added({ name });
-    say({ message, writeIds: reply?.writeId ? [reply.writeId] : [] });
+    say({ message, writeIds: reply?.writeId ? [reply.writeId] : [], about });
   }
 
   function add(item: Item, button: Element) {

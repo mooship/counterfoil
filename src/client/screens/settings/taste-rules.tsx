@@ -9,10 +9,10 @@ import { api } from '../../server/api.ts';
 import {
   activeRulesQuery,
   inactiveRulesQuery,
-  refusalOf,
   type TasteRule,
   useWrite,
 } from '../../server/settings.ts';
+import { refusalOf } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { EmptyState, StaleNotice } from '../../states/states.tsx';
 import { ActionLabel } from './action-label.tsx';

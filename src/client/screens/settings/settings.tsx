@@ -5,11 +5,14 @@ import { Button } from '../../components/button.tsx';
 import { RowLinkWords, Rows, rowLink } from '../../components/rows.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { useFetched } from '../../frame/use-fetched.ts';
+import { useSheet } from '../../frame/use-sheet.ts';
+import { useQueue } from '../../offline/queue.ts';
 import { m } from '../../paraglide/messages.js';
 import { signOut } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Waiting } from '../../states/states.tsx';
 import { chooseTheme, readTheme, type ThemeChoice, themeChoices } from '../../theme/theme.ts';
+import { ConfirmSheet } from './confirm-sheet.tsx';
 import { leaveHere } from './leave.ts';
 import { loadTimeZone } from './load-time-zone.ts';
 import * as styles from './settings.css.ts';
@@ -31,6 +34,8 @@ export function SettingsScreen() {
   const [theme, setTheme] = useState(readTheme);
   const client = useQueryClient();
   const { failure, isPending, attempt } = useAttempt();
+  const unsent = useQueue().length;
+  const warning = useSheet('unsent');
 
   // Fetched when this page is first shown, and the other pages of Settings with it. The steps
   // to install, under the time zone, come along to keep them out of the first load.
@@ -42,11 +47,9 @@ export function SettingsScreen() {
     setTheme(choice);
   }
 
-  function leave() {
-    attempt(async () => {
-      await signOut();
-      leaveHere(client);
-    });
+  async function leave() {
+    await signOut();
+    await leaveHere(client);
   }
 
   return (
@@ -106,7 +109,11 @@ export function SettingsScreen() {
         <h2 className={styles.heading}>{m.account_heading()}</h2>
         <p>{m.account_description()}</p>
         <div className={styles.actions}>
-          <Button kind="quiet" pending={isPending} onClick={leave}>
+          <Button
+            kind="quiet"
+            pending={isPending}
+            onClick={() => (unsent > 0 ? warning.onOpenChange(true) : attempt(leave))}
+          >
             {m.sign_out()}
           </Button>
         </div>
@@ -116,6 +123,15 @@ export function SettingsScreen() {
         <p role="alert" className={styles.failure}>
           {failure?.message}
         </p>
+        <ConfirmSheet
+          name="unsent"
+          title={m.unsent_title()}
+          action={m.unsent_sign_out()}
+          pending={m.signing_out()}
+          onConfirm={leave}
+        >
+          <p>{m.unsent_warning({ count: unsent })}</p>
+        </ConfirmSheet>
       </section>
     </div>
   );

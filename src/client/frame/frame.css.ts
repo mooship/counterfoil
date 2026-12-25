@@ -133,13 +133,28 @@ export const split = style([
   {
     display: 'grid',
     gridTemplateColumns: `minmax(${size.column}, 1fr) minmax(0, ${size.sheet})`,
-    gridTemplateRows: 'auto 1fr',
+    gridTemplateRows: 'auto auto 1fr',
     alignItems: 'start',
     columnGap: space.xl,
+    rowGap: 0,
     maxWidth: `calc(${size.content} + ${size.sheet})`,
     paddingBottom: 0,
   },
 ]);
+
+/** What is said above every page about the changes that are still to be sent. */
+export const notice = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: `0 ${space.md}`,
+  padding: `${space.xxs} ${space.sm}`,
+  borderRadius: radius.control,
+  border: `${size.border} solid ${color.line}`,
+  backgroundColor: color.surface,
+  fontSize: text.sm,
+});
 
 const stacked = {
   display: 'grid',
@@ -150,13 +165,16 @@ const stacked = {
 
 export const page = style(stacked);
 
-globalStyle(`${split} > [role="status"]`, { gridColumn: '1 / -1' });
-globalStyle(`${split} > ${page}`, { gridRow: 2, gridColumn: 1, paddingBottom: space.xl });
+globalStyle(`${split} > [role="status"], ${split} > ${notice}`, { gridColumn: '1 / -1' });
+globalStyle(`${split} > [role="status"]:not(:empty), ${split} > ${notice}`, {
+  marginBottom: space.md,
+});
+globalStyle(`${split} > ${page}`, { gridRow: 3, gridColumn: 1, paddingBottom: space.xl });
 
 /** Stays while the list scrolls, and scrolls by itself. */
 export const aside = style({
   ...stacked,
-  gridRow: 2,
+  gridRow: 3,
   gridColumn: 2,
   position: 'sticky',
   top: 0,

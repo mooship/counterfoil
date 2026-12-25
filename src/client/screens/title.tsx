@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { type MouseEvent, useEffect, useState, ViewTransition } from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
@@ -7,8 +7,9 @@ import { BlankStub, Stub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as frame from '../frame/frame.css.ts';
 import { usePageFrame } from '../frame/page-context.ts';
+import { useEntry, useIsPending } from '../offline/pending.ts';
 import { m } from '../paraglide/messages.js';
-import { type ListedStub, LoadFailure, stubsQuery, titleQuery } from '../server/queries.ts';
+import { type ListedStub, LoadFailure, stubsQuery } from '../server/queries.ts';
 import { Problem, StaleNotice, Waiting } from '../states/states.tsx';
 import { useLogForm } from './log/use-log-form.tsx';
 import { detailsOf, ratingOf, statuses } from './stub-face.ts';
@@ -21,13 +22,16 @@ type TitleScreenProps = { params: Readonly<Record<string, string>> };
 
 /** Everything about one title, under its ticket. */
 export function TitleScreen({ params }: TitleScreenProps) {
-  const id = params['id'] ?? '';
+  const asked = params['id'] ?? '';
   const { headingProps, isBeside } = usePageFrame();
-  const { data, error, isRefetchError, refetch } = useQuery(titleQuery(id));
+  // The ID of the change that adds it, for one that was opened before it was in the library.
+  const { titleId: id, data, isNew, error, isRefetchError, refetch } = useEntry(asked);
+  const isPending = useIsPending(id);
   // What the list already knows is printed at once, so that the stub can be carried over.
   const sketch = useListed(id);
   const title = data?.title ?? sketch?.title;
   const stub = data ? data.stub : sketch?.stub;
+  const status = stub ? statuses[stub.status]() : m.status_none();
   const isMissing = error instanceof LoadFailure && NOT_FOUND.has(error.code ?? '');
   const name = isMissing ? m.title_missing_heading() : (title?.name ?? m.title_page());
   const log = useLogForm('log');
@@ -53,7 +57,7 @@ export function TitleScreen({ params }: TitleScreenProps) {
             <Stub
               name={title.name}
               details={detailsOf(title)}
-              status={stub ? statuses[stub.status]() : m.status_none()}
+              status={isPending ? m.status_unsent({ status }) : status}
               rating={stub?.rating ? ratingOf(stub.rating) : undefined}
               colour={stub?.colour ?? stubColourFor(id)}
               torn={isTorn}
@@ -91,7 +95,7 @@ export function TitleScreen({ params }: TitleScreenProps) {
           <Seasons entry={data} />
           <Suggestions entry={data} />
           <About entry={data} />
-          <Sources entry={data} />
+          {!isNew && <Sources entry={data} />}
         </>
       ) : error ? (
         <Problem message={error.message} action={m.try_again()} onAction={() => refetch()} />

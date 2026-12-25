@@ -1,8 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Button } from '../components/button.tsx';
+import { undo as takeBack } from '../offline/send.ts';
+import { refusalOf } from '../offline/words.ts';
 import { m } from '../paraglide/messages.js';
-import { api } from '../server/api.ts';
-import { refusalOf, useWrite } from '../server/write.ts';
 import { useAttempt } from '../sign-in/use-attempt.ts';
 import { keepClearOfStrip } from './keep-clear.ts';
 import { type Saved, SHOWN_FOR } from './page-context.ts';
@@ -37,7 +38,7 @@ function useHeld() {
 
 /** What can be done about what was saved: take it back, or put the message away. */
 export function SavedActions({
-  saved: { message, writeIds, onUndone },
+  saved: { message, writeIds, about, onUndone },
   onSaid,
   onClose,
 }: {
@@ -48,7 +49,7 @@ export function SavedActions({
 }) {
   // What is still to be undone, so that a second try does not repeat what was done.
   const [left, setLeft] = useState(writeIds);
-  const write = useWrite();
+  const client = useQueryClient();
   const { failure, isPending, attempt } = useAttempt();
   const close = useRef<HTMLDivElement>(null);
   const { isHeld, ref } = useHeld();
@@ -67,13 +68,14 @@ export function SavedActions({
     attempt(async () => {
       onSaid(m.undoing());
       let rest = left;
+      let isWaiting = false;
       for (const writeId of left) {
-        const json = { writeId };
-        const answer = await write(json, (header) => api.changes.undo.$post({ json, header }));
-        if (!answer.ok) {
+        const answer = await takeBack(client, writeId, about);
+        if (answer.state === 'refused') {
           onSaid(message);
           throw refusalOf(answer.error);
         }
+        if (answer.state === 'waiting') isWaiting = true;
         rest = rest.slice(1);
         setLeft(rest);
       }
@@ -81,7 +83,7 @@ export function SavedActions({
       if (close.current?.parentElement?.contains(document.activeElement)) {
         close.current.querySelector('button')?.focus();
       }
-      onSaid(m.undone());
+      onSaid(isWaiting ? m.undo_waiting() : m.undone());
       onUndone?.();
     });
   }

@@ -5,6 +5,8 @@ import { Stub } from '../components/stub.tsx';
 import { StubRow } from '../components/stub-row.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { ListTabContext, ShownPathContext } from '../frame/page-context.ts';
+import { useIsPending } from '../offline/pending.ts';
+import { m } from '../paraglide/messages.js';
 import type { ListedStub } from '../server/queries.ts';
 import type { ListLayout } from './list-layout.ts';
 import * as styles from './listed-ticket.css.ts';
@@ -50,10 +52,15 @@ export function ListedTicket({
   // of the list would start a view transition, which holds up typing and moves focus back.
   const [isCarried, setIsCarried] = useState(isOpen);
   if (isOpen && !isCarried) setIsCarried(true);
+  const status = statuses[stub.status]();
+  const isPending = useIsPending(title.id);
   const printed = {
     name: title.name,
     details: detailsOf(title),
-    ...(!hidesStatus && { status: statuses[stub.status]() }),
+    // What waits is marked also where all have one status, which the list then leaves out.
+    ...((!hidesStatus || isPending) && {
+      status: isPending ? m.status_unsent({ status }) : status,
+    }),
     rating: stub.rating === null ? undefined : ratingOf(stub.rating),
     colour: stub.colour ?? stubColourFor(title.id),
     headingLevel,

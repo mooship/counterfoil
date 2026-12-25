@@ -3,8 +3,10 @@ import { stubColourFor } from '#domain/stub-colour.ts';
 import { Button } from '../components/button.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { formatDate, formatNumber, languageTag } from '../i18n/locale.ts';
+import type { ShownEntry } from '../offline/pending.ts';
 import { m } from '../paraglide/messages.js';
 import type { TitleEntry } from '../server/queries.ts';
+import { LinkTitle } from './link-title.tsx';
 import { premiereOf } from './premiere.ts';
 import { ratingOf } from './stub-face.ts';
 import * as styles from './title.css.ts';
@@ -100,7 +102,10 @@ function Poster({ id, name }: { id: string; name: string }) {
 export function Viewings({
   entry: { title, viewings },
   onEdit,
-}: SectionProps & { onEdit: (viewingId: string) => void }) {
+}: {
+  entry: ShownEntry;
+  onEdit: (viewingId: string) => void;
+}) {
   return (
     <Section heading={m.viewings_heading()}>
       {viewings.length === 0 ? (
@@ -133,6 +138,7 @@ export function Viewings({
                     {!viewing.completed && <span>{m.viewing_unfinished()}</span>}
                   </p>
                 )}
+                {viewing.isWaiting && <p className={styles.muted}>{m.viewing_unsent()}</p>}
               </div>
               {viewing.rating !== null && <Score rating={viewing.rating} />}
               <div className={styles.correct}>
@@ -247,11 +253,14 @@ export function About({ entry: { title } }: SectionProps) {
 const licenceName = (licence: string) => licence.replace(/-(?=\d)/, ' ').replace('CC-', 'CC ');
 
 /** Who the facts came from, as each asks to be credited (docs/data-sources.md). */
-export function Sources({ entry: { credits } }: SectionProps) {
+export function Sources({ entry: { title, credits } }: SectionProps) {
   return (
     <Section heading={m.sources_heading()}>
       {credits.length === 0 ? (
-        <p className={styles.muted}>{m.sources_manual()}</p>
+        <>
+          <p className={styles.muted}>{m.sources_manual()}</p>
+          <LinkTitle title={title} />
+        </>
       ) : (
         <ul className={styles.sources}>
           {credits.map((credit) => (
