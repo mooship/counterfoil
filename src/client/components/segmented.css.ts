@@ -44,6 +44,8 @@ export const option = style({
       outline: `${size.focus} solid ${color.accent}`,
       outlineOffset: `calc(-2 * ${size.focus})`,
     },
+    // The arrow keys choose as they move, so the ring is nearly always on the accent.
+    '&:has(:checked:focus-visible)': { outlineColor: color.onAccent },
   },
   '@media': {
     [media.forcedColors]: {
@@ -53,6 +55,7 @@ export const option = style({
           color: 'HighlightText',
           backgroundColor: 'Highlight',
         },
+        '&:has(:checked:focus-visible)': { outlineColor: 'HighlightText' },
       },
     },
   },
