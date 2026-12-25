@@ -81,6 +81,7 @@
   "refused_not_found": "There is nothing at this address.",
   "refused_image_failed": "The image could not be fetched.",
   "refused_key_reused": "This key came with another request before, so nothing was written.",
+  "refused_export_expired": "The export took too long. Start it again.",
   "refused_library_changed": "The library kept changing while it was copied. Try again in a moment.",
   "refused_not_all_saved": "Not everything was saved.",
   "refused_too_large": "The request is too large.",

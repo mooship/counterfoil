@@ -49,7 +49,7 @@ export function exportRoutes(
       const body = await readJsonBody(context, partSchema);
       if (!body) return failure(context, 'invalid_input');
       if (!(await isTicketGood(ports, context.var.session, body))) {
-        return failure(context, 'passkey_refused');
+        return failure(context, 'export_expired');
       }
       const part = await readExportPart(ports, body.kind, body.from);
       if (part === 'library_changed') return failure(context, part);

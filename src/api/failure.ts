@@ -11,6 +11,7 @@ export const statuses = {
   scope_needed: 403,
   setup_refused: 403,
   consent_expired: 403,
+  export_expired: 403,
   not_found: 404,
   last_passkey: 409,
   key_reused: 409,

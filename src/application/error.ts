@@ -19,6 +19,7 @@ export const errorMessages = {
   not_found: 'There is nothing at this address.',
   image_failed: 'The image could not be fetched.',
   key_reused: 'This key came with another request before, so nothing was written.',
+  export_expired: 'The export took too long. Start it again.',
   library_changed: 'The library changed while it was copied. Start the export again.',
   not_all_saved: 'Not everything was saved.',
   too_large: 'The request is too large.',

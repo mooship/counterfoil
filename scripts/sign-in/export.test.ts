@@ -83,9 +83,9 @@ test('a session alone gets nothing', async () => {
   expect(await errorCode(await start({ kind: 'library' }))).toBe('invalid_input');
   expect(await errorCode(await start({ kind: 'library', proof }))).toBe('passkey_refused');
   expect(await errorCode(await readPart({ kind: 'library' }))).toBe('invalid_input');
-  expect(await errorCode(await readPart({ kind: 'library', ticket: 'AAAA' }))).toBe(
-    'passkey_refused',
-  );
+  for (const ticket of ['AAAA', 'passkey Phone.AAAA', '.']) {
+    expect(await errorCode(await readPart({ kind: 'library', ticket }))).toBe('export_expired');
+  }
 });
 
 test.for(['/api/export/options', '/api/export', '/api/export/part'])(
@@ -138,7 +138,7 @@ test('a check or a ticket of one session is of no use in another', async () => {
   const proof = phone.prove(await ask('library', other));
 
   expect(await errorCode(await start({ kind: 'library', proof }))).toBe('passkey_refused');
-  expect(await errorCode(await readPart({ kind: 'library', ticket }))).toBe('passkey_refused');
+  expect(await errorCode(await readPart({ kind: 'library', ticket }))).toBe('export_expired');
   expect((await readPart({ kind: 'library', ticket }, other)).status).toBe(200);
 });
 
@@ -146,20 +146,45 @@ test('a ticket is for one kind of file and ten minutes, and ends with the sessio
   const { ticket } = await begin('viewings');
   const part = { kind: 'viewings', ticket };
 
-  expect(await errorCode(await readPart({ kind: 'library', ticket }))).toBe('passkey_refused');
+  expect(await errorCode(await readPart({ kind: 'library', ticket }))).toBe('export_expired');
   instance.pass(10 * 60 * 1000 - 1);
   expect((await readPart(part)).status).toBe(200);
   instance.pass(1);
-  expect(await errorCode(await readPart(part))).toBe('passkey_refused');
+  expect(await errorCode(await readPart(part))).toBe('export_expired');
 
   const { ticket: later } = await begin('viewings');
   await instance.send('POST', '/api/sign-out', { cookie, body: {} });
   expect((await readPart({ kind: 'viewings', ticket: later })).status).toBe(401);
 });
 
+test('removing the passkey ends its tickets, in a session of another one too', async () => {
+  const laptop = newDevice();
+  const { id } = await seedPasskey(database.d1, laptop, { name: 'Laptop', now: instance.now() });
+  const started = await start({ kind: 'library', proof: laptop.prove(await ask('library')) });
+  const { ticket } = (await started.json()) as { ticket: string };
+  const { ticket: other } = await begin('library');
+  expect((await readPart({ kind: 'library', ticket })).status).toBe(200);
+
+  const asked = await instance.askFor('/api/passkeys/deletion-options', { cookie, body: { id } });
+  const removed = await instance.send('DELETE', `/api/passkeys/${id}`, {
+    cookie,
+    body: { proof: phone.prove(asked) },
+  });
+  expect(removed.status).toBe(204);
+
+  expect(await errorCode(await readPart({ kind: 'library', ticket }))).toBe('export_expired');
+  // Nor does it help to name the passkey that is left.
+  const renamed = ticket.replace(id, 'passkey Phone');
+  expect(await errorCode(await readPart({ kind: 'library', ticket: renamed }))).toBe(
+    'export_expired',
+  );
+  expect((await readPart({ kind: 'library', ticket: other })).status).toBe(200);
+});
+
 test('a ticket cannot stand in for the challenge of a check', async () => {
   const { ticket } = await begin('library');
-  const proof = phone.prove({ challenge: ticket });
+  const challenge = ticket.slice(ticket.lastIndexOf('.') + 1);
+  const proof = phone.prove({ challenge });
 
   expect(await errorCode(await start({ kind: 'library', proof }))).toBe('passkey_refused');
 });
