@@ -174,9 +174,10 @@ test('keeps what has focus clear of the taller bar', async () => {
   await register(fakeContainer({ waiting: true }).as);
   await expect.element(notice()).toBeVisible();
 
-  expect(margin()).toBeGreaterThanOrEqual(
-    before + notice().element().getBoundingClientRect().height,
-  );
+  // The bar is measured once it has been laid out anew.
+  await expect
+    .poll(margin)
+    .toBeGreaterThanOrEqual(before + notice().element().getBoundingClientRect().height);
 });
 
 test('says when a version arrives while the app is open', async () => {

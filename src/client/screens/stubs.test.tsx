@@ -605,8 +605,9 @@ test('search, filters and scroll survive a change of tab', async () => {
   window.scrollTo(0, 1500);
   await expect.poll(() => window.scrollY).toBe(1500);
 
-  await screen.getByRole('link', { name: 'Add' }).click();
-  await expect.element(screen.getByRole('heading', { level: 1, name: 'Add' })).toBeVisible();
+  // Not Add, whose sheet covers the tabs once it is open.
+  await screen.getByRole('link', { name: 'Settings' }).click();
+  await expect.element(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await screen.getByRole('link', { name: 'Stubs' }).click();
 
   await expect.element(searchBox(screen)).toHaveValue('invented');
@@ -802,7 +803,9 @@ test('nothing is asked until typing pauses, and what is shown is for what is typ
     vi.useRealTimers();
   });
 
-  await searchBox(screen).fill('silt');
+  // Not with `fill`, which moves a faked clock on for as long as the browser takes over it.
+  (searchBox(screen).element() as HTMLInputElement).select();
+  await userEvent.keyboard('silt');
 
   // The answer for the old words is still the only one there is, and is not shown for the new.
   // Not with `expect.poll`, which moves a faked clock on at each try.
@@ -938,6 +941,10 @@ test('the row of the open title is marked, and the whole row is the link', async
   const row = link.element().closest('article') as HTMLElement;
   const [over, under] = [link.element(), row].map((each) => each.getBoundingClientRect());
   expect([over?.width, over?.height]).toEqual([under?.width, under?.height]);
+  expect(getComputedStyle(link.element()).outlineStyle).toBe('solid');
+  // The mark is no ring of focus, and stays where one comes after a press.
+  (link.element() as HTMLElement).blur();
+  (link.element() as HTMLElement).focus({ focusVisible: true });
   expect(getComputedStyle(link.element()).outlineStyle).toBe('solid');
 });
 

@@ -32,8 +32,8 @@ const scrolled = {
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   // Room for the ring round a field, which what scrolls would cut off.
-  paddingInline: space.xxs,
-  marginInline: `calc(-1 * ${space.xxs})`,
+  paddingInline: `calc(2 * ${size.focus})`,
+  marginInline: `calc(-2 * ${size.focus})`,
   paddingBlock: space.md,
   // What is scrolled to stops short of the lines above and below.
   scrollPaddingBlock: space.md,

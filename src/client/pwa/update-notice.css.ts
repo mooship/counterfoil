@@ -25,8 +25,3 @@ export const notice = style({
 globalStyle(`${notice} > p`, {
   '@media': { [media.wide]: { paddingInline: space.sm } },
 });
-
-// It makes the bar of tabs taller, behind which what has focus must not hide.
-globalStyle(`body:has(.${notice}) main :is(a, button, input, textarea, select, [tabindex])`, {
-  scrollMarginBottom: `calc(${size.target} * 4)`,
-});

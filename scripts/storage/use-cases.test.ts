@@ -398,6 +398,8 @@ test.each(['東', '"'])(
     // Close enough to the limit to show that this is the most there can be.
     expect(largest).toBeGreaterThan(LARGEST_VALUE / 2);
   },
+  // As the other tests here that write megabytes have.
+  30_000,
 );
 
 test('the largest reply of every operation stays below 1 MB, and fits in the database', async () => {

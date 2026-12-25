@@ -23,8 +23,6 @@ const SLOW_AFTER = 500;
  * the library. A failure is kept here, or it would take the screen.
  */
 export function useFetched<Value>(isOpen: boolean, fetch: () => Promise<Value>) {
-  // Nothing here is costly to make again, and the compiler's cache for it weighs on the first load.
-  'use no memo';
   const [fetched, setFetched] = useState<{ value: Value }>();
   const [hasFailed, setHasFailed] = useState(false);
   const [hasRetried, setHasRetried] = useState(false);

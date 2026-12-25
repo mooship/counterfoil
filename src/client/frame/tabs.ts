@@ -1,5 +1,6 @@
 import { type ComponentType, lazy } from 'react';
 import { m } from '../paraglide/messages.js';
+import { StubsScreen } from '../screens/stubs.tsx';
 
 export type Tab = {
   path: '/' | '/up-next' | '/add' | '/settings';
@@ -30,7 +31,8 @@ export const tabs: readonly Tab[] = [
   {
     path: '/',
     name: m.tab_stubs,
-    ...screenOf(async () => (await import('../screens/stubs.tsx')).StubsScreen),
+    // What the app opens on, so it comes with the app: a file of its own would save nothing.
+    Screen: StubsScreen,
   },
   {
     path: '/up-next',

@@ -133,18 +133,6 @@ test('leaves the design gallery out', () => {
   expect(everything).not.toContain('Georgia');
 });
 
-test('drawing the library does not bring the schema library with it', () => {
-  // The screen, the tickets that it shares with Up next, and the colour that each is given.
-  const chunks = ['stubs', 'stub-list', 'stub-colour'].map((chunk) => {
-    const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
-    return [...files].find(([file]) => name.test(file))?.[1] ?? '';
-  });
-
-  expect(chunks).not.toContain('');
-  expect(chunks.join('')).toContain('torn');
-  expect(chunks.join('')).not.toContain('ZodLiteral');
-});
-
 test('preloads the Latin font and no other', () => {
   const html = files.get('index.html') ?? '';
   const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map(([link]) => link);
@@ -624,6 +612,14 @@ describe('in a browser', () => {
     // And the worker's code, which comes last and must not slip out of what is counted.
     expect(scripts.some((path) => /^assets\/register-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
+    // Drawing the library does not bring the schema library with it, in whichever file it were.
+    const code = scripts.map((path) => files.get(path)).join('');
+    expect(code).toContain('torn');
+    expect(code).not.toContain('ZodLiteral');
+    // theme.js, the entry, the app, what the consent page shares with it, and the worker's code.
+    // Many more means that files were split apart again, as by a top-level await in main.tsx,
+    // and each is then compressed alone. One more or fewer is worth knowing the reason of.
+    expect(scripts, scripts.join(' ')).toHaveLength(5);
     // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
     expect(
       scripts.filter((path) =>
@@ -631,6 +627,37 @@ describe('in a browser', () => {
       ),
     ).toEqual([]);
   }, 30_000);
+
+  const failed = { status: 0 };
+  // As after a deployment has taken the file away, where the app's page is given instead.
+  const replaced = { status: 200, contentType: 'text/html', body: '<p>' };
+  const library = { path: '/', file: 'signed-in-app', reloaded: 'Sign in' };
+  const consent = {
+    path: '/authorize?client_id=example',
+    file: 'consent-page',
+    reloaded: 'Connect an app to',
+  };
+  test.for([
+    { name: 'the library, when the network fails', ...library, answer: failed },
+    { name: 'the library, when another build has its place', ...library, answer: replaced },
+    { name: 'the consent page', ...consent, answer: failed },
+  ])(
+    'a page that cannot be fetched says so and can be loaded again: $name',
+    async ({ path, file, answer, reloaded }) => {
+      const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+      const address = `**/assets/${file}-*.js`;
+      await page.route(address, (route) =>
+        answer.status === 0 ? route.abort() : route.fulfill(answer),
+      );
+      await page.goto(`${vars.PUBLIC_ORIGIN}${path}`);
+      await page.getByRole('heading', { name: 'This did not load' }).waitFor();
+
+      await page.unroute(address);
+      await page.getByRole('button', { name: 'Reload the page' }).click();
+
+      await page.getByText(reloaded).first().waitFor();
+    },
+  );
 
   test('the owner logs, corrects and undoes by hand, and a lost answer logs nothing twice', async () => {
     const logServer = await serve(worker, vars);
@@ -666,6 +693,9 @@ describe('in a browser', () => {
       await page.getByRole('link', { name: 'Stubs' }).click();
       await page.getByRole('heading', { name: 'Stubs', level: 1 }).waitFor();
       await page.getByRole('link', { name }).click();
+      // The page that was left stays until the new one is ready, and a series has its own
+      // button to edit a viewing, which would be pressed in its place.
+      await page.getByRole('heading', { name, level: 1 }).waitFor();
     }
 
     await addByHand('The Paper Lighthouse', 'Film');

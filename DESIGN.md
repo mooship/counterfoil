@@ -111,6 +111,8 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 - A sheet opened with `useSheet` is closed by the browser's Back.
 - A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
 - Leaving it returns focus to the link that opened it, without moving the list.
+- No focus ring is drawn after a press, until a key other than a modifier is used, save on what is typed in or chosen from a list. Focus that arriving moves is always ringable (`onArrival`). A button takes the focus when pressed, in Safari too, so that what it opens can give it back.
+- The ring of focus is drawn outside what has it. Where that is joined to its neighbours, as the rows of a list of pages or a suggested ticket and its counterfoil, it is drawn inside, with `ringInside`.
 
 ## The installed app
 

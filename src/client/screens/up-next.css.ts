@@ -1,4 +1,5 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
+import { ringInside } from '../design/ring-inside.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, size, space, text } = tokens;
@@ -38,6 +39,9 @@ export const card = style({
   overflowWrap: 'anywhere',
   selectors: { '&[hidden]': { display: 'none' } },
 });
+
+// The ticket's link is joined to the counterfoil, as is its mark while its title is open.
+globalStyle(`${card} a:is(:focus-visible, [aria-current])`, ringInside);
 
 const counterfoil = {
   paddingInline: space.md,
