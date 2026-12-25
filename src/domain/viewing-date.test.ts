@@ -1,12 +1,7 @@
 import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
-import {
-  knownPartOf,
-  timeZoneSchema,
-  todayIn,
-  viewingDateSchema,
-  yesterdayIn,
-} from './viewing-date.ts';
+import { todayIn, yesterdayIn } from './day.ts';
+import { knownPartOf, timeZoneSchema, viewingDateSchema } from './viewing-date.ts';
 
 test.for([
   { watchedOn: '2026-12-23', datePrecision: 'day' },

@@ -2,28 +2,45 @@
  * The strip that says what was done lies over the foot of the page. While it is there the window
  * keeps what has focus above it, however tall it is, which grows with the size of the text.
  */
-export function keepClearOfStrip(foot: HTMLElement | null) {
-  const strip = foot?.firstElementChild;
-  if (!foot || !strip) return;
+export function keepClearOfStrip(strip: Element | null | undefined) {
+  if (!strip) return;
   const root = document.documentElement;
-  let isThere = false;
+  /** Where the strip began when it was last looked at: the foot of the window, with none. */
+  let edge = window.innerHeight;
   const observer = new ResizeObserver(() => {
-    // The height of the tabs of a phone, and none beside the page, for what frame.css keeps clear.
-    root.style.setProperty('--foot', `${foot.offsetHeight}px`);
     const { height, top } = strip.getBoundingClientRect();
     root.style.scrollPaddingBottom = height > 0 ? `${window.innerHeight - top}px` : '';
-    // As it appears it may come over what already has the focus. Later changes of its size
-    // leave the page where the person has scrolled it, and the browser sees to new focus.
+    const before = edge;
+    edge = height > 0 ? top : window.innerHeight;
+    // Only what it has just come over is scrolled to, as it appears or grows. What the person
+    // has scrolled away from is left alone, and the browser sees to new focus.
     const focused = document.activeElement;
-    const appeared = height > 0 && !isThere;
-    isThere = height > 0;
-    if (appeared && focused?.closest('main')) focused.scrollIntoView({ block: 'nearest' });
+    if (!focused?.closest('main')) return;
+    const box = focused.getBoundingClientRect();
+    const isCovered = edge < before && box.top < before && box.bottom > edge;
+    if (isCovered) focused.scrollIntoView({ block: 'nearest' });
   });
   observer.observe(strip);
-  observer.observe(foot);
   return () => {
     observer.disconnect();
     root.style.scrollPaddingBottom = '';
-    root.style.removeProperty('--foot');
+  };
+}
+
+/**
+ * Notes how tall the bar of tabs of a phone is, for frame.css to keep what has focus above it.
+ * Large text, the safe area and the offer of an update all make it taller. Beside the page, on a
+ * wide screen, the foot it stands in has no box of its own, and nothing lies over the page.
+ */
+export function measureBar(bar: HTMLElement | null) {
+  if (!bar) return;
+  const { style } = document.documentElement;
+  const observer = new ResizeObserver(() => {
+    style.setProperty('--bar', `${bar.parentElement?.offsetHeight ? bar.offsetHeight : 0}px`);
+  });
+  observer.observe(bar);
+  return () => {
+    observer.disconnect();
+    style.removeProperty('--bar');
   };
 }

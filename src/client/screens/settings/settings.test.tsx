@@ -12,7 +12,7 @@ import { createQueryClient } from '../../server/queries.ts';
 
 vi.mock('./load-time-zone.ts', async (original) => {
   const real = await original<typeof import('./load-time-zone.ts')>();
-  return { loadTimeZone: vi.fn(real.loadTimeZone) };
+  return { ...real, loadTimeZone: vi.fn(real.loadTimeZone) };
 });
 
 beforeEach(async () => {
@@ -1280,4 +1280,19 @@ test('Settings links to the privacy page, which the Worker writes, so the router
   );
   link.element().dispatchEvent(press);
   expect(isCancelled).toBe(false);
+});
+
+test('the steps to install are a section of their own, as far off as the others', async () => {
+  serve();
+  const { screen } = await open('/settings');
+  const sectionOf = (name: string) =>
+    screen.getByRole('heading', { name, exact: true }).element().closest('section');
+  await expect
+    .element(screen.getByRole('heading', { name: 'Install on your iPhone' }))
+    .toBeVisible();
+
+  const zone = sectionOf('Time zone')?.getBoundingClientRect();
+  const install = sectionOf('Install on your iPhone')?.getBoundingClientRect();
+
+  expect((install?.top ?? 0) - (zone?.bottom ?? 0)).toBeGreaterThanOrEqual(32);
 });

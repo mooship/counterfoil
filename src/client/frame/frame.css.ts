@@ -236,7 +236,7 @@ export const above = style([
 // (keep-clear.ts). Not set as padding on the window, which would also scroll the page to reach the
 // bar itself.
 globalStyle(`${main} :is(a, button, input, textarea, select, [tabindex])`, {
-  scrollMarginBottom: `max(calc(${size.target} + ${space.xl}), var(--foot, ${size.target}))`,
+  scrollMarginBottom: `calc(var(--bar, ${size.target}) + ${space.xl})`,
 });
 
 globalStyle('::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*)', {

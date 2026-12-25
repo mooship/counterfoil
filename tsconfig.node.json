@@ -6,5 +6,11 @@
     "outDir": "./node_modules/.cache/tsc/node"
   },
   "references": [{ "path": "./tsconfig.worker.json" }],
-  "include": ["*.config.ts", "coverage-policy.ts", "scripts", ".claude/hooks"]
+  "include": [
+    "*.config.ts",
+    "coverage-policy.ts",
+    "scripts",
+    ".claude/hooks",
+    "src/client/pwa/shell-paths.ts"
+  ]
 }

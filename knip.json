@@ -4,7 +4,8 @@
   "entry": [
     ".claude/hooks/check-command.ts",
     "project.inlang/paraglide.config.js",
-    "public/theme.js"
+    "public/theme.js",
+    "src/client/pwa/service-worker.js"
   ],
   "ignoreDependencies": ["@inlang/plugin-message-format"]
 }

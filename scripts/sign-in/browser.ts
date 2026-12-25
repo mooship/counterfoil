@@ -6,7 +6,9 @@ import type { BuiltServer } from '../built-worker.ts';
  * so that cookies and passkeys behave as they do for an owner. Nothing reaches the network.
  */
 export async function openPage(browser: Browser, server: BuiltServer, origin: string) {
-  const page = await (await browser.newContext()).newPage();
+  // A worker's own requests would not come by way of the interception below, and would fail.
+  // The installed app has tests of its own, at a real address.
+  const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
   const addresses: string[] = [];
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));
@@ -19,13 +21,17 @@ export async function openPage(browser: Browser, server: BuiltServer, origin: st
     addresses.push(url.href);
     if (url.origin !== origin) return route.abort();
     const body = request.postData();
-    const response = await server.fetch(url.pathname + url.search, {
-      method: request.method(),
-      headers: await request.allHeaders(),
-      ...(body !== null && { body }),
-      // The browser is to follow it, or not.
-      redirect: 'manual',
-    });
+    // A page left open may still ask after its test has closed the server.
+    const response = await server
+      .fetch(url.pathname + url.search, {
+        method: request.method(),
+        headers: await request.allHeaders(),
+        ...(body !== null && { body }),
+        // The browser is to follow it, or not.
+        redirect: 'manual',
+      })
+      .catch(() => null);
+    if (!response) return route.abort();
     return route.fulfill({
       status: response.status,
       headers: Object.fromEntries(response.headers),

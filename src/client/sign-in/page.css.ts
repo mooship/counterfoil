@@ -14,6 +14,7 @@ export const page = style({
   marginInline: 'auto',
   padding: space.lg,
   paddingTop: `max(${space.xxxl}, env(safe-area-inset-top))`,
+  paddingBottom: `max(${space.lg}, env(safe-area-inset-bottom))`,
   overflowWrap: 'anywhere',
 });
 
@@ -34,6 +35,8 @@ export const door = style({
   minHeight: size.screen,
   marginInline: 'auto',
   padding: space.md,
+  paddingTop: `max(${space.md}, env(safe-area-inset-top))`,
+  paddingBottom: `max(${space.md}, env(safe-area-inset-bottom))`,
   overflowWrap: 'anywhere',
 });
 

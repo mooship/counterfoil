@@ -16,6 +16,7 @@ import { scriptsIn, siteProblems } from './deploy/check-site.ts';
 import { fillIn, type WorkerConfig } from './deploy/output.ts';
 import { environment, secrets } from './deploy/rehearsal.ts';
 import type { Settings } from './deploy/settings.ts';
+import { testTheInstalledApp } from './pwa/installed.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
 import { createD1Storage } from './storage/storage-under-test.ts';
 
@@ -130,18 +131,6 @@ test('leaves the design gallery out', () => {
   expect(everything).not.toContain('Mark as watched');
   expect(everything).not.toContain('/design');
   expect(everything).not.toContain('Georgia');
-});
-
-test('drawing the library does not bring the schema library with it', () => {
-  // The screen, the tickets that it shares with Up next, and the colour that each is given.
-  const chunks = ['stubs', 'stub-list', 'stub-colour'].map((chunk) => {
-    const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
-    return [...files].find(([file]) => name.test(file))?.[1] ?? '';
-  });
-
-  expect(chunks).not.toContain('');
-  expect(chunks.join('')).toContain('torn');
-  expect(chunks.join('')).not.toContain('ZodLiteral');
 });
 
 test('preloads the Latin font and no other', () => {
@@ -261,6 +250,34 @@ test('the address with a slash at its end leads to the privacy page', async () =
 
   expect(response.status).toBe(301);
   expect(response.headers.get('Location')).toBe('/privacy');
+});
+
+test('a build with other headers makes another worker, so that devices take the headers', () => {
+  const versionOf = ({ assetsDir }: BuildOutputWorker) =>
+    /const VERSION = '(\w+)'/.exec(readFileSync(join(assetsDir ?? '', 'sw.js'), 'utf8'))?.[1];
+
+  expect(versionOf(analyticsWorker)).not.toBe(versionOf(worker));
+});
+
+test.for(['/', '/privacy', '/setup', '/authorize?client_id=example'])(
+  'the page at %s names the icon, the one for browsers that cannot draw SVG first',
+  async (path) => {
+    const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+
+    const icons = [...(await response.text()).matchAll(/<link\b[^>]*rel="icon"[^>]*>/g)].map(
+      ([link]) => /href="([^"]+)"/.exec(link)?.[1],
+    );
+
+    expect(icons).toEqual(['/favicon.ico', '/icon.svg']);
+    expect(response.headers.get('Content-Security-Policy')).toContain("img-src 'self'");
+  },
+);
+
+test('a browser that asks for /favicon.ico unprompted is given an icon', async () => {
+  const response = await server.fetch('/favicon.ico');
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toMatch(/^image\//);
 });
 
 test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
@@ -592,11 +609,133 @@ describe('in a browser', () => {
     // All of them were measured, and the app was among them.
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
+    // And the worker's code, which comes last and must not slip out of what is counted.
+    expect(scripts.some((path) => /^assets\/register-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
+    // Drawing the library does not bring the schema library with it, in whichever file it were.
+    const code = scripts.map((path) => files.get(path)).join('');
+    expect(code).toContain('torn');
+    expect(code).not.toContain('ZodLiteral');
+    // theme.js, the entry, the app, what the consent page shares with it, and the worker's code.
+    // Many more means that files were split apart again, as by a top-level await in main.tsx,
+    // and each is then compressed alone. One more or fewer is worth knowing the reason of.
+    expect(scripts, scripts.join(' ')).toHaveLength(5);
     // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
     expect(
-      scripts.filter((path) => /^assets\/(up-next|add|settings)-[\w-]{8}\.js$/.test(path)),
+      scripts.filter((path) =>
+        /^assets\/(up-next|add|settings|log-sheet)-[\w-]{8}\.js$/.test(path),
+      ),
     ).toEqual([]);
+  }, 30_000);
+
+  const failed = { status: 0 };
+  // As after a deployment has taken the file away, where the app's page is given instead.
+  const replaced = { status: 200, contentType: 'text/html', body: '<p>' };
+  const library = { path: '/', file: 'signed-in-app', reloaded: 'Sign in' };
+  const consent = {
+    path: '/authorize?client_id=example',
+    file: 'consent-page',
+    reloaded: 'Connect an app to',
+  };
+  test.for([
+    { name: 'the library, when the network fails', ...library, answer: failed },
+    { name: 'the library, when another build has its place', ...library, answer: replaced },
+    { name: 'the consent page', ...consent, answer: failed },
+  ])(
+    'a page that cannot be fetched says so and can be loaded again: $name',
+    async ({ path, file, answer, reloaded }) => {
+      const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+      const address = `**/assets/${file}-*.js`;
+      await page.route(address, (route) =>
+        answer.status === 0 ? route.abort() : route.fulfill(answer),
+      );
+      await page.goto(`${vars.PUBLIC_ORIGIN}${path}`);
+      await page.getByRole('heading', { name: 'This did not load' }).waitFor();
+
+      await page.unroute(address);
+      await page.getByRole('button', { name: 'Reload the page' }).click();
+
+      await page.getByText(reloaded).first().waitFor();
+    },
+  );
+
+  test('the owner logs, corrects and undoes by hand, and a lost answer logs nothing twice', async () => {
+    const logServer = await serve(worker, vars);
+    onTestFinished(() => logServer.close());
+    const { page } = await openPage(browser, logServer, vars.PUBLIC_ORIGIN);
+    // The catalogues are other people's, and a test asks nothing of them.
+    await page.route('**/api/catalogue/search', (route) =>
+      route.fulfill({ json: { matches: [], failures: [] } }),
+    );
+    await addVirtualAuthenticator(page);
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const form = page.getByRole('dialog');
+    const said = page.getByRole('region', { name: 'Last change' });
+    const viewings = page.getByRole('region', { name: 'Viewings' }).getByRole('listitem');
+    // Never today, which a browser ahead of the instance's time zone may reach first.
+    const save = async () => {
+      await form.getByRole('button', { name: 'Log viewing' }).click();
+      await form.waitFor({ state: 'hidden' });
+    };
+    async function addByHand(name: string, kind: 'Film' | 'Series') {
+      await page.getByRole('link', { name: 'Add', exact: true }).click();
+      await form.waitFor();
+      await form.getByRole('textbox', { name: 'Title' }).fill(name);
+      await form.getByRole('button', { name: `Add “${name}” by hand` }).click();
+      await form.getByText(kind, { exact: true }).click();
+      await form.getByText('Yesterday', { exact: true }).click();
+    }
+
+    /** From the list, which what was just saved on another tab is no part of. */
+    async function openStub(name: string) {
+      await page.getByRole('link', { name: 'Stubs' }).click();
+      await page.getByRole('heading', { name: 'Stubs', level: 1 }).waitFor();
+      await page.getByRole('link', { name }).click();
+      // The page that was left stays until the new one is ready, and a series has its own
+      // button to edit a viewing, which would be pressed in its place.
+      await page.getByRole('heading', { name, level: 1 }).waitFor();
+    }
+
+    await addByHand('The Paper Lighthouse', 'Film');
+    await form.getByRole('radiogroup', { name: 'Rating' }).getByText('8').click();
+    await save();
+    await said.getByText('Logged a viewing of The Paper Lighthouse.').waitFor();
+
+    await addByHand('Lantern Bay', 'Series');
+    await save();
+    await openStub('Lantern Bay');
+    await viewings.getByText('Season 1').waitFor();
+
+    await openStub('The Paper Lighthouse');
+    await page.getByRole('button', { name: /Edit the viewing/ }).click();
+    await form.getByRole('radiogroup', { name: 'Rating' }).getByText('3').click();
+    await form.getByRole('button', { name: 'Save changes' }).click();
+    await viewings.getByText('Rated 3 out of 10').waitFor();
+    await said.getByRole('button', { name: 'Undo' }).click();
+    await viewings.getByText('Rated 8 out of 10').waitFor();
+
+    let isLost = false;
+    await page.route('**/api/viewings', async (route) => {
+      if (isLost) return route.fallback();
+      isLost = true;
+      // The server does it, and the answer never arrives.
+      const request = route.request();
+      await logServer.fetch('/api/viewings', {
+        method: 'POST',
+        headers: await request.allHeaders(),
+        body: request.postData() ?? '',
+      });
+      return route.abort();
+    });
+    await page.getByRole('button', { name: 'Log a viewing' }).click();
+    await form.getByText('Don’t remember').click();
+    await form.getByRole('button', { name: 'Log viewing' }).click();
+    await form.getByText('The server could not be reached.', { exact: false }).waitFor();
+    await save();
+    await viewings.nth(1).waitFor();
+    expect(await viewings.count()).toBe(2);
   }, 30_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
@@ -816,3 +955,5 @@ describe('in a browser', () => {
     );
   }, 30_000);
 });
+
+testTheInstalledApp(() => worker, vars);

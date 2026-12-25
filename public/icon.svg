@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <title>Counterfoil</title>
+  <!-- The stub for a tab of a browser: notches and fewer, larger marks, every edge on a whole
+  pixel at 16, 32 and 48. favicon.ico is drawn from this: pnpm icons. -->
+  <style>
+    .stock { fill: #F6C65B }
+    @media (prefers-color-scheme: dark) { .stock { fill: #DDB45C } }
+  </style>
+  <path class="stock" fill="#F6C65B" fill-rule="evenodd" d="M0 2h10v2h2V2h4v12h-4v-2h-2v2H0zM10 7v2h2V7z"/>
+  <path fill="#14211D" d="M2 5h6v2H2zM2 9h4v2H2z"/>
+</svg>

@@ -55,6 +55,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `SelectField` | One of many, in the device's own list                                                                                 |
 | `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                       |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
+| `TextArea`    | Words of any length, such as a reaction. It grows with them                                                           |
 | `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
 | `CheckGroup`  | Any number of a few short choices                                                                                     |
 | `Chips`       | What is narrowing a list, each part of which can be taken away                                                        |
@@ -96,6 +97,18 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 - No focus ring is drawn after a press, until a key other than a modifier is used, save on what is typed in or chosen from a list. Focus that arriving moves is always ringable (`onArrival`). A button takes the focus when pressed, in Safari too, so that what it opens can give it back.
 - The ring of focus is drawn outside what has it. Where that is joined to its neighbours, as the rows of a list of pages or a suggested ticket and its counterfoil, it is drawn inside, with `ringInside`.
 
+## The installed app
+
+Built for an iPhone first. The icon is a stub with its perforation: two bars for a title, stock of the fourth category on the light theme's `ink`, which stands out on a light and a dark home screen. There are two drawings, of the same shapes and colours, and `pnpm icons` makes the other files from them. `scripts/pwa/stub.svg` is the full one, for the home screen. `public/icon.svg` is for a browser's tab, with notches and fewer, larger marks on a grid of 16, so that its edges fall on whole pixels at 16, 32 and 48. It has a dark form, and `favicon.ico` is made from it.
+
+The bar above the app takes the theme's `bg`, also when a theme is chosen over the system's. A sheet stands on the on-screen keyboard. The page does not bounce past its ends.
+
+"Update ready" is said at the foot of a phone, above the tabs, and under the name in the rail. It takes nothing over, and nothing is reloaded until it is pressed. With words typed and not saved, pressing it asks first. Settings says in four steps how to install, and says nothing once installed.
+
+| Home screen icon                                                            | Update ready                                                                     | Install steps                                                                           |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| ![The icon at every size, from 16 to 512 pixels](docs/screenshots/icon.png) | ![Update ready above the tabs](docs/screenshots/iphone-16-plus-update-light.png) | ![The steps to install, in Settings](docs/screenshots/iphone-16-plus-install-light.png) |
+
 ## Up next
 
 New seasons as rows, then the watchlist as tickets, then what Claude suggested. Each keeps its heading while it is asked for, and says on a blank stub when it has nothing. The watchlist shows six tickets and offers the rest, and its tickets carry no status. A suggestion is a stacked row with its counterfoil under it: the reason, and two answers of equal weight. Each list waits and fails on its own, but the two below new seasons are not drawn until those have answered, or for a moment at most, so that nothing is pushed down. An answered card leaves at once, comes back if saving fails, and passes the focus to the next one.
@@ -103,6 +116,12 @@ New seasons as rows, then the watchlist as tickets, then what Claude suggested. 
 ## Saved, with Undo
 
 A change made in the app is sent with `useWrite`, which gives it a key and reads the library again, and is said with `useSaved`: a strip torn along its top, at the foot of the screen, with Undo. It is announced without taking the focus, stays for 15 seconds, and longer while it holds the focus or the pointer.
+
+## The log form
+
+One form adds a title, logs a viewing and corrects one, in a sheet. The title comes first: what the library has at once, then what the catalogues answer under their own heading, then adding it by hand. Once chosen it is a stub, or a blank ticket if the library does not have it yet, and only then do the other fields show, so that the choice and Save are close together. Save stays at the bottom of the sheet, under a thumb. With something typed, closing or Back asks once, in place of Save.
+
+The Add tab opens the form, and keeps what was just saved on its page, where its stub tears. From a title's page the form is filled in, and the stub tears when the sheet has gone.
 
 ## The title page
 

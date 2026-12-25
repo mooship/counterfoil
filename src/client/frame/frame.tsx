@@ -6,6 +6,7 @@ import {
   type RefObject,
   Suspense,
   useDeferredValue,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,17 +18,22 @@ import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
-import { keepClearOfStrip } from './keep-clear.ts';
-import { ListTabContext, PageFrameContext, ShownPathContext } from './page-context.ts';
+import { measureBar } from './keep-clear.ts';
+import {
+  ListTabContext,
+  PageFrameContext,
+  type Saved,
+  SavedContext,
+  ShownPathContext,
+} from './page-context.ts';
 import { onArrival } from './pointer.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
-import { type Saved, SavedContext, SavedMessage } from './saved.tsx';
+import { SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
-import { useHasPanes } from './use-is-wide.ts';
-
-/** A failure here is met, and said, when the tab is opened. */
-const fetchCodeOf = (tab: Tab) => void tab.load?.().catch(() => {});
+import { mayReload } from './use-fetched.ts';
+import { useHasPanes } from './use-has-panes.ts';
+import { whenIdle } from './when-idle.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -42,16 +48,13 @@ export function Frame({
   entries: number;
   entranceRef: RefObject<boolean>;
 }) {
-  const pathname = useRouterState({ select: ({ location }) => location.pathname });
+  const router = useRouter();
   // Deferred, so that React renders a change of page as a transition. That is what
   // `<ViewTransition>` answers to, and the router's own store cannot be read in one.
-  // A page that is not a tab is what the router has matched.
-  const router = useRouter();
   const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
   // The path is that of the match, which comes after the address while code is being fetched.
   // Until then the page that was left stays, and nothing is taken for missing.
-  const deferredPathname = useDeferredValue(pathname);
-  const path = match?.pathname ?? deferredPathname;
+  const path = match?.pathname ?? router.state.location.pathname;
   const from = useDeferredValue(useRouterState({ select: ({ location }) => location.state.from }));
   const tab = tabs.find((each) => each.path === path);
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
@@ -77,10 +80,12 @@ export function Frame({
   return (
     <div className={styles.frame}>
       {/* What is at the foot of a phone, before the page so that it is soon got to. */}
-      <div ref={keepClearOfStrip} className={styles.foot}>
+      <div className={styles.foot}>
         <SavedMessage saved={saved} onDone={() => setSaved(null)} />
-        <nav className={styles.nav} aria-label={m.tabs_label()}>
+        <nav ref={measureBar} className={styles.nav} aria-label={m.tabs_label()}>
           <p className={styles.wordmark}>{m.app_name()}</p>
+          {/* Filled by the service worker's code, which is fetched later. */}
+          <div id="update" role="status" />
           <ul className={styles.tabs}>
             {tabs.map((each) => (
               <li key={each.path}>
@@ -88,10 +93,17 @@ export function Frame({
                   to={each.path}
                   className={styles.tab}
                   activeOptions={{ exact: true }}
-                  // Its code is fetched once it is reached for, and not before.
-                  onPointerDown={() => fetchCodeOf(each)}
-                  onPointerEnter={() => fetchCodeOf(each)}
-                  onFocus={() => fetchCodeOf(each)}
+                  // What it opens with is fetched once it is reached for, and not before.
+                  onPointerDown={each.prepare}
+                  onPointerEnter={each.prepare}
+                  onFocus={each.prepare}
+                  onClick={(event) => {
+                    // Not `tab`, which stays the last one until the next has been drawn.
+                    if (router.latestLocation.pathname !== each.path || !each.again) return;
+                    // Or the link would go to where it is, and close what this opens.
+                    event.preventDefault();
+                    each.again();
+                  }}
                   // Marked, though not the page: what is open was opened from it, or is under it.
                   {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
                 >
@@ -290,6 +302,8 @@ function Page({
             ) : (
               <Fault />
             )}
+            {/* A new version may be what puts the screen right. */}
+            <WorkerStart />
           </>
         )}
       >
@@ -302,6 +316,7 @@ function Page({
           }
         >
           <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
+          <WorkerStart />
         </Suspense>
       </CatchBoundary>
     </Element>
@@ -321,7 +336,24 @@ function Fault() {
     <Problem
       message={wasOffline ? m.online_again() : m.problem_screen()}
       action={m.reload()}
-      onAction={reloadPage}
+      onAction={() => {
+        if (mayReload()) reloadPage();
+      }}
     />
   );
+}
+
+/** Only a build has a worker. Outside the component, as the compiler takes no `import()` there. */
+function startWorker() {
+  if (!import.meta.env.PROD) return;
+  import('../pwa/register.ts').then((worker) => worker.start()).catch(() => {});
+}
+
+/**
+ * Registers the worker once the screen beside it has something to show, or has failed, and the
+ * browser has nothing else to do. While it is awaited React runs no effect here. Installing fetches the whole app.
+ */
+function WorkerStart() {
+  useEffect(() => whenIdle(startWorker), []);
+  return null;
 }

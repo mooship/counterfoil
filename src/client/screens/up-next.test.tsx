@@ -670,7 +670,7 @@ test('a strip that changes size leaves the page where the person has scrolled it
   await frames();
   window.scrollTo(0, 0);
 
-  (strip.element().parentElement as HTMLElement).style.minHeight = '12rem';
+  (strip.element() as HTMLElement).style.minHeight = '12rem';
   await frames();
 
   expect(window.scrollY).toBe(0);

@@ -8,12 +8,37 @@ type SheetProps = {
   onOpenChange: (open: boolean) => void;
   title: string;
   closeLabel: string;
+  /** What has focus once it is open, if not what the dialog would choose. */
+  initialFocus?: () => HTMLElement | null;
   /** Where focus goes once it is closed, if what opened it may be gone. Null leaves it to that. */
   returnFocus?: () => HTMLElement | null;
-  /** What has the focus once it is open, in place of the first control, which is Close. */
-  openOn?: () => HTMLElement | null;
   children: ReactNode;
 };
+
+/**
+ * An iPhone lays its keyboard over the page without making the page any smaller, so what stands
+ * at the bottom would be under it. This tells the sheet how much is covered, and keeps the field
+ * that is being typed into in sight.
+ */
+function aboveKeyboard(sheet: HTMLElement | null) {
+  const view = window.visualViewport;
+  if (!sheet || !view) return;
+  const follow = () => {
+    // Zoomed by a pinch, what is in view says nothing of a keyboard.
+    const hidden = document.documentElement.clientHeight - view.height - view.offsetTop;
+    const covered = view.scale > 1.01 ? 0 : Math.max(0, hidden);
+    sheet.style.setProperty('--covered', `${covered}px`);
+    const field = document.activeElement;
+    if (covered > 0 && sheet.contains(field)) field?.scrollIntoView({ block: 'nearest' });
+  };
+  follow();
+  view.addEventListener('resize', follow);
+  view.addEventListener('scroll', follow);
+  return () => {
+    view.removeEventListener('resize', follow);
+    view.removeEventListener('scroll', follow);
+  };
+}
 
 /** Rises from the bottom on a phone, and opens in the middle of a wider screen. */
 export function Sheet({
@@ -21,8 +46,8 @@ export function Sheet({
   onOpenChange,
   title,
   closeLabel,
+  initialFocus,
   returnFocus,
-  openOn,
   children,
 }: SheetProps) {
   return (
@@ -30,9 +55,10 @@ export function Sheet({
       <Dialog.Portal>
         <Dialog.Backdrop className={styles.backdrop} />
         <Dialog.Popup
+          ref={aboveKeyboard}
           className={styles.sheet}
+          initialFocus={initialFocus}
           finalFocus={returnFocus}
-          {...(openOn && { initialFocus: openOn })}
         >
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>

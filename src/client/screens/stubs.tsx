@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
+import { button } from '../components/button.css.ts';
 import { Button } from '../components/button.tsx';
 import { Chips } from '../components/chips.tsx';
 import { Segmented } from '../components/segmented.tsx';
@@ -237,10 +239,10 @@ export function StubsScreen() {
             kind="quiet"
             onClick={(event) => {
               focusPageHeading(event.currentTarget);
-              filterSheet.prepare();
+              filterSheet.retry();
             }}
           >
-            {m.try_again()}
+            {filterSheet.retryLabel}
           </Button>
         )}
       </div>
@@ -317,11 +319,20 @@ export function StubsScreen() {
   );
 }
 
-/** Only what works today: there is no way yet to put anything in. */
+/** Two ways to begin: by hand, or by telling Claude. */
 function EmptyLibrary() {
   return (
     <div className={screen.empty}>
       <h2 className={screen.lead}>{m.empty_title()}</h2>
+      <BlankStub>
+        <section className={screen.way}>
+          <h3 className={screen.wayHeading}>{m.empty_add_heading()}</h3>
+          <p>{m.empty_add()}</p>
+          <Link to="/add" className={button({ kind: 'primary' })}>
+            {m.add_heading()}
+          </Link>
+        </section>
+      </BlankStub>
       <BlankStub>
         <section className={screen.way}>
           <h3 className={screen.wayHeading}>{m.empty_connect_heading()}</h3>
