@@ -20,6 +20,7 @@ import { type LoadPage, sendProblem } from './connect/page.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
 import { imageRoutes } from './image/routes.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
+import { manifest } from './manifest.ts';
 import { securityHeaders } from './security-headers.ts';
 import { type SettingsPorts, settingsRoutes } from './settings/routes.ts';
 
@@ -137,6 +138,12 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.all('/mcp', limitAttempts(allowMcpRequest, 'mcp'), answerApp);
     api.all('/.well-known/oauth-authorization-server', answerApp);
     api.all('/.well-known/oauth-protected-resource/mcp', answerApp);
+
+    api.get('/manifest.webmanifest', (context) =>
+      context.body(JSON.stringify(manifest(instanceName)), 200, {
+        'Content-Type': 'application/manifest+json',
+      }),
+    );
   }
 
   api.get('/healthz', (context) => context.json({ status: 'ok' }));

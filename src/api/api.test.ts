@@ -167,3 +167,31 @@ test.for([
 
   expect(await response.json()).toBe(accepted);
 });
+
+test('the manifest is under the name of the instance, and anyone may read it', async () => {
+  const { api } = exampleApi();
+
+  const response = await api.request('/manifest.webmanifest');
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toMatch(/^application\/manifest\+json/);
+  expect(await response.json()).toMatchObject({
+    name: 'Stubs',
+    short_name: 'Stubs',
+    id: '/',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    lang: 'en-GB',
+  });
+});
+
+test('the content policy allows one Trusted Types policy, by name', async () => {
+  const { api } = exampleApi();
+
+  const { headers } = await api.request('/healthz');
+
+  expect(headers.get('Content-Security-Policy')).toContain(
+    "require-trusted-types-for 'script'; trusted-types service-worker",
+  );
+});
