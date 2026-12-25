@@ -125,6 +125,7 @@ export function TitleSearch({
             {held.map((item) => (
               <li key={item.title.id}>
                 <StubRow
+                  isNarrow
                   name={item.title.name}
                   details={detailsOf(item.title)}
                   status={statuses[item.stub.status]()}

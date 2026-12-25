@@ -82,7 +82,7 @@ export function LogSheet({ request, ...props }: Props & { request: LogRequest | 
 /** A title that is known already is read first, as the form starts from what is there. */
 function Opened({ request, ...props }: Props & { request: LogRequest }) {
   const titleId = request.mode === 'add' ? '' : request.titleId;
-  const entry = useQuery({ ...titleQuery(titleId), enabled: titleId !== '' });
+  const entry = useQuery({ ...titleQuery(titleId), enabled: props.sheet.open && titleId !== '' });
 
   if (request.mode !== 'add' && !entry.data) {
     return (
@@ -263,7 +263,7 @@ function Form({
   const { failure, isPending, attempt } = useAttempt();
 
   const titleId = chosen?.source === 'library' ? chosen.titleId : '';
-  const entry = useQuery({ ...titleQuery(titleId), enabled: titleId !== '' }).data;
+  const entry = useQuery({ ...titleQuery(titleId), enabled: sheet.open && titleId !== '' }).data;
   const isDirty =
     JSON.stringify(values) !== JSON.stringify(initial) ||
     (request.mode === 'add' && (chosen !== null || text.trim() !== ''));

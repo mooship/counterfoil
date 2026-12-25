@@ -13,6 +13,8 @@ type StubRowProps = {
   headingLevel: 1 | 2 | 3;
   /** Makes all of the row a link, as it does a whole stub. */
   link?: (cover: { className: string; 'aria-labelledby': string }) => ReactNode;
+  /** Keeps the two lines of a phone, where the row is narrow though the screen is wide. */
+  isNarrow?: boolean;
 };
 
 /** A stub seen edge on, for a long list: its colour, and what it says on a line or two. */
@@ -24,6 +26,7 @@ export function StubRow({
   colour,
   headingLevel,
   link,
+  isNarrow = false,
 }: StubRowProps) {
   const Heading = `h${headingLevel}` as const;
   const nameId = useId();
@@ -32,7 +35,7 @@ export function StubRow({
     <article className={styles.row}>
       <span className={`${styles.edge} ${stubStyles.stock({ colour })}`} aria-hidden="true" />
       <div className={styles.face}>
-        <div className={styles.words}>
+        <div className={isNarrow ? styles.words : `${styles.words} ${styles.columns}`}>
           <Heading id={link && nameId} className={styles.name}>
             {name}
           </Heading>
