@@ -6,8 +6,11 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
 const job = workflow.slice(workflow.indexOf('\n  report:'));
-/** What the job runs, as Bash gets it. */
-const script = job.slice(job.indexOf('run: |\n') + 7).replaceAll(/^ {10}/gm, '');
+const weekly = readFileSync('.github/workflows/weekly-backup.yml', 'utf8');
+const weeklyJob = weekly.slice(weekly.indexOf('\n  report:'));
+/** What a job runs, as Bash gets it. */
+const scriptOf = (text: string) =>
+  text.slice(text.indexOf('run: |\n') + 7).replaceAll(/^ {10}/gm, '');
 
 let folder: string;
 beforeEach(() => {
@@ -24,7 +27,7 @@ if [ "$1" = api ]; then printf '%s' "$OPEN"; else printf '%s\\n' "$*" >> "${fold
 afterEach(() => rmSync(folder, { recursive: true }));
 
 const good = 'Check: success, Workflows: success, Secrets: success, Deploy: success';
-function report(changes: Record<string, string>): string {
+function report(changes: Record<string, string>, from = job): string {
   const environment = {
     TITLE: '',
     BODY: '',
@@ -36,7 +39,7 @@ function report(changes: Record<string, string>): string {
     REPOSITORY: 'https://github.example/a/b',
     OPEN: '',
   };
-  execFileSync('bash', ['-e', '-c', script], {
+  execFileSync('bash', ['-e', '-c', scriptOf(from)], {
     env: { PATH: `${folder}:${process.env['PATH']}`, ...environment, ...changes },
   });
   return readFileSync(join(folder, 'asked'), 'utf8');
@@ -91,4 +94,30 @@ test('a run of an older commit leaves the plain issue open, as the newest may no
   expect(report({ OPEN, HEAD: 'def' })).toBe('');
   // As when GitHub does not answer.
   expect(report({ OPEN, HEAD: '' })).toBe('');
+});
+
+test('the job that reports on the weekly backup has no secrets and no code either', () => {
+  expect(weeklyJob).toContain('issues: write');
+  expect(weeklyJob).not.toMatch(/contents:|\{\{ *secrets|uses:/);
+  expect(weeklyJob).toContain('needs: backup');
+  expect(weeklyJob).toContain('always()');
+});
+
+test.for(['failure', 'cancelled', 'skipped'])(
+  'a weekly backup that ends as %s opens an issue, once',
+  (RESULT) => {
+    const asked = report({ RESULT }, weeklyJob);
+    expect(asked).toContain('issue create --title The weekly backup does not work --body');
+    expect(asked).toContain('https://run.example/1');
+    expect(asked).toContain('--label bug --label infra');
+
+    writeFileSync(join(folder, 'asked'), '');
+    expect(report({ RESULT, OPEN: '7 The weekly backup does not work\n' }, weeklyJob)).toBe('');
+  },
+);
+
+test('a weekly backup that works closes its own issue, and no other', () => {
+  expect(report({ RESULT: 'success' }, weeklyJob)).toBe('');
+  const OPEN = '3 main is not deployed\n7 The weekly backup does not work\n';
+  expect(report({ RESULT: 'success', OPEN }, weeklyJob)).toMatch(/^issue close 7 --comment .+\n$/s);
 });

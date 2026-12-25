@@ -1,0 +1,83 @@
+name: Weekly backup
+
+# Copies the library to the owner's private storage. docs/deploying.md says how to restore one,
+# and what to do when this fails.
+on:
+  schedule:
+    # Not on the hour, when GitHub is busy and drops some.
+    - cron: "37 2 * * 0"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # One run at a time. GitHub drops a deployment that waits if a second job begins to wait for
+  # the same group, so there must never be two of these beside one deployment.
+  group: weekly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Back up
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30 # a deployment may be waiting for this
+    environment: production
+    # Never beside a deployment, which could change the database meanwhile.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No cache here, because other jobs could have put something in it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # The only step that is given a secret.
+      - name: Back up
+        run: node scripts/weekly-backup.ts
+        env:
+          AGENT_PAUSED: ${{ vars.AGENT_PAUSED }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          BACKUPS_KV_ID: ${{ secrets.BACKUPS_KV_ID }}
+
+  # Tells the owner when there is no new backup, whatever the reason, and when there is one again.
+  report:
+    name: Report
+    needs: backup
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # to open and close issues; this job has no secrets and checks out no code
+    steps:
+      - name: Open an issue if there is no new backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.backup.result }}
+          GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/docs/deploying.md#the-weekly-backup
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='The weekly backup does not work'
+          footer=$'\n\n---\n\nWritten by the weekly backup workflow.'
+          open=$(gh api --paginate "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D" --jq '.[] | "\(.number) \(.title)"')
+          numbers=$(while read -r number name; do if [ "$name" = "$title" ]; then echo "$number"; fi; done <<< "$open")
+          if [ "$RESULT" = success ]; then
+            for number in $numbers; do
+              gh issue close "$number" --comment "A later weekly backup worked: $RUN$footer"
+            done
+          elif [ -n "$numbers" ]; then
+            echo "There is an open issue about it already."
+          else
+            gh issue create --title "$title" --body "The weekly backup failed or was cut off, so there is no new one: $RUN"$'\n\n'"The earlier ones are still there, and deployments go on. Open the run, and read the end of its Back up job. [What to do]($GUIDE) says more. This closes by itself when a later run works, and no other is opened until then.$footer" --label bug --label infra
+          fi
