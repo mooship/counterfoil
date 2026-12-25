@@ -38,8 +38,8 @@ export function Button({
       onClick={(event) => {
         // Also stops the form, which Enter in a field sends by pressing this.
         // Safari gives a pressed button no focus, and a sheet that it opens would then have
-        // nothing to give it back to.
-        event.currentTarget.focus({ preventScroll: true });
+        // nothing to give it back to. Only for a real press: Enter in a field clicks its form's button.
+        if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
         if (pending) event.preventDefault();
         else onClick?.(event);
       }}

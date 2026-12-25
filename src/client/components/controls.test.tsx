@@ -160,6 +160,24 @@ test('a sheet opened by a press gives focus back to what opened it, without a ri
   expect(getComputedStyle(opener.element()).outlineStyle).toBe('none');
 });
 
+// Enter in a field sends the form by a click that the browser makes up on the button.
+test('Enter in a field sends the form and leaves the focus in the field', async () => {
+  const sent = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+  const screen = await render(
+    <form onSubmit={sent}>
+      <TextField label="Note" name="note" />
+      <Button type="submit">Save</Button>
+    </form>,
+  );
+  const field = screen.getByRole('textbox', { name: 'Note' });
+  await field.click();
+
+  await userEvent.keyboard('Dull{Enter}');
+
+  expect(sent).toHaveBeenCalledOnce();
+  await expect.element(field).toHaveFocus();
+});
+
 test('a sheet takes focus, closes with Escape and gives focus back', async () => {
   const screen = await render(<Example />);
   const opener = screen.getByRole('button', { name: 'Open' });
