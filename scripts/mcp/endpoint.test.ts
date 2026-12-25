@@ -104,20 +104,23 @@ test.each(tools.map((tool) => [tool.name, tool] as const))(
   },
 );
 
-test('a token without the scope reaches the server but not the library', async () => {
-  const app = await registeredApp(instance);
-  const { refresh_token } = await app.connect(cookie, owner, 'write');
-  const { access_token } = await tokensIn(
-    await app.refresh(refresh_token, { scope: 'library:write' }),
-  );
-  const client = await connectClient(instance, access_token, '2026-07-28');
+test.each(tools.map(({ name }) => name))(
+  'a token without the scope reaches the server but not %s',
+  async (name) => {
+    const app = await registeredApp(instance);
+    const { refresh_token } = await app.connect(cookie, owner, 'write');
+    const { access_token } = await tokensIn(
+      await app.refresh(refresh_token, { scope: 'library:write' }),
+    );
+    const client = await connectClient(instance, access_token, '2026-07-28');
 
-  const result = await client.callTool({ name: 'search_library', arguments: {} });
+    const result = await client.callTool({ name, arguments: {} });
 
-  expect(result.isError).toBe(true);
-  expect(JSON.stringify(result.content)).toContain('scope_needed: ');
-  expect(instance.logs.at(-1)).toMatchObject({ route: '/mcp', errorCode: 'scope_needed' });
-});
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain('scope_needed: ');
+    expect(instance.logs.at(-1)).toMatchObject({ route: '/mcp', errorCode: 'scope_needed' });
+  },
+);
 
 test.each(generations)('whoever has no good token cannot connect with %s', async (generation) => {
   const { access_token } = await connect();

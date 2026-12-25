@@ -42,7 +42,7 @@ test('a title with no history is found, with nothing said of it', async () => {
 });
 
 test('an empty library, and an ID that is not there, are unknown', async () => {
-  const unknown = { outcome: 'unknown', sameName: [] };
+  const unknown = { outcome: 'unknown', sameName: [], total: 0 };
 
   expect(await library.check([{ titleId: library.newId() }, { name: 'Dark', year: 2017 }])).toEqual(
     [unknown, unknown],
