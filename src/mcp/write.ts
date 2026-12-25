@@ -17,7 +17,7 @@ const KEY_NOTE =
   'A new UUID for each request. Send the same one again only to repeat a request whose answer did not arrive, with everything else unchanged.';
 
 const [acceptedSchema, refusedSchema] = itemReplySchema.options;
-const { outcome, notSaved } = acceptedSchema.shape;
+const { outcome, notSaved, formerStatus } = acceptedSchema.shape;
 
 const resultSchema = z.object({
   outcome: z.enum([...outcome.options, 'refused']).describe('Only "saved" wrote anything.'),
@@ -29,6 +29,9 @@ const resultSchema = z.object({
   records: z
     .array(shownRecordSchema)
     .describe('As they are after this request. Long texts are cut. An undo may leave none.'),
+  formerStatus: formerStatus
+    .unwrap()
+    .describe('The status that this request replaced, if it did. Tell the owner.'),
   notSaved: notSaved.describe('What was sent but is not so in the library. Tell the owner.'),
   writeId: z.string().nullable().describe('undo_change takes it.'),
   wasUndone: z
@@ -44,11 +47,21 @@ const output = z.object({
     .array(z.object({ code: refusalCodeSchema, message: z.string(), nextStep: z.string() }))
     .describe('Each code in the results, with what it means and what to do next.'),
 });
-type Structured = z.input<typeof output>;
+
+const undoneSchema = resultSchema.extend({
+  removed: z
+    .array(shownRecordSchema)
+    .optional()
+    .describe('What the undo took away, as it was. Of many viewings, only some.'),
+});
+/** Only for the tool that undoes, as the list of tools is long enough and a model reads it all. */
+const undoOutput = output.extend({ results: z.array(undoneSchema) });
+type Structured = z.input<typeof undoOutput>;
 type Result = Structured['results'][number];
 
+/** Every record that says which title an item was about. */
 const recordsOf = (reply: ItemReply): readonly LibraryRecord[] =>
-  reply.ok ? reply.records : reply.current;
+  reply.ok ? [...reply.records, ...reply.removed] : reply.current;
 
 function titleIdIn(records: readonly LibraryRecord[]): string | undefined {
   for (const { entity, record } of records) {
@@ -72,17 +85,22 @@ async function titlesOf(
 }
 
 function resultOf(reply: ItemReply, ref: TitleRef | null, length: number): Result {
-  const about = {
-    title: ref && { ...ref, name: shortName(ref.name, length) },
-    records: recordsOf(reply).map((record) => shownRecord(record, length)),
-  };
+  const shown = (records: readonly LibraryRecord[]) =>
+    records.map((record) => shownRecord(record, length));
+  const title = ref && { ...ref, name: shortName(ref.name, length) };
   if (!reply.ok) {
     const { code, blockedBy } = reply;
-    const nothing = { notSaved: [], writeId: null, wasUndone: false };
-    return { outcome: 'refused', code, ...about, ...nothing, blockedBy };
+    const nothing = { formerStatus: null, notSaved: [], writeId: null };
+    const records = shown(reply.current);
+    return { outcome: 'refused', code, title, records, ...nothing, wasUndone: false, blockedBy };
   }
-  const { outcome, notSaved, writeId, wasUndone } = reply;
-  return { outcome, code: null, ...about, notSaved, writeId, wasUndone, blockedBy: null };
+  const { outcome, formerStatus, notSaved, writeId, wasUndone } = reply;
+  const records = {
+    records: shown(reply.records),
+    ...(reply.removed.length > 0 && { removed: shown(reply.removed) }),
+  };
+  const became = { formerStatus, notSaved, writeId, wasUndone };
+  return { outcome, code: null, title, ...records, ...became, blockedBy: null };
 }
 
 /** Whether a field says something, rather than that there is nothing to say. */
@@ -92,18 +110,52 @@ const isSaid = (value: unknown) =>
 const saidIn = (fields: object) =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => isSaid(value)));
 
+function recordLine({ entity, ...record }: Result['records'][number]) {
+  const { completed, active, tagsLeftOut, ...rest } = {
+    ...{ completed: true, active: true, tagsLeftOut: undefined },
+    ...record,
+  };
+  return {
+    entity,
+    ...saidIn(rest),
+    ...(tagsLeftOut && { tagsLeftOut }),
+    ...(!completed && { completed }),
+    ...(!active && { active }),
+  };
+}
+
 /** All of one result but what is empty. The words for a refusal are said once, before the lines. */
-function lineOf({ title, records, ...result }: Result) {
-  const known = records.map(({ entity, ...record }) => {
-    const { completed, active } = { completed: true, active: true, ...record };
-    return {
-      entity,
-      ...saidIn(record),
-      ...(!completed && { completed }),
-      ...(!active && { active }),
-    };
-  });
-  return { ...saidIn(result), ...title, records: known };
+function lineOf({ title, records, removed = [], ...result }: Result) {
+  return {
+    ...saidIn(result),
+    ...title,
+    records: records.map(recordLine),
+    ...(removed.length > 0 && { removed: removed.map(recordLine) }),
+  };
+}
+
+/**
+ * What to do if the owner did watch it once more. A day has one viewing of a thing at most,
+ * so isRewatch, which settles any vaguer date, would only bring the same answer again.
+ */
+function loggedBeforeIn(results: readonly Result[]): string[] {
+  const logged = results.filter(({ outcome }) => outcome === 'already_logged');
+  if (logged.length === 0) return [];
+  const isOfDay = ({ records }: Result) =>
+    records.some((record) => record.entity === 'viewing' && record.datePrecision === 'day');
+  return [
+    `Logged before, so not logged again: ${logged.length}.`,
+    ...(logged.some(isOfDay)
+      ? [
+          'The library holds one viewing of a title or season on one day, so a second one on that day cannot be logged. If the owner meant another day, send that in a new request.',
+        ]
+      : []),
+    ...(logged.some((result) => !isOfDay(result))
+      ? [
+          'Where the day is not known, and the owner says that they watched it once more, send a new request with isRewatch.',
+        ]
+      : []),
+  ];
 }
 
 function headingOf({ isRepeat, results, refusals }: Structured): string {
@@ -119,15 +171,22 @@ function headingOf({ isRepeat, results, refusals }: Structured): string {
       ? ['Something of it was undone since: read the title with get_stub before you write again.']
       : []),
     ...(count('unchanged') > 0 ? [`Unchanged, as it was so already: ${count('unchanged')}.`] : []),
-    ...(count('already_logged') > 0
-      ? [
-          `Logged before, so not logged again: ${count('already_logged')}. If the owner says that they watched it once more, send a new request with isRewatch.`,
-        ]
+    ...loggedBeforeIn(results),
+    ...(results.some(({ formerStatus }) => formerStatus !== null)
+      ? ['formerStatus is the status that this request replaced: tell the owner.']
+      : []),
+    ...(results.some(({ removed }) => removed !== undefined)
+      ? ['What removed lists is no longer in the library: tell the owner.']
       : []),
     ...(results.some(({ notSaved }) => notSaved.length > 0)
       ? ['What notSaved names was left as it is in the library: tell the owner.']
       : []),
     ...(count('refused') > 0 ? [`Refused: ${count('refused')} of ${results.length}.`] : []),
+    ...(count('refused') > 0 && count('refused') < results.length
+      ? [
+          'The others are dealt with, so send only the refused ones again, as each code below says, in a new request with a new key.',
+        ]
+      : []),
     'get_stub gives all of a title.',
     ...refusals.map(({ code, message, nextStep }) => `${code}: ${message} ${nextStep}`),
   ].join(' ');
@@ -171,6 +230,8 @@ type WriteParts<Input extends z.ZodType<{ idempotencyKey: string }>> = {
   fields: Readonly<Record<string, string>>;
   /** Whether it can replace or remove what is there. */
   isDestructive: boolean;
+  /** Whether it undoes, and so says what it took away. */
+  isUndo?: boolean;
   /** Whether it asks the catalogues. */
   asksOutside?: boolean;
   write(
@@ -193,7 +254,8 @@ export function defineWriteTool<Input extends z.ZodType<{ idempotencyKey: string
 ) {
   const { name, title: shownTitle, description, input, fields, write, titleIdsIn } = parts;
   return defineTool({
-    ...{ name, title: shownTitle, description, input, output },
+    ...{ name, title: shownTitle, description, input },
+    output: parts.isUndo ? undoOutput : output,
     fields: { ...fields, idempotencyKey: KEY_NOTE },
     scope: 'library:write',
     annotations: {

@@ -2550,6 +2550,44 @@ It is not a viewing history: use search_library or get_stub for what the owner w
                 "operation": {
                   "type": "string",
                 },
+                "rule": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "active": {
+                          "type": "boolean",
+                        },
+                        "id": {
+                          "format": "uuid",
+                          "type": "string",
+                        },
+                        "kind": {
+                          "enum": [
+                            "avoid",
+                            "prefer",
+                          ],
+                          "type": "string",
+                        },
+                        "text": {
+                          "maxLength": 300,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "text",
+                        "active",
+                      ],
+                      "type": "object",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The taste rule as this left it, or as it was if it is gone.",
+                },
                 "title": {
                   "anyOf": [
                     {
@@ -2626,6 +2664,7 @@ It is not a viewing history: use search_library or get_stub for what the owner w
                 "createdAt",
                 "undoneAt",
                 "title",
+                "rule",
                 "fields",
               ],
               "type": "object",
@@ -2657,7 +2696,7 @@ It is not a viewing history: use search_library or get_stub for what the owner w
       },
       "description": "Records that the owner watched films or seasons, up to 25 in one call, with what they said of each. It takes a titleId: find it with find_title first, and ask the owner if more than one title could be meant.
 Ratings and reactions come only from the owner, in their own words. Leave out what they did not say, a rating, a reaction, a date or a season, and never guess one or work it out from their tone.
-A viewing that is there already is not logged twice, and the answer says so. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. No rating or reaction that is there is replaced.
+A viewing that is there already is not logged twice, and the answer says so. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus. No rating or reaction that is there is replaced.
 Then tell the owner what was logged, by the names in the answer.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2902,6 +2941,24 @@ Then tell the owner what was logged, by the names in the answer.",
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
                 "notSaved": {
                   "description": "What was sent but is not so in the library. Tell the owner.",
                   "items": {
@@ -3075,10 +3132,30 @@ Then tell the owner what was logged, by the names in the answer.",
                           "stubId": {
                             "type": "string",
                           },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
                           "version": {
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
                           },
                         },
                         "required": [
@@ -3306,6 +3383,7 @@ Then tell the owner what was logged, by the names in the answer.",
                 "code",
                 "title",
                 "records",
+                "formerStatus",
                 "notSaved",
                 "writeId",
                 "wasUndone",
@@ -3333,7 +3411,7 @@ Then tell the owner what was logged, by the names in the answer.",
         "readOnlyHint": false,
       },
       "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the tags or where they watched it. Use it to put a title on the watchlist too, with the status want. Use log_viewings when they watched something.
-A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change, and read the title with get_stub first if you replace or clear anything.
+A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change, and read the title with get_stub first if you replace or clear anything: without seen, that is refused.
 Ratings and reactions come only from the owner, in their own words. Never guess one, improve one or fill one in.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3378,7 +3456,7 @@ Ratings and reactions come only from the owner, in their own words. Never guess 
                 },
                 "seen": {
                   "additionalProperties": false,
-                  "description": "The stub as you last read it. Send it if you replace or clear anything, so that a newer change by the owner is not lost.",
+                  "description": "The stub as you last read it. Needed to replace or clear a rating, a reaction, tags or a place that is there, so that a newer change by the owner is not lost.",
                   "properties": {
                     "id": {
                       "description": "The stubId.",
@@ -3581,6 +3659,24 @@ Ratings and reactions come only from the owner, in their own words. Never guess 
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
                 "notSaved": {
                   "description": "What was sent but is not so in the library. Tell the owner.",
                   "items": {
@@ -3754,10 +3850,30 @@ Ratings and reactions come only from the owner, in their own words. Never guess 
                           "stubId": {
                             "type": "string",
                           },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
                           "version": {
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
                           },
                         },
                         "required": [
@@ -3985,6 +4101,7 @@ Ratings and reactions come only from the owner, in their own words. Never guess 
                 "code",
                 "title",
                 "records",
+                "formerStatus",
                 "notSaved",
                 "writeId",
                 "wasUndone",
@@ -4302,6 +4419,24 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
                 "notSaved": {
                   "description": "What was sent but is not so in the library. Tell the owner.",
                   "items": {
@@ -4475,10 +4610,30 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                           "stubId": {
                             "type": "string",
                           },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
                           "version": {
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
                           },
                         },
                         "required": [
@@ -4706,6 +4861,7 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                 "code",
                 "title",
                 "records",
+                "formerStatus",
                 "notSaved",
                 "writeId",
                 "wasUndone",
@@ -4905,6 +5061,24 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
                 "notSaved": {
                   "description": "What was sent but is not so in the library. Tell the owner.",
                   "items": {
@@ -5078,10 +5252,30 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                           "stubId": {
                             "type": "string",
                           },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
                           "version": {
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
                           },
                         },
                         "required": [
@@ -5309,6 +5503,7 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                 "code",
                 "title",
                 "records",
+                "formerStatus",
                 "notSaved",
                 "writeId",
                 "wasUndone",
@@ -5511,6 +5706,24 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
                 "notSaved": {
                   "description": "What was sent but is not so in the library. Tell the owner.",
                   "items": {
@@ -5684,10 +5897,30 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                           "stubId": {
                             "type": "string",
                           },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
                           "version": {
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
                           },
                         },
                         "required": [
@@ -5915,6 +6148,7 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                 "code",
                 "title",
                 "records",
+                "formerStatus",
                 "notSaved",
                 "writeId",
                 "wasUndone",
@@ -6133,6 +6367,24 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
                 "notSaved": {
                   "description": "What was sent but is not so in the library. Tell the owner.",
                   "items": {
@@ -6306,10 +6558,30 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                           "stubId": {
                             "type": "string",
                           },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
                           "version": {
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
                           },
                         },
                         "required": [
@@ -6537,6 +6809,7 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                 "code",
                 "title",
                 "records",
+                "formerStatus",
                 "notSaved",
                 "writeId",
                 "wasUndone",
@@ -6731,6 +7004,24 @@ To take back what you have just logged, use undo_change with its writeId, which 
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
                 "notSaved": {
                   "description": "What was sent but is not so in the library. Tell the owner.",
                   "items": {
@@ -6904,10 +7195,30 @@ To take back what you have just logged, use undo_change with its writeId, which 
                           "stubId": {
                             "type": "string",
                           },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
                           "version": {
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
                           },
                         },
                         "required": [
@@ -7135,6 +7446,7 @@ To take back what you have just logged, use undo_change with its writeId, which 
                 "code",
                 "title",
                 "records",
+                "formerStatus",
                 "notSaved",
                 "writeId",
                 "wasUndone",
@@ -7247,7 +7559,6 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
             "type": "array",
           },
           "results": {
-            "description": "One for each item, in the order sent.",
             "items": {
               "properties": {
                 "blockedBy": {
@@ -7309,6 +7620,24 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                     },
                   ],
                   "description": "Why it was refused, as refusals explains.",
+                },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
                 },
                 "notSaved": {
                   "description": "What was sent but is not so in the library. Tell the owner.",
@@ -7483,10 +7812,364 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                           "stubId": {
                             "type": "string",
                           },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
                           "version": {
                             "maximum": 9007199254740991,
                             "minimum": 1,
                             "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "stubId",
+                          "version",
+                          "status",
+                          "rating",
+                          "reaction",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "completed": {
+                            "type": "boolean",
+                          },
+                          "datePrecision": {
+                            "enum": [
+                              "day",
+                              "month",
+                              "year",
+                              "unknown",
+                            ],
+                            "type": "string",
+                          },
+                          "entity": {
+                            "const": "viewing",
+                            "type": "string",
+                          },
+                          "rating": {
+                            "anyOf": [
+                              {
+                                "maximum": 10,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "reaction": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "seasonNumber": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "viewingId": {
+                            "type": "string",
+                          },
+                          "watchedOn": {
+                            "description": "As much of the date as is known.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "viewingId",
+                          "seasonNumber",
+                          "watchedOn",
+                          "datePrecision",
+                          "completed",
+                          "rating",
+                          "reaction",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "entity": {
+                            "const": "suggestion",
+                            "type": "string",
+                          },
+                          "outcome": {
+                            "enum": [
+                              "open",
+                              "accepted",
+                              "dismissed",
+                              "already_seen",
+                            ],
+                            "type": "string",
+                          },
+                          "outcomeReason": {
+                            "description": "The owner's words.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "reason": {
+                            "description": "Why the assistant suggested it.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "suggestionId": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "suggestionId",
+                          "outcome",
+                          "reason",
+                          "outcomeReason",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "active": {
+                            "type": "boolean",
+                          },
+                          "entity": {
+                            "const": "taste_rule",
+                            "type": "string",
+                          },
+                          "id": {
+                            "type": "string",
+                          },
+                          "kind": {
+                            "enum": [
+                              "avoid",
+                              "prefer",
+                            ],
+                            "type": "string",
+                          },
+                          "text": {
+                            "maxLength": 300,
+                            "minLength": 1,
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "id",
+                          "kind",
+                          "text",
+                          "active",
+                        ],
+                        "type": "object",
+                      },
+                    ],
+                  },
+                  "type": "array",
+                },
+                "removed": {
+                  "description": "What the undo took away, as it was. Of many viewings, only some.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "endYear": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "entity": {
+                            "const": "title",
+                            "type": "string",
+                          },
+                          "genres": {
+                            "items": {
+                              "maxLength": 100,
+                              "minLength": 1,
+                              "type": "string",
+                            },
+                            "maxItems": 20,
+                            "type": "array",
+                          },
+                          "kind": {
+                            "enum": [
+                              "film",
+                              "series",
+                            ],
+                            "type": "string",
+                          },
+                          "name": {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string",
+                          },
+                          "originalLanguage": {
+                            "anyOf": [
+                              {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "originalName": {
+                            "anyOf": [
+                              {
+                                "maxLength": 500,
+                                "minLength": 1,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "runtimeMinutes": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "titleId": {
+                            "format": "uuid",
+                            "type": "string",
+                          },
+                          "year": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "titleId",
+                          "kind",
+                          "name",
+                          "year",
+                          "originalName",
+                          "endYear",
+                          "runtimeMinutes",
+                          "originalLanguage",
+                          "genres",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "entity": {
+                            "const": "stub",
+                            "type": "string",
+                          },
+                          "rating": {
+                            "anyOf": [
+                              {
+                                "maximum": 10,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "reaction": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "status": {
+                            "enum": [
+                              "want",
+                              "watching",
+                              "watched",
+                              "paused",
+                              "dropped",
+                            ],
+                            "type": "string",
+                          },
+                          "stubId": {
+                            "type": "string",
+                          },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
+                          "version": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
                           },
                         },
                         "required": [
@@ -7714,6 +8397,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                 "code",
                 "title",
                 "records",
+                "formerStatus",
                 "notSaved",
                 "writeId",
                 "wasUndone",

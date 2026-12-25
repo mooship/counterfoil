@@ -87,6 +87,8 @@ type Result = {
   code: string | null;
   title: { titleId: string; name: string } | null;
   records: Shown[];
+  removed: Shown[];
+  formerStatus: string | null;
   notSaved: string[];
   writeId: string | null;
   wasUndone: boolean;
@@ -667,6 +669,210 @@ test('an app that reads only the text can add a match, and see which app wrote w
   expect(change).toMatchObject({ titleId: added.titleId, app: 'Example assistant' });
 });
 
+/** What an app that is given no structured content reads: the server's words, then the items. */
+async function readText(client: Client, name: string, input: object) {
+  const { text } = await call(client, name, input);
+  const [heading = '', ...lines] = text.split('\n');
+  return { heading, lines: lines.map((line) => JSON.parse(line)) };
+}
+
+test('an undo says what it took away, and of which title', async () => {
+  const title = make.title({ name: 'Paper Heron' });
+  await save({ title });
+  const client = await connectAs();
+  const undoLast = async () => {
+    const [change] = await recentChanges(1);
+    const sent = { ...key(), writeId: change?.writeId };
+    const { found } = await call(client, 'undo_change', sent);
+    return { result: found.results[0], ...(await readText(client, 'undo_change', sent)) };
+  };
+
+  const viewings = [{ titleId: title.id, watchedOn: '2026-12-01', datePrecision: 'day' }];
+  await call(client, 'log_viewings', { ...key(), viewings });
+  const logged = await undoLast();
+  expect(logged.result).toMatchObject({
+    title: { name: 'Paper Heron' },
+    records: [],
+    removed: [{ entity: 'stub' }, { entity: 'viewing', watchedOn: '2026-12-01' }],
+  });
+  expect(logged.lines).toMatchObject([
+    { name: 'Paper Heron', removed: [{}, { watchedOn: '2026-12-01' }] },
+  ]);
+  expect(logged.heading).toMatch(/removed.*tell the owner/);
+
+  const suggestions = [{ titleId: title.id, reason: 'You like birds' }];
+  await call(client, 'record_suggestions', { ...key(), suggestions });
+  expect((await undoLast()).lines).toMatchObject([
+    { name: 'Paper Heron', removed: [{ entity: 'suggestion', reason: 'You like birds' }] },
+  ]);
+
+  await call(client, 'set_taste_rule', { ...key(), kind: 'avoid', text: 'no herons' });
+  expect((await undoLast()).lines).toMatchObject([
+    { removed: [{ entity: 'taste_rule', text: 'no herons' }] },
+  ]);
+
+  const byHand = { name: 'Paper Egret' };
+  await call(client, 'add_title', { ...key(), kind: 'film', byHand });
+  expect((await undoLast()).lines).toMatchObject([
+    { name: 'Paper Egret', removed: [{ entity: 'title' }] },
+  ]);
+});
+
+test('update_stubs replaces what is filled only if the caller says how it was read', async () => {
+  const title = make.title();
+  const stub = make.stub(title, { rating: 9 });
+  await save({ title, stub });
+  const client = await connectAs();
+  const update = (fields: object) =>
+    call(client, 'update_stubs', { ...key(), stubs: [{ titleId: title.id, ...fields }] });
+
+  const blind = await update({ rating: 3 });
+  expect(codes(blind.found)).toEqual(['conflict']);
+  expect(blind.text).toMatch(/conflict: .*ask the owner.*seen/);
+  expect(blind.found.results[0]?.records).toMatchObject([{ stubId: stub.id, version: 1 }]);
+  expect(codes((await update({ status: 'paused', reaction: 'Slow' })).found)).toEqual(['saved']);
+  const seen = { id: stub.id, version: 2 };
+  expect(codes((await update({ rating: 3, seen })).found)).toEqual(['saved']);
+});
+
+test('logging says which status it replaced', async () => {
+  const [dropped, fresh] = [make.title({ kind: 'series' }), make.title()];
+  await save({ title: dropped, stub: make.stub(dropped, { status: 'dropped' }) });
+  await save({ title: fresh });
+  const viewings = [{ titleId: dropped.id, seasonNumber: 1 }, { titleId: fresh.id }];
+  const sent = { ...key(), viewings };
+  const client = await connectAs();
+
+  const { found } = await call(client, 'log_viewings', sent);
+
+  expect(found.results.map(({ formerStatus }) => formerStatus)).toEqual(['dropped', null]);
+  const { heading, lines } = await readText(client, 'log_viewings', sent);
+  expect(lines[0]).toMatchObject({ formerStatus: 'dropped' });
+  expect(lines[1]).not.toHaveProperty('formerStatus');
+  expect(heading).toMatch(/status.*replaced.*tell the owner/);
+});
+
+test('the answer says what was there already and what was not saved', async () => {
+  const title = make.title();
+  await save({ title });
+  const client = await connectAs();
+  const log = (fields: object) =>
+    readText(client, 'log_viewings', { ...key(), viewings: [{ titleId: title.id, ...fields }] });
+  const day = { watchedOn: '2026-12-01', datePrecision: 'day' };
+
+  await log({ rating: 8, ...day });
+  const sameDay = await log({ rating: 5, ...day, isRewatch: true });
+  expect(sameDay.lines).toMatchObject([{ outcome: 'already_logged', notSaved: ['rating'] }]);
+  expect(sameDay.heading).toContain('What notSaved names was left as it is');
+  expect(sameDay.heading).toMatch(
+    /Logged before.*: 1\..*one viewing of a title or season on one day/,
+  );
+  expect(sameDay.heading).not.toContain('with isRewatch');
+
+  await log({});
+  const undated = await log({});
+  expect(undated.heading).toMatch(/Logged before.*: 1\..*with isRewatch/);
+  expect(undated.heading).not.toContain('on one day');
+
+  const same = { ...key(), stubs: [{ titleId: title.id, status: 'watched' }] };
+  const unchanged = await readText(client, 'update_stubs', same);
+  expect(unchanged.heading).toContain('Unchanged, as it was so already: 1.');
+});
+
+test('after a batch that was saved in part, only what was refused is to be sent again', async () => {
+  const title = make.title();
+  await save({ title });
+  const client = await connectAs();
+  const send = (...titleIds: string[]) =>
+    readText(client, 'log_viewings', {
+      ...key(),
+      viewings: titleIds.map((titleId) => ({ titleId })),
+    });
+
+  const advice = /send only the refused ones.*new key/;
+  expect((await send(title.id, missing)).heading).toMatch(advice);
+  expect((await send(missing)).heading).not.toMatch(advice);
+});
+
+test('add_title adds a namesake once the owner says that it is another', async () => {
+  const name = 'Twin Lamps';
+  await save({ title: make.title({ name, year: null }) });
+  const client = await connectAs();
+  const add = (fields: object) =>
+    call(client, 'add_title', { ...key(), kind: 'film', byHand: { name }, ...fields });
+
+  expect(codes((await add({})).found)).toEqual(['title_exists']);
+  expect(codes((await add({ isDifferent: true })).found)).toEqual(['saved']);
+});
+
+test('add_title adds a namesake from a catalogue once the owner says that it is another', async () => {
+  const client = await connectAs();
+  const { found } = await call<{ items: { name: string; kind: string; records: object[] }[] }>(
+    client,
+    'find_title',
+    { text: 'lantern quay' },
+  );
+  const { kind, records } = found.items.find(({ name }) => name === 'Lantern Quay') ?? {};
+  await call(client, 'add_title', { ...key(), kind, byHand: { name: 'Lantern Quay' } });
+  const add = (fields: object) => call(client, 'add_title', { ...key(), kind, records, ...fields });
+
+  expect(codes((await add({})).found)).toEqual(['title_exists']);
+  expect(codes((await add({ isDifferent: true })).found)).toEqual(['saved']);
+});
+
+test('the stub in an answer has its tags and place, and says what was cut', async () => {
+  const title = make.title();
+  const tags = Array.from({ length: 20 }, (_, place) => `${String(place).padStart(2, '0')} tag`);
+  await save({ title });
+  const reaction = 'r'.repeat(300);
+  const stubs = [{ titleId: title.id, status: 'want', tags, reaction, whereWatched: 'The Rex' }];
+
+  const { found } = await call(await connectAs(), 'update_stubs', { ...key(), stubs });
+
+  const [stub] = found.results[0]?.records ?? [];
+  expect(stub).toMatchObject({ whereWatched: 'The Rex', reaction: `${'r'.repeat(100)}…` });
+  const shown = stub?.['tags'] as string[];
+  expect(shown).toEqual(tags.slice(0, shown.length));
+  expect(shown.length).toBeGreaterThan(5);
+  expect(stub?.['tagsLeftOut']).toBe(20 - shown.length);
+});
+
+test('check_titles gives in text the suggestion that waits for an answer', async () => {
+  const title = make.title();
+  const suggestion = make.suggestion(title);
+  await save({ title, suggestions: [suggestion] });
+
+  const sent = { titles: [{ titleId: title.id }] };
+  const { lines } = await readText(await connectAs(), 'check_titles', sent);
+
+  expect(lines[0].titles[0]).toMatchObject({ openSuggestionId: suggestion.id });
+});
+
+test('list_changes has in text what it takes to undo, and to bring a rule back', async () => {
+  const rule = make.tasteRule({ text: 'no lighthouses' });
+  await save({ tasteRules: [rule] });
+  const client = await connectAs();
+  const seen = { kind: 'avoid', text: 'no lighthouses', active: true };
+  const off = { ...key(), id: rule.id, seen, active: false };
+  const { found } = await call(client, 'set_taste_rule', off);
+
+  const [change] = (await readText(client, 'list_changes', { limit: 1 })).lines;
+  expect(change).toMatchObject({
+    operation: 'set_taste_rule',
+    writeId: found.results[0]?.writeId,
+    at: expect.stringMatching(/^2026-12-24T/),
+    rule: { ...seen, id: rule.id, active: false },
+  });
+  expect(change).not.toHaveProperty('undoneAt');
+
+  const { id, ...asItIs } = change.rule;
+  const back = await call(client, 'set_taste_rule', { ...key(), id, seen: asItIs, active: true });
+  expect(codes(back.found)).toEqual(['saved']);
+  await call(client, 'undo_change', { ...key(), writeId: back.found.results[0]?.writeId });
+  const { lines } = await readText(client, 'list_changes', { limit: 2 });
+  expect(lines[1]).toMatchObject({ undoneAt: expect.stringMatching(/^2026-12-24T/) });
+});
+
 test('words of others stay in data, one line for each item', async () => {
   const title = make.title({ name: hostile });
   const stub = make.stub(title, { status: 'dropped', reaction: hostile });
@@ -732,7 +938,12 @@ async function seedLongest() {
   const reason = said.slice(0, 990);
   const all = Array.from({ length: 25 }, () => {
     const title = make.title({ kind: 'series', name: '"n'.repeat(250) });
-    const stub = make.stub(title, { reaction: said, status: 'dropped' });
+    const stub = make.stub(title, {
+      reaction: said,
+      status: 'dropped',
+      whereWatched: '"w'.repeat(100),
+      tags: Array.from({ length: 20 }, (_, place) => `${place} ${'"t'.repeat(48)}`),
+    });
     const suggestions = (['already_seen', 'dismissed', 'open'] as const).map((outcome) =>
       make.suggestion(title, {
         reason,

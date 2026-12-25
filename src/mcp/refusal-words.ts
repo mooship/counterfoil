@@ -39,7 +39,7 @@ const nextStepsHere: Partial<Record<Refusal, string>> = {
   too_many_rules:
     'Ask the owner which rule no longer holds. Deactivate that one, and send this as a new request.',
   conflict:
-    'Read it as it is now. If what changed bears on this, ask the owner what they want, and only then send it as a new request, with a new key.',
+    'It is not as you last read it, or you did not send how you read it, which is needed to replace or clear something. Read it as it is now. If it says something that the owner may not know of, ask the owner what they want. Only then send it as a new request, with a new key and with seen as you read it.',
   already_undone:
     'Read the title with get_stub to see how it is now, and tell the owner. If a change is named here, that one brought it back, and can be undone instead if the owner wants that.',
   newer_change:

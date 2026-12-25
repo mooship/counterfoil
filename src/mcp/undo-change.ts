@@ -28,5 +28,6 @@ export const undoChangeTool = defineWriteTool({
     writeId: 'From the answer to a write, or from list_changes.',
   },
   isDestructive: true,
+  isUndo: true,
   write: (ports, asked, sender) => undoChange(ports, undoSchema.parse(asked), sender),
 });
