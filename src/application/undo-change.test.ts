@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import type { Change } from '#domain/change.ts';
 import type { Title } from '#domain/title.ts';
-import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+import { acceptedIn, codesIn, createTestLibrary, owner, refusedIn } from './in-memory/use-cases.ts';
 import { undoChange } from './undo-change.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
@@ -25,7 +25,7 @@ async function lastChange(): Promise<string> {
 
 /** Writes what no use case does yet, but others will. */
 async function save(...pairs: Pick<Change, 'entity' | 'before' | 'after'>[]) {
-  const details = { actor: 'owner', clientName: null, operation: 'example' };
+  const details = { actor: 'owner', clientId: null, clientName: null, operation: 'example' };
   const createdAt = library.ports.now();
   const changes = pairs.map(
     (pair) => ({ id: library.newId(), ...details, createdAt, ...pair }) as Change,
@@ -62,7 +62,6 @@ test('one change undoes all that was written with it, and is recorded itself', a
   ]);
   const id = await lastChange();
 
-  const owner = { actor: 'owner', clientId: null, clientName: null } as const;
   const undone = acceptedIn(await library.undo(id, owner));
 
   expect(await library.entry(titleId)).toEqual({
@@ -153,7 +152,7 @@ test('a change to a stub that has changed since is refused, and names the newer 
   const first = await lastChange();
   await library.update([{ titleId, rating: 7 }]);
   const second = await lastChange();
-  await library.update([{ titleId, rating: 9 }]);
+  await library.update([{ titleId, rating: 9 }], owner);
   const third = await lastChange();
   const stub = async () => (await library.entry(titleId))?.stub;
 

@@ -1,17 +1,21 @@
 import type { CallToolResult, StandardSchemaWithJSON } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import type { addFromCatalogues } from '#application/add-from-catalogues.ts';
 import type { checkTitles } from '#application/check-titles.ts';
-import { errorMessages, type LoggedCode, nextSteps } from '#application/error.ts';
+import type { LoggedCode } from '#application/error.ts';
 import type { findTitle } from '#application/find-title.ts';
 import type { listChanges } from '#application/list-changes.ts';
 import type { listNewSeasons } from '#application/list-new-seasons.ts';
+import type { LogPorts } from '#application/log-viewings.ts';
 import type { CallingApp } from '#application/ports/connected-apps.ts';
 import type { readTasteProfile } from '#application/read-taste-profile.ts';
 import type { readTitle } from '#application/read-title.ts';
-import { refusals } from '#application/refusals.ts';
+import type { ResolvePorts } from '#application/resolve-suggestions.ts';
 import type { SearchPorts } from '#application/search-library.ts';
+import type { TasteRulePorts } from '#application/set-taste-rule.ts';
+import type { UndoPorts } from '#application/undo-change.ts';
 import type { Scope } from '#domain/access.ts';
-import type { RefusalCode } from '#domain/item-reply.ts';
+import { type Refusal, wordsFor } from './refusal-words.ts';
 
 /** What the tools need between them. */
 export type McpPorts = SearchPorts &
@@ -20,13 +24,15 @@ export type McpPorts = SearchPorts &
   Parameters<typeof listChanges>[0] &
   Parameters<typeof listNewSeasons>[0] &
   Parameters<typeof readTasteProfile>[0] &
-  Parameters<typeof readTitle>[0];
+  Parameters<typeof readTitle>[0] &
+  Parameters<typeof addFromCatalogues>[0] &
+  LogPorts &
+  ResolvePorts &
+  TasteRulePorts &
+  UndoPorts;
 
 /** Who calls, and where to say for the log why they were refused. */
 export type Caller = { app: CallingApp; note: (code: LoggedCode) => void };
-
-/** Why a call can be refused as a whole. Each has words for what it means and what to do next. */
-type Refusal = keyof typeof nextSteps | RefusalCode;
 
 /**
  * What a tool gives. A refusal that can be expected is given, not thrown, as whatever is
@@ -34,7 +40,14 @@ type Refusal = keyof typeof nextSteps | RefusalCode;
  * `dataText` makes one, of what is short.
  */
 export type ToolAnswer<Structured> =
-  { ok: true; structured: Structured; text: string } | { ok: false; code: Refusal };
+  | {
+      ok: true;
+      structured: Structured;
+      text: string;
+      /** What went wrong in an answer that says more of it, and whether anything went well. */
+      trouble?: { code: LoggedCode; isWhole: boolean } | undefined;
+    }
+  | { ok: false; code: Refusal };
 
 type ToolParts<Input extends z.ZodType<object>, Output extends z.ZodType<object, object>> = {
   name: string;
@@ -43,6 +56,8 @@ type ToolParts<Input extends z.ZodType<object>, Output extends z.ZodType<object,
   /** Checked before anything else, whatever the connection was let in for. */
   scope: Scope;
   input: Input;
+  /** What to say of each field of the input, at any depth, that does not say it itself. */
+  fields?: Readonly<Record<string, string>>;
   output: Output;
   annotations: Record<
     'readOnlyHint' | 'destructiveHint' | 'idempotentHint' | 'openWorldHint',
@@ -60,12 +75,30 @@ type ToolParts<Input extends z.ZodType<object>, Output extends z.ZodType<object,
   ): Promise<ToolAnswer<z.input<Output>>>;
 };
 
+/** The schema with a description on each field that `fields` names, wherever it is. */
+function described(json: unknown, fields: Readonly<Record<string, string>>): unknown {
+  if (Array.isArray(json)) return json.map((each) => described(each, fields));
+  if (typeof json !== 'object' || json === null) return json;
+  const inner = Object.entries(json).map(([key, value]) => [key, described(value, fields)]);
+  const schema: Record<string, unknown> = Object.fromEntries(inner);
+  const { properties } = schema;
+  if (typeof properties !== 'object' || properties === null) return schema;
+  const named = Object.entries(properties).map(([name, field]) => {
+    const description = fields[name];
+    return [name, description === undefined ? field : { ...field, description }];
+  });
+  return { ...schema, properties: Object.fromEntries(named) };
+}
+
 /**
  * What an assistant reads of a schema. The SDK would work it out again on each request, and
  * check with it in words of its own, so it is made once here, and `call` does the checking.
  */
-function published(schema: z.ZodType): StandardSchemaWithJSON {
-  const json = z.toJSONSchema(schema, {
+function published(
+  schema: z.ZodType,
+  fields: Readonly<Record<string, string>> = {},
+): StandardSchemaWithJSON {
+  const bare = z.toJSONSchema(schema, {
     // Also for output, as the domain's sets of names are sorted on the way in.
     io: 'input',
     override: ({ jsonSchema }) => {
@@ -74,6 +107,7 @@ function published(schema: z.ZodType): StandardSchemaWithJSON {
       delete jsonSchema.readOnly;
     },
   });
+  const json = described(bare, fields) as typeof bare;
   return {
     '~standard': {
       version: 1,
@@ -84,24 +118,8 @@ function published(schema: z.ZodType): StandardSchemaWithJSON {
   };
 }
 
-/** Where what the app can do is more than any tool can yet. */
-const nextStepsToday: Partial<Record<Refusal, string>> = {
-  title_not_found:
-    'Look the title up with find_title, and use the titleId that comes back. If it has none, the library does not have it, and it cannot be added from here yet.',
-};
-
-const wordsFor = (code: Refusal) =>
-  code in nextSteps
-    ? {
-        message: errorMessages[code as keyof typeof nextSteps],
-        nextStep: nextSteps[code as keyof typeof nextSteps],
-      }
-    : refusals[code as RefusalCode];
-
 function refused(code: Refusal, fields: readonly string[] = []): CallToolResult {
-  const words = wordsFor(code);
-  const nextStep = nextStepsToday[code] ?? words.nextStep;
-  const { message } = words;
+  const { message, nextStep } = wordsFor(code);
   const named = fields.length > 0 ? ` Not valid: ${fields.join(', ')}.` : '';
   const text = `${code}: ${message} ${nextStep}${named}`;
   return { isError: true, content: [{ type: 'text', text }] };
@@ -138,7 +156,7 @@ export function defineTool<
   Output extends z.ZodType<object, object>,
 >(parts: ToolParts<Input, Output>) {
   const { name, title, description, scope, annotations } = parts;
-  const inputSchema = published(parts.input);
+  const inputSchema = published(parts.input, parts.fields);
   const known = new Set(
     namesIn(inputSchema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })),
   );
@@ -168,8 +186,13 @@ export function defineTool<
       try {
         const answer = await parts.run(ports, data, app, signal);
         if (!answer.ok) return refuse(answer.code);
-        const { structured, text } = answer;
-        return { structuredContent: { ...structured }, content: [{ type: 'text', text }] };
+        const { structured, text, trouble } = answer;
+        if (trouble) note(trouble.code);
+        return {
+          ...(trouble?.isWhole && { isError: true }),
+          structuredContent: { ...structured },
+          content: [{ type: 'text', text }],
+        };
       } catch {
         // The SDK would send the message of the error, which can hold a query and its values.
         return refuse('internal');

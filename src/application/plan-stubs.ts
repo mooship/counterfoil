@@ -111,6 +111,8 @@ export async function planStubs<Item extends { titleId: string }>(
     const records = shown.map((record) => ({ entity: 'viewing', record }) as const);
     const notSaved = shown.flatMap((viewing) => step.notSaved?.(viewing, stub) ?? []);
     const outcome = step.isRepeat ? 'already_logged' : saved;
-    return { reply: accept(outcome, [...records, stubRecord], notSaved), write };
+    const former = step.draft.entry.stub?.status ?? null;
+    const formerStatus = outcome === 'saved' && former !== stub.status ? former : null;
+    return { reply: accept(outcome, [...records, stubRecord], { notSaved, formerStatus }), write };
   });
 }
