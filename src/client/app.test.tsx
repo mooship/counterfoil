@@ -1038,7 +1038,7 @@ test.for(['light', 'dark'] as const)(
   'what can go wrong, and a sheet, are accessible on a small phone in the %s theme',
   async (theme) => {
     await page.viewport(320, 640);
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset['theme'] = theme;
     document.documentElement.style.fontSize = '200%';
     const { state } = serve({ items: library });
     const { screen, queryClient } = await open('/', withScreen('/add', WithSheet));
