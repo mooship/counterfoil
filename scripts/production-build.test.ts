@@ -134,8 +134,8 @@ test('leaves the design gallery out', () => {
 });
 
 test('drawing the library does not bring the schema library with it', () => {
-  // The screen, the tickets that it shares with Up next, and the colour that each is given.
-  const chunks = ['stubs', 'stub-list', 'stub-colour'].map((chunk) => {
+  // All that is loaded before the library can be used: React and the router, and then the app.
+  const chunks = ['index', 'signed-in-app'].map((chunk) => {
     const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
     return [...files].find(([file]) => name.test(file))?.[1] ?? '';
   });
