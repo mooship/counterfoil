@@ -457,7 +457,7 @@ test('the address of the app breaks between its parts, not inside a word', async
 
   expect(address.textContent).toBe(`${location.origin}/mcp`);
   expect(brokenWords(address)).toEqual([]);
-  for (const each of screen.getByText(/^Address:|claude\./).elements()) {
+  for (const each of screen.getByText(/^(Address:|.*claude\.)/).elements()) {
     expect(brokenWords(each)).toEqual([]);
   }
 });
