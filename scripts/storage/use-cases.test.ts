@@ -613,7 +613,7 @@ async function writeOther(
   { ports }: Actor,
   pairs: readonly { entity: Change['entity']; before: object | null; after: object }[],
 ) {
-  const details = { actor: 'owner', clientName: null, operation: 'example' };
+  const details = { actor: 'owner', clientId: null, clientName: null, operation: 'example' };
   const createdAt = ports.now();
   const changes = pairs.map((pair) => ({ id: ports.newId(), ...details, createdAt, ...pair }));
   const saved = await ports.library.save([{ changes: changes as unknown as Change[] }]);

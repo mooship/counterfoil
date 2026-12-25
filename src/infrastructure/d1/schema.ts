@@ -290,7 +290,7 @@ export const changes = sqliteTable(
   {
     id: id(),
     actor: text('actor').$type<Actor>().notNull(),
-    /** Which client it was, whatever it called itself. Not filled in yet. */
+    /** Which client it was, whatever it called itself. */
     clientId: text('client_id'),
     clientName: text('client_name'),
     operation: text('operation').notNull(),

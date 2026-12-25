@@ -125,6 +125,7 @@ export async function answerRequest(
       ({
         id: newId(),
         actor,
+        clientId,
         clientName,
         operation,
         createdAt: at,

@@ -108,6 +108,22 @@ test.for([
   expect(codesIn(updated)).toEqual(['saved']);
 });
 
+test('each change names the client by its ID, which two of the same name do not share', async () => {
+  await library.update([{ titleId, status: 'want' }], assistant);
+  await library.update([{ titleId, rating: 8 }], { ...assistant, clientId: 'client-2' });
+  await library.update([{ titleId, rating: 9 }], {
+    actor: 'owner',
+    clientId: null,
+    clientName: null,
+  });
+
+  expect((await library.changes()).slice(0, 3)).toMatchObject([
+    { actor: 'owner', clientId: null, clientName: null },
+    { actor: 'assistant', clientId: 'client-2', clientName: 'Example' },
+    { actor: 'assistant', clientId: 'client-1', clientName: 'Example' },
+  ]);
+});
+
 test('a client that changes its name keeps its keys', async () => {
   const first = await library.update([{ titleId, status: 'want' }], assistant);
 

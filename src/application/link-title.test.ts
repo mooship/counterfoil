@@ -71,6 +71,7 @@ async function setUp({ isDown = false, records = [record] } = {}) {
           {
             id: newId(),
             actor: 'owner',
+            clientId: null,
             clientName: null,
             operation: 'add_title',
             createdAt: then,
@@ -237,7 +238,13 @@ describe('linking is refused', () => {
     const { add, deps, stored } = await setUp();
     const title = await add();
     const changed = { ...title, name: 'The Paper Lantern', updatedAt: now };
-    const change = { actor: 'owner', clientName: null, operation: 'example', createdAt: now };
+    const change = {
+      actor: 'owner',
+      clientId: null,
+      clientName: null,
+      operation: 'example',
+      createdAt: now,
+    };
     const library: Library = {
       ...deps.library,
       async save(...request) {

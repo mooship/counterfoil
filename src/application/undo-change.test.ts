@@ -25,7 +25,7 @@ async function lastChange(): Promise<string> {
 
 /** Writes what no use case does yet, but others will. */
 async function save(...pairs: Pick<Change, 'entity' | 'before' | 'after'>[]) {
-  const details = { actor: 'owner', clientName: null, operation: 'example' };
+  const details = { actor: 'owner', clientId: null, clientName: null, operation: 'example' };
   const createdAt = library.ports.now();
   const changes = pairs.map(
     (pair) => ({ id: library.newId(), ...details, createdAt, ...pair }) as Change,
