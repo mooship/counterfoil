@@ -19,6 +19,6 @@ export async function listNewSeasons(
   const today = todayIn(timeZone, now());
   return {
     next,
-    items: items.map(({ title, season }) => ({ title, season, isDue: isDue(season, today) })),
+    items: items.map((item) => ({ ...item, isDue: isDue(item.season, today) })),
   };
 }

@@ -12,7 +12,6 @@ export const seasonSchema = z.object({
 });
 export type Season = z.infer<typeof seasonSchema>;
 
-/** Whether it premieres later than the given day, which is the owner's today. */
-export function isDue({ premieredOn }: Pick<Season, 'premieredOn'>, today: string): boolean {
-  return premieredOn !== null && premieredOn > today;
-}
+/** It premieres later than the day that is today for the owner. */
+export const isDue = ({ premieredOn }: Season, today: string): boolean =>
+  premieredOn !== null && premieredOn > today;
