@@ -1,5 +1,5 @@
 import { Button as BaseButton } from '@base-ui/react/button';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import * as styles from './button.css.ts';
 
 type ButtonProps = {
@@ -9,7 +9,7 @@ type ButtonProps = {
   type?: 'button' | 'submit';
   /** Stops a second press, but keeps focus where it is. */
   pending?: boolean;
-  onClick?: () => void;
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
 };
 
 export function Button({

@@ -55,6 +55,15 @@ export const light: Theme = {
     border: '1px',
     focus: '3px',
     sheet: '36rem',
+    ticket: '26rem',
+    // The most that headings, and those on a ticket, may take of a narrow screen. Small enough that
+    // large text in a wider face than the app's does not cut a word in two.
+    masthead: '12vw',
+    headline: '10.5vw',
+    content: '64rem',
+    rail: '13rem',
+    tab: '4.5rem',
+    screen: '100dvh',
     column: '16rem',
     sheetHeight: '92dvh',
   },

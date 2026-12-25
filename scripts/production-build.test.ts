@@ -82,6 +82,13 @@ test('leaves the design gallery out', () => {
   expect(everything).not.toContain('Georgia');
 });
 
+test('drawing the library does not bring the schema library with it', () => {
+  const chunk = [...files].find(([name]) => /^assets\/stubs-.*\.js$/.test(name))?.[1] ?? '';
+
+  expect(chunk).toContain('torn');
+  expect(chunk).not.toContain('ZodLiteral');
+});
+
 test('preloads the Latin font and no other', () => {
   const html = files.get('index.html') ?? '';
   const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map(([link]) => link);
@@ -182,6 +189,39 @@ test.for(['/', '/titles/example', '/healthz', '/api/missing'])(
   },
 );
 
+test.for(['/robots.txt', '/llms.txt'])('%s is a file of its own, not the app', async (path) => {
+  const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toMatch(/^text\/plain/);
+  const text = await response.text();
+  expect(text).not.toContain('<');
+  // Nothing of the instance or its owner.
+  expect(text).not.toContain(vars.INSTANCE_NAME);
+});
+
+test('robots may read the sign-in page', () => {
+  expect(files.get('robots.txt')).toMatch(/^User-agent: \*$/m);
+  expect(files.get('robots.txt')).not.toMatch(/^Disallow: \/$/m);
+});
+
+test('llms.txt says what this is, and where its source is', () => {
+  const text = files.get('llms.txt') ?? '';
+
+  expect(text).toMatch(/^# Counterfoil\n\n> /);
+  expect(text).toContain('https://github.com/mooship/counterfoil');
+});
+
+test('the page describes itself, and sets the theme before it paints', () => {
+  const html = files.get('index.html') ?? '';
+
+  expect(html).toMatch(/<meta name="description" content="[^"]+"/);
+  // A plain script in the head, which the browser waits for, and none written into the page.
+  expect(html).toMatch(/<script\s+src="\/theme\.js"><\/script>/);
+  expect(html.indexOf('/theme.js')).toBeLessThan(html.indexOf('rel="stylesheet"'));
+  expect([...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>/g)]).toEqual([]);
+});
+
 test('the health check says nothing but its status', async () => {
   const response = await server.fetch('/healthz');
 
@@ -272,6 +312,7 @@ describe('in a browser', () => {
     await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();
     await page.getByRole('link', { name: 'Go to sign in' }).click();
     await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('link', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Sign out' }).waitFor();
 
     expect(await page.context().cookies()).toEqual([
@@ -298,6 +339,16 @@ describe('in a browser', () => {
     // Asking whether anyone is signed in is answered with 401, which Chromium reports as an error.
     expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
   }, 30_000);
+
+  // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
+  test.for(['/setup/', '/SETUP', '/Setup'])('%s is not the setup page', async (path) => {
+    const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+
+    await page.goto(`${vars.PUBLIC_ORIGIN}${path}`);
+
+    await page.getByRole('button', { name: 'Sign in' }).waitFor();
+    expect(await page.getByLabel('Setup token').count()).toBe(0);
+  });
 
   test('setup is closed to the next browser, even with the token', async () => {
     const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);

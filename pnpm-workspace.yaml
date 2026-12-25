@@ -19,3 +19,5 @@ overrides:
 permissions:
   "@cloudflare/workers-oauth-provider":
     skills: false
+  "@tanstack/react-router":
+    skills: false
