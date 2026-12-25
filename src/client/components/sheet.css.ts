@@ -21,8 +21,9 @@ export const sheet = style({
   position: 'fixed',
   zIndex: ABOVE_PAGE,
   insetInline: 0,
-  bottom: 0,
-  maxHeight: size.sheetHeight,
+  // Set by the sheet while a keyboard lies over the page.
+  bottom: 'var(--covered, 0%)',
+  maxHeight: `calc(${size.sheetHeight} - var(--covered, 0%))`,
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   scrollPaddingTop: `calc(${size.target} + ${space.xxl})`,
@@ -30,7 +31,7 @@ export const sheet = style({
   display: 'flex',
   flexDirection: 'column',
   gap: space.md,
-  paddingInline: space.lg,
+  paddingInline: `max(${space.lg}, env(safe-area-inset-left)) max(${space.lg}, env(safe-area-inset-right))`,
   paddingBottom: `max(${space.lg}, env(safe-area-inset-bottom))`,
   backgroundColor: color.surface,
   // Clear, so that only forced colours, which have no shadow, draw it.

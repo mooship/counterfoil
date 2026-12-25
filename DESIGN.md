@@ -95,6 +95,18 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 - A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
 - Leaving it returns focus to the link that opened it, without moving the list.
 
+## The installed app
+
+Built for an iPhone first. The icon is a stub with its perforation: two bars for a title, stock of the fourth category on the light theme's `ink`, which stands out on a light and a dark home screen. There are two drawings, of the same shapes and colours, and `pnpm icons` makes the other files from them. `scripts/pwa/stub.svg` is the full one, for the home screen. `public/icon.svg` is for a browser's tab, with notches and fewer, larger marks on a grid of 16, so that its edges fall on whole pixels at 16, 32 and 48. It has a dark form, and `favicon.ico` is made from it.
+
+The bar above the app takes the theme's `bg`, also when a theme is chosen over the system's. A sheet stands on the on-screen keyboard. The page does not bounce past its ends.
+
+"Update ready" is said at the foot of a phone, above the tabs, and under the name in the rail. It takes nothing over, and nothing is reloaded until it is pressed. With words typed and not saved, pressing it asks first. Settings says in four steps how to install, and says nothing once installed.
+
+| Home screen icon                                                            | Update ready                                                                     | Install steps                                                                           |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| ![The icon at every size, from 16 to 512 pixels](docs/screenshots/icon.png) | ![Update ready above the tabs](docs/screenshots/iphone-16-plus-update-light.png) | ![The steps to install, in Settings](docs/screenshots/iphone-16-plus-install-light.png) |
+
 ## Up next
 
 New seasons as rows, then the watchlist as tickets, then what Claude suggested. Each keeps its heading while it is asked for, and says on a blank stub when it has nothing. The watchlist shows six tickets and offers the rest, and its tickets carry no status. A suggestion is a stacked row with its counterfoil under it: the reason, and two answers of equal weight. Each list waits and fails on its own, but the two below new seasons are not drawn until those have answered, or for a moment at most, so that nothing is pushed down. An answered card leaves at once, comes back if saving fails, and passes the focus to the next one.

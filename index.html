@@ -12,6 +12,15 @@
     />
     <meta name="description" content="A single-user record of what you watched, what you thought of it and why." />
     <title>Counterfoil</title>
+    <!-- Public files, which the build is to leave where they are. -->
+    <!-- The .ico is for browsers that cannot draw SVG. Those that can, take the one after it. -->
+    <link vite-ignore rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link vite-ignore rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link vite-ignore rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link vite-ignore rel="manifest" href="/manifest.webmanifest" />
+    <!-- The bar above an installed app. The colours are each theme's `bg`, and theme.js follows a choice. -->
+    <meta name="theme-color" content="#EEF2F1" media="(prefers-color-scheme: light)" data-scheme="light" />
+    <meta name="theme-color" content="#0E1513" media="(prefers-color-scheme: dark)" data-scheme="dark" />
     <!-- Before the styles are used, so that a chosen theme is there at the first paint. -->
     <script vite-ignore src="/theme.js"></script>
   </head>

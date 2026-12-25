@@ -1,13 +1,18 @@
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { todayIn } from '#domain/day.ts';
 import { App } from '../../app.tsx';
 import '../../design/global.css.ts';
+import { reloadPage } from '../../frame/reload.ts';
 import { createAppRouter } from '../../frame/routes.tsx';
 import { createQueryClient } from '../../server/queries.ts';
+import { loadLogSheet } from './load-log-sheet.ts';
+
+vi.mock('./load-log-sheet.ts', { spy: true });
+vi.mock('../../frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 /** The day in the zone the fake instance is set to, worked out as the app is to. */
 const today = () => todayIn(ZONE, new Date());
@@ -1258,6 +1263,25 @@ test('a discard that cannot reach the server says that a viewing may have been l
   await expect.element(screen.getByText(MAYBE)).toBeVisible();
 });
 
+test('Back from an untouched form after a lost answer says that it may have been logged', async () => {
+  await phone();
+  serve({
+    entries: [lamp()],
+    write: () => {
+      throw new TypeError('offline');
+    },
+  });
+  const { screen, history } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: 'Log a viewing' }).click();
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog.getByRole('alert')).not.toHaveTextContent('');
+
+  history.back();
+
+  await expect.element(screen.getByText(MAYBE)).toBeVisible();
+});
+
 test('a day picked over one that has since been forgotten elsewhere is kept', async () => {
   await phone();
   const series = bay();
@@ -1311,4 +1335,20 @@ test('that it is a different one is not said of the next title', async () => {
 
   await expect.element(dialog).not.toBeInTheDocument();
   expect(sent[2]?.body).toEqual({ kind: 'film', name: 'Salt' });
+});
+
+test('a form that fails to load a second time is got by reloading', async () => {
+  await phone();
+  serve({ entries: [bay()] });
+  vi.mocked(loadLogSheet).mockRejectedValue(new TypeError('Failed to fetch'));
+  onTestFinished(() => {
+    vi.mocked(loadLogSheet).mockRestore();
+  });
+  const { screen } = await open(`/titles/${id(2)}`);
+  await screen.getByRole('button', { name: /Edit the viewing/ }).click();
+
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await screen.getByRole('button', { name: 'Reload the page' }).click();
+
+  expect(reloadPage).toHaveBeenCalledOnce();
 });

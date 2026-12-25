@@ -292,6 +292,34 @@ test('if sign-in cannot be fetched that is said, what was typed is kept, and it 
   await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
 });
 
+test.for([
+  { answer: false, reloads: 0 },
+  { answer: true, reloads: 1 },
+])(
+  'a sign-in page that fails twice is got by reloading, which asks first about words: $answer',
+  async ({ answer, reloads }) => {
+    const { state } = serve();
+    usePasskey();
+    const { screen } = await open('/add', withScreen('/add', Draft));
+    await screen.getByLabelText('Note').fill('Half a thought');
+    vi.mocked(reloadPage).mockClear();
+    vi.mocked(loadSignInPage).mockRejectedValue(new TypeError('Failed to fetch'));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(answer);
+    onTestFinished(() => {
+      vi.mocked(loadSignInPage).mockRestore();
+      confirm.mockRestore();
+    });
+
+    state.session = false;
+    await screen.getByRole('button', { name: 'Ask' }).click();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await screen.getByRole('button', { name: 'Reload the page' }).click();
+
+    expect(confirm).toHaveBeenCalledWith('Reloading will lose what you have not saved.');
+    expect(reloadPage).toHaveBeenCalledTimes(reloads);
+  },
+);
+
 test('a library that was refused is asked for again after signing in', async () => {
   const { state } = serve({ items: [listed(1, 'Silt')] });
   usePasskey();
@@ -607,6 +635,26 @@ test('a screen with a fault offers to reload, and says nothing of the fault', as
   expect(document.body.textContent).not.toContain('private');
   await goTo(screen, 'Up next');
   await expect.element(heading(screen, 'Up next')).toHaveFocus();
+});
+
+test('reloading after a fault asks before words typed elsewhere are lost', async () => {
+  serve();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.mocked(reloadPage).mockClear();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  onTestFinished(() => confirm.mockRestore());
+  const tabs = withScreen('/add', Draft).map((tab) =>
+    tab.path === '/up-next' ? { ...tab, Screen: Broken } : tab,
+  );
+  const { screen } = await open('/add', tabs);
+  await screen.getByLabelText('Note').fill('Half a thought');
+  await goTo(screen, 'Up next');
+
+  await screen.getByRole('button', { name: 'Reload the page' }).click();
+
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(reloadPage).not.toHaveBeenCalled();
 });
 
 test('offline, it says so, and that nothing has been loaded yet', async () => {

@@ -30,6 +30,7 @@
     "check:unused": "knip",
     "catalogue:live": "node scripts/check-live-catalogue.ts",
     "fix": "biome check --write",
+    "icons": "node scripts/pwa/make-icons.ts",
     "messages": "paraglide-js compile --project ./project.inlang --outdir ./src/client/paraglide --silent",
     "test": "vitest",
     "prepare": "lefthook install && pnpm messages",

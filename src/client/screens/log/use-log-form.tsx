@@ -18,7 +18,10 @@ export function useLogForm(name: string) {
   const sheet = useSheet(name);
   const [request, setRequest] = useState<LogRequest>();
   const [isGone, setGone] = useState(false);
-  const { value, prepare, isSlow, hasFailed } = useFetched(sheet.open, loadLogSheet);
+  const { value, prepare, retry, retryLabel, isSlow, hasFailed } = useFetched(
+    sheet.open,
+    loadLogSheet,
+  );
 
   function open(asked: Asked) {
     prepare();
@@ -41,8 +44,8 @@ export function useLogForm(name: string) {
         {hasFailed && (
           <>
             <p role="status">{m.form_failed()}</p>
-            <Button kind="quiet" onClick={prepare}>
-              {m.try_again()}
+            <Button kind="quiet" onClick={retry}>
+              {retryLabel}
             </Button>
           </>
         )}

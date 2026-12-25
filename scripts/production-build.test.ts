@@ -16,6 +16,7 @@ import { scriptsIn, siteProblems } from './deploy/check-site.ts';
 import { fillIn, type WorkerConfig } from './deploy/output.ts';
 import { environment, secrets } from './deploy/rehearsal.ts';
 import type { Settings } from './deploy/settings.ts';
+import { testTheInstalledApp } from './pwa/installed.ts';
 import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
 import { createD1Storage } from './storage/storage-under-test.ts';
 
@@ -261,6 +262,34 @@ test('the address with a slash at its end leads to the privacy page', async () =
 
   expect(response.status).toBe(301);
   expect(response.headers.get('Location')).toBe('/privacy');
+});
+
+test('a build with other headers makes another worker, so that devices take the headers', () => {
+  const versionOf = ({ assetsDir }: BuildOutputWorker) =>
+    /const VERSION = '(\w+)'/.exec(readFileSync(join(assetsDir ?? '', 'sw.js'), 'utf8'))?.[1];
+
+  expect(versionOf(analyticsWorker)).not.toBe(versionOf(worker));
+});
+
+test.for(['/', '/privacy', '/setup', '/authorize?client_id=example'])(
+  'the page at %s names the icon, the one for browsers that cannot draw SVG first',
+  async (path) => {
+    const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+
+    const icons = [...(await response.text()).matchAll(/<link\b[^>]*rel="icon"[^>]*>/g)].map(
+      ([link]) => /href="([^"]+)"/.exec(link)?.[1],
+    );
+
+    expect(icons).toEqual(['/favicon.ico', '/icon.svg']);
+    expect(response.headers.get('Content-Security-Policy')).toContain("img-src 'self'");
+  },
+);
+
+test('a browser that asks for /favicon.ico unprompted is given an icon', async () => {
+  const response = await server.fetch('/favicon.ico');
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toMatch(/^image\//);
 });
 
 test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
@@ -613,6 +642,8 @@ describe('in a browser', () => {
     // All of them were measured, and the app was among them.
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
+    // And the worker's code, which comes last and must not slip out of what is counted.
+    expect(scripts.some((path) => /^assets\/register-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);
     // Nothing was touched, so no other tab's screen has been fetched, however long it has been.
     expect(
@@ -918,3 +949,5 @@ describe('in a browser', () => {
     );
   }, 30_000);
 });
+
+testTheInstalledApp(() => worker, vars);
