@@ -6,6 +6,7 @@ import type {
   CatalogueTitle,
 } from '#application/ports/catalogue-provider.ts';
 import type { ProviderId } from '#domain/catalogue.ts';
+import { seasonSchema } from '#domain/season.ts';
 import { titleSchema } from '#domain/title.ts';
 import { isTvmazeImage } from './tvmaze-image.ts';
 
@@ -36,14 +37,7 @@ function schemasFor(provider: ProviderId) {
     ...titleSchema.pick({ alternativeNames: true, runtimeMinutes: true, overview: true }).shape,
     // Only TVmaze has images, and only its own host is trusted with them.
     imageRef: z.string().refine(isTvmazeImage).nullable(),
-    seasons: z.array(
-      z.object({
-        number: z.int().positive(),
-        name: z.string().nullable(),
-        episodeCount: z.int().positive().nullable(),
-        premieredOn: z.iso.date().nullable(),
-      }),
-    ),
+    seasons: z.array(seasonSchema),
   }) satisfies z.ZodType<CatalogueTitle>;
   return { search: z.array(candidate), title };
 }

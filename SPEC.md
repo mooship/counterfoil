@@ -259,6 +259,8 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `title_external_ids` | `title_id`, `provider`, `external_id`; unique on (`provider`, `external_id`) |
 | `genres`, `title_genres` | Normalised genre names |
 | `seasons` | `title_id`, `number`, `name`, `episode_count`, `premiered_on` |
+| `season_refreshes` | `title_id`, `provider`, `external_id`, `end_year`: the catalogue record that the seasons came from |
+| `scheduled_jobs` | `name`, `step_id`, `started_at`, `finished_at`, `position`, `steps_begun`, `done`, `failed`, `error_code`: the last run of each scheduled job |
 | `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `where_watched`, `colour`, `version` |
 | `viewings` | `stub_id`, `season_number` (null for films), `watched_on`, `date_precision`, `completed`, `rating`, `reaction` |
 | `tags`, `stub_tags` | Owner's labels |
@@ -275,9 +277,9 @@ Rules:
 - Foreign keys are on. Constraints enforce rating range, status values and season uniqueness.
 - Foreign keys never cascade. D1 cannot switch foreign keys off, so with a cascade, rebuilding a table would silently delete its child rows. Deleting a record deletes what depends on it first, in the same batch.
 - A write and its `changes` row go in the same D1 batch.
-- `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there. The rows of one write share a `write_id`, so that they can be undone together.
+- `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there. Seasons do not either: they are what a catalogue says and not what the owner did, and what it says next week replaces an undo. Deleting a title deletes its seasons, and undoing that brings the title back without them until the next weekly run. The rows of one write share a `write_id`, so that they can be undone together.
 - `stubs.version` provides optimistic concurrency. A caller sends the stub's ID with the version it has seen, because a title whose stub was undone may get a new one. A stale write returns a conflict with the current record. A viewing is always written together with its stub, so the stub's version guards its viewings too.
-- FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores accents on Latin letters, so "Shogun" finds "Shōgun". In other scripts a mark can make another letter, so marks are kept there as part of the word.
+- FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores accents on Latin letters, so "Shogun" finds "Shōgun". In other scripts a mark can make another letter, so marks are kept there as part of the word. Of one title's viewings that have a reaction, only the 100 logged last are searched, because all of them together could be more than D1 takes as one value. Older reactions stay in the library and are only not found by search.
 - A request with an idempotency key uses it up in the same batch as its writes, whatever becomes of them. `response` records what became of each write, so a repeat gets the same answer. The same key with a different `request_hash` is refused. A key lasts 30 days and belongs to one client, known by its ID and not its name. After a refusal, a new attempt needs a new key. A repeated answer says if its write was undone at some point, though it may have been brought back.
 - A write that loses a race is refused with the current record, and never tried again on newer data. The caller has not seen that data.
 - Undo reverses every change that shares a `write_id`, or none. It refuses if a record is no longer as that write left it, or if something newer hangs on a record that would go, and it names the newer change. So the newest write to a stub is undone first. An undo is a write of its own, and undoing it brings the first change back.
@@ -330,7 +332,7 @@ Rules:
 | `search_library` | Full-text search with filters for status, kind, rating range, genre, tag, language and date; sort and cursor |
 | `get_stub` | One title with its viewings, reactions and suggestion history |
 | `get_taste_profile` | Ratings and reactions at both extremes, drops with reasons, recent viewings, active taste rules, recent dismissals. Facts only, with counts |
-| `list_new_seasons` | Series in the library with a season newer than the last one watched, aired or announced. Excludes dropped series unless asked |
+| `list_new_seasons` | Seasons that premiered or were announced after the owner last watched the series (6.4). Excludes dropped series unless asked |
 | `list_changes` | Recent writes, for review and undo |
 
 ### 5.4 Write tools (`library:write`)
@@ -419,7 +421,16 @@ interface CatalogueProvider {
 
 ### 6.4 New seasons
 
-A weekly scheduled job refreshes series in the library that have not ended, skipping dropped ones. It works through them in small batches, within the provider's rate limit and the platform's per-run limits, and resumes where it stopped. A failed refresh never removes known data. New seasons appear in Up next and through `list_new_seasons`; there are no push notifications in v1.
+A weekly scheduled job refreshes series in the library that have not ended, skipping dropped ones. It works through them in small batches, within the provider's rate limit and the platform's per-run limits, and resumes where it stopped. A failed refresh never removes known data, and neither does an answer that gives fewer seasons, or less about them, than before. New seasons appear in Up next and through `list_new_seasons`; there are no push notifications in v1.
+
+- One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads one row. A run of 2,000 series takes about three days.
+- A step is written down before it starts. After one that got nowhere, because it was cut short or because the provider was down or busy, the next asks about that one series again. After six such steps in a row the series is passed over until the next run, so an outage of a day costs some twenty series, and one bad series costs an hour.
+- The run stores when it started and finished, how many series were refreshed and how many failed, and a code if a step broke off or a series was passed over. It stores no names.
+- A season is **new** if its number is above the highest season that the owner has watched, and it premiered, or will, after the day that the owner first watched that highest season. Watching an older season again, or a special, changes nothing. Specials (season 0) are never listed, and a series of which only specials were watched has no new seasons.
+- A season that had already premiered when the owner first watched the one before is not listed, because it was there to go on with.
+- A viewing with an inexact date counts as late as it can have been, and never later than the day it was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
+- A series that is linked to another record gets that record's seasons in place of the old ones.
+- The end year that a catalogue gives is kept beside the seasons, and the title's own is left as the owner has it. A series that the catalogue says is over is asked about again after twelve weeks, and an answer without an end year clears it, so that a mistake does not last.
 
 ### 6.5 Images
 

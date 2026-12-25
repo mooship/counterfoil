@@ -43,6 +43,13 @@
       "when": 1798139812713,
       "tag": "0005_connected_apps",
       "breakpoints": false
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798140820857,
+      "tag": "0006_season_refresh",
+      "breakpoints": false
     }
   ]
 }
