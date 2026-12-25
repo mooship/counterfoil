@@ -14,6 +14,9 @@ const refreshLibrary = (client: QueryClient): Promise<void> =>
 /** These say nothing of whether the write was done, so it may be sent again as the same one. */
 const undecided = new Set<string>(['unreachable', 'bad_answer', 'internal']);
 
+/** Whether it is not known if the write was done. */
+export const isUndecided = (error: unknown) => undecided.has((error as { code: string }).code);
+
 /**
  * Sends a write with a key, so that one whose answer was lost is not done twice when the owner
  * tries again. Once the server has decided, done or refused, the library is read again.

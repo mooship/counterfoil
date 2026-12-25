@@ -5,9 +5,13 @@ import { Stub } from '../components/stub.tsx';
 import { ADD_AGAIN } from '../frame/tabs.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './add.css.ts';
+import { loadLogSheet } from './log/load-log-sheet.ts';
 import type { Logged } from './log/log-sheet.tsx';
 import { useLogForm } from './log/use-log-form.tsx';
 import { ratingOf, statuses } from './stub-face.ts';
+
+/** When the tab is about to be pressed. A failure is met, and said, when the form is opened. */
+export const prepareAdd = () => void loadLogSheet().catch(() => {});
 
 /**
  * The tab opens the form. What is left on the page is what was just saved, and the way to
@@ -58,6 +62,7 @@ export function AddScreen() {
         <form.Form
           {...form.props}
           onSaved={setSaved}
+          onUndone={() => setSaved(undefined)}
           // Opened by arriving, there is nothing to go back to but the way to open it again.
           returnFocus={() => button.current?.querySelector('button') ?? null}
         />

@@ -1,6 +1,5 @@
 import { type ComponentType, lazy } from 'react';
 import { m } from '../paraglide/messages.js';
-import { loadLogSheet } from '../screens/log/load-log-sheet.ts';
 
 export type Tab = {
   path: '/' | '/up-next' | '/add' | '/settings';
@@ -44,10 +43,10 @@ export const tabs: readonly Tab[] = [
     // Not fetched ahead of need, as the first load has no room for it.
     Screen: lazy(async () => ({ default: (await loadAdd()).AddScreen })),
     // A failure here is met, and said, when the tab or its form is opened.
-    prepare: () => {
-      loadAdd().catch(() => {});
-      loadLogSheet().catch(() => {});
-    },
+    prepare: () =>
+      void loadAdd()
+        .then(({ prepareAdd }) => prepareAdd())
+        .catch(() => {}),
     again: () => dispatchEvent(new Event(ADD_AGAIN)),
   },
   {

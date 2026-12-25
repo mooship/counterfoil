@@ -6,7 +6,7 @@ type SheetState = { open: boolean; onOpenChange: (open: boolean) => void };
  * So that nothing typed is lost without a word. With changes, closing the sheet asks once,
  * in the sheet, and Back does the same: the sheet is put back into the history.
  */
-export function useGuard(sheet: SheetState, isDirty: boolean) {
+export function useGuard(sheet: SheetState, isDirty: boolean, onDiscard: () => void) {
   const [isAsking, setIsAsking] = useState(false);
   // Saved or discarded, so that there is nothing left to hold on to.
   const [isLeft, setIsLeft] = useState(false);
@@ -17,16 +17,22 @@ export function useGuard(sheet: SheetState, isDirty: boolean) {
     sheet.onOpenChange(false);
   }
 
+  /** Closed without saving, so that whatever was done on the way is to be taken back. */
+  function discard() {
+    onDiscard();
+    leave();
+  }
+
   function onOpenChange(open: boolean) {
     if (open) sheet.onOpenChange(true);
-    else if (!isHeld || isAsking) leave();
+    else if (!isHeld || isAsking) discard();
     else setIsAsking(true);
   }
 
   // The history no longer has the sheet, which only Back does to one that is held.
   const popped = useEffectEvent(() => {
     if (!isHeld) return;
-    if (isAsking) return leave();
+    if (isAsking) return discard();
     setIsAsking(true);
     sheet.onOpenChange(true);
   });
@@ -40,6 +46,7 @@ export function useGuard(sheet: SheetState, isDirty: boolean) {
     open: sheet.open || isHeld,
     onOpenChange,
     leave,
+    discard,
     isAsking: isAsking && isHeld,
     keep: () => setIsAsking(false),
   };

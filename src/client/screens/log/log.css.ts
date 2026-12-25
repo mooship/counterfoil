@@ -1,4 +1,4 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 import { media } from '../../design/media.ts';
 import { tokens } from '../../design/tokens.css.ts';
 
@@ -10,8 +10,34 @@ const stacked = {
   gap: space.md,
 } as const;
 
-export const form = style(stacked);
-export const fields = style(stacked);
+/** The fields scroll, above a bar that does not lie over them. */
+export const form = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: space.md,
+  minHeight: 0,
+  '@container': { [media.cramped]: { minHeight: 'auto' } },
+  '@media': { [media.short]: { minHeight: 'auto' } },
+});
+
+const scrolled = {
+  ...stacked,
+  alignContent: 'start',
+  minHeight: 0,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  // Room for the ring round a field, which what scrolls would cut off.
+  padding: space.xxs,
+  margin: `calc(-1 * ${space.xxs})`,
+  '@container': { [media.cramped]: { minHeight: 'auto', overflowY: 'visible' } },
+  '@media': { [media.short]: { minHeight: 'auto', overflowY: 'visible' } },
+} as const;
+
+export const fields = style(scrolled);
+
+/** As high before the answers come as after, so that the field does not move. */
+export const searching = style([scrolled, { height: size.search }]);
+
 export const search = style(stacked);
 export const group = style({ ...stacked, gap: space.xs });
 
@@ -81,7 +107,34 @@ export const quiet = style({
   selectors: { '&:empty': { position: 'absolute' } },
 });
 
-export const rating = style({ display: 'grid', justifyItems: 'start', gap: space.xs });
+export const rating = style({ display: 'grid', gap: space.xs });
+
+export const clear = style({ justifySelf: 'start' });
+
+/** Two by two on a phone, where four in a line would leave one by itself. */
+export const date = style({});
+
+globalStyle(`${date} [role="radiogroup"]`, {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  justifySelf: 'stretch',
+});
+
+globalStyle(`${date} [role="radiogroup"]`, {
+  '@media': { [media.wide]: { display: 'flex', justifySelf: 'start' } },
+});
+
+/** Lighter than a button, being the way back and not the way on. */
+export const change = style({
+  minHeight: size.target,
+  padding: 0,
+  color: color.accent,
+  fontWeight: font.weightStrong,
+  textDecoration: 'underline',
+  background: 'transparent',
+  border: 0,
+  cursor: 'pointer',
+});
 
 export const check = style({
   display: 'flex',
@@ -98,21 +151,7 @@ export const news = style([nothing, { fontWeight: font.weightStrong }]);
 export const failure = style([nothing, { color: color.danger, fontWeight: font.weightStrong }]);
 
 /** At the bottom of the sheet, under a thumb, however long the form is. */
-export const foot = style([
-  stacked,
-  {
-    position: 'sticky',
-    bottom: `calc(-1 * max(${space.lg}, env(safe-area-inset-bottom)))`,
-    zIndex: 1,
-    gap: space.xs,
-    marginBottom: `calc(-1 * max(${space.lg}, env(safe-area-inset-bottom)))`,
-    paddingTop: space.sm,
-    paddingBottom: `max(${space.lg}, env(safe-area-inset-bottom))`,
-    backgroundColor: color.surface,
-    // With very large text it would take much of the sheet, and cover the field in focus.
-    '@container': { [media.cramped]: { position: 'static' } },
-  },
-]);
+export const foot = style([stacked, { flexShrink: 0, gap: space.xs }]);
 
 export const unfoot = style({ display: 'contents' });
 

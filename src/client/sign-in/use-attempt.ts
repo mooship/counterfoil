@@ -18,5 +18,8 @@ export function useAttempt() {
     });
   }
 
-  return { failure, isPending, attempt };
+  /** For when what failed is no longer what is on screen. */
+  const clear = () => setFailure(undefined);
+
+  return { failure, isPending, attempt, clear };
 }
