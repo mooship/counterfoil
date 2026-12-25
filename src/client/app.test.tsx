@@ -8,6 +8,7 @@ import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
 import './design/global.css.ts';
+import { FETCH_TABS_AFTER } from './frame/frame.tsx';
 import { reloadPage } from './frame/reload.ts';
 import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
@@ -945,7 +946,14 @@ test('the code of the other tabs is fetched before it is asked for', async () =>
   const load = vi.fn(async () => ({ default: () => null }));
   const screens = tabs.map((tab) => (tab.path === '/add' ? { ...tab, load } : tab));
 
-  await open('/', screens);
+  // Only the timers, and they still run by themselves, so that the screen arrives as usual.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+
+  const { screen } = await open('/', screens);
+  await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+  // Not at once, which would add them to what the first screen has to wait for.
+  expect(load).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(FETCH_TABS_AFTER);
 
   await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
 });

@@ -7,6 +7,8 @@ export const screen = style({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
   gap: space.xl,
+  // Told apart from the name of the screen, which the first section follows at once.
+  paddingTop: space.xs,
 });
 
 export const part = style({

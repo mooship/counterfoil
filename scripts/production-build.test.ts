@@ -90,10 +90,15 @@ test('leaves the design gallery out', () => {
 });
 
 test('drawing the library does not bring the schema library with it', () => {
-  const chunk = [...files].find(([name]) => /^assets\/stubs-.*\.js$/.test(name))?.[1] ?? '';
+  // The screen, the tickets that it shares with Up next, and the colour that each is given.
+  const chunks = ['stubs', 'stub-list', 'stub-colour'].map((chunk) => {
+    const name = new RegExp(`^assets/${chunk}-[\\w-]{8}\\.js$`);
+    return [...files].find(([file]) => name.test(file))?.[1] ?? '';
+  });
 
-  expect(chunk).toContain('torn');
-  expect(chunk).not.toContain('ZodLiteral');
+  expect(chunks).not.toContain('');
+  expect(chunks.join('')).toContain('torn');
+  expect(chunks.join('')).not.toContain('ZodLiteral');
 });
 
 test('preloads the Latin font and no other', () => {
@@ -349,8 +354,12 @@ describe('in a browser', () => {
 
   test('the signed-in library needs no more JavaScript than its budget', async () => {
     const budgetServer = await serve('budget', vars);
-    onTestFinished(() => budgetServer.close());
     const { page, addresses } = await openPage(browser, budgetServer, vars.PUBLIC_ORIGIN);
+    // The page first, which goes on to fetch code that its server has to be there to give.
+    onTestFinished(async () => {
+      await page.context().close();
+      await budgetServer.close();
+    });
     await addVirtualAuthenticator(page);
     await fillInSetup(page, 'Test phone');
     await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();
@@ -393,7 +402,6 @@ describe('in a browser', () => {
 
   test('the owner lets an app in from the page, and the app then reaches the library', async () => {
     const appServer = await serve('connecting', vars);
-    onTestFinished(() => appServer.close());
     const callback = 'http://127.0.0.1:3118/callback';
     const verifier = 'an-invented-verifier-that-is-long-enough-for-the-rule';
     const registered = await appServer.fetch('/register', {
@@ -416,6 +424,11 @@ describe('in a browser', () => {
       state: 'invented-state',
     });
     const { page, problems } = await openPage(browser, appServer, vars.PUBLIC_ORIGIN);
+    // The page first, which goes on to fetch code that its server has to be there to give.
+    onTestFinished(async () => {
+      await page.context().close();
+      await appServer.close();
+    });
     await addVirtualAuthenticator(page);
     await fillInSetup(page, 'Test phone');
     await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();

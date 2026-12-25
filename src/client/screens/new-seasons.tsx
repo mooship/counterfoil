@@ -20,8 +20,9 @@ function Arrival({ item }: { item: NewSeason }) {
   return (
     <StubRow
       name={title.name}
-      details={m.season_number({ number: formatNumber(season.number) })}
-      status={when(item)}
+      // The date is the longer, and has the wider column of a row on a wide screen.
+      details={when(item)}
+      status={m.season_number({ number: formatNumber(season.number) })}
       colour={stubColourFor(title.id)}
       headingLevel={3}
       link={(cover) => <Link {...linkTo} {...cover} />}

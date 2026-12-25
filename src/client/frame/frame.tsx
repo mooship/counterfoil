@@ -69,11 +69,6 @@ export function Frame({
   const [saved, setSaved] = useState<(Saved & { number: number }) | null>(null);
   const say = (next: Saved) => setSaved((last) => ({ ...next, number: (last?.number ?? 0) + 1 }));
 
-  useEffect(() => {
-    // A failure here is met, and said, when the tab is opened.
-    for (const each of tabs) each.load?.().catch(() => {});
-  }, [tabs]);
-
   return (
     <div className={styles.frame}>
       {/* What is at the foot of a phone, before the page so that it is soon got to. */}
@@ -117,7 +112,7 @@ export function Frame({
             {opened.map((each) => (
               <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
                 <ViewTransition default="none" enter="auto" exit="auto">
-                  <Page path={each.path} name={each.name()} entries={entries}>
+                  <Page tabs={tabs} path={each.path} name={each.name()} entries={entries}>
                     <ListTabContext value={each.path}>
                       <each.Screen />
                     </ListTabContext>
@@ -128,6 +123,7 @@ export function Frame({
             {!tab && (
               <Page
                 key={path}
+                tabs={tabs}
                 path={path}
                 name={name}
                 entries={entries}
@@ -209,8 +205,30 @@ function useArrival(
   return awaitedRef;
 }
 
+/**
+ * How long after a screen is drawn the code of the other tabs is asked for. Long enough that
+ * the screen is seen and in use first, which the budget of the first load counts on.
+ */
+export const FETCH_TABS_AFTER = 3000;
+
+/**
+ * Fetches the code of every tab, so that losing the network does not matter. Beside a screen
+ * and under the same boundary, it runs only once that screen is drawn, and so holds up none.
+ */
+function FetchTabs({ tabs }: { tabs: readonly Tab[] }) {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      // A failure here is met, and said, when the tab is opened.
+      for (const each of tabs) each.load?.().catch(() => {});
+    }, FETCH_TABS_AFTER);
+    return () => clearTimeout(timer);
+  }, [tabs]);
+  return null;
+}
+
 /** A screen under its heading. Whatever fails inside it leaves the tabs standing. */
 function Page({
+  tabs,
   path,
   name,
   entries,
@@ -218,6 +236,7 @@ function Page({
   awaitedRef,
   children,
 }: {
+  tabs: readonly Tab[];
   path: string;
   name: string;
   entries: number;
@@ -289,6 +308,7 @@ function Page({
           }
         >
           <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
+          <FetchTabs tabs={tabs} />
         </Suspense>
       </CatchBoundary>
     </Element>
