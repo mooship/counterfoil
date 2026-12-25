@@ -26,6 +26,7 @@ function exampleApi() {
       } as unknown as ConnectPorts,
       library: {
         ...createTestLibrary().ports,
+        seasons: createTestLibrary().seasons,
         catalogues: {
           wikidata: createInMemoryCatalogue([]),
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),

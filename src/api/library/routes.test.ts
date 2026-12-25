@@ -48,6 +48,7 @@ function createExample() {
       publicOrigin,
       library: {
         ...owned.ports,
+        seasons: owned.seasons,
         catalogues: {
           wikidata: createInMemoryCatalogue([record]),
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze', isDown: true }),

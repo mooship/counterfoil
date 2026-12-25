@@ -56,6 +56,7 @@ function createLibraryPorts({ publicOrigin, contactUrl, timeZone }: Configuratio
     library: createD1Library(env.DB, newId),
     changeLog: createD1ChangeLog(env.DB),
     taste: createD1Taste(env.DB),
+    seasons: createD1SeasonStore(env.DB, newId),
     catalogues: {
       wikidata: withCache(createWikidataCatalogue(catalogue), cache),
       tvmaze: withCache(createTvmazeCatalogue(catalogue), cache),

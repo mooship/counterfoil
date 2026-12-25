@@ -24,6 +24,7 @@ async function setUp(stored: Parameters<typeof createInMemoryImages>[0] = { [add
       } as unknown as ConnectPorts,
       library: {
         ...owned.ports,
+        seasons: owned.seasons,
         library: {
           ...owned.ports.library,
           findEntries: async (ids) =>

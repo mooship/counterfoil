@@ -2,14 +2,15 @@ import { Hono } from 'hono';
 import { addFromCatalogues } from '#application/add-from-catalogues.ts';
 import { addTitle } from '#application/add-title.ts';
 import type { Sender } from '#application/answer-request.ts';
-import { creditsOf } from '#application/credits.ts';
 import { deleteViewing } from '#application/delete-viewing.ts';
 import { findInCatalogues } from '#application/find-in-catalogues.ts';
 import { type CataloguePorts, linkTitle } from '#application/link-title.ts';
 import { listChanges } from '#application/list-changes.ts';
 import { type LogPorts, logViewings } from '#application/log-viewings.ts';
 import type { Page } from '#application/ports/page.ts';
+import type { Seasons } from '#application/ports/seasons.ts';
 import type { Taste } from '#application/ports/taste.ts';
+import { readTitle } from '#application/read-title.ts';
 import { resolveSuggestions } from '#application/resolve-suggestions.ts';
 import { setTasteRule } from '#application/set-taste-rule.ts';
 import { type UndoPorts, undoChange } from '#application/undo-change.ts';
@@ -33,7 +34,9 @@ import type { ApiEnvironment } from '../failure.ts';
 import { answerItem, answerItems, answerNoTitle } from './answer.ts';
 import { body, noQuery, query, requestKey } from './input.ts';
 
-export type LibraryPorts = UndoPorts & LogPorts & CataloguePorts & { taste: Taste };
+export type LibraryPorts = UndoPorts &
+  LogPorts &
+  CataloguePorts & { taste: Taste; seasons: Pick<Seasons, 'findSeasons'> };
 
 /** Apart from every connected app, each of which has a client ID, so that their keys never meet. */
 const owner = { actor: 'owner', clientId: null, clientName: null } as const satisfies Sender;
@@ -81,9 +84,9 @@ export function libraryRoutes(ports: LibraryPorts) {
       return answerItem(context, await linkTitle(ports, context.req.valid('json'), sender, signal));
     })
     .get('/titles/:id', noQuery, async (context) => {
-      const [entry] = await library.findEntries([context.req.param('id')]);
-      if (!entry) return answerNoTitle(context);
-      return context.json({ ...entry, credits: creditsOf(entry.title) }, 200);
+      const read = await readTitle(ports, context.req.param('id'));
+      if (!read) return answerNoTitle(context);
+      return context.json(read, 200);
     })
     .post('/viewings', requestKey, body(logViewingsSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'));

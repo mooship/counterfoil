@@ -228,6 +228,45 @@ describe.each(implementations)('%s', (_name, create) => {
     });
   });
 
+  describe('the seasons of one series', () => {
+    const seen = { seasonNumber: 2, watchedOn: '2025-05-20', datePrecision: 'day' };
+
+    test('come in order, each said to be new or not as the list of new ones has it', async () => {
+      const { title } = await addSeries('1', {
+        stub: { status: 'dropped' },
+        viewings: [['2025-06-01', seen]],
+      });
+      const { title: other } = await addSeries('2', { viewings: [['2025-06-01', seen]] });
+      const later = season(3, { premieredOn: '2025-07-01', name: 'Winter', episodeCount: 6 });
+      await refresh(
+        '2026-01-02',
+        answer(title, later, season(1), season(2, { premieredOn: '2025-05-21' })),
+        answer(other, season(4, { premieredOn: '2025-07-01' })),
+      );
+
+      expect(await storage.seasons.findSeasons(title.id)).toEqual([
+        { ...season(1), isNew: false },
+        { ...season(2, { premieredOn: '2025-05-21' }), isNew: false },
+        { ...later, isNew: true },
+      ]);
+    });
+
+    test('are none if the catalogue was never asked', async () => {
+      const { title } = await addSeries('1');
+
+      expect(await storage.seasons.findSeasons(title.id)).toEqual([]);
+    });
+
+    test('are not new where nothing was watched', async () => {
+      const { title } = await addSeries('1');
+      await refresh('2026-01-02', answer(title, season(1, { premieredOn: '2025-07-01' })));
+
+      expect(await storage.seasons.findSeasons(title.id)).toEqual([
+        { ...season(1, { premieredOn: '2025-07-01' }), isNew: false },
+      ]);
+    });
+  });
+
   describe('new seasons', () => {
     test('premiered after the owner last watched, or are still to come', async () => {
       const { title } = await addSeries('1', {
