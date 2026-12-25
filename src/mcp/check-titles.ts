@@ -57,7 +57,7 @@ type Report = z.infer<typeof reportSchema>;
 
 /** What a line says of one title: enough to tell it apart and to leave it out or not. */
 function briefly({ titleId, name, year, kind, runtimeMinutes, status, ...report }: Report) {
-  const { rating, seasonsWatched, answer } = report;
+  const { rating, seasonsWatched, answer, openSuggestionId } = report;
   const history = [
     ...(report.isSeen ? ['seen'] : []),
     ...(report.isDropped ? ['dropped'] : []),
@@ -67,6 +67,7 @@ function briefly({ titleId, name, year, kind, runtimeMinutes, status, ...report 
   return {
     ...{ titleId, name, year, kind, runtimeMinutes, status, rating, history },
     ...(seasonsWatched.length > 0 && { seasonsWatched }),
+    ...(openSuggestionId !== null && { openSuggestionId }),
     ...(report.isDismissed && { turnedDownBecause: brief(answer?.reason ?? null) }),
   };
 }
