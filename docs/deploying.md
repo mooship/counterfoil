@@ -167,12 +167,12 @@ To turn it on, choose **Enable workflow** there, then **Run workflow** for a bac
 
 Nothing on the free plan. A library of 5,000 titles, with their viewings and all the changes to them, is some 100,000 rows and 45 to 65 MB as text. That was worked out with invented rows. Compressed, it is about 14 to 23 MB.
 
-| Limit of the free plan | What is needed |
-| --- | --- |
-| 1 GB of storage | At most 0.5 GB, for 12 weekly backups, 10 from deployments and one being made |
-| 1,000 writes a day | Fewer than 10 for each backup |
-| 1,000 removals a day | Fewer than 10 for each backup |
-| 5,000,000 database rows read a day | About 200,000, or 500,000 if the library keeps changing |
+| Limit of the free plan             | What is needed                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| 1 GB of storage                    | 0.3 to 0.55 GB, for 12 weekly backups, 10 from deployments and one being made |
+| 1,000 writes a day                 | Fewer than 10 for each backup                                                 |
+| 1,000 removals a day               | Fewer than 10 for each backup                                                 |
+| 5,000,000 database rows read a day | About 200,000, or 500,000 if the library keeps changing                       |
 
 ## Doing it by hand
 
