@@ -48,6 +48,8 @@ test.for([
   ['PUBLIC_ORIGIN', 'ftp://stubs.example'],
   ['CONTACT_URL', 'someone'],
   ['CONTACT_URL', 'javascript:alert(1)'],
+  ['CONTACT_URL', 'mailto:'],
+  ['CONTACT_URL', 'mailto:?subject=Hello'],
   ['WEB_ANALYTICS', 'yes'],
   ['SETUP_TOKEN', 'too-short'],
   // Long enough, but words that someone chose.

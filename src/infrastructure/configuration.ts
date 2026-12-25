@@ -17,7 +17,10 @@ function isRedirectUri(value: string): boolean {
 const environmentSchema = z.object({
   INSTANCE_NAME: z.string().trim().min(1).max(60),
   PUBLIC_ORIGIN: z.string().refine(isOrigin),
-  CONTACT_URL: z.url({ protocol: /^(https|mailto)$/ }),
+  // A bare `mailto:` would reach nobody.
+  CONTACT_URL: z
+    .url({ protocol: /^(https|mailto)$/ })
+    .refine((url) => URL.parse(url)?.pathname !== ''),
   WEB_ANALYTICS: z.enum(['on', 'off']),
   // Just what `openssl rand -base64 32` prints. Challenges are signed with a key made from it,
   // so a token that someone thought up could be guessed without ever asking the server.

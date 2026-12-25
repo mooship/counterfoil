@@ -56,8 +56,6 @@ export function Gallery() {
   const [torn, setTorn] = useState(false);
   const [rating, setRating] = useState<number | null>(8);
   const [unrated, setUnrated] = useState<number | null>(null);
-  const [segment, setSegment] = useState('Automatic');
-  const [zone, setZone] = useState('Europe/London');
   const [access, setAccess] = useState('read');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [chosen, setChosen] = useState(['watched']);
@@ -150,20 +148,6 @@ export function Gallery() {
           description="A service, a cinema or a sofa."
         />
         <TextField label="Year" name="year" value="19980" error="Enter a year with four digits." />
-        <Segmented
-          label="Theme"
-          name="segments"
-          options={['Automatic', 'Light', 'Dark'].map((value) => ({ value, label: value }))}
-          value={segment}
-          onValueChange={setSegment}
-        />
-        <SelectField
-          label="Time zone"
-          name="zone"
-          value={zone}
-          onValueChange={setZone}
-          options={['Europe/London', 'Asia/Tokyo'].map((value) => ({ value, label: value }))}
-        />
         <RatingInput label="Rating" name="rating" value={rating} onValueChange={setRating} />
         <RatingInput
           label="Not rated yet"

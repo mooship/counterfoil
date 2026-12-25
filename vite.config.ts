@@ -1,10 +1,13 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { OutgoingHttpHeaders, ServerResponse } from 'node:http';
+import { join, resolve } from 'node:path';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import babel from '@rolldown/plugin-babel';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig, type LogLevel, type Plugin } from 'vite';
+import { pagePolicy } from './src/api/security-headers.ts';
 
 /**
  * While developing, Vite puts scripts and styles of its own into the page, which the policy that
@@ -47,8 +50,44 @@ const worker = process.env['VITEST']
       }),
     ];
 
+/**
+ * The app's screens are plain files, so the build writes their content policy, from
+ * WEB_ANALYTICS in its own environment, which must be what the Worker is then given. With
+ * analytics on, the screens' policy goes on every file, and /setup takes it off again for the
+ * strict one, as two would both hold and block the script. Not the other way about: the rules
+ * apply in the order of their paths, where `/` comes before `/*` and so could take nothing off.
+ */
+function screenPolicy(): Plugin {
+  let outDir = '';
+  const setting = process.env['WEB_ANALYTICS'] ?? 'off';
+  const line = (webAnalytics: boolean) => `Content-Security-Policy: ${pagePolicy(webAnalytics)}`;
+  return {
+    name: 'screen-policy',
+    apply: 'build',
+    // The Worker is built beside the client, and has no `_headers`.
+    applyToEnvironment: ({ name }) => name === 'client',
+    configResolved({ root, environments }) {
+      if (setting !== 'on' && setting !== 'off') {
+        throw new Error('WEB_ANALYTICS must be "on" or "off"');
+      }
+      outDir = resolve(root, environments['client']?.build.outDir ?? '');
+    },
+    closeBundle() {
+      if (setting === 'off') return;
+      const file = join(outDir, '_headers');
+      const [all, setup, ...more] = readFileSync(file, 'utf8').split('\n/setup\n');
+      if (!all?.includes(line(false)) || setup === undefined || more.length > 0) {
+        throw new Error('public/_headers is not as the build expects');
+      }
+      const strict = `  ! Content-Security-Policy\n  ${line(false)}\n`;
+      writeFileSync(file, `${all.replace(line(false), line(true))}\n/setup\n${strict}${setup}`);
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    screenPolicy(),
     paraglideVitePlugin({ project: './project.inlang', outdir: './src/client/paraglide' }),
     vanillaExtractPlugin(),
     react(),

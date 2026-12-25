@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { RowLinkWords, Rows, rowLink } from '../../components/rows.tsx';
 import { Segmented } from '../../components/segmented.tsx';
@@ -31,6 +31,7 @@ export function SettingsScreen() {
 
   // Fetched when this page is first shown, and the other pages of Settings with it.
   const timeZone = useFetched(true, loadTimeZone);
+  const timeZoneHeading = useRef<HTMLHeadingElement>(null);
 
   function choose(choice: ThemeChoice) {
     chooseTheme(choice);
@@ -54,6 +55,12 @@ export function SettingsScreen() {
             </Link>
           </li>
         ))}
+        <li>
+          {/* Not one of the router's: the Worker writes this page. */}
+          <a href="/privacy" className={rowLink}>
+            <RowLinkWords name={m.privacy()} detail={m.privacy_detail()} />
+          </a>
+        </li>
       </Rows>
       <section className={styles.section}>
         <h2 className={styles.heading}>{m.theme_label()}</h2>
@@ -66,23 +73,30 @@ export function SettingsScreen() {
           onValueChange={choose}
         />
       </section>
-      {timeZone.value ? (
-        <timeZone.value />
-      ) : (
-        <section className={styles.section}>
-          <h2 className={styles.heading}>{m.time_zone_heading()}</h2>
-          {timeZone.hasFailed ? (
-            <div className={styles.answer}>
-              <p role="alert">{m.time_zone_failed()}</p>
-              <Button kind="quiet" onClick={timeZone.prepare}>
-                {m.try_again()}
-              </Button>
-            </div>
-          ) : (
-            <Waiting />
-          )}
-        </section>
-      )}
+      {/* One section and one heading throughout, so that focus has somewhere to stay. */}
+      <section className={styles.section}>
+        <h2 className={styles.heading} ref={timeZoneHeading} tabIndex={-1}>
+          {m.time_zone_heading()}
+        </h2>
+        {timeZone.value ? (
+          <timeZone.value onReplaced={() => timeZoneHeading.current?.focus()} />
+        ) : timeZone.hasFailed ? (
+          <div className={styles.answer}>
+            <p role="alert">{m.time_zone_failed()}</p>
+            <Button
+              kind="quiet"
+              onClick={() => {
+                timeZoneHeading.current?.focus();
+                timeZone.prepare();
+              }}
+            >
+              {m.try_again()}
+            </Button>
+          </div>
+        ) : (
+          <Waiting />
+        )}
+      </section>
       <section className={styles.section}>
         <h2 className={styles.heading}>{m.account_heading()}</h2>
         <p>{m.account_description()}</p>

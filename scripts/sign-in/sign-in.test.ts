@@ -453,3 +453,29 @@ test('the log holds nothing that identifies or lets anyone in', async () => {
     ]),
   );
 });
+
+test('signing in clears the connections that have lapsed, and no other', async () => {
+  const add = (id: string, expiresAt: number) =>
+    database.d1
+      .prepare(
+        `INSERT INTO connected_apps (id, client_id, client_name, redirect_host, scopes, expires_at, created_at, updated_at)
+        VALUES (?, ?, 'An app', 'app.example', '[]', ?, 0, 0)`,
+      )
+      .bind(id, id, expiresAt)
+      .run();
+  const kept = async () => {
+    const { results } = await database.d1
+      .prepare('SELECT id FROM connected_apps ORDER BY id')
+      .all<{ id: string }>();
+    return results.map(({ id }) => id);
+  };
+  await add('lapsed', instance.now());
+  await add('working', instance.now() + 1);
+
+  await instance.signIn(device);
+
+  expect(await kept()).toEqual(['working']);
+  instance.pass(1);
+  await instance.signIn(device);
+  expect(await kept()).toEqual([]);
+});
