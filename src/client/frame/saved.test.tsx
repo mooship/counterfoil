@@ -127,6 +127,9 @@ test('goes by itself, but not while it holds the focus or the pointer', async ()
   const later = () => vi.advanceTimersByTimeAsync(SHOWN_FOR);
 
   await change.click();
+  // Not with `expect.element`, which moves a faked clock on at each try.
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  while (!screen.getByRole('button', { name: 'Undo' }).query()) await frame();
   await userEvent.hover(message);
   await later();
   await expect.element(message).toBeInTheDocument();

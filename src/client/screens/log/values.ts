@@ -135,7 +135,10 @@ export function typedOver(from: Values, typed: Values, fresh: Values): Values {
   const changed = Object.entries(typed).filter(
     ([key, value]) => value !== from[key as keyof Values],
   );
-  return { ...fresh, ...Object.fromEntries(changed) };
+  // A day is the choice and what was picked, which mean nothing apart.
+  const { date, picked } = typed;
+  const isDated = date !== from.date || picked !== from.picked;
+  return { ...fresh, ...Object.fromEntries(changed), ...(isDated && { date, picked }) };
 }
 
 export const nameOf = (chosen: Chosen) =>

@@ -83,17 +83,23 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
   const titleId = request.mode === 'add' ? '' : request.titleId;
   const entry = useQuery({ ...titleQuery(titleId), enabled: props.sheet.open && titleId !== '' });
   // Which day it is goes by it, and a viewing to correct is shown by that day.
-  const zone = useQuery({ ...preferencesQuery, enabled: props.sheet.open }).data?.timeZone;
+  const preferences = useQuery({ ...preferencesQuery, enabled: props.sheet.open });
+  const zone = preferences.data?.timeZone;
 
   const isUnread = request.mode !== 'add' && !entry.data;
-  if (isUnread || (request.mode === 'edit' && !zone)) {
+  const isUndated = request.mode === 'edit' && !zone;
+  if (isUnread || isUndated) {
+    const error = entry.error ?? (isUndated ? preferences.error : null);
     return (
       <Sheet {...props.sheet} title={headingOf(request)} closeLabel={m.close()}>
-        {entry.error ? (
+        {error ? (
           <Problem
-            message={entry.error.message}
+            message={error.message}
             action={m.try_again()}
-            onAction={() => entry.refetch()}
+            onAction={() => {
+              entry.refetch();
+              preferences.refetch();
+            }}
           />
         ) : (
           <Waiting />
@@ -115,6 +121,25 @@ const seenIn = (entry: TitleEntry | undefined) =>
 type Clash = { titleId: string; isDifferent: boolean };
 
 type Added = { titleId: string; name: string; writeId: string | null };
+
+type Viewings = Parameters<typeof api.viewings.$post>[0]['json'];
+
+/** A viewing that was sent and not answered, so that the server may or may not have it. */
+type Sent = {
+  stamp: string;
+  values: Values;
+  json: Viewings;
+  /** Filled in once it is known to have been saved. */
+  saved?: Saving;
+};
+
+type Saving = {
+  viewingId: string;
+  stub: { id: string; version: number; status: Status; rating: number | null };
+  writeId: string | null;
+};
+
+const stampOf = (titleId: string, values: Values) => JSON.stringify([titleId, values]);
 
 /** The first field as it is read, and of a set of choices the one that is made. */
 function firstField(root: HTMLElement | null): HTMLElement | null {
@@ -150,7 +175,7 @@ function Form({
   /** The title that was added on the way, for as long as nothing is logged of it. */
   const [added, setAdded] = useState<Added>();
   /** A viewing as it was first sent, to be sent again as it was until it is answered. */
-  const sent = useRef<{ stamp: string; json: Parameters<typeof logViewing>[0] }>(null);
+  const sent = useRef<Sent>(null);
   const body = useRef<HTMLDivElement>(null);
   const wantsFocus = useRef(false);
   const lastFocus = useRef<HTMLElement>(null);
@@ -166,17 +191,54 @@ function Form({
     JSON.stringify(values) !== JSON.stringify(initial) ||
     (request.mode === 'add' && (chosen !== null || text.trim() !== ''));
 
-  /** A title that was added for a viewing which never came is not left behind unsaid. */
-  function takeBack() {
-    if (!added) return;
-    const { writeId, name } = added;
-    setAdded(undefined);
+  const logViewing = (json: Viewings) =>
+    write(json, (header) => api.viewings.$post({ json, header }));
+
+  /** What became of a viewing that was not answered, by sending it again as it was. */
+  async function findOut(first: Sent) {
+    if (first.saved) return { saved: first.saved };
+    const answer = await logViewing(first.json);
+    if (!answer.ok) return { error: answer.error };
+    const [item] = answer.value.items;
+    const viewing = item?.records.find((each) => each.entity === 'viewing')?.record;
+    const stub = item?.records.find((each) => each.entity === 'stub')?.record;
+    if (!item || !viewing || !stub) throw new Error('A logged viewing comes back');
+    first.saved = { viewingId: viewing.id, stub, writeId: item.writeId };
+    return { saved: first.saved };
+  }
+
+  function undoTitle({ writeId, name }: Added) {
     // None for a repeat of a write that had already been taken back.
     if (writeId === null) return;
     const json = { writeId };
     writeBack(json, (header) => api.changes.undo.$post({ json, header })).then((answer) => {
       if (!answer.ok) say({ message: m.added_only({ name }), writeIds: [writeId] });
     });
+  }
+
+  /**
+   * The form is being left, or turned to another title. A viewing that may have been saved is
+   * found out about and said, and a title that was added for nothing is taken back.
+   */
+  async function leaveBehind(first: Sent, name: string, title: Added | undefined) {
+    const addedBy = [title?.writeId].filter((id) => typeof id === 'string');
+    const { saved, error } = await findOut(first);
+    if (saved) {
+      const writeIds = [saved.writeId, ...addedBy].filter((id) => typeof id === 'string');
+      say({ message: m.said_logged({ name }), writeIds });
+    } else if (isUndecided(error)) {
+      say({ message: m.maybe_logged({ name }), writeIds: addedBy });
+    } else if (title) undoTitle(title);
+  }
+
+  function takeBack() {
+    // What is on its way says for itself how it ends.
+    if (isPending) return;
+    const first = sent.current;
+    sent.current = null;
+    setAdded(undefined);
+    if (first && chosen) void leaveBehind(first, nameOf(chosen), added);
+    else if (added) undoTitle(added);
   }
 
   const guard = useGuard(sheet, isDirty, takeBack);
@@ -191,7 +253,6 @@ function Form({
     wantsFocus.current = true;
     takeBack();
     clear();
-    sent.current = null;
     setIsDifferent(false);
     setChosen(next);
     setClash(undefined);
@@ -233,11 +294,12 @@ function Form({
   function finish(
     logged: Omit<Logged, 'name' | 'details' | 'colour' | 'wasWatched'>,
     message: string,
-    writeId: string | null,
+    writes: (string | null)[],
     title: Chosen,
     before: Added | undefined = added,
   ) {
-    const writeIds = [writeId, before?.writeId].filter((id) => typeof id === 'string');
+    const writeIds = [...writes, before?.writeId].filter((id) => typeof id === 'string');
+    sent.current = null;
     say({ message, writeIds, ...(onUndone && { onUndone }) });
     setAdded(undefined);
     guard.leave();
@@ -286,14 +348,49 @@ function Form({
     finish(
       { what: 'edited', titleId, status: stub?.status ?? 'watched', rating },
       message,
-      answer.value.writeId,
+      [answer.value.writeId],
       title,
     );
   }
 
-  const logViewing = (json: {
-    viewings: Parameters<typeof api.viewings.$post>[0]['json']['viewings'];
-  }) => write(json, (header) => api.viewings.$post({ json, header }));
+  /**
+   * The form has changed since a viewing was sent and not answered. If that one was saved,
+   * what has changed is a correction of it, and never a second viewing.
+   */
+  async function settle(title: Chosen, first: Sent): Promise<boolean> {
+    const { saved, error } = await findOut(first);
+    if (!saved) {
+      if (isUndecided(error)) throw refused(error);
+      sent.current = null;
+      return false;
+    }
+    const name = nameOf(title);
+    const writes = [saved.writeId];
+    let { stub } = saved;
+    let message = m.saved_without_change({ name });
+    // Not watched after all is nothing that a correction can say.
+    if (values.watched === 'yes') {
+      const changes = changesTo(first.values, values, await timeZone());
+      const seenNow = { id: stub.id, version: stub.version };
+      const json = { viewingId: saved.viewingId, seen: seenNow, ...changes };
+      const answer =
+        Object.keys(changes).length > 0
+          ? await write(json, (header) => api.viewings.$patch({ json, header }))
+          : undefined;
+      if (answer && !answer.ok) {
+        if (isUndecided(answer.error)) throw refused(answer.error);
+      } else {
+        message = m.said_logged({ name });
+        if (answer) {
+          writes.unshift(answer.value.writeId);
+          stub = answer.value.records.find((each) => each.entity === 'stub')?.record ?? stub;
+        }
+      }
+    }
+    const { status, rating } = stub;
+    finish({ what: 'logged', titleId, status, rating }, message, writes, title);
+    return true;
+  }
 
   async function log(title: Chosen, id: string, before: Added | undefined) {
     let { season } = values;
@@ -304,7 +401,8 @@ function Form({
       // Held, so that what is on screen is what was sent.
       set({ season });
     }
-    const stamp = JSON.stringify([id, { ...values, season }]);
+    const now = { ...values, season };
+    const stamp = stampOf(id, now);
     if (sent.current?.stamp !== stamp) {
       const reaction = values.reaction.trim();
       const viewing = {
@@ -314,7 +412,7 @@ function Form({
         ...(values.rating !== null && { rating: values.rating }),
         ...(reaction !== '' && { reaction }),
       };
-      sent.current = { stamp, json: { viewings: [viewing] } };
+      sent.current = { stamp, values: now, json: { viewings: [viewing] } };
     }
     const answer = await logViewing(sent.current.json);
     if (!answer.ok) {
@@ -336,13 +434,18 @@ function Form({
     finish(
       { what: 'logged', titleId: id, status, rating: stub?.rating ?? null },
       message,
-      item.writeId,
+      [item.writeId],
       title,
       before,
     );
   }
 
   async function save(title: Chosen, different: boolean) {
+    const first = sent.current;
+    if (first && title.source === 'library') {
+      const isChanged = first.saved || first.stamp !== stampOf(title.titleId, values);
+      if (isChanged && (await settle(title, first))) return;
+    }
     const before = title.source === 'library' ? added : await add(title, different);
     const id = title.source === 'library' ? title.titleId : (before as Added).titleId;
 
@@ -354,7 +457,7 @@ function Form({
       return finish(
         { what: 'wanted', titleId: id, status: 'want', rating: null },
         m.said_wanted({ name: nameOf(title) }),
-        item?.writeId ?? null,
+        [item?.writeId ?? null],
         title,
         before,
       );
@@ -392,7 +495,7 @@ function Form({
       finish(
         { what: 'deleted', titleId, status, rating: seen.rating },
         m.said_deleted({ name: nameOf(chosen) }),
-        answer.value.writeId,
+        [answer.value.writeId],
         chosen,
       );
     });
