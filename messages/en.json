@@ -156,6 +156,90 @@
       }
     }
   ],
+  "search_label": "Search your library",
+  "searching": "Searching.",
+  "search_partial": "Only what is already on this device was searched.",
+  "results_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} title found",
+        "countPlural=*": "{shown} titles found"
+      }
+    }
+  ],
+  "results_more": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} title found so far",
+        "countPlural=*": "{shown} titles found so far"
+      }
+    }
+  ],
+  "nothing_title": "Nothing fits",
+  "nothing_hint": "Try fewer words, or take a filter away.",
+  "nothing_clear": "Clear search and filters",
+  "watching_heading": "Watching now",
+  "rest_heading": "Everything else",
+  "layout_label": "Layout",
+  "layout_grid": "Grid",
+  "layout_list": "List",
+  "load_more": "Load more titles",
+  "load_done": "All titles are shown",
+  "load_failed": "More titles could not be loaded.",
+  "filters_open": "Filters",
+  "filters_open_count": "Filters ({count})",
+  "filters_title": "Filter your library",
+  "filters_show": "Show titles",
+  "filters_nothing": "Nothing fits these filters.",
+  "filters_back": "Back to the list",
+  "filters_failed": "The filters did not load.",
+  "sign_in_failed": "The sign-in page did not load.",
+  "filters_show_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Show {shown} title",
+        "countPlural=*": "Show {shown} titles"
+      }
+    }
+  ],
+  "close": "Close",
+  "clear_all": "Clear all",
+  "filter_status": "Status",
+  "filter_kind": "Kind",
+  "filter_any": "Any",
+  "filter_films": "Films",
+  "filter_series": "Series",
+  "filter_rating_least": "Lowest rating",
+  "filter_rating_most": "Highest rating",
+  "filter_genre": "Genre",
+  "filter_tag": "Tag",
+  "chips_label": "Active filters",
+  "chip_remove": "Remove filter:",
+  "chip_rating": "Rated {rating}",
+  "chip_rating_between": "Rated {min} to {max}",
+  "chip_rating_least": "Rated {rating} or more",
+  "chip_rating_most": "Rated {rating} or less",
+  "chip_genre": "Genre: {name}",
+  "chip_tag": "Tag: {name}",
+
   "empty_title": "Your library is empty",
   "empty_connect_heading": "Connect Claude",
   "empty_connect": "Claude can search your library at this address. Adding titles, here and through Claude, is coming.",

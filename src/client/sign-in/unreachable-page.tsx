@@ -3,13 +3,28 @@ import { BlankStub } from '../components/stub.tsx';
 import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
 
-/** In place of sign-in, when the server has not said whether anyone is signed in. */
-export function UnreachablePage({ onRetry }: { onRetry: () => void }) {
+const focus = (heading: HTMLElement | null) => heading?.focus();
+
+/** In place of sign-in, when the server or the page itself could not be had. */
+export function UnreachablePage({
+  title,
+  message,
+  takesFocus = false,
+  onRetry,
+}: {
+  title: string;
+  message: string;
+  /** When it has replaced what had focus. */
+  takesFocus?: boolean;
+  onRetry: () => void;
+}) {
   return (
-    <main className={styles.door}>
+    <main className={styles.door} data-page>
       <BlankStub below={<Button onClick={onRetry}>{m.try_again()}</Button>}>
-        <h1 className={styles.heading}>{m.unreachable_title()}</h1>
-        <p role="status">{m.unreachable()}</p>
+        <h1 className={styles.heading} tabIndex={-1} ref={takesFocus ? focus : undefined}>
+          {title}
+        </h1>
+        <p role="status">{message}</p>
       </BlankStub>
     </main>
   );

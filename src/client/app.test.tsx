@@ -2,12 +2,13 @@ import { onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { lazy, type ReactNode, useEffect, useState } from 'react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
 import './design/global.css.ts';
+import { loadSignInPage } from './frame/load-sign-in-page.ts';
 import { reloadPage } from './frame/reload.ts';
 import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
@@ -15,6 +16,7 @@ import { useSheet } from './frame/use-sheet.ts';
 import { api, ask } from './server/api.ts';
 import { createQueryClient, LoadFailure } from './server/queries.ts';
 
+vi.mock('./frame/load-sign-in-page.ts', { spy: true });
 vi.mock('./frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 afterEach(() => {
@@ -33,8 +35,23 @@ const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, 
 /** An invented title, as the library lists it. */
 function listed(end: number, name: string, over: { status?: string; rating?: number } = {}) {
   return {
-    title: { id: id(end), name, kind: 'film', year: 1998, endYear: null },
-    stub: { id: id(end + 100), status: over.status ?? 'want', rating: over.rating ?? null },
+    title: {
+      id: id(end),
+      name,
+      originalName: null,
+      alternativeNames: [],
+      genres: [],
+      kind: 'film',
+      year: 1998,
+      endYear: null,
+    },
+    stub: {
+      id: id(end + 100),
+      status: over.status ?? 'want',
+      rating: over.rating ?? null,
+      reaction: null,
+      tags: [],
+    },
     lastWatchedOn: null,
   };
 }
@@ -246,6 +263,29 @@ test('a refused request leads to sign-in, and loses nothing that was typed', asy
   await expect.element(heading(screen, 'Add')).toHaveFocus();
 });
 
+test('if sign-in cannot be fetched that is said, what was typed is kept, and it can be tried again', async () => {
+  const { state } = serve();
+  usePasskey();
+  const { screen } = await open('/add', withScreen('/add', Draft));
+  await screen.getByLabelText('Note').fill('Half a thought');
+  // Every time until tried again, as strict mode asks twice.
+  vi.mocked(loadSignInPage).mockRejectedValue(new TypeError('Failed to fetch'));
+  onTestFinished(() => {
+    vi.mocked(loadSignInPage).mockRestore();
+  });
+
+  state.session = false;
+  await screen.getByRole('button', { name: 'Ask' }).click();
+
+  await expect.element(screen.getByText('The sign-in page did not load.')).toBeVisible();
+  await expect.element(heading(screen, 'This did not load')).toHaveFocus();
+  vi.mocked(loadSignInPage).mockRestore();
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
+});
+
 test('a library that was refused is asked for again after signing in', async () => {
   const { state } = serve({ items: [listed(1, 'Silt')] });
   usePasskey();
@@ -302,7 +342,7 @@ test('the library shows its stubs, with status and rating in words', async () =>
   const { screen } = await open('/');
 
   await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
-  await expect.element(screen.getByText('2 titles')).toBeVisible();
+  await expect.element(screen.getByText('2 titles').first()).toBeVisible();
   await expect.element(screen.getByText('Watched', { exact: true })).toBeVisible();
   await expect.element(screen.getByText('Rated 8 out of 10')).toBeInTheDocument();
   await expect.element(screen.getByText('Film, 1998').first()).toBeVisible();
@@ -312,11 +352,22 @@ test('the library shows its stubs, with status and rating in words', async () =>
 });
 
 test('a library with more than a page says that it shows the newest', async () => {
-  serve({ items: [listed(1, 'Silt')], next: 'more' });
+  // Held back, so that the count stays as it is before the next page arrives.
+  let pages = 0;
+  serve({
+    library: () => {
+      pages += 1;
+      return pages === 1
+        ? Response.json({ items: [listed(1, 'Silt')], next: 'more' })
+        : new Promise(() => {});
+    },
+  });
 
   const { screen } = await open('/');
 
-  await expect.element(screen.getByText('The newest 1 title', { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText('The newest 1 title', { exact: true }).first())
+    .toBeVisible();
 });
 
 test('an empty library offers only what works today, and says what is coming', async () => {
