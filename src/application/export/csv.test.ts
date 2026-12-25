@@ -89,6 +89,13 @@ test.for([
   }
 });
 
+// A longer text than any field holds, so that work that grows with its square runs out of time.
+test.for(['\n', '\t', '\n"', '; '])('a long run of %j takes no longer than other text', (run) => {
+  const text = `a${run.repeat(100_000)}b`;
+
+  expect(csvLine([text])).toBe(`"${text.replaceAll('"', '""')}"\r\n`);
+});
+
 test('whatever is written is a line of as many cells, and none is a formula to anyone', () => {
   const piece = fc.constantFrom(...'=+-@＝﹦;\t\r\n", x\'');
   const text = fc.oneof(fc.string({ unit: 'binary' }), fc.string({ unit: piece }));
