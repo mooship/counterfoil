@@ -59,10 +59,12 @@ export const tabs = style({
   display: 'grid',
   // Four in a row, or two rows of two where large text leaves no room for that.
   gridTemplateColumns: `repeat(auto-fit, minmax(${size.tab}, 1fr))`,
+  gap: space.xxs,
   margin: 0,
-  padding: 0,
+  // Keeps the mark of the current tab clear of the edges of the screen.
+  padding: space.xxs,
   listStyle: 'none',
-  '@media': { [media.wide]: { gridTemplateColumns: 'minmax(0, 1fr)', gap: space.xxs } },
+  '@media': { [media.wide]: { gridTemplateColumns: 'minmax(0, 1fr)', padding: 0 } },
 });
 
 export const tab = style({
@@ -73,8 +75,8 @@ export const tab = style({
   minHeight: `calc(${size.target} + ${space.xs})`,
   paddingInline: space.xxs,
   // Holds the room for the mark of the current tab, so that nothing moves.
-  borderTop: `${size.focus} solid transparent`,
-  borderBottom: `${size.focus} solid transparent`,
+  border: `${size.border} solid transparent`,
+  borderRadius: radius.control,
   color: color.muted,
   fontSize: text.sm,
   fontWeight: font.weightStrong,
@@ -83,7 +85,12 @@ export const tab = style({
   overflowWrap: 'anywhere',
   touchAction: 'manipulation',
   selectors: {
-    '&[aria-current="page"]': { color: color.ink, borderTopColor: color.accent },
+    // All round, or with two rows a line would seem to belong to the tab above or below.
+    '&[aria-current="page"]': {
+      color: color.ink,
+      backgroundColor: color.bg,
+      borderColor: color.accent,
+    },
     '&:focus-visible': { outlineOffset: `calc(-1 * ${size.focus})` },
   },
   '@media': {
@@ -92,7 +99,6 @@ export const tab = style({
       minHeight: size.target,
       paddingInline: space.sm,
       border: 'none',
-      borderRadius: radius.control,
       fontSize: text.md,
       textAlign: 'start',
       selectors: { '&[aria-current="page"]': { backgroundColor: color.bg } },
@@ -141,8 +147,11 @@ export const link = style({
   color: color.accent,
 });
 
-// Keeps what has focus from hiding behind the bar.
-globalStyle('html', { scrollPaddingBottom: `calc(${size.target} + ${space.xl})` });
+// Keeps what has focus in the page from hiding behind the bar. Not set as padding on the
+// window, which would also scroll the page to reach the bar itself.
+globalStyle(`${main} :is(a, button, input, textarea, select, [tabindex])`, {
+  scrollMarginBottom: `calc(${size.target} + ${space.xl})`,
+});
 
 globalStyle('::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*)', {
   animationDuration: motion.fast,

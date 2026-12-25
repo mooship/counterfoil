@@ -1,18 +1,21 @@
 import { onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { useEffect, useState } from 'react';
+import { lazy, type ReactNode, useEffect, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from './app.tsx';
 import { Sheet } from './components/sheet.tsx';
 import './design/global.css.ts';
-import { createAppRouter } from './frame/routes.tsx';
+import { reloadPage } from './frame/reload.ts';
+import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
 import { useSheet } from './frame/use-sheet.ts';
 import { api, ask } from './server/api.ts';
 import { createQueryClient, LoadFailure } from './server/queries.ts';
+
+vi.mock('./frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -85,9 +88,13 @@ function usePasskey() {
   } as unknown as Credential);
 }
 
-async function open(address = '/', screens?: readonly Tab[]) {
+async function open(address = '/', screens?: readonly Tab[], pages?: readonly Page[]) {
   const history = createMemoryHistory({ initialEntries: [address] });
-  const router = createAppRouter({ history, ...(screens && { tabs: screens }) });
+  const router = createAppRouter({
+    history,
+    ...(screens && { tabs: screens }),
+    ...(pages && { pages }),
+  });
   const queryClient = createQueryClient();
   const screen = await render(<App router={router} queryClient={queryClient} />);
   return { screen, router, history, queryClient };
@@ -310,7 +317,9 @@ test('an empty library offers two ways in', async () => {
 
   const { screen } = await open('/');
 
-  await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+  await expect
+    .element(screen.getByRole('heading', { level: 2, name: 'Your library is empty' }))
+    .toBeVisible();
   const address = screen.getByText(`${location.origin}/mcp`);
   await expect.element(address).toBeVisible();
   // Set in the app's own face, and the link that looks like a button is not underlined.
@@ -705,6 +714,111 @@ test('nothing of the frame lies over an open sheet', async () => {
   const { x, y, width, height } = lowest.element().getBoundingClientRect();
 
   expect(document.elementFromPoint(x + width / 2, y + height / 2)).toBe(lowest.element());
+});
+
+function Named({ params }: { params: Readonly<Record<string, string>> }) {
+  return <p>{`This is ${params['id']}`}</p>;
+}
+
+const titlePage: Page = { path: 'titles/$id', name: () => 'A title', Screen: Named };
+
+test('a page that is not a tab is drawn in the frame, under its own name', async () => {
+  serve();
+  const { screen, router } = await open('/titles/silt', undefined, [titlePage]);
+
+  await expect.element(heading(screen, 'A title')).toBeVisible();
+  await expect.element(screen.getByText('This is silt')).toBeVisible();
+  await expect.poll(() => document.title).toBe('A title · Counterfoil');
+  await goTo(screen, 'Up next');
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+  expect(screen.getByText('This is silt').elements()).toEqual([]);
+  router.history.back();
+
+  await expect.element(heading(screen, 'A title')).toHaveFocus();
+  await expect.element(screen.getByText('This is silt')).toBeVisible();
+});
+
+function lazyScreen(load: () => Promise<{ default: () => ReactNode }>) {
+  return { Screen: lazy(load), load };
+}
+
+test('a screen whose code could not be fetched offline says so, and comes back by itself', async () => {
+  serve();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const missing = lazyScreen(() =>
+    Promise.reject(new TypeError('Failed to fetch dynamically imported module: /add.js')),
+  );
+  const screens = tabs.map((tab) => (tab.path === '/add' ? { ...tab, ...missing } : tab));
+  const { screen } = await open('/', screens);
+  await expect.element(heading(screen, 'Stubs')).toBeVisible();
+  onlineManager.setOnline(false);
+
+  await goTo(screen, 'Add');
+
+  await expect.element(screen.getByText(/You are offline, and this has not/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Reload the page' }).elements()).toEqual([]);
+  expect(reloadPage).not.toHaveBeenCalled();
+  onlineManager.setOnline(true);
+  await expect.poll(() => vi.mocked(reloadPage).mock.calls.length).toBeGreaterThan(0);
+});
+
+test('the code of the other tabs is fetched before it is asked for', async () => {
+  serve();
+  const load = vi.fn(async () => ({ default: () => null }));
+  const screens = tabs.map((tab) => (tab.path === '/add' ? { ...tab, load } : tab));
+
+  await open('/', screens);
+
+  await expect.poll(() => load.mock.calls.length).toBeGreaterThan(0);
+});
+
+test('reaching the bar by keyboard leaves the page where it was', async () => {
+  serve();
+  const { screen } = await open('/add', withScreen('/add', Long));
+  await expect.element(screen.getByLabelText('Note')).toBeVisible();
+  window.scrollTo(0, 800);
+  await expect.poll(() => window.scrollY).toBe(800);
+
+  (tabLink(screen, 'Stubs').element() as HTMLElement).focus();
+  await userEvent.tab();
+
+  await expect.element(tabLink(screen, 'Up next')).toHaveFocus();
+  expect(window.scrollY).toBe(800);
+});
+
+test('forward, like back, returns to the place that was left', async () => {
+  serve();
+  const { screen, history } = await open('/up-next', withScreen('/add', Long));
+  await goTo(screen, 'Add');
+  await expect.element(heading(screen, 'Add')).toHaveFocus();
+  window.scrollTo(0, 400);
+  await expect.poll(() => window.scrollY).toBe(400);
+
+  history.back();
+  await expect.element(heading(screen, 'Up next')).toHaveFocus();
+  history.forward();
+
+  await expect.element(heading(screen, 'Add')).toHaveFocus();
+  await expect.poll(() => window.scrollY).toBe(400);
+});
+
+test('the current tab is marked all round, so that two rows cannot mislead', async () => {
+  serve();
+  const { screen } = await open('/settings');
+  await expect.element(heading(screen, 'Settings')).toBeVisible();
+
+  const look = (name: string) => getComputedStyle(tabLink(screen, name).element());
+  const current = look('Settings');
+
+  expect(current.backgroundColor).not.toBe(look('Up next').backgroundColor);
+  expect(current.borderBottomColor).toBe(current.borderTopColor);
+  expect(current.borderLeftColor).toBe(current.borderTopColor);
+  expect(current.borderTopColor).not.toBe(look('Up next').borderTopColor);
+  // Clear of the edges of the screen.
+  const { left, right } = tabLink(screen, 'Settings').element().getBoundingClientRect();
+  expect(left).toBeGreaterThan(0);
+  expect(right).toBeLessThan(window.innerWidth);
 });
 
 async function loadThemeScript() {

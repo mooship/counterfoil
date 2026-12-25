@@ -1,11 +1,12 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { CatchBoundary, Link, useRouterState } from '@tanstack/react-router';
+import { onlineManager, useQueryClient } from '@tanstack/react-query';
+import { CatchBoundary, Link, useRouter, useRouterState } from '@tanstack/react-router';
 import {
   Activity,
   type ReactNode,
   type RefObject,
   Suspense,
   useDeferredValue,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,6 +16,8 @@ import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
+import { reloadPage } from './reload.ts';
+import type { Page as OtherPage } from './routes.tsx';
 import type { Tab } from './tabs.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
@@ -38,8 +41,19 @@ export function Frame({
   // A tab is made when it is first opened, and then kept.
   const [opened, setOpened] = useState<readonly Tab[]>([]);
   if (current && !opened.includes(current)) setOpened([...opened, current]);
-  const name = current?.name() ?? m.missing_title();
+  // A page that is not a tab: what the router matched, held back with the path.
+  const router = useRouter();
+  const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
+  const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
+  const otherName = route?.options.staticData?.name;
+  const Other = otherName && (route.options.component as OtherPage['Screen'] | undefined);
+  const name = current?.name() ?? otherName?.() ?? m.missing_title();
   useArrival(path, name, entranceRef);
+
+  useEffect(() => {
+    // A failure here is met, and said, when the tab is opened.
+    for (const tab of tabs) tab.load?.().catch(() => {});
+  }, [tabs]);
 
   return (
     <div className={styles.frame}>
@@ -48,13 +62,7 @@ export function Frame({
         <ul className={styles.tabs}>
           {tabs.map((tab) => (
             <li key={tab.path}>
-              <Link
-                to={tab.path}
-                className={styles.tab}
-                activeOptions={{ exact: true }}
-                // Each tab keeps its own place.
-                resetScroll={false}
-              >
+              <Link to={tab.path} className={styles.tab} activeOptions={{ exact: true }}>
                 {tab.name()}
               </Link>
             </li>
@@ -73,10 +81,14 @@ export function Frame({
           </Activity>
         ))}
         {!current && (
-          <Page path={path} name={name} entries={entries}>
-            <Link to="/" className={styles.link}>
-              {m.missing_back()}
-            </Link>
+          <Page key={path} path={path} name={name} entries={entries}>
+            {Other ? (
+              <Other params={match?.params as Record<string, string>} />
+            ) : (
+              <Link to="/" className={styles.link}>
+                {m.missing_back()}
+              </Link>
+            )}
           </Page>
         )}
       </main>
@@ -132,18 +144,32 @@ function Page({
               }}
             />
           ) : (
-            // Such as the code of a screen that did not arrive, which only a new page asks for again.
-            <Problem
-              message={m.problem_screen()}
-              action={m.reload()}
-              onAction={() => location.reload()}
-            />
+            <Fault />
           )
         }
       >
         <Suspense fallback={<Waiting />}>{children}</Suspense>
       </CatchBoundary>
     </div>
+  );
+}
+
+/**
+ * Such as the code of a screen that did not arrive, which only a new page asks for again.
+ * Without a network that would end on a page of the browser's own, so it waits for one.
+ */
+function Fault() {
+  const [wasOffline] = useState(() => !onlineManager.isOnline());
+
+  useEffect(() => {
+    if (!wasOffline) return;
+    return onlineManager.subscribe((isOnline) => isOnline && reloadPage());
+  }, [wasOffline]);
+
+  return wasOffline ? (
+    <p role="status">{m.offline_nothing()}</p>
+  ) : (
+    <Problem message={m.problem_screen()} action={m.reload()} onAction={reloadPage} />
   );
 }
 

@@ -74,12 +74,12 @@ export function StubsScreen() {
 function EmptyLibrary() {
   return (
     <div className={styles.empty}>
-      <p className={styles.lead}>{m.empty_title()}</p>
+      <h2 className={styles.lead}>{m.empty_title()}</h2>
       <BlankStub>
         <section className={styles.way}>
           <h2 className={styles.wayHeading}>{m.empty_add_heading()}</h2>
           <p>{m.empty_add()}</p>
-          <Link to="/add" resetScroll={false} className={button({ kind: 'primary' })}>
+          <Link to="/add" className={button({ kind: 'primary' })}>
             {m.empty_add_action()}
           </Link>
         </section>

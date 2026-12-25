@@ -16,7 +16,6 @@ export function useSheet(name: string) {
         to: '.',
         search: true,
         state: (state) => ({ ...state, sheet: name }),
-        resetScroll: false,
       });
     } else {
       router.history.back();

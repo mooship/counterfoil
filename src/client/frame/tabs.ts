@@ -1,5 +1,4 @@
-import { lazyRouteComponent } from '@tanstack/react-router';
-import type { ComponentType } from 'react';
+import { type ComponentType, lazy } from 'react';
 import { m } from '../paraglide/messages.js';
 
 export type Tab = {
@@ -8,27 +7,34 @@ export type Tab = {
   name: () => string;
   /** The screen, without its heading. */
   Screen: ComponentType;
+  /** Fetches its code ahead of its first use, so that losing the network does not matter. */
+  load?: () => Promise<unknown>;
 };
+
+function screenOf(load: () => Promise<ComponentType>) {
+  const asModule = async () => ({ default: await load() });
+  return { load: asModule, Screen: lazy(asModule) };
+}
 
 export const tabs: readonly Tab[] = [
   {
     path: '/',
     name: m.tab_stubs,
-    Screen: lazyRouteComponent(() => import('../screens/stubs.tsx'), 'StubsScreen'),
+    ...screenOf(async () => (await import('../screens/stubs.tsx')).StubsScreen),
   },
   {
     path: '/up-next',
     name: m.tab_up_next,
-    Screen: lazyRouteComponent(() => import('../screens/up-next.tsx'), 'UpNextScreen'),
+    ...screenOf(async () => (await import('../screens/up-next.tsx')).UpNextScreen),
   },
   {
     path: '/add',
     name: m.tab_add,
-    Screen: lazyRouteComponent(() => import('../screens/add.tsx'), 'AddScreen'),
+    ...screenOf(async () => (await import('../screens/add.tsx')).AddScreen),
   },
   {
     path: '/settings',
     name: m.tab_settings,
-    Screen: lazyRouteComponent(() => import('../screens/settings.tsx'), 'SettingsScreen'),
+    ...screenOf(async () => (await import('../screens/settings.tsx')).SettingsScreen),
   },
 ];

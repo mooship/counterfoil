@@ -20,7 +20,7 @@ export const stubs = style({
 
 export const empty = style({ display: 'grid', gap: space.lg, maxWidth: size.sheet });
 
-export const lead = style({ color: color.muted });
+export const lead = style({ color: color.muted, fontSize: text.md, fontWeight: font.weightBody });
 
 export const way = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
 
