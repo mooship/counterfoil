@@ -146,12 +146,17 @@ A run and a deployment never work at the same time: whichever comes second waits
 
 ### When it fails
 
-An issue called "The weekly backup does not work" is opened, once, and closes by itself when a later run works. The earlier backups are still there. Read the end of the **Back up** job, then start another run.
+An issue called "The weekly backup does not work" is opened. Each further failure adds a comment to it, and it closes by itself when a later run works. The earlier backups are still there. Read the end of the **Back up** job, then start another run.
 
 - **"AGENT_PAUSED is set."** Nothing is backed up while work is [paused](#work-is-paused), either.
-- **The environment is not filled in, incomplete or invalid.** It needs `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `BACKUPS_KV_ID`. If Cloudflare refuses the token, compare it with the setup issue.
-- **"No migration was ever applied to this database."** `D1_DATABASE_ID` names an empty database. Correct it.
+- **The environment is not filled in, incomplete or invalid.** It needs `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `BACKUPS_KV_ID`.
+- **"No migration was ever applied to this database"**, or **"D1_DATABASE_ID is not the database that the live version uses."** Correct `D1_DATABASE_ID`. If you have just changed it, re-run the latest run on `main` first, which points the app at it.
+- **"Nothing is live."** The app is not deployed. Deploy it first.
+- **"Cloudflare refused to …"** Cloudflare's own reason follows. If it is about permissions, compare the API token with the setup issue. If it is about a limit, try again the next day, and see [What it costs](#what-it-costs).
 - **The library kept changing, or Cloudflare could not be reached.** Try again later.
+- **"A part of the backup is not there"**, or **"has changed."** What was read back is not what was written. Try again. If it happens twice, open an issue.
+- **"The backup does not give back the same rows."** That is a mistake in the code, and running it again does not help. Open an issue, and merge nothing with a migration until it is fixed.
+- **"scripts/deploy/backup.ts does not say whether to back up"** a table. That is a mistake in the code too. Open an issue. No weekly backup is made until a merge has named the table there.
 - **The database has migrations that this commit lacks.** This is [the same as for a deployment](#the-database-has-migrations-that-this-commit-lacks).
 
 ### When it stops without failing
@@ -167,18 +172,18 @@ To turn it on, choose **Enable workflow** there, then **Run workflow** for a bac
 
 Nothing on the free plan. A library of 5,000 titles, with their viewings and all the changes to them, is some 100,000 rows and 45 to 65 MB as text. That was worked out with invented rows. Compressed, it is about 14 to 23 MB.
 
-| Limit of the free plan             | What is needed                                                                |
-| ---------------------------------- | ----------------------------------------------------------------------------- |
-| 1 GB of storage                    | 0.3 to 0.55 GB, for 12 weekly backups, 10 from deployments and one being made |
-| 1,000 writes a day                 | Fewer than 10 for each backup                                                 |
-| 1,000 removals a day               | Fewer than 10 for each backup                                                 |
-| 5,000,000 database rows read a day | About 200,000, or 500,000 if the library keeps changing                       |
+| Limit of the free plan                            | What is needed                                                                |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 1 GB of KV storage, for everything in the account | 0.3 to 0.55 GB, for 12 weekly backups, 10 from deployments and one being made |
+| 1,000 writes a day                                | Fewer than 10 for each backup                                                 |
+| 1,000 removals a day                              | Fewer than 10 for each backup                                                 |
+| 5,000,000 database rows read a day                | About 200,000, or 500,000 if the library keeps changing                       |
 
 ## Doing it by hand
 
 You need this only if a run says so, or if your data is wrong. Only you do this: an agent never does.
 
-**Pause first.** On this repository's page in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment starts while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI**, and wait until no run on `main` is in progress before you change anything.
+**Pause first.** On this repository's page in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment or weekly backup starts its work while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI** and **Actions** → **Weekly backup**, and wait until no run on `main` is in progress in either before you change anything.
 
 **Then get the tools**, once for each computer:
 
@@ -239,7 +244,7 @@ If an issue about a rollback is open, deal with it first. While it is open the l
    export NEW_DATABASE_ID=<ID of the new database>
    ```
 
-3. List the backups, then restore the one you want. After `weekly/` or `backup/`, each name has the date and time in UTC. A weekly one that failed its checks may be in the list, and is refused if it is damaged.
+3. List the backups, then restore the one you want. After `weekly/` or `backup/`, each name has the date and time in UTC. A weekly one that did not pass its checks is not in the list.
 
    ```sh
    pnpm backup:restore
