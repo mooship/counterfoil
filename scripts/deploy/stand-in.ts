@@ -414,5 +414,3 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
     },
   };
 }
-
-export type StandIn = ReturnType<typeof createStandIn>;

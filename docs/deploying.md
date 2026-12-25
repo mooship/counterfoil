@@ -23,7 +23,7 @@ Three words come up below:
 
 If the first run fails after the app went live, there is no older version to go back to. Put right what it names, then re-run it, or merge a fix. Either is put live without waiting for the issue to be closed.
 
-To change a setting later, change it in GitHub and re-run the latest run on `main`. The next deployment would undo a change made in Cloudflare. If an app that you connect returns to an address of its own, add the secret `EXTRA_REDIRECT_URIS` with that address, and a space between two. Claude and programs on your computer need none. The setup token is different: change it in Cloudflare, as [Recovering access](recovering-access.md#changing-the-setup-token) says.
+To change a setting later, change it in GitHub and re-run the latest run on `main`. Do not change it in Cloudflare: the next deployment [stops](#the-settings-in-cloudflare-differ) at that. `WEB_ANALYTICS` is off unless you set it to `on`. If an app that you connect returns to an address of its own, add the secret `EXTRA_REDIRECT_URIS` with that address, and a space between two. Claude and programs on your computer need none. The setup token is different: change it in Cloudflare, as [Recovering access](recovering-access.md#changing-the-setup-token) says.
 
 ## What a run does
 
@@ -34,7 +34,7 @@ To change a setting later, change it in GitHub and re-run the latest run on `mai
 5. It applies the migrations, and then puts the new version live.
 6. It looks at the site from outside, and whether the app reaches its database. If something is wrong, it brings back the last version that passed these checks, and opens an issue. If all is well, it notes that this version passed.
 
-The values in the `production` environment are given to one step only. That step gives them to no other program but Wrangler. It is not a wall, though: the build, the packages it uses and the live version's tests run on the same machine as the same user, so harmful code among them could read the values. What stands before that is what may be merged to `main`.
+The values in the `production` environment are given to one step only. That step gives them to no other program but `cf`, Cloudflare's own, except that the build is told whether `WEB_ANALYTICS` is on. It is not a wall, though: the build, the packages it uses and the live version's tests run on the same machine as the same user, so harmful code among them could read the values. What stands before that is what may be merged to `main`.
 
 ## When a run fails
 
@@ -96,9 +96,21 @@ The old version goes on working. The run says which migrations were applied, whi
 
 "The old version goes on serving." The end of the job has Cloudflare's reason. If it is about permissions, compare the API token with the setup issue. The migrations may have been applied already, and the old version was tested on them.
 
+### The settings in Cloudflare differ
+
+"The local configuration being used … differs from the remote configuration". Somebody changed the Worker in the Cloudflare dashboard, and the deployment would undo it. The old version goes on working. The run names what differs, after "Different:", and never shows a value.
+
+`cf` looks for this only if the dashboard made the last change to the Worker, and changing the setup token there counts. So it also happens if you change the setup token, and then a setting in GitHub or something in `cloudflare.config.ts` before the next deployment.
+
+In the dashboard, open **Workers & Pages** → **counterfoil** → **Settings**, and give what was named the value that it should have from now on. Then re-run. Do not follow the advice to use `--force`.
+
+If the run says instead that the Worker "was last updated via the script API", another program changed it. Look at what that was. Then change the setup token in the dashboard, which makes the dashboard the last to change the Worker, and re-run.
+
 ### The checks failed after going live
 
 The old version is back, and an issue says which checks failed. The database is not changed back, because the old version was tested on it as it is now.
+
+A version comes back with the setup token that it had. If that is not the one of today, the issue says so: [change it again](recovering-access.md#changing-the-setup-token) if you had changed it.
 
 While that issue is open, no commit that holds the one that failed goes live, and each run says so. Merge a fix whose description says `Closes #` and the number of the issue, which lets that merge through. If the fault was not in the code, close the issue and re-run the latest run.
 
@@ -116,7 +128,7 @@ You need this only if a run says so, or if your data is wrong. Only you do this:
 
 **Then get the tools**, once for each computer:
 
-1. Install [Node.js](https://nodejs.org), version 26 or later.
+1. Install [Node.js](https://nodejs.org), version 24 or 26.
 2. Install [pnpm](https://pnpm.io/installation), which fetches the other tools.
 3. On this repository's page, choose **Code** → **Download ZIP**, and unpack it.
 4. Open a terminal. On a Mac that is the Terminal app. Type `cd` and a space, drag the unpacked folder onto the window, and press Enter.
@@ -125,19 +137,19 @@ You need this only if a run says so, or if your data is wrong. Only you do this:
    ```sh
    git init
    pnpm install
-   pnpm exec wrangler login
+   pnpm exec cf auth login
    ```
 
-Every command below goes in that terminal. Put your own value in place of each `<...>`, without the brackets.
+Every command below goes in that terminal. Type `pnpm exec cf` in full: `pnpm cf` is for local work, and never reaches your account. Put your own value in place of each `<...>`, without the brackets.
 
 ### Bring back an older version
 
 ```sh
-pnpm exec wrangler deployments list --name counterfoil
-pnpm exec wrangler rollback <version ID> --name counterfoil
+pnpm exec cf workers deployments list --worker counterfoil
+pnpm exec cf workers deployments create --worker counterfoil --strategy percentage --versions '[{"version_id":"<version ID>","percentage":100}]'
 ```
 
-The first command lists what was live, with the time and an ID like `0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9` for each version. The message of a version names its commit. The one that is live now was put there last. Choose the last one before it that you know worked, and use its ID in the second command.
+The first command lists what was live, the latest first, with the time and a `version_id` like `0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9` for each. The message names the commit. Choose the last one before it that you know worked, and use its `version_id` in the second command. If Cloudflare refuses because a secret has changed, add `--bypass-deployment-checks` to the end.
 
 This changes the code and not the database. A version also brings back the secrets that it had, so an older one can bring back a setup token that you have changed since. If so, [change it again](recovering-access.md#changing-the-setup-token). The next run opens an issue about the version you left, and waits for you to close it. If the one you went back to fails the checks too, the issue says so.
 
@@ -145,10 +157,10 @@ This changes the code and not the database. A version also brings back the secre
 
 Each run with a migration prints the bookmark of the moment before it. This works for 7 days. **It takes back everything since then**, so anything you logged after that moment is lost.
 
-Use the ID of your database, which is on its page in the Cloudflare dashboard. In this folder, the name `counterfoil` stands for a placeholder.
+Use the ID of your database, which is on its page in the Cloudflare dashboard.
 
 ```sh
-pnpm exec wrangler d1 time-travel restore <database ID> --bookmark=<bookmark>
+pnpm exec cf d1 time-travel restore <database ID> --bookmark <bookmark>
 ```
 
 It prints another bookmark, which undoes this. Keep it.

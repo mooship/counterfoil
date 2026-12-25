@@ -204,3 +204,16 @@ test('a setting that somebody changed in Cloudflare is named, and not replaced',
   expect(world.liveVersion()).toBe(live);
   expect(uploads()).toHaveLength(before);
 });
+
+test('so is one that changed in GitHub, if the token was changed in Cloudflare before that', async () => {
+  await world.deploy();
+  world.changeInDashboard({ token: 'a new token' });
+
+  expect(await world.deploy({ TIME_ZONE: 'Africa/Johannesburg' })).toEqual({ ok: false });
+  expect(said()).toContain('Different: TIME_ZONE.');
+
+  // What docs/deploying.md says to do.
+  world.changeInDashboard({ variables: { TIME_ZONE: 'Africa/Johannesburg' } });
+  expect(await world.deploy({ TIME_ZONE: 'Africa/Johannesburg' })).toEqual({ ok: true });
+  expect(world.versions.at(-1)?.setupToken).toBe('a new token');
+});

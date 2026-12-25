@@ -147,7 +147,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      # The only step that is given a secret. It gives them to no program but Wrangler.
+      # The only step that is given a secret. It gives them to no program but cf.
       - name: Deploy
         id: deploy
         run: node scripts/deploy-production.ts
