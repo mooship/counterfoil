@@ -13,7 +13,7 @@ import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
 import { type TitleEntry, titleQuery } from '../../server/queries.ts';
 import { preferencesQuery } from '../../server/settings.ts';
-import { isUndecided, useWrite } from '../../server/write.ts';
+import { isUndecided, refreshLibrary, useWrite } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Problem, Waiting } from '../../states/states.tsx';
 import { nextSeason } from '../title-data.ts';
@@ -207,28 +207,38 @@ function Form({
     return { saved: first.saved };
   }
 
+  const undo = (writeId: string) => {
+    const json = { writeId };
+    return writeBack(json, (header) => api.changes.undo.$post({ json, header }));
+  };
+
   function undoTitle({ writeId, name }: Added) {
     // None for a repeat of a write that had already been taken back.
     if (writeId === null) return;
-    const json = { writeId };
-    writeBack(json, (header) => api.changes.undo.$post({ json, header })).then((answer) => {
+    undo(writeId).then((answer) => {
       if (!answer.ok) say({ message: m.added_only({ name }), writeIds: [writeId] });
     });
   }
 
   /**
-   * The form is being left, or turned to another title. A viewing that may have been saved is
-   * found out about and said, and a title that was added for nothing is taken back.
+   * The form is left, or turned to another title, with a viewing sent. It is never sent again
+   * from here, as that would save what is being thrown away if the first never arrived. A
+   * title that was added on the way is taken back by its own undo only, which the server
+   * refuses where there is a viewing of it.
    */
-  async function leaveBehind(first: Sent, name: string, title: Added | undefined) {
-    const addedBy = [title?.writeId].filter((id) => typeof id === 'string');
-    const { saved, error } = await findOut(first);
-    if (saved) {
-      const writeIds = [saved.writeId, ...addedBy].filter((id) => typeof id === 'string');
-      say({ message: m.said_logged({ name }), writeIds });
-    } else if (isUndecided(error)) {
-      say({ message: m.maybe_logged({ name }), writeIds: addedBy });
-    } else if (title) undoTitle(title);
+  async function abandon(first: Sent, name: string, title: Added | undefined, maybe: string) {
+    const addedBy = title?.writeId ?? null;
+    if (first.saved) {
+      const writeIds = [first.saved.writeId, addedBy].filter((id) => typeof id === 'string');
+      return say({ message: m.said_logged({ name }), writeIds });
+    }
+    const answer = addedBy === null ? undefined : await undo(addedBy);
+    if (answer?.ok) return say({ message: m.nothing_saved({ name }), writeIds: [] });
+    // What could not be asked can be tried again, and what was refused cannot.
+    const isUnasked = answer !== undefined && isUndecided(answer.error);
+    say({ message: maybe, writeIds: isUnasked && addedBy !== null ? [addedBy] : [] });
+    // So that where the owner is told to look shows what is there now.
+    await refreshLibrary(client);
   }
 
   function takeBack() {
@@ -237,8 +247,10 @@ function Form({
     const first = sent.current;
     sent.current = null;
     setAdded(undefined);
-    if (first && chosen) void leaveBehind(first, nameOf(chosen), added);
-    else if (added) undoTitle(added);
+    if (first && chosen) {
+      const name = nameOf(chosen);
+      void abandon(first, name, added, m.maybe_logged({ name }));
+    } else if (added) undoTitle(added);
   }
 
   const guard = useGuard(sheet, isDirty, takeBack);
@@ -480,6 +492,17 @@ function Form({
       requestAnimationFrame(() =>
         field?.closest('span')?.parentElement?.scrollIntoView({ block: 'nearest' }),
       );
+      return;
+    }
+    const first = sent.current;
+    // Not watched after all, so the viewing that was not answered is not sent to find out.
+    // Here and not in `save`, whose transition would keep the form open over its own closing.
+    if (first && !first.saved && values.watched === 'no') {
+      sent.current = null;
+      setAdded(undefined);
+      guard.leave();
+      const name = nameOf(chosen);
+      void abandon(first, name, added, m.maybe_logged_unwanted({ name }));
       return;
     }
     attempt(() => save(chosen, isDifferent));
