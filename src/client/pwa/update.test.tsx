@@ -7,7 +7,9 @@ import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
 import { createQueryClient } from '../server/queries.ts';
-import { register } from './register.ts';
+import { register, start } from './register.ts';
+
+vi.mock('./register.ts', { spy: true });
 
 /** A worker of a browser, as much of one as registering and updating look at. */
 function fakeWorker() {
@@ -82,8 +84,38 @@ afterEach(async () => {
   // Drops the offer of the test before, which would otherwise be put into the next app.
   await register(fakeContainer().as);
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   for (const field of document.querySelectorAll('body > input, body > textarea')) field.remove();
+});
+
+function Broken(): never {
+  throw new Error('an answer of another shape');
+}
+
+// The case in which a new version matters most, as it may be what puts the screen right.
+test('a first screen that throws still offers the update', async () => {
+  vi.stubEnv('PROD', true);
+  vi.stubGlobal('fetch', async () => Response.json({}));
+  // React reports what an error boundary catches.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.mocked(start).mockImplementation(() => {
+    register(fakeContainer({ waiting: true }).as);
+  });
+
+  await render(
+    <App
+      router={createAppRouter({
+        history: createMemoryHistory(),
+        tabs: [{ path: '/', name: () => 'Stubs', Screen: Broken }],
+      })}
+      queryClient={createQueryClient()}
+    />,
+  );
+
+  await expect.element(page.getByRole('button', { name: 'Reload the page' })).toBeVisible();
+  await expect.element(notice()).toBeVisible();
 });
 
 test('registers the worker at its one address, through Trusted Types', async () => {

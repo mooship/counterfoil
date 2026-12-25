@@ -134,7 +134,6 @@ export function Frame({
                     <ListTabContext value={each.path}>
                       <each.Screen />
                     </ListTabContext>
-                    <WorkerStart />
                   </Page>
                 </ViewTransition>
               </Activity>
@@ -150,10 +149,7 @@ export function Frame({
                 awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
               >
                 {Other ? (
-                  <>
-                    <Other params={match?.params as Record<string, string>} />
-                    <WorkerStart />
-                  </>
+                  <Other params={match?.params as Record<string, string>} />
                 ) : (
                   <div className={styles.ticket}>
                     <BlankStub>
@@ -303,6 +299,8 @@ function Page({
             ) : (
               <Fault />
             )}
+            {/* A new version may be what puts the screen right. */}
+            <WorkerStart />
           </>
         )}
       >
@@ -315,6 +313,7 @@ function Page({
           }
         >
           <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
+          <WorkerStart />
         </Suspense>
       </CatchBoundary>
     </Element>
@@ -348,8 +347,8 @@ function startWorker() {
 }
 
 /**
- * Registers the worker once the screen beside it has something to show, and the browser has
- * nothing else to do. Until then React runs no effect here. Installing fetches the whole app.
+ * Registers the worker once the screen beside it has something to show, or has failed, and the
+ * browser has nothing else to do. While it is awaited React runs no effect here. Installing fetches the whole app.
  */
 function WorkerStart() {
   useEffect(() => whenIdle(startWorker), []);
