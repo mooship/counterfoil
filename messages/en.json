@@ -178,7 +178,7 @@
   "about_title": "About",
   "about_detail": "Sources, licences, version and scheduled work",
   "time_zone_heading": "Time zone",
-  "time_zone_description": "It decides what day it is when you log a viewing. Days that you have logged already stay as they are.",
+  "time_zone_description": "It decides what day it is, such as when you log a viewing. Days that you have logged already stay as they are.",
   "time_zone_now": "Time zone now: {zone}",
   "time_zone_use": "Use this device’s: {zone}",
   "time_zone_change": "Change time zone",

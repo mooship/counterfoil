@@ -83,7 +83,10 @@ export const undone = style([news, { color: color.muted }]);
 /** What one write did to each of several titles. */
 export const parts = style({ display: 'grid', gap: space.xs, margin: 0 });
 
-export const part = style({ fontWeight: font.weightStrong });
+export const part = style({
+  fontWeight: font.weightDisplay,
+  fontStretch: font.stretchDisplay,
+});
 
 export const done = style({ margin: 0 });
 

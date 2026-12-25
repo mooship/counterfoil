@@ -133,7 +133,7 @@ function WriteRow({
   return (
     <Row
       name={headingOf(parts)}
-      isTitle={parts.every(({ isTitle }) => isTitle)}
+      isTitle={parts.length === 1 && parts[0]?.isTitle === true}
       headingLevel={3}
       headingRef={heading}
       action={
