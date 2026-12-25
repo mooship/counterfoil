@@ -1,6 +1,6 @@
 # Deploying
 
-Every change that is merged to `main` goes live by itself, changes to the database included. Nobody has to approve anything. If something is wrong, the run stops, and the version that was live goes on working.
+Every change that is merged to `main` goes live by itself, changes to the database included. Runs take turns. If several merges come close together, the newest is always run, and it brings the ones between with it. Nobody has to approve anything. If something is wrong, the run stops, and the version that was live goes on working.
 
 You can see each run under **Actions** → **CI** in GitHub. Its **Deploy** job says in plain words what it did.
 
@@ -19,7 +19,7 @@ Three words come up below:
 5. Wait. A new hostname needs a certificate, so the first checks go on for up to 15 minutes.
 6. Open `https://<your hostname>/setup`, and enter the setup token from your password manager. That adds your first passkey.
 
-If the first run fails after the app went live, there is no older version to go back to. Fix what it names, then re-run it.
+If the first run fails after the app went live, there is no older version to go back to. Put right what it names, then re-run it, or merge a fix. Either is put live without waiting for the issue to be closed.
 
 To change a setting later, change it in GitHub and re-run the latest run on `main`. The setup token is different: change it in Cloudflare, as [Recovering access](recovering-access.md#changing-the-setup-token) says.
 
@@ -30,19 +30,29 @@ To change a setting later, change it in GitHub and re-run the latest run on `mai
 3. If there are migrations, it runs the live version's own tests on the new layout, because that version may have to come back.
 4. It copies your library to your private `counterfoil-backups` storage, reads it back from there, loads it into an empty database and compares every row. It tries the migrations on that copy.
 5. It applies the migrations, and then puts the new version live.
-6. It looks at the site from outside. If something is wrong, it brings the old version back and opens an issue.
+6. It looks at the site from outside, and whether the app reaches its database. If something is wrong, it brings back the last version that passed these checks, and opens an issue. If all is well, it notes that this version passed.
+
+The values in the `production` environment are given to one step only. That step gives them to no other program but Wrangler. It is not a wall, though: the build, the packages it uses and the live version's tests run on the same machine as the same user, so harmful code among them could read the values. What stands before that is what may be merged to `main`.
 
 ## When a run fails
 
-Read the end of the **Deploy** job, and find the words here. Nothing up to step 4 above can have changed your app or your data. A run that failed can always be run again: **Re-run failed jobs**.
+Read the end of the **Deploy** job, and find the words here. Nothing up to step 4 above can have changed your app or your data. A run that failed can always be run again: **Re-run failed jobs**. Re-run the latest one, unless this page says otherwise. An older one takes the place of a newer one that is waiting.
 
 ### Work is paused
 
-"AGENT_PAUSED is true." Set that variable to `false` when you are ready, then re-run the latest run.
+"AGENT_PAUSED is set." Anything in that variable except `false` pauses the work. Set it to `false` when you are ready, then re-run the latest run.
 
 ### The environment is incomplete or invalid
 
 The run names each secret or variable to look at, and never its value. Correct it in **Settings** → **Environments** → **production**.
+
+### D1_DATABASE_ID points at the wrong database
+
+The app is live, but the database that the environment names was never used by it. Correct `D1_DATABASE_ID`. If you wanted a new and empty database, restore a backup into it first, [as below](#restore-a-backup).
+
+### There is too little time left
+
+The steps before the change took so long that GitHub might have ended the run in the middle of it. Nothing was changed. Re-run it.
 
 ### The hostname is already used by something else
 
@@ -78,7 +88,7 @@ If the issue says that the version is **still live**, bring the old one back you
 
 ### The run was cut off
 
-GitHub can stop a run for reasons of its own. Re-run it. It asks Cloudflare what is live, and carries on from there.
+GitHub can stop a run for reasons of its own, even just after the new version went live and before it was checked. Re-run it. Nothing says yet that this version passed, so the run checks it first. If it works, the run carries on from there. If it does not, the run brings back the last version that passed, and opens an issue. The next merge does the same, whatever it changes.
 
 ## Doing it by hand
 
@@ -91,7 +101,7 @@ pnpm install
 pnpm exec wrangler login
 ```
 
-Set the repository variable `AGENT_PAUSED` to `true` first, so that no deployment comes in between.
+Set the repository variable `AGENT_PAUSED` to `true` first, so that no new deployment starts. **A run reads it only once, at its start.** Look under **Actions** → **CI**, and wait until no run on `main` is in progress before you change anything.
 
 ### Bring back an older version
 
@@ -118,9 +128,11 @@ The database is then without that migration, and the next deployment would apply
 
 ### Restore a backup
 
-Backups last longer than bookmarks. The latest five are kept, one from each deployment with a migration. They hold your library, but no passkeys and no connected apps.
+Backups last longer than bookmarks. Every run that has a migration to apply makes one, also if it fails later. The latest five from before a real change to the database are kept, and apart from those the latest five of runs that changed nothing. So failed runs cannot push out the ones you may need. They hold your library, but no passkeys and no connected apps.
 
 A backup goes into a new database, so nothing is overwritten.
+
+If an issue about a rollback is open, deal with it first. While it is open the last step here is held back, and the app would stay on the old database.
 
 1. In Cloudflare, make a D1 database with a new name, and note its ID.
 2. Give the terminal what it needs. The first line waits for the API token, and does not show it. If you no longer have the token, make one with **D1 Edit** and **Workers KV Storage Edit**, and delete it afterwards.

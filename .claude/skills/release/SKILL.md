@@ -20,7 +20,7 @@ Merging deploys. Never deploy, migrate, roll back or change a secret yourself: o
 
 1. Stop merging anything that deploys. A broken `main` comes before other work.
 2. Find the message in `docs/deploying.md`, and do what it says if it is yours to do.
-3. **Nothing went live:** re-run it only if the cause was outside the code. Otherwise merge a fix.
+3. **Nothing went live, or the run was cut off:** re-run it only if the cause was outside the code. Otherwise merge a fix.
 4. **It was rolled back:** the workflow has opened an issue. Find the cause, and reproduce it in a test that fails. Put `Closes #<n>` in the fix, because the issue holds back every later deployment. Never close it only to get past it.
 5. **It says "still live":** the rollback failed. Tell the owner at once, with the section of `docs/deploying.md` to follow.
 6. After two rollbacks in a day, stop until the owner replies.

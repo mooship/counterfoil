@@ -41,7 +41,7 @@ Make a table for the pull request: criterion, what was done, what was seen, and 
 
 ## On production
 
-Only read, and never write to the owner's library. The deployment has already checked `/healthz`, the page and its headers, the OAuth metadata and the 401 from `/mcp`, and its log says so. Then:
+Only read, and never write to the owner's library. The deployment has already checked `/healthz`, that the Worker reaches its database, the page and its headers, the OAuth metadata and the 401 from `/mcp`, and its log says so. Then:
 
 1. Open the app at the hostname in SPEC.md 17.2, signed out, at both sizes. Look at the screenshots and the console.
 2. Ask `/api/stubs` without a cookie, and `/mcp` without a token. Both answer 401.
