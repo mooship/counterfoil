@@ -12,7 +12,8 @@ export const options = style({
   display: 'grid',
   gridTemplateColumns: 'repeat(5, 1fr)',
   gap: space.xs,
-  '@media': { [media.wide]: { gridTemplateColumns: 'repeat(10, 1fr)' } },
+  // Ten in a line only where each is still big enough to press.
+  '@container': { [media.ten]: { gridTemplateColumns: 'repeat(10, 1fr)' } },
 });
 
 export const option = style({

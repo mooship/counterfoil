@@ -60,6 +60,7 @@ export const tokens = createThemeContract({
     tab: null,
     screen: null,
     sheetHeight: null,
+    search: null,
   },
   radius: { control: null },
   shadow: { raised: null },

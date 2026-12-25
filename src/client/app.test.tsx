@@ -381,7 +381,7 @@ test('a library with more than a page says that it shows the newest', async () =
     .toBeVisible();
 });
 
-test('an empty library offers only what works today, and says what is coming', async () => {
+test('an empty library offers to add something, or to connect Claude', async () => {
   serve();
 
   const { screen } = await open('/');
@@ -394,8 +394,8 @@ test('an empty library offers only what works today, and says what is coming', a
   // Set in the app's own face.
   expect(getComputedStyle(address.element()).fontFamily).toContain('Archivo');
   await expect.element(screen.getByText(/Claude can search your library/)).toBeVisible();
-  await expect.element(screen.getByText(/coming/)).toBeVisible();
-  expect(screen.getByRole('main').getByRole('link').elements()).toEqual([]);
+  const add = screen.getByRole('main').getByRole('link', { name: 'Add a title' });
+  await expect.element(add).toHaveAttribute('href', '/add');
 });
 
 test('says that it is loading under the heading, with the tabs in place', async () => {
@@ -711,7 +711,6 @@ test('a phone on its side leaves the rail room for its name', async () => {
 
 test.for([
   ['/up-next', 'Up next'],
-  ['/add', 'Add'],
   ['/nowhere', 'There is no page here'],
 ] as const)('%s says what it has to say on a blank ticket', async ([address, name]) => {
   serve();
@@ -971,17 +970,26 @@ test('a screen whose code could not be fetched offline says so, and offers to lo
   expect(reloadPage).toHaveBeenCalledOnce();
 });
 
+test('a tab that is tapped again before the page has changed is still gone to', async () => {
+  serve();
+  const { screen, router } = await open('/add');
+  await expect.element(heading(screen, 'Add')).toBeVisible();
+
+  // Both before React can draw the first of them.
+  (tabLink(screen, 'Stubs').element() as HTMLElement).click();
+  (tabLink(screen, 'Add').element() as HTMLElement).click();
+
+  await expect.poll(() => router.state.status).toBe('idle');
+  expect(router.state.location.pathname).toBe('/add');
+  await expect.element(heading(screen, 'Add')).toBeVisible();
+});
+
 /** The other three tabs, each with a watch on the fetching of its code. */
 function watchTabs() {
-  const loads = new Map(
-    ['/up-next', '/add', '/settings'].map((path) => [
-      path,
-      vi.fn(async () => ({ default: () => null })),
-    ]),
-  );
+  const loads = new Map(['/up-next', '/add', '/settings'].map((path) => [path, vi.fn()]));
   const screens = tabs.map((tab) => {
-    const load = loads.get(tab.path);
-    return load ? { ...tab, load } : tab;
+    const prepare = loads.get(tab.path);
+    return prepare ? { ...tab, prepare } : tab;
   });
   const fetched = () =>
     [...loads].filter(([, load]) => load.mock.calls.length > 0).map(([at]) => at);
@@ -1194,7 +1202,16 @@ test.for(['light', 'dark'] as const)(
 
     for (const name of ['Up next', 'Add', 'Settings']) {
       await goTo(screen, name);
-      await expect.element(heading(screen, name)).toHaveFocus();
+      if (name === 'Add') {
+        // Its form opens over it, and is closed to get on.
+        const form = screen.getByRole('dialog');
+        await expect.element(form.getByRole('textbox', { name: 'Title' })).toHaveFocus();
+        expect(await problems()).toEqual([]);
+        await form.getByRole('button', { name: 'Close' }).click();
+        await expect.element(form).not.toBeInTheDocument();
+      } else {
+        await expect.element(heading(screen, name)).toHaveFocus();
+      }
       await expect.poll(() => document.body.textContent).not.toContain('Loading');
       expect(await problems()).toEqual([]);
     }

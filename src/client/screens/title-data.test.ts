@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { formatDate } from '../i18n/locale.ts';
-import { newestFirst, seasonRows } from './title-data.ts';
+import { newestFirst, nextSeason, seasonRows } from './title-data.ts';
 
 test.for([
   ['day', '2026-12-24', '24 December 2026'],
@@ -49,4 +49,28 @@ test('each season has the rating of the newest viewing of it that has one', () =
     [4, null, true, null],
     [0, 3, true, null],
   ]);
+});
+
+test.for([
+  ['the first, of a series not begun', [1, 2, 3], [], 1],
+  ['the one after those finished', [1, 2, 3], [1], 2],
+  ['a gap before the newest watched', [1, 2, 3], [2], 1],
+  ['the last, with all of them seen', [1, 2], [1, 2], 2],
+  ['one more, where no season is known', [], [2], 3],
+  ['the first, where nothing is known', [], [], 1],
+] as const)('chooses %s', ([, known, watched, expected]) => {
+  const seasons = [0, ...known].map((number) => ({ number, isDue: false }));
+  const viewings = watched.map((seasonNumber) => ({ seasonNumber, completed: true }));
+
+  expect(nextSeason(known.length > 0 ? seasons : [], viewings)).toBe(expected);
+});
+
+test('does not choose a season that has yet to premiere, or one that was not finished', () => {
+  const seasons = [
+    { number: 1, isDue: false },
+    { number: 2, isDue: true },
+  ];
+
+  expect(nextSeason(seasons, [{ seasonNumber: 1, completed: false }])).toBe(1);
+  expect(nextSeason(seasons, [{ seasonNumber: 1, completed: true }])).toBe(1);
 });

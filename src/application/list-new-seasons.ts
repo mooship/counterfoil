@@ -1,5 +1,5 @@
+import { todayIn } from '#domain/day.ts';
 import { isDue } from '#domain/season.ts';
-import { todayIn } from '#domain/viewing-date.ts';
 import type { PageRequest } from './ports/page.ts';
 import type { Seasons } from './ports/seasons.ts';
 import { readTimeZone, type TimeZonePorts } from './preferences.ts';

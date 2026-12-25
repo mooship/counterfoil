@@ -48,6 +48,7 @@ export const words = style({
 });
 
 export const failure = style({
+  flexBasis: '100%',
   color: color.danger,
   selectors: { '&:empty': { position: 'absolute' } },
 });
