@@ -266,6 +266,7 @@ const sections = [
   ['Activity', '/settings/activity'],
   ['Claude and other apps', '/settings/apps'],
   ['Passkeys and sessions', '/settings/passkeys'],
+  ['Export', '/settings/export'],
   ['About', '/settings/about'],
 ] as const;
 

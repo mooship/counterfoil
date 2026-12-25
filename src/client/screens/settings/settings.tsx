@@ -24,6 +24,7 @@ const sections = [
   { to: '/settings/activity', name: m.activity_title, detail: m.activity_detail },
   { to: '/settings/apps', name: m.apps_title, detail: m.apps_detail },
   { to: '/settings/passkeys', name: m.passkeys_title, detail: m.passkeys_detail },
+  { to: '/settings/export', name: m.export_title, detail: m.export_detail },
   { to: '/settings/about', name: m.about_title, detail: m.about_detail },
 ];
 

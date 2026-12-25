@@ -190,7 +190,7 @@ const viewingLines: Source = {
   } satisfies Record<keyof ViewingLine, string>,
 };
 
-/** Rows until the bytes before one reach the limit, so the first is always among them. */
+/** The statement for a source. Rows until the bytes before one reach the limit, so the first is always among them. */
 const pieceOf = ({ from, id, fields }: Source) => `
   WITH page AS (
     SELECT ${id} AS id, ${objectOf(fields)} AS line
@@ -213,11 +213,17 @@ const MARK = `SELECT concat_ws(' ',
     .join(', ')}
 ) AS mark`;
 
+// Made once, as a large library asks for each of them many times.
+const recordPieces = Object.fromEntries(
+  Object.entries(records).map(([list, source]) => [list, pieceOf(source)]),
+) as Record<ExportList, string>;
+const viewingPiece = pieceOf(viewingLines);
+
 type PieceRow = { rows: string | null; bytes: number; last: string };
 
 export function createD1LibraryCopy(d1: D1Database): LibraryCopy {
-  async function readPiece(source: Source, after: string, bytes: number) {
-    const { results } = await d1.prepare(pieceOf(source)).bind(after, bytes).all<PieceRow>();
+  async function readPiece(statement: string, after: string, bytes: number) {
+    const { results } = await d1.prepare(statement).bind(after, bytes).all<PieceRow>();
     const [piece] = results;
     return piece && piece.rows !== null ? { ...piece, rows: piece.rows } : null;
   }
@@ -227,9 +233,9 @@ export function createD1LibraryCopy(d1: D1Database): LibraryCopy {
       const { results } = await d1.prepare(MARK).all<{ mark: string }>();
       return String(results[0]?.mark);
     },
-    readRecords: (list, after, bytes) => readPiece(records[list], after, bytes),
+    readRecords: (list, after, bytes) => readPiece(recordPieces[list], after, bytes),
     async readViewings(after, bytes) {
-      const piece = await readPiece(viewingLines, after, bytes);
+      const piece = await readPiece(viewingPiece, after, bytes);
       return piece && { ...piece, rows: JSON.parse(`[${piece.rows}]`) as ViewingLine[] };
     },
   });

@@ -2,10 +2,11 @@ import type { ExportKind } from '#domain/library-export.ts';
 import { type ExportPorts, exportFiles } from './files.ts';
 
 /**
- * Below what a request may cost on the free plan (SPEC.md 17.1), and with one row more, however
- * long, below the 2,000,000 bytes that D1 allows for one value.
+ * How much a part holds, or a little more. The Worker only passes the text on, and that takes
+ * a few of the 10 ms of CPU time that a request has (SPEC.md 17.1). With one row more, however
+ * long, it is also far below the 2,000,000 bytes that D1 allows for one value.
  */
-export const PART_BYTES = 400_000;
+export const PART_BYTES = 200_000;
 
 /** Where a part begins. It names rows and holds nothing of them. */
 export type ExportPlace = {

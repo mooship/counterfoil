@@ -2,6 +2,7 @@
 export { AboutScreen } from './about.tsx';
 export { ActivityScreen } from './activity.tsx';
 export { AppsScreen } from './apps.tsx';
+export { ExportScreen } from './export.tsx';
 export { InstallSteps } from './install-steps.tsx';
 export { PasskeysScreen } from './passkeys.tsx';
 export { TasteRulesScreen } from './taste-rules.tsx';
