@@ -68,6 +68,23 @@ test('a rating that the owner gave the title is never changed', async () => {
   expect(edited.stub?.rating).toBe(10);
 });
 
+test('a rating that the owner cleared stays cleared', async () => {
+  const { titleId, viewing } = await logOne();
+  await library.update([{ titleId, rating: null }]);
+
+  const edited = acceptedIn(await library.edit({ viewingId: viewing.id, rating: 3 }));
+
+  expect(edited.stub?.rating).toBeNull();
+});
+
+test('two ratings that were both empty are the same, and follow', async () => {
+  const { viewing } = await logOne({ rating: undefined });
+
+  const edited = acceptedIn(await library.edit({ viewingId: viewing.id, rating: 3 }));
+
+  expect(edited.stub?.rating).toBe(3);
+});
+
 test('nor is that of a series, or of a film with several viewings', async () => {
   const first = await logOne({ seasonNumber: 1 }, { kind: 'series' });
   expect(

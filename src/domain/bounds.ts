@@ -4,3 +4,7 @@ export const MAX_RATING = 10;
 export const MAX_SEARCH_LENGTH = 200;
 export const MAX_REACTION_LENGTH = 4000;
 export const MAX_NAME_LENGTH = 500;
+
+/** A year that a film or series could have come out in, for one that is typed by hand. */
+export const isPossibleYear = (year: number) =>
+  Number.isInteger(year) && year >= 1800 && year <= 2099;

@@ -1,4 +1,4 @@
-import { todayIn } from '#domain/viewing-date.ts';
+import { todayIn } from '#domain/day.ts';
 import { creditsOf } from './credits.ts';
 import type { Library } from './ports/library.ts';
 import type { Seasons } from './ports/seasons.ts';

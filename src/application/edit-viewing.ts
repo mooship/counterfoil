@@ -1,8 +1,9 @@
+import { todayIn } from '#domain/day.ts';
 import type { EditViewing } from '#domain/edit-viewing.ts';
 import { isLatest, type Stub } from '#domain/stub.ts';
 import type { Title } from '#domain/title.ts';
 import { seasonFitsKind, type Viewing } from '#domain/viewing.ts';
-import { knownPartOf, todayIn, viewingDateSchema } from '#domain/viewing-date.ts';
+import { knownPartOf, viewingDateSchema } from '#domain/viewing-date.ts';
 import {
   accept,
   answerRequest,
@@ -35,9 +36,9 @@ function corrected(viewing: Viewing, input: EditViewing): Viewing {
 }
 
 /**
- * What a correction makes of the stub. A film's rating that came from its only viewing was
- * never given to the title by itself, so it is corrected with it. A film that turns out to
- * have been finished is watched.
+ * What a correction makes of the stub. A film's rating that is the same as that of its only
+ * viewing is taken to have come from it, and is corrected with it. One that the owner cleared
+ * or set differently stays. A film that turns out to have been finished is watched.
  */
 function stubAfter(
   stub: Stub,
@@ -45,7 +46,7 @@ function stubAfter(
   { before, after, isOnly }: { before: Viewing; after: Viewing; isOnly: boolean },
 ): Stub {
   if (kind !== 'film') return stub;
-  const followsRating = isOnly && (stub.rating === null || stub.rating === before.rating);
+  const followsRating = isOnly && stub.rating === before.rating;
   const isNowFinished = after.completed && !before.completed;
   return {
     ...stub,
