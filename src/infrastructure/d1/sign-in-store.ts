@@ -8,7 +8,14 @@ import type {
   SignInStore,
 } from '#application/ports/sign-in-store.ts';
 import { withSafeErrors } from './safe-errors.ts';
-import { passkeys, sessions, setupReopenings, usedChallenges, usedSetupTokens } from './schema.ts';
+import {
+  connectedApps,
+  passkeys,
+  sessions,
+  setupReopenings,
+  usedChallenges,
+  usedSetupTokens,
+} from './schema.ts';
 
 /** Far more than one person needs. The newest come first, because the IDs sort by time. */
 const MOST_LISTED = 100;
@@ -149,6 +156,8 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
     async addSession(session, tokenHash) {
       await db.batch([
         db.delete(sessions).where(lte(sessions.expiresAt, session.createdAt)),
+        // Lapsed connections go here too, or one might stay until another app is approved.
+        db.delete(connectedApps).where(lte(connectedApps.expiresAt, session.createdAt)),
         db.insert(sessions).values({ ...session, tokenHash }),
       ]);
     },

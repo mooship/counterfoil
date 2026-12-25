@@ -65,6 +65,14 @@ export function SignInPage({
             <p role="alert" className={styles.failure}>
               {failure?.message ?? (isUnfinished && m.clear_unfinished())}
             </p>
+            {/* Not once a session has ended: leaving would lose what is typed behind this page. */}
+            {!hasEnded && (
+              <div className={styles.actions}>
+                <a className={styles.link} href="/privacy">
+                  {m.privacy()}
+                </a>
+              </div>
+            )}
           </>
         }
       >
