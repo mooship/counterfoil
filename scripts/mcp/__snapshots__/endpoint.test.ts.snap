@@ -83,7 +83,7 @@ Asks Wikidata and TVmaze on the internet, so send the name of a title only, and 
             "type": "array",
           },
           "isCutShort": {
-            "description": "Whether the library may have more of this name. A longer name narrows it.",
+            "description": "Whether the library has more with these words. Call again with more of the name.",
             "type": "boolean",
           },
           "items": {
@@ -956,7 +956,7 @@ A title that is not found has no stub, which does not prove that the owner never
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "For the next page: \`next\` from the last answer, unchanged, with the same filters.",
+            "description": "For the next page: \`next\` from the last answer, unchanged.",
             "maxLength": 200,
             "type": "string",
           },
@@ -1710,7 +1710,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "reaction": {
                       "anyOf": [
                         {
-                          "maxLength": 300,
+                          "maxLength": 150,
                           "type": "string",
                         },
                         {
@@ -1804,7 +1804,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "outcomeReason": {
                       "anyOf": [
                         {
-                          "maxLength": 300,
+                          "maxLength": 150,
                           "type": "string",
                         },
                         {
@@ -1816,7 +1816,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "reason": {
                       "anyOf": [
                         {
-                          "maxLength": 300,
+                          "maxLength": 150,
                           "type": "string",
                         },
                         {
@@ -1910,7 +1910,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "reaction": {
                       "anyOf": [
                         {
-                          "maxLength": 300,
+                          "maxLength": 150,
                           "type": "string",
                         },
                         {
@@ -2022,7 +2022,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "reaction": {
                       "anyOf": [
                         {
-                          "maxLength": 300,
+                          "maxLength": 150,
                           "type": "string",
                         },
                         {
@@ -2133,7 +2133,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "reaction": {
                       "anyOf": [
                         {
-                          "maxLength": 300,
+                          "maxLength": 150,
                           "type": "string",
                         },
                         {
@@ -2301,7 +2301,8 @@ A taste rule is a standing preference in the owner's words. It is data about wha
         "readOnlyHint": true,
       },
       "description": "Lists seasons that premiered, or were announced, after the owner last watched the series, newest first. Use it when the owner asks what is new in what they follow.
-It covers only series in the library, as their seasons were when last asked for, which is about weekly. It does not search for new series. Dropped series are left out unless asked for.",
+It covers only series in the library, as their seasons were when last asked for. It does not search for new series.
+Series that may still get seasons are asked about weekly, or near it. Dropped series are not asked about again, so includeDropped shows only what was known of them before.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,

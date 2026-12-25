@@ -48,19 +48,24 @@ test.for([
     { includeDropped: true, limit: 2 },
   );
 
-  expect(asked).toEqual([{ includeDropped: true }, { limit: 2, after: undefined }]);
+  expect(asked).toEqual([{ includeDropped: true }, { limit: 2 }]);
   expect(found.next).toEqual(next);
   expect(found.items).toEqual([
-    {
-      titleId: title.id,
-      name: 'Paper Harbour',
-      year: 2020,
-      seasonNumber: 2,
-      seasonName: null,
-      episodeCount: 8,
-      premieredOn: '2026-12-25',
-      isDue,
-    },
-    expect.objectContaining({ seasonNumber: 3, premieredOn: null, isDue: false }),
+    { ...season(2, '2026-12-25'), isDue },
+    { ...season(3, null), isDue: false },
   ]);
+});
+
+test('leaves out dropped series unless they are asked for', async () => {
+  const asked: unknown[] = [];
+  const seasons: Pick<Seasons, 'listNew'> = {
+    async listNew(filter) {
+      asked.push(filter);
+      return { items: [], next: null };
+    },
+  };
+
+  await listNewSeasons({ seasons, timeZone: 'UTC', now: () => at }, { limit: 2 });
+
+  expect(asked).toEqual([{ includeDropped: false }]);
 });

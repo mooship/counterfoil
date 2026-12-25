@@ -31,7 +31,7 @@ type Refusal = keyof typeof nextSteps | RefusalCode;
 /**
  * What a tool gives. A refusal that can be expected is given, not thrown, as whatever is
  * thrown is taken for a fault. `text` is for apps that show a model no structured content.
- * `dataText` makes one.
+ * `dataText` makes one, of what is short.
  */
 export type ToolAnswer<Structured> =
   { ok: true; structured: Structured; text: string } | { ok: false; code: Refusal };
@@ -84,6 +84,12 @@ function published(schema: z.ZodType): StandardSchemaWithJSON {
   };
 }
 
+/** Where what the app can do is more than any tool can yet. */
+const nextStepsToday: Partial<Record<Refusal, string>> = {
+  title_not_found:
+    'Look the title up with find_title, and use the titleId that comes back. If it has none, the library does not have it, and it cannot be added from here yet.',
+};
+
 const wordsFor = (code: Refusal) =>
   code in nextSteps
     ? {
@@ -93,7 +99,9 @@ const wordsFor = (code: Refusal) =>
     : refusals[code as RefusalCode];
 
 function refused(code: Refusal, fields: readonly string[] = []): CallToolResult {
-  const { message, nextStep } = wordsFor(code);
+  const words = wordsFor(code);
+  const nextStep = nextStepsToday[code] ?? words.nextStep;
+  const { message } = words;
   const named = fields.length > 0 ? ` Not valid: ${fields.join(', ')}.` : '';
   const text = `${code}: ${message} ${nextStep}${named}`;
   return { isError: true, content: [{ type: 'text', text }] };
@@ -170,21 +178,23 @@ export function defineTool<
   };
 }
 
-/** As long as the data of one answer may be, as a model reads all of it. */
+/** As long as the data and text of one answer may be together, as a model may read both. */
 const MAX_ANSWER_LENGTH = 40_000;
 
 /**
- * The answer with as many items as fit. `read` gives the answer with at most `count` of
- * them, and is asked for a quarter fewer until it is short enough. One is always given, and
- * the caps on each text keep that one short enough.
+ * The answer with as many items as fit. `read` gives the whole answer with at most `count` of
+ * them, and is asked for a quarter fewer until it is short enough, but never for fewer than
+ * `atLeast`. That is one for a list in pages, so that each page moves on, and the caps on
+ * each text keep that one short enough.
  */
 export async function withinSize<Answer>(
   count: number,
+  atLeast: number,
   read: (count: number) => Answer | Promise<Answer>,
 ): Promise<Answer> {
   let asked = count;
   let answer = await read(asked);
-  while (asked > 1 && JSON.stringify(answer).length > MAX_ANSWER_LENGTH) {
+  while (asked > atLeast && JSON.stringify(answer).length > MAX_ANSWER_LENGTH) {
     asked = Math.floor((asked * 3) / 4);
     answer = await read(asked);
   }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readTitle } from '#application/read-title.ts';
+import type { LibraryEntry } from '#application/ports/library.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import { idSchema, reactionSchema } from '#domain/record.ts';
 import { stubSchema } from '#domain/stub.ts';
@@ -7,6 +7,7 @@ import { suggestionSchema } from '#domain/suggestion.ts';
 import { historyOf } from '#domain/title-history.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
+import { brief, dayOf } from './brief.ts';
 import { titleFields } from './fields.ts';
 import { moreText, nextSchema, pageInput, sliceOf } from './page.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
@@ -66,9 +67,7 @@ const output = z.object({
   next: nextSchema,
 });
 
-type Entry = NonNullable<Awaited<ReturnType<typeof readTitle>>>;
-
-function shown(entry: Entry) {
+function shown(entry: LibraryEntry) {
   const { title, stub: own } = entry;
   const { id: titleId, kind, name, originalName, year, endYear } = title;
   const { runtimeMinutes, originalLanguage, genres } = title;
@@ -101,6 +100,25 @@ function shown(entry: Entry) {
   };
 }
 
+function linesOf({ title, stub, viewings, suggestions }: z.input<typeof output>) {
+  const { titleId, name, year, kind } = title;
+  const { status = null, rating = null, reaction = null } = stub ?? {};
+  return [
+    { titleId, name, year, kind, status, rating, reaction: brief(reaction) },
+    ...viewings.items.map((viewing) => ({
+      viewingId: viewing.viewingId,
+      season: viewing.seasonNumber,
+      watchedOn: dayOf(viewing.watchedOn, viewing.datePrecision),
+      rating: viewing.rating,
+      reaction: brief(viewing.reaction),
+    })),
+    ...suggestions.items.map(({ suggestionId, outcome, reason, outcomeReason }) => {
+      const said = { reason: brief(reason), answer: brief(outcomeReason) };
+      return { suggestionId, outcome, ...said };
+    }),
+  ];
+}
+
 export const getStubTool = defineTool({
   name: 'get_stub',
   title: 'Read one title',
@@ -119,26 +137,21 @@ export const getStubTool = defineTool({
     openWorldHint: false,
   },
   async run(ports, { titleId, limit, after }) {
-    const entry = await readTitle(ports, titleId);
+    const [entry] = await ports.library.findEntries([titleId]);
     if (!entry) return { ok: false, code: 'title_not_found' };
     const { viewings, suggestions, ...rest } = shown(entry);
-    const structured = await withinSize(limit, (count) => {
+    return withinSize(limit, 1, (count) => {
       const watched = sliceOf(viewings, after, count);
       const suggested = sliceOf(suggestions, after, count);
-      return {
+      const structured = {
         ...rest,
         viewings: { total: viewings.length, items: watched.items },
         suggestions: { total: suggestions.length, items: suggested.items },
         next: watched.next ?? suggested.next,
       };
+      const counts = `Viewings: ${viewings.length}. Suggestions: ${suggestions.length}.`;
+      const text = dataText(`${counts}${moreText(structured.next)}`, linesOf(structured));
+      return { ok: true as const, structured, text };
     });
-    const counts = `Viewings: ${viewings.length}. Suggestions: ${suggestions.length}.`;
-    const lines = [
-      { title: structured.title, stub: structured.stub, history: structured.history },
-      ...structured.viewings.items.map((viewing) => ({ viewing })),
-      ...structured.suggestions.items.map((suggestion) => ({ suggestion })),
-    ];
-    const text = dataText(`${counts}${moreText(structured.next)}`, lines);
-    return { ok: true, structured, text };
   },
 });

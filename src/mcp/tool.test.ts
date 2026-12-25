@@ -62,7 +62,10 @@ test.each([
     'key_reused',
     /^key_reused: This key came with another request before.* send it again with a new key/,
   ],
-  ['title_not_found', /^title_not_found: No title in the library has this ID\. Look the title up/],
+  [
+    'title_not_found',
+    /^title_not_found: No title in the library has this ID\. Look the title up with find_title/,
+  ],
 ] as const)('a tool can refuse with %s, which is told and noted', async (code, words) => {
   const { call, note } = createExample({ ok: false, code });
 
@@ -139,7 +142,7 @@ test.each([
 ])('of %i items of %i characters, as many are read as fit', async (count, size, asked) => {
   const read = vi.fn((kept: number) => ({ items: Array(kept).fill('x'.repeat(size)) }));
 
-  const { items } = await withinSize(count, read);
+  const { items } = await withinSize(count, 1, read);
 
   expect(read.mock.calls.map(([kept]) => kept)).toEqual(asked);
   expect(items).toHaveLength(asked.at(-1) ?? 0);

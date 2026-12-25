@@ -7,6 +7,7 @@ import { PROFILE_LIMITS, PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { tasteRuleKindSchema, tasteRuleSchema } from '#domain/taste-rule.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
+import { brief, dayOf } from './brief.ts';
 import { titleRefFields } from './fields.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
@@ -89,6 +90,35 @@ function shortened({ liked, disliked, dropped, recentViewings, rules, dismissals
   };
 }
 
+type Shortened = ReturnType<ReturnType<typeof shortened>>;
+
+/** Less than elsewhere, as the profile has many lines. */
+const SAID = 60;
+
+function linesOf({ liked, disliked, dropped, recentViewings, rules, dismissals }: Shortened) {
+  const stubLines = Object.entries({ liked, disliked, dropped }).flatMap(([list, { items }]) =>
+    items.map(({ titleId, name, year, kind, status, rating, reaction }) => {
+      return { list, titleId, name, year, kind, status, rating, reaction: brief(reaction, SAID) };
+    }),
+  );
+  return [
+    ...stubLines,
+    ...recentViewings.items.map((viewing) => {
+      const { titleId, name, year, kind, rating, reaction } = viewing;
+      const watchedOn = dayOf(viewing.watchedOn, viewing.datePrecision);
+      const said = { rating, reaction: brief(reaction, SAID) };
+      return { list: 'recentViewings', titleId, name, year, kind, watchedOn, ...said };
+    }),
+    // A rule is short, and half of one could say the opposite of the whole.
+    ...rules.items.map(({ id, kind, text, lastWrittenBy }) => {
+      return { rule: kind, id, text, by: lastWrittenBy.actor };
+    }),
+    ...dismissals.items.map(({ titleId, name, year, kind, outcomeReason }) => {
+      return { list: 'dismissals', titleId, name, year, kind, reason: brief(outcomeReason, SAID) };
+    }),
+  ];
+}
+
 export const getTasteProfileTool = defineTool({
   name: 'get_taste_profile',
   title: "Read the owner's taste",
@@ -109,11 +139,16 @@ export const getTasteProfileTool = defineTool({
   async run(ports) {
     const profile = await readTasteProfile(ports);
     const largest = Math.max(...Object.values(PROFILE_LIMITS));
-    const structured = await withinSize(largest, shortened(profile));
-    const lists = Object.entries(structured);
-    const counts = lists.map(([list, { total, items }]) => `${list} ${items.length} of ${total}`);
-    const lines = lists.flatMap(([list, { items }]) => items.map((item) => ({ list, ...item })));
-    const text = dataText(`The taste profile: ${counts.join(', ')}.`, lines);
-    return { ok: true, structured, text };
+    const read = shortened(profile);
+    // The rules are never cut, so with very many of them the other lists can be left empty.
+    const atLeast = 0;
+    return withinSize(largest, atLeast, (count) => {
+      const structured = read(count);
+      const counts = Object.entries(structured)
+        .map(([list, { total, items }]) => `${list} ${items.length} of ${total}`)
+        .join(', ');
+      const heading = `The taste profile: ${counts}. search_library finds more by rating or status.`;
+      return { ok: true as const, structured, text: dataText(heading, linesOf(structured)) };
+    });
   },
 });

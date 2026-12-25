@@ -28,7 +28,7 @@ const output = z.object({
   next: nextSchema,
   isCutShort: z
     .boolean()
-    .describe('Whether the library may have more of this name. A longer name narrows it.'),
+    .describe('Whether the library has more with these words. Call again with more of the name.'),
   failures: z
     .array(z.object({ provider: providerIdSchema, reason: z.string() }))
     .describe('Catalogues that did not answer, so what they have is missing.'),
@@ -55,16 +55,23 @@ export const findTitleTool = defineTool({
   async run(ports, { limit, after, ...query }, _app, signal) {
     const { candidates, isCutShort, failures } = await findTitle(ports, query, signal);
     const items = candidates.map((each) => ({ ...each, hasStub: each.status !== null }));
-    const structured = await withinSize(limit, (count) => ({
-      ...sliceOf(items, after, count),
-      total: items.length,
-      isCutShort,
-      failures,
-    }));
-    const found = `Titles that fit: ${items.length}.`;
-    const ask = items.length > 1 ? ' If more than one could be meant, ask the owner which.' : '';
     const failed = failures.map(({ provider }) => ` ${provider} did not answer.`).join('');
-    const heading = `${found}${ask}${failed}${moreText(structured.next)}`;
-    return { ok: true, structured, text: dataText(heading, structured.items) };
+    const ask = items.length > 1 ? ' If more than one could be meant, ask the owner which.' : '';
+    const cut = isCutShort
+      ? ' The library has more with these words: if the one meant is not here, call again with more of the name.'
+      : '';
+    return withinSize(limit, 1, (count) => {
+      const structured = {
+        ...sliceOf(items, after, count),
+        total: items.length,
+        isCutShort,
+        failures,
+      };
+      const heading = `Titles that fit: ${items.length}.${ask}${cut}${failed}${moreText(structured.next)}`;
+      const lines = structured.items.map(({ titleId, name, originalName, year, kind, status }) => {
+        return { titleId, name, ...(originalName && { originalName }), year, kind, status };
+      });
+      return { ok: true as const, structured, text: dataText(heading, lines) };
+    });
   },
 });

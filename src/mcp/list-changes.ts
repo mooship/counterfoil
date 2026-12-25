@@ -2,17 +2,12 @@ import { z } from 'zod';
 import { cut } from '#application/cut-text.ts';
 import { listChanges } from '#application/list-changes.ts';
 import { actorSchema, type Change } from '#domain/change.ts';
-import { cursorText, pageFields } from '#domain/page.ts';
+import { cursorText } from '#domain/page.ts';
 import { titleRefFields } from './fields.ts';
-import { moreText, nextSchema } from './page.ts';
+import { cursorInput, moreText, nextSchema } from './page.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
-const PAGE_SIZE = 20;
-
-const input = z.strictObject({
-  limit: pageFields.limit.unwrap().max(PAGE_SIZE).default(PAGE_SIZE),
-  after: pageFields.after.describe('For the next page: `next` from the last answer, unchanged.'),
-});
+const input = z.strictObject(cursorInput);
 
 const value = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
@@ -102,11 +97,17 @@ export const listChangesTool = defineTool({
     openWorldHint: false,
   },
   async run(ports, asked) {
-    const page = await withinSize(asked.limit, async (limit) => {
-      const { items, next } = await listChanges(ports, { ...asked, limit });
-      return { items: items.map(shown), next: cursorText(next) };
+    return withinSize(asked.limit, 1, async (limit) => {
+      const found = await listChanges(ports, { ...asked, limit });
+      const items = found.items.map(shown);
+      const next = cursorText(found.next);
+      const lines = items.map(({ changeId, action, entity, actor, title, fields }) => {
+        const names = fields.map(({ name }) => name);
+        const { titleId = null, name = null, year = null } = title ?? {};
+        return { changeId, action, entity, actor, titleId, name, year, fields: names };
+      });
+      const heading = `Changes: ${items.length}.${moreText(next)}`;
+      return { ok: true as const, structured: { items, next }, text: dataText(heading, lines) };
     });
-    const heading = `Changes: ${page.items.length}.${moreText(page.next)}`;
-    return { ok: true, structured: page, text: dataText(heading, page.items) };
   },
 });

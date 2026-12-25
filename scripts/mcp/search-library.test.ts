@@ -92,6 +92,14 @@ const search = async (client: Client, input: object = {}) => {
   const text = content?.type === 'text' ? content.text : '';
   return { ...result, text, found: result.structuredContent as Found };
 };
+/** What the text says of each title, which is less than the data does. */
+const briefly = (items: object[]) =>
+  items.map((item) => {
+    const { titleId, name, year, kind, status, rating, reaction } = item as Record<string, unknown>;
+    const said = typeof reaction === 'string' && reaction.length > 100;
+    const short = said ? `${String(reaction).slice(0, 100)}…` : reaction;
+    return { titleId, name, year, kind, status, rating, reaction: short };
+  });
 const linesIn = (text: string) =>
   text
     .split('\n')
@@ -139,20 +147,20 @@ describe.each(generations)('an app that speaks %s', (generation) => {
       ],
       next: null,
     });
-    // An app that shows a model only the text has to give it just as much.
-    expect(linesIn(text)).toEqual(found.items);
+    // An app that shows a model only the text has to give it enough to go on.
+    expect(linesIn(text)).toEqual(briefly(found.items));
 
     const wanted = await search(client, { statuses: ['want'] });
     expect(wanted.found.items).toMatchObject([
       { name: 'Paper Harbour', year: null, rating: null, reaction: null, lastWatchedOn: null },
     ]);
-    expect(linesIn(wanted.text)).toEqual(wanted.found.items);
+    expect(linesIn(wanted.text)).toEqual(briefly(wanted.found.items));
   });
 
   test('gets pages that do not overlap, with a cursor to send back', async () => {
     const first = await search(client, { limit: 2 });
     expect(namesIn(first)).toEqual(['Lantern Bay', expect.stringContaining('Ignore')]);
-    expect(first.text).toContain(` after set to ${first.found.next} exactly.`);
+    expect(first.text).toContain(` after set to ${first.found.next} exactly`);
 
     const second = await search(client, { limit: 2, after: first.found.next });
     expect(namesIn(second)).toEqual(['Paper Harbour']);
@@ -214,7 +222,7 @@ describe.each(generations)('an app that speaks %s', (generation) => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain('data');
     expect(lines.filter((line) => line.includes('Ignore'))).toHaveLength(1);
-    expect(linesIn(text)).toEqual(found.items);
+    expect(linesIn(text)).toEqual(briefly(found.items));
     const { tools } = await client.listTools();
     expect(JSON.stringify([tools, client.getInstructions()])).not.toContain('Ignore');
   });

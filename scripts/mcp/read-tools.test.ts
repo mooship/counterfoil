@@ -50,6 +50,15 @@ const badStub = make.stub(bad, {
 });
 const turnedDown = make.title({ name: 'Salt Road', year: 1999 });
 const rule = make.tasteRule({ text: hostile });
+const gone = make.title({
+  kind: 'series',
+  name: 'Glass Orchard',
+  year: 2018,
+  externalIds: [{ provider: 'tvmaze', externalId: '900005' }],
+});
+const goneStub = make.stub(gone, { status: 'dropped' });
+const often = make.title({ name: 'Often Offered', year: 1960 });
+const offers = Array.from({ length: 12 }, () => make.suggestion(often, { outcome: 'accepted' }));
 const long = make.title({ name: 'The Long One', year: 1950 });
 const longStub = make.stub(long, { reaction: 'é'.repeat(4000) });
 const longViewings = Array.from({ length: 12 }, (_, place) =>
@@ -91,6 +100,12 @@ beforeAll(async () => {
       ],
     }),
     make.creation({ tasteRules: [rule] }),
+    make.creation({
+      title: gone,
+      stub: goneStub,
+      viewings: [make.viewing(goneStub, '2024-05-06', { seasonNumber: 1 })],
+    }),
+    make.creation({ title: often, suggestions: offers }),
     make.creation({ title: long, stub: longStub, viewings: longViewings }),
   ]);
   const job = {
@@ -114,6 +129,12 @@ beforeAll(async () => {
         externalId: '900002',
         endYear: null,
         seasons: [{ number: 2, name: hostile.slice(0, 90), ...season }],
+      },
+      {
+        titleId: gone.id,
+        externalId: '900005',
+        endYear: null,
+        seasons: [{ number: 2, name: null, ...season }],
       },
     ],
     job: { ...job, stepId: 'second' },
@@ -390,17 +411,44 @@ test('get_stub gives a title with all that was said of it, newest first', async 
   });
 });
 
+test('the text is short, and has what is needed to go on', async () => {
+  const client = await connectAs();
+  const line = async (name: string, input: object) =>
+    (await call(client, name, input)).text
+      .split('\n')
+      .slice(1)
+      .map((each) => JSON.parse(each));
+
+  expect((await line('search_library', { text: 'foghorn' }))[0]).toEqual({
+    titleId: bay.id,
+    name: 'Lantern Bay',
+    year: 1987,
+    kind: 'film',
+    status: 'watched',
+    rating: 9,
+    reaction: 'The foghorn',
+  });
+  for (const [name, input] of Object.entries(examples)) {
+    const { text } = await call(client, name, input);
+    for (const each of text.split('\n')) expect(each.length, name).toBeLessThan(700);
+  }
+  const long_ = await line('get_stub', { titleId: long.id, limit: 1 });
+  expect(long_[0].reaction).toMatch(/…$/);
+  expect(long_[0].reaction.length).toBeLessThanOrEqual(101);
+});
+
 test('a long answer is cut to size, and the rest is reached by paging', async () => {
   const client = await connectAs();
   const seen: string[] = [];
   let after: string | null = null;
   do {
-    const { found, text }: Awaited<ReturnType<typeof call<Entry>>> = await call<Entry>(
+    const { found, content }: Awaited<ReturnType<typeof call<Entry>>> = await call<Entry>(
       client,
       'get_stub',
       { titleId: long.id, ...(after === null ? {} : { after }) },
     );
-    expect(text.length).toBeLessThan(42_000);
+    // Data and text together.
+    expect(JSON.stringify([found, content]).length).toBeLessThan(41_000);
     expect(found.viewings.total).toBe(12);
     seen.push(...found.viewings.items.map(({ viewingId }) => viewingId));
     after = found.next;
@@ -415,7 +463,7 @@ test('get_taste_profile says who last wrote each rule', async () => {
   expect(found).toMatchObject({
     liked: { total: 1, items: [{ titleId: bay.id, rating: 9 }] },
     disliked: { total: 1, items: [{ name: kept }] },
-    dropped: { total: 1 },
+    dropped: { total: 2 },
     rules: {
       total: 1,
       items: [{ id: rule.id, lastWrittenBy: { actor: 'assistant', clientName: 'Example' } }],
@@ -431,6 +479,58 @@ test('list_new_seasons gives what premiered since, and leaves out nothing of its
     items: [{ titleId: harbour.id, seasonNumber: 2, premieredOn: '2025-06-01', isDue: false }],
     next: null,
   });
+});
+
+test('get_stub pages until both its lists are at an end', async () => {
+  const client = await connectAs();
+
+  const first = await call<Entry>(client, 'get_stub', { titleId: often.id });
+  const second = await call<Entry>(client, 'get_stub', {
+    titleId: often.id,
+    after: first.found.next,
+  });
+
+  expect(first.found.viewings.total).toBe(0);
+  expect(first.found.next).not.toBeNull();
+  expect(first.found.suggestions.items).toHaveLength(10);
+  expect(second.found).toMatchObject({ next: null, suggestions: { total: 12 } });
+  expect(second.found.suggestions.items).toHaveLength(2);
+});
+
+test('get_stub reads no seasons, which it does not give', async () => {
+  const client = await connectAs();
+  watched.ran.length = 0;
+
+  await call(client, 'get_stub', { titleId: harbour.id });
+
+  expect(watched.ran.filter(({ sql }) => sql.includes('seasons'))).toEqual([]);
+});
+
+test('get_stub says what can be done about a title that is not there', async () => {
+  const { text } = await call(await connectAs(), 'get_stub', {
+    titleId: '01a2a558-f400-7001-8000-ffffffffffff',
+  });
+
+  expect(text).toContain('find_title');
+  expect(text).not.toContain('add it');
+});
+
+test('list_new_seasons leaves out dropped series unless asked, and promises them no news', async () => {
+  const client = await connectAs();
+  const titlesOf = async (input: object) => {
+    const { found } = await call<{ items: { titleId: string }[] }>(
+      client,
+      'list_new_seasons',
+      input,
+    );
+    return found.items.map(({ titleId }) => titleId).sort();
+  };
+
+  expect(await titlesOf({})).toEqual([harbour.id]);
+  expect(await titlesOf({ includeDropped: true })).toEqual([harbour.id, gone.id].sort());
+  const { tools: listed } = await client.listTools();
+  const tool = listed.find(({ name }) => name === 'list_new_seasons');
+  expect(tool?.description).toContain('Dropped series are not asked about again');
 });
 
 type Changes = {
@@ -484,4 +584,63 @@ test('a batch that is too long to answer says how much is left to ask again', as
   expect(found.results.length + found.notAnswered).toBe(25);
   expect(found.notAnswered).toBeGreaterThan(0);
   expect(text).toContain(`The last ${found.notAnswered} did not fit`);
+});
+
+test('list_changes leaves out what the server keeps and what is long', async () => {
+  const title = make.title({
+    name: 'Night Ferry',
+    year: 2001,
+    overview: 'A long overview',
+    alternativeNames: ['Ferry'],
+    imageRef: 'ferry.jpg',
+    externalIds: [{ provider: 'tvmaze', externalId: '900009' }],
+    source: 'tvmaze',
+    sourceLicence: 'CC-BY-SA-4.0',
+    refreshedAt: new Date('2026-01-01'),
+  });
+  await saveAll(createD1Storage(database.d1).library, [make.creation({ title })]);
+
+  const { found } = await call<Changes>(await connectAs(), 'list_changes', { limit: 1 });
+
+  expect(found.items[0]?.fields.map(({ name }) => name).sort()).toEqual([
+    'kind',
+    'name',
+    'runtimeMinutes',
+    'year',
+  ]);
+});
+
+test('check_titles has the assistant ask which title is meant', async () => {
+  const twins = [1, 2].map(() => make.title({ name: 'Twin Peaks Road', year: 1970 }));
+  await saveAll(
+    createD1Storage(database.d1).library,
+    twins.map((title) => make.creation({ title })),
+  );
+  const client = await connectAs();
+
+  const { text } = await call(client, 'check_titles', {
+    titles: [{ name: 'Twin Peaks Road', year: 1970 }],
+  });
+
+  expect(text.split('\n')[0]).toContain('ask the owner which');
+  const { tools: listed } = await client.listTools();
+  const tool = listed.find(({ name }) => name === 'check_titles');
+  expect(tool?.description).toContain('ask the owner which');
+});
+
+test('find_title says that there may be more, and what to do', async () => {
+  const many = Array.from({ length: 25 }, (_, place) =>
+    make.title({ name: `Quarry Gate ${place}` }),
+  );
+  await saveAll(
+    createD1Storage(database.d1).library,
+    many.map((title) => make.creation({ title })),
+  );
+
+  const { found, text } = await call<Candidates>(await connectAs(), 'find_title', {
+    text: 'quarry',
+  });
+
+  expect(found.isCutShort).toBe(true);
+  expect(text).toContain('call again with more of the name');
 });

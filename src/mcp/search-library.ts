@@ -3,16 +3,12 @@ import { searchLibrary } from '#application/search-library.ts';
 import { cursorText } from '#domain/page.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { listStubsSchema } from '#domain/stub-filter.ts';
-import { PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
+import { LIST_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { titleSchema } from '#domain/title.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
+import { brief } from './brief.ts';
+import { cursorInput, moreText, nextSchema } from './page.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
-
-/**
- * Fewer than the app may ask for, as a model reads all of them. With every text as long as it
- * can be, 20 took 8 ms of CPU time on a Mac and 50 took 16, and the free plan allows 10.
- */
-const PAGE_SIZE = 20;
 
 const filters = listStubsSchema.shape;
 
@@ -29,10 +25,8 @@ const input = listStubsSchema.extend({
     'Finds titles with any viewing on or after this day. One known only by month or year counts as on the first day of it, and one without a date is never found.',
   ),
   watchedTo: filters.watchedTo.describe('The same, on or before this day.'),
-  limit: filters.limit.unwrap().max(PAGE_SIZE).default(PAGE_SIZE),
-  after: filters.after.describe(
-    'For the next page: `next` from the last answer, unchanged, with the same filters.',
-  ),
+  // A page of 20 took 8 ms of CPU time on a Mac and 50 took 16, and the free plan allows 10.
+  ...cursorInput,
 });
 
 const foundSchema = titleSchema
@@ -52,7 +46,7 @@ const foundSchema = titleSchema
     // To give what was said of a viewing as well took a page of 50 from 620 rows read to 1,058.
     reaction: z
       .string()
-      .max(PROFILE_TEXT_LIMIT)
+      .max(LIST_TEXT_LIMIT)
       .nullable()
       .describe(
         'Of the title as a whole. Null does not mean that nothing was said of a viewing or season.',
@@ -69,7 +63,7 @@ const foundSchema = titleSchema
 
 const output = z.object({
   items: z.array(foundSchema),
-  next: z.string().nullable().describe('Send as `after` for the next page. Null on the last.'),
+  next: nextSchema,
 });
 
 type Found = Awaited<ReturnType<typeof searchLibrary>>['items'];
@@ -77,8 +71,10 @@ type Found = Awaited<ReturnType<typeof searchLibrary>>['items'];
 function textOf(items: Found, next: string | null): string {
   if (items.length === 0) return 'Nothing in the library fits.';
   const count = items.length === 1 ? '1 title.' : `${items.length} titles.`;
-  const more = next ? ` There are more: search again with after set to ${next} exactly.` : '';
-  return dataText(`${count}${more}`, items);
+  const lines = items.map(({ titleId, name, year, kind, status, rating, reaction }) => {
+    return { titleId, name, year, kind, status, rating, reaction: brief(reaction) };
+  });
+  return dataText(`${count} get_stub gives all of one.${moreText(next)}`, lines);
 }
 
 export const searchLibraryTool = defineTool({
@@ -100,11 +96,11 @@ export const searchLibraryTool = defineTool({
     openWorldHint: false,
   },
   async run(ports, asked) {
-    const found = await withinSize(asked.limit, (limit) =>
-      searchLibrary(ports, { ...asked, limit }),
-    );
-    const { items } = found;
-    const next = cursorText(found.next);
-    return { ok: true, structured: { items, next }, text: textOf(items, next) };
+    return withinSize(asked.limit, 1, async (limit) => {
+      const found = await searchLibrary(ports, { ...asked, limit });
+      const { items } = found;
+      const next = cursorText(found.next);
+      return { ok: true as const, structured: { items, next }, text: textOf(items, next) };
+    });
   },
 });

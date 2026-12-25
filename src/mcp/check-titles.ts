@@ -48,6 +48,26 @@ const output = z.object({
     .describe('How many of the last titles did not fit. Send them again in a new call.'),
 });
 
+type Report = z.infer<typeof reportSchema>;
+
+/** What a line says of one title: enough to tell it apart and to leave it out or not. */
+function briefly({ titleId, name, year, kind, status, rating, ...report }: Report) {
+  const history = [
+    ...(report.isSeen ? ['seen'] : []),
+    ...(report.isDropped ? ['dropped'] : []),
+    ...(report.isWatchlisted ? ['watchlisted'] : []),
+    ...(report.isDismissed ? ['turned down'] : []),
+  ];
+  return { titleId, name, year, kind, status, rating, history };
+}
+
+function lineOf(result: TitleCheck) {
+  const { outcome } = result;
+  if (outcome === 'found') return { outcome, titles: [briefly(result.title)] };
+  const titles = outcome === 'ambiguous' ? result.candidates : result.sameName;
+  return { outcome, titles: titles.map(briefly) };
+}
+
 function headingOf(results: readonly TitleCheck[], notAnswered: number): string {
   const rest =
     notAnswered > 0 ? ` The last ${notAnswered} did not fit: send them again in a new call.` : '';
@@ -76,15 +96,11 @@ export const checkTitlesTool = defineTool({
   },
   async run(ports, asked) {
     const all = await checkTitles(ports, asked);
-    const structured = await withinSize(all.length, (count) => ({
-      results: all.slice(0, count),
-      notAnswered: all.length - count,
-    }));
-    const { results, notAnswered } = structured;
-    return {
-      ok: true,
-      structured,
-      text: dataText(headingOf(results, notAnswered), results),
-    };
+    return withinSize(all.length, 1, (count) => {
+      const results = all.slice(0, count);
+      const notAnswered = all.length - count;
+      const text = dataText(headingOf(results, notAnswered), results.map(lineOf));
+      return { ok: true as const, structured: { results, notAnswered }, text };
+    });
   },
 });

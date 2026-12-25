@@ -13,10 +13,16 @@ beforeAll(async () => {
 }, 30_000);
 afterAll(() => database.close());
 
-/** About two sentences, which is as much as is usually said of a title. */
-const said = 'Loved the slow first half and the sound of it, though the ending felt rushed to me.';
+/** The longest reaction that there can be. */
+const said = 'Loved the slow first half and the sound of it. '.repeat(100).slice(0, 4000);
+/*
+ * As many characters as each may be, which is little more than they are. One more item in
+ * each list, or longer reactions, goes over.
+ */
+const DATA_CEILING = 22_000;
+const TEXT_CEILING = 14_000;
 
-test('the taste profile of a library of 1,000 titles is small, with no list left empty', async () => {
+test('the taste profile of a library of 1,000 titles is small, however much was said', async () => {
   const make = createExamples();
   const writes = Array.from({ length: 1000 }, (_, place) => {
     const title = make.title({ name: `An invented title, number ${place}` });
@@ -27,13 +33,14 @@ test('the taste profile of a library of 1,000 titles is small, with no list left
     });
     const day = `2025-${String((place % 12) + 1).padStart(2, '0')}-10`;
     const viewings = [make.viewing(stub, day, { rating: (place % 10) + 1, reaction: said })];
+    const reason = said.slice(0, 1000);
     const suggestions =
       place % 10 === 0
-        ? [make.suggestion(title, { outcome: 'dismissed', outcomeReason: said })]
+        ? [make.suggestion(title, { reason, outcome: 'dismissed', outcomeReason: reason })]
         : [];
     return make.creation({ title, stub, viewings, suggestions });
   });
-  const rules = Array.from({ length: 20 }, () => make.tasteRule());
+  const rules = Array.from({ length: 20 }, () => make.tasteRule({ text: said.slice(0, 100) }));
   const { library, taste } = createD1Storage(database.d1);
   for (let start = 0; start < writes.length; start += 250) {
     await saveAll(library, writes.slice(start, start + 250));
@@ -48,9 +55,42 @@ test('the taste profile of a library of 1,000 titles is small, with no list left
   );
 
   const profile = answer.structuredContent as Awaited<ReturnType<typeof readTasteProfile>>;
-  for (const list of Object.values(profile)) expect(list.items.length).toBeGreaterThan(0);
-  expect(profile.rules.items).toHaveLength(20);
-  // A token is about four characters of JSON like this, so at most some 10,000 tokens.
-  const size = JSON.stringify(profile).length;
-  expect(size).toBeLessThanOrEqual(40_000);
+  const { rules: kept, ...lists } = profile;
+  expect(kept.items).toHaveLength(20);
+  for (const { total, items } of Object.values(lists)) {
+    expect(total).toBeGreaterThanOrEqual(100);
+    expect(items).toHaveLength(8);
+  }
+  expect(profile.liked.items[0]).toMatchObject({
+    reaction: said.slice(0, 150),
+    isReactionCut: true,
+  });
+  const [content] = answer.content;
+  const text = content?.type === 'text' ? content.text : '';
+  expect(JSON.stringify(profile).length).toBeLessThanOrEqual(DATA_CEILING);
+  expect(text.length).toBeLessThanOrEqual(TEXT_CEILING);
 }, 60_000);
+
+/*
+ * Fifty rules of the longest text are 30,000 characters in data and text already, so with
+ * what says which is which this one answer goes a little over the 40,000 of any tool.
+ */
+test('the most rules there can be are all given, with the other lists left empty', async () => {
+  const make = createExamples();
+  const own = await openDatabase();
+  const rules = Array.from({ length: 50 }, () => make.tasteRule({ text: said.slice(0, 300) }));
+  const { library, taste } = createD1Storage(own.d1);
+  await saveAll(library, [make.creation({ tasteRules: rules })]);
+
+  const answer = await getTasteProfileTool.call(
+    { taste } as unknown as McpPorts,
+    { app: { clientId: 'app', clientName: 'App', scopes: ['library:read'] }, note: () => {} },
+    {},
+    new AbortController().signal,
+  );
+
+  const profile = answer.structuredContent as Awaited<ReturnType<typeof readTasteProfile>>;
+  expect(profile.rules.items).toHaveLength(50);
+  expect(JSON.stringify([answer.structuredContent, answer.content]).length).toBeLessThan(43_000);
+  await own.close();
+}, 30_000);
