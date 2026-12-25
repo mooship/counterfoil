@@ -79,6 +79,9 @@ test('private values are hidden in every form, and what the owner needs is not',
     '[private] [private] [private] [private]',
   );
   expect(redact('HTTPS://A.Example')).toBe('[private]');
+  const awkward = String.raw`a+b/c-d$(e)[f]{g}|h^i\j?k*.é`;
+  expect(createRedactor([awkward])(`x ${awkward} y`)).toBe('x [private] y');
+  expect(createRedactor(['a.b'])('axb')).toBe('axb');
   expect(redact('│ see https://a.ex   │\n│ ample for more │')).toBe('│ see [private] for more │');
   expect(redact('\u001b[31ma.\u001b[0mexample')).toBe('[private]');
   const useful = `bookmark 00000085-0000024c-00004c6d-${'8e61117b'.repeat(4)}, commit ${'ab12'.repeat(10)}`;

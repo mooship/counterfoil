@@ -14,7 +14,9 @@ const lineBreak = String.raw`(?:[ \t│|]*\r?\n[ \t│|]*)?`;
 
 /** This value in any case, and with a line break anywhere in it. */
 function patternFor(value: string): RegExp {
-  const characters = [...value].map((one) => one.replace(/[\\^$.*+?()[\]{}|/-]/, String.raw`\$&`));
+  const characters = Array.from(value, (one) =>
+    one.replaceAll(/[\\^$.*+?()[\]{}|/-]/g, String.raw`\$&`),
+  );
   return new RegExp(characters.join(lineBreak), 'gi');
 }
 
