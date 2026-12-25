@@ -1,20 +1,47 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { BlankStub } from '../components/stub.tsx';
 import { m } from '../paraglide/messages.js';
-import type { ListedStub } from '../server/queries.ts';
+import { itemsOf, type ListedStub } from '../server/queries.ts';
 import { newSeasonsQuery, suggestionsQuery, watchlistQuery } from '../server/up-next-queries.ts';
 import { StaleNotice } from '../states/states.tsx';
 import { NewSeasons } from './new-seasons.tsx';
+import { ShowMore } from './settings/show-more.tsx';
 import { StubList } from './stub-list.tsx';
 import { Suggested } from './suggested.tsx';
 import * as styles from './up-next.css.ts';
-import { itemsOf, type List, Part } from './up-next-part.tsx';
+import { type List, Part } from './up-next-part.tsx';
+
+/** More than this and what Claude suggested is many screens down on a phone. */
+const FIRST_SHOWN = 6;
 
 function Watchlist({ list }: { list: List<ListedStub> }) {
-  const items = itemsOf(list, ({ stub }) => stub.id);
+  const items = itemsOf(list.data, ({ stub }) => stub.id);
+  const [isAll, setAll] = useState(false);
+  const place = useRef<HTMLDivElement>(null);
+  const shown = isAll ? items : items.slice(0, FIRST_SHOWN);
+  const isCut = shown.length < items.length;
 
   return (
-    <Part heading={m.watchlist_heading()} list={list}>
+    <Part
+      heading={m.watchlist_heading()}
+      list={list}
+      foot={
+        <ShowMore
+          place={place}
+          rows="article a"
+          list={{
+            ...list,
+            hasNextPage: isCut || list.hasNextPage,
+            // Those that are here are shown first, and only then more asked for.
+            fetchNextPage: () => {
+              setAll(true);
+              if (!isCut) list.fetchNextPage();
+            },
+          }}
+        />
+      }
+    >
       {items.length === 0 ? (
         <div className={styles.blank}>
           <BlankStub>
@@ -22,7 +49,9 @@ function Watchlist({ list }: { list: List<ListedStub> }) {
           </BlankStub>
         </div>
       ) : (
-        <StubList items={items} layout="grid" headingLevel={3} />
+        <div ref={place}>
+          <StubList items={shown} layout="grid" headingLevel={3} hidesStatus />
+        </div>
       )}
     </Part>
   );

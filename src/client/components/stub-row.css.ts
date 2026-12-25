@@ -11,6 +11,7 @@ export const row = style({
   // For the link that lies over it.
   position: 'relative',
   isolation: 'isolate',
+  containerType: 'inline-size',
   display: 'grid',
   gridTemplateColumns: `${space.md} minmax(0, 1fr)`,
   height: '100%',
@@ -40,7 +41,7 @@ export const face = style({
   borderColor: 'transparent',
 });
 
-/** On a phone the name has a line, and the rest the next. Where there is room, each has a column. */
+/** In a narrow row the name has a line, and the rest the next. Where there is room, each has a column. */
 export const words = style({
   flex: `1 1 calc(${size.tab} * 2)`,
   minWidth: 0,
@@ -48,8 +49,11 @@ export const words = style({
   flexWrap: 'wrap',
   alignItems: 'baseline',
   columnGap: space.md,
-  '@media': {
-    [media.wide]: {
+});
+
+export const columns = style({
+  '@container': {
+    [media.columns]: {
       display: 'grid',
       alignItems: 'center',
       gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr) minmax(0, 1fr)',

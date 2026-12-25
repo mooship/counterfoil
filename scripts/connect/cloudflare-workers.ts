@@ -4,7 +4,7 @@
  */
 export class WorkerEntrypoint {}
 
-// As wrangler.jsonc sets it. Without it the library refuses to fetch an app's details.
+// As cloudflare.config.ts sets it. Without it the library refuses to fetch an app's details.
 Object.assign(globalThis, {
   Cloudflare: { compatibilityFlags: { global_fetch_strictly_public: true } },
 });

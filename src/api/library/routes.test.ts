@@ -54,6 +54,25 @@ function linkedToTvmaze(title: Title, id: string): Change {
   };
 }
 
+/** A series of which one season has been watched, and that a refresh has found more of. */
+async function seriesWithSeasons(found: CatalogueTitle['seasons']) {
+  const series = await example.addTitle({ name: 'Paper Harbour', kind: 'series' });
+  await example.ports.library.save([{ changes: [linkedToTvmaze(series, example.newId())] }]);
+  await example.log([
+    { titleId: series.id, seasonNumber: 1, watchedOn: '2026-11-01', datePrecision: 'day' },
+  ]);
+  const catalogue = createInMemoryCatalogue(
+    [{ ...record, kind: 'series', externalId: '7', source: 'tvmaze', seasons: found }],
+    { id: 'tvmaze' },
+  );
+  const { jobs, seasons, newId, ports } = example;
+  await refreshSeasons(
+    { jobs, seasons, newId, now: ports.now, catalogue },
+    new AbortController().signal,
+  );
+  return series;
+}
+
 type Sent = { body?: unknown; headers?: Record<string, string | undefined> };
 
 function createExample() {
@@ -71,6 +90,7 @@ function createExample() {
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze', isDown: true }),
         },
       },
+      settings: { ...owned.ports, jobs: owned.jobs },
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
       ports: {
         secrets: { hash: async (token: string) => token },
@@ -163,10 +183,12 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
   },
   'POST /api/taste-rules': { body: () => ({ kind: 'prefer', text: 'heists' }), keyed: true },
   'POST /api/changes/undo': { body: () => ({ changeId: known.changeId }), keyed: true },
+  'PUT /api/preferences': { body: () => ({ timeZone: 'Europe/Helsinki' }), keyed: false },
 };
 
 const lists = ['GET /api/suggestions/open', 'GET /api/taste-rules', 'GET /api/changes'];
 const reads = [...lists, 'GET /api/stubs/labels', 'GET /api/titles/:id'];
+const aboutTheInstance = ['GET /api/preferences', 'GET /api/about'];
 /** Tested with signing in, connecting apps and images: scripts/sign-in, scripts/connect, ../image. */
 const testedElsewhere = /^\/api\/(auth|passkeys|sessions|sign-out|connected-apps|image)(\/|$)/;
 /** What anyone may ask for. A route that is not here must be under /api, and so private. */
@@ -224,11 +246,11 @@ describe('every route', () => {
     }
   });
 
-  test('about the library is tested here', () => {
+  test('about the library or the instance is tested here', () => {
     const own = routesOf(example).filter(
       (route) => !publicRoutes.includes(route) && !testedElsewhere.test(route.split(' ')[1] ?? ''),
     );
-    expect(own.sort()).toEqual([...Object.keys(bodies), ...reads].sort());
+    expect(own.sort()).toEqual([...Object.keys(bodies), ...reads, ...aboutTheInstance].sort());
   });
 });
 
@@ -420,29 +442,37 @@ describe('reading', () => {
   });
 
   test('new seasons are listed with their series, but not those of a dropped one', async () => {
-    const series = await example.addTitle({ name: 'Paper Harbour', kind: 'series' });
     const season = { number: 2, name: null, episodeCount: 6, premieredOn: '2027-02-01' };
-    await example.ports.library.save([{ changes: [linkedToTvmaze(series, example.newId())] }]);
-    await example.log([
-      { titleId: series.id, seasonNumber: 1, watchedOn: '2026-11-01', datePrecision: 'day' },
-    ]);
-    const catalogue = createInMemoryCatalogue(
-      [{ ...record, kind: 'series', externalId: '7', source: 'tvmaze', seasons: [season] }],
-      { id: 'tvmaze' },
-    );
-    const { jobs, seasons, newId, ports } = example;
-    await refreshSeasons(
-      { jobs, seasons, newId, now: ports.now, catalogue },
-      new AbortController().signal,
-    );
+    const series = await seriesWithSeasons([season]);
     const search = async () =>
       (await example.send('POST /api/new-seasons/search', { body: {} })).reply;
 
     expect((await search()).items).toMatchObject([
-      { title: { name: 'Paper Harbour', hasImage: false }, season, isDue: true },
+      { title: { name: 'Paper Harbour', hasImage: false }, colour: null, season, isDue: true },
     ]);
     await example.update([{ titleId: series.id, status: 'dropped' }]);
     expect(await search()).toEqual({ items: [], next: null });
+  });
+
+  test('new seasons come in pages that follow each other, of at most fifty', async () => {
+    const seasons = [2, 3].map((number) => ({
+      number,
+      name: null,
+      episodeCount: null,
+      premieredOn: `2027-0${number}-01`,
+    }));
+    await seriesWithSeasons(seasons);
+    const search = (body: object) => example.send('POST /api/new-seasons/search', { body });
+
+    const first = (await search({ limit: 1 })).reply;
+    const second = (await search({ limit: 1, after: first.next })).reply;
+
+    expect([first, second].map(({ items }) => items?.[0]?.season.number)).toEqual([3, 2]);
+    expect(second.next).toBeNull();
+    for (const refused of [{ limit: 51 }, { after: 'x' }]) {
+      const { status, reply } = await search(refused);
+      expect([status, reply.error?.code]).toEqual([400, 'invalid_input']);
+    }
   });
 
   test('the labels in use are counted', async () => {
@@ -652,5 +682,78 @@ describe('writing', () => {
     expect(reply.error?.current).toEqual([
       { entity: 'title', record: expect.objectContaining({ id: titleId, source: 'wikidata' }) },
     ]);
+  });
+});
+
+describe('settings', () => {
+  const timeZone = async () => (await example.send('GET /api/preferences')).reply['timeZone'];
+
+  test('the time zone is what the instance was set up with, until another is chosen', async () => {
+    expect(await timeZone()).toBe('UTC');
+
+    await example.send('PUT /api/preferences', { body: { timeZone: 'Pacific/Kiritimati' } });
+
+    expect(await timeZone()).toBe('Pacific/Kiritimati');
+    // It is 24 December in UTC, and the next day there.
+    const log = (watchedOn: string) =>
+      example.send('POST /api/viewings', {
+        body: { viewings: [{ titleId, watchedOn, datePrecision: 'day' }] },
+      });
+    expect((await log('2026-12-25')).status).toBe(200);
+    expect((await log('2026-12-26')).reply.error?.code).toBe('date_in_future');
+  });
+
+  test('another time zone leaves the days that were logged as they are', async () => {
+    const before = await example.entry(titleId);
+
+    await example.send('PUT /api/preferences', { body: { timeZone: 'Pacific/Pago_Pago' } });
+
+    expect(await example.entry(titleId)).toEqual(before);
+  });
+
+  test.each([['Middle/Earth'], ['+02:00'], [''], [null], [7], ['x'.repeat(5000)]])(
+    'refuses %s as a time zone, and keeps the one there was',
+    async (wrong) => {
+      const { status, reply } = await example.send('PUT /api/preferences', {
+        body: { timeZone: wrong },
+      });
+
+      expect([status, reply.error?.code]).toEqual([400, 'invalid_input']);
+      expect(await timeZone()).toBe('UTC');
+    },
+  );
+
+  test('says which version runs, where facts come from and how the last jobs went', async () => {
+    const { headers, reply } = await example.send('GET /api/about');
+
+    expect(headers.get('Cache-Control')).toBe('no-store');
+    expect(reply['version']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(reply['sources']).toEqual([
+      expect.objectContaining({ name: 'Wikidata', licence: 'CC0-1.0' }),
+      expect.objectContaining({ name: 'TVmaze', url: 'https://www.tvmaze.com/' }),
+    ]);
+    expect(reply['jobs']).toEqual([]);
+
+    const run = {
+      name: 'season_refresh',
+      startedAt: new Date(1),
+      finishedAt: new Date(2),
+      done: 12,
+      failed: 1,
+      errorCode: 'passed_over',
+    } as const;
+    const state = { ...run, stepId: 'one', position: 'private', stepsBegun: 1 };
+    await example.jobs.save(state, null, new Date(2));
+
+    // Not where the job had got to, which is the ID of a title.
+    expect((await example.send('GET /api/about')).reply['jobs']).toEqual([
+      JSON.parse(JSON.stringify(run)),
+    ]);
+  });
+
+  test.each(aboutTheInstance)('%s takes nothing in its address', async (route) => {
+    const { status, reply } = await example.send(`${route}?search=private`);
+
+    expect([status, reply.error?.code]).toEqual([400, 'invalid_input']);
   });
 });

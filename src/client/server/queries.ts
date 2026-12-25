@@ -49,6 +49,7 @@ export class LoadFailure extends Error {
   }
 }
 
+/** The value of an answer, or its refusal as an error, for a query. */
 export async function answered<Body>(request: Promise<Answer<Body>>) {
   const answer = await request;
   // Every refusal has a message, which the types of one route's refusals do not all show.
@@ -126,3 +127,11 @@ export function createQueryClient(): QueryClient {
     },
   });
 }
+
+/** A page can repeat an item of the one before, if the library changed between them. */
+export const itemsOf = <Item>(
+  data: { pages: { items: Item[] }[] } | undefined,
+  keyOf: (item: Item) => string,
+): Item[] => [
+  ...new Map(data?.pages.flatMap((page) => page.items).map((item) => [keyOf(item), item])).values(),
+];

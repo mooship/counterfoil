@@ -209,6 +209,29 @@ export const link = style({
   color: color.accent,
 });
 
+/** The way back from a page that belongs to a tab, as an installed app has no button for it. */
+export const above = style([
+  link,
+  {
+    gap: space.xs,
+    marginBlockEnd: `calc(-1 * ${space.sm})`,
+    textDecoration: 'none',
+    fontWeight: font.weightStrong,
+    selectors: {
+      '&::before': {
+        content: '',
+        width: space.xs,
+        height: space.xs,
+        marginInlineStart: size.border,
+        borderStyle: 'solid',
+        borderWidth: `0 0 ${size.focus} ${size.focus}`,
+        borderColor: 'currentColor',
+        transform: 'rotate(45deg) scale(0.8)',
+      },
+    },
+  },
+]);
+
 // Keeps what has focus in the page from hiding behind the bar. Not set as padding on the
 // window, which would also scroll the page to reach the bar itself.
 globalStyle(`${main} :is(a, button, input, textarea, select, [tabindex])`, {

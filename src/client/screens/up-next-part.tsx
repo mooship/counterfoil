@@ -9,13 +9,6 @@ import * as styles from './up-next.css.ts';
 
 export type List<Item> = UseInfiniteQueryResult<InfiniteData<{ items: Item[] }>, Error>;
 
-/** A page can repeat an item of the one before, if the library changed between them. */
-export const itemsOf = <Item,>(list: List<Item>, keyOf: (item: Item) => string): Item[] => [
-  ...new Map(
-    list.data?.pages.flatMap((page) => page.items).map((item) => [keyOf(item), item]),
-  ).values(),
-];
-
 /** One of the lists of the screen, which waits and fails on its own. */
 export function Part<Item>({
   heading,
@@ -24,6 +17,7 @@ export function Part<Item>({
   more,
   done,
   children,
+  foot,
 }: {
   heading: string;
   headingRef?: Ref<HTMLHeadingElement>;
@@ -32,6 +26,8 @@ export function Part<Item>({
   done?: string;
   /** Drawn once the list has arrived. */
   children: ReactNode;
+  /** In place of what loads the next page as the end comes near. */
+  foot?: ReactNode;
 }) {
   const id = useId();
 
@@ -59,14 +55,16 @@ export function Part<Item>({
       ) : (
         <Waiting />
       )}
-      <LoadMore
-        hasMore={list.hasNextPage}
-        isLoading={list.isFetching}
-        hasFailed={list.isFetchNextPageError}
-        onLoad={() => list.fetchNextPage({ cancelRefetch: false })}
-        {...(more !== undefined && { more })}
-        {...(done !== undefined && { done })}
-      />
+      {foot ?? (
+        <LoadMore
+          hasMore={list.hasNextPage}
+          isLoading={list.isFetching}
+          hasFailed={list.isFetchNextPageError}
+          onLoad={() => list.fetchNextPage({ cancelRefetch: false })}
+          {...(more !== undefined && { more })}
+          {...(done !== undefined && { done })}
+        />
+      )}
     </section>
   );
 }

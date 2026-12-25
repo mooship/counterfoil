@@ -20,7 +20,7 @@ function createActor(d1: D1Database) {
     newId: createTestIds(),
     now: () => new Date(time),
     hash: sha256,
-    timeZone: 'UTC',
+    configuredTimeZone: 'UTC',
   };
   return {
     ...createUseCases(ports),

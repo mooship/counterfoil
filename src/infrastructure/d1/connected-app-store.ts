@@ -44,7 +44,7 @@ export function createD1ConnectedAppStore(d1: D1Database): ConnectedAppStore {
       const rows = await db
         .select()
         .from(connectedApps)
-        .where(and(isNotNull(connectedApps.connectedAt), gt(connectedApps.expiresAt, now)))
+        .where(gt(connectedApps.expiresAt, now))
         .orderBy(desc(connectedApps.id))
         .limit(MOST_LISTED);
       return rows.map(toApp);

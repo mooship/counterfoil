@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
 import { MAX_REASON_LENGTH } from '#domain/bounds.ts';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { Button } from '../components/button.tsx';
@@ -11,23 +11,25 @@ import { useSaved } from '../frame/saved.tsx';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { api } from '../server/api.ts';
+import { itemsOf } from '../server/queries.ts';
 import { messageFor } from '../server/refusals.ts';
 import type { Suggested as Item } from '../server/up-next-queries.ts';
 import { useWrite } from '../server/write.ts';
 import { useTitleLink } from './listed-ticket.tsx';
 import { detailsOf } from './stub-face.ts';
 import * as styles from './up-next.css.ts';
-import { itemsOf, type List, Part } from './up-next-part.tsx';
+import { type List, Part } from './up-next-part.tsx';
 
 type Answer = { outcome: 'accepted' } | { outcome: 'dismissed'; reason?: string };
 
-const refusals: Record<string, () => string> = {
+const refusals: Record<string, (of: { name: string }) => string> = {
   already_resolved: m.suggestion_gone,
   suggestion_not_found: m.suggestion_missing,
 };
 
-const wordsFor = (error: { code: string; message: string }) =>
-  refusals[error.code]?.() ?? messageFor(error);
+/** Names the title, as the alert may be far from the card that it is about. */
+const wordsFor = (error: { code: string; message: string }, name: string) =>
+  refusals[error.code]?.({ name }) ?? m.suggestion_failed({ name, reason: messageFor(error) });
 
 /** A map with one entry set, or taken out. */
 function withEntry<Value>(map: ReadonlyMap<string, Value>, key: string, value?: Value) {
@@ -37,7 +39,7 @@ function withEntry<Value>(map: ReadonlyMap<string, Value>, key: string, value?: 
   return next;
 }
 
-function Card({ item }: { item: Item }) {
+function Card({ item, nameId }: { item: Item; nameId: string }) {
   const { title, suggestion } = item;
   const { isOpen: _, ...linkTo } = useTitleLink(title.id);
 
@@ -48,6 +50,8 @@ function Card({ item }: { item: Item }) {
         details={detailsOf(title)}
         colour={stubColourFor(title.id)}
         headingLevel={3}
+        stacked
+        nameId={nameId}
         link={(cover) => <Link {...linkTo} {...cover} />}
       />
       <div className={styles.why}>
@@ -63,7 +67,10 @@ function Card({ item }: { item: Item }) {
  * answered, and is kept, hidden, until the library has been read again.
  */
 export function Suggested({ list }: { list: List<Item> }) {
-  const items = itemsOf(list, ({ suggestion }) => suggestion.id);
+  const items = itemsOf(list.data, ({ suggestion }) => suggestion.id);
+  const names = useId();
+  const nameOf = ({ suggestion }: Item) => `${names}${suggestion.id}`;
+  const form = useRef<HTMLFormElement>(null);
   const write = useWrite();
   const say = useSaved();
   /** Being sent, or saved when the list was as old as this. */
@@ -101,7 +108,7 @@ export function Suggested({ list }: { list: List<Item> }) {
     const result = await write(json, (header) => api.suggestions.$patch({ json, header }));
     if (!result.ok) {
       setGone((map) => withEntry(map, id));
-      setFailures((map) => withEntry(map, id, wordsFor(result.error)));
+      setFailures((map) => withEntry(map, id, wordsFor(result.error, title.name)));
       return;
     }
     setGone((map) => withEntry(map, id, seen));
@@ -164,13 +171,21 @@ export function Suggested({ list }: { list: List<Item> }) {
       <ul className={styles.cards} hidden={items.every(isHidden)}>
         {items.map((item) => (
           <li key={item.suggestion.id} className={styles.card} hidden={isHidden(item)}>
-            <Card item={item} />
+            <Card item={item} nameId={nameOf(item)} />
             <div className={styles.foot}>
               <div className={styles.actions}>
-                <Button kind="quiet" onClick={(event) => add(item, event.currentTarget)}>
+                <Button
+                  kind="quiet"
+                  describedBy={nameOf(item)}
+                  onClick={(event) => add(item, event.currentTarget)}
+                >
                   {m.suggestion_accept()}
                 </Button>
-                <Button kind="quiet" onClick={(event) => ask(item, event.currentTarget)}>
+                <Button
+                  kind="quiet"
+                  describedBy={nameOf(item)}
+                  onClick={(event) => ask(item, event.currentTarget)}
+                >
                   {m.suggestion_dismiss()}
                 </Button>
               </div>
@@ -195,9 +210,10 @@ export function Suggested({ list }: { list: List<Item> }) {
         onOpenChange={sheet.onOpenChange}
         title={m.dismiss_title({ name: asked?.item.title.name ?? '' })}
         closeLabel={m.close()}
-        finalFocus={() => onward.current ?? true}
+        returnFocus={() => onward.current}
+        openOn={() => form.current?.querySelector('input') ?? null}
       >
-        <form className={styles.form} onSubmit={save}>
+        <form ref={form} className={styles.form} onSubmit={save}>
           <TextField
             label={m.dismiss_reason()}
             description={m.dismiss_reason_description()}

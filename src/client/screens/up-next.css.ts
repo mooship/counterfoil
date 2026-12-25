@@ -44,6 +44,10 @@ export const card = style({
 const counterfoil = {
   paddingInline: space.md,
   backgroundColor: color.surface,
+  // Its border shows the shape where forced colours leave no other.
+  borderInlineWidth: size.border,
+  borderInlineStyle: 'solid',
+  borderInlineColor: 'transparent',
 } as const;
 
 export const why = style({
@@ -64,6 +68,9 @@ export const foot = style({
   display: 'grid',
   gap: space.xs,
   paddingBottom: space.md,
+  borderBottomWidth: size.border,
+  borderBottomStyle: 'solid',
+  borderBottomColor: 'transparent',
 });
 
 const sideBySide = {

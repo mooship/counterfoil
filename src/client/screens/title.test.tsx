@@ -138,6 +138,7 @@ const listedFrom = ({ title, stub }: Entry) => ({
 function serve(entries: readonly Entry[], answer?: () => Response | Promise<Response>) {
   const fetch = vi.fn(async (path: string) => {
     if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') {
       return Response.json({ items: entries.map(listedFrom), next: null });
     }

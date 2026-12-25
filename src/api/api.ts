@@ -21,6 +21,7 @@ import { type ApiEnvironment, failure } from './failure.ts';
 import { imageRoutes } from './image/routes.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { securityHeaders } from './security-headers.ts';
+import { type SettingsPorts, settingsRoutes } from './settings/routes.ts';
 
 const MAX_BODY_BYTES = 100 * 1024;
 
@@ -39,6 +40,7 @@ type Instance = {
   publicOrigin: string;
   ports: ConnectPorts;
   library: LibraryPorts;
+  settings: SettingsPorts;
   /** What the providers' images are read through. */
   images: Images;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
@@ -107,7 +109,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
   );
 
   if (instance) {
-    const { instanceName, publicOrigin, ports, library, oauth, loadPage } = instance;
+    const { instanceName, publicOrigin, ports, library, settings, oauth, loadPage } = instance;
     const { allowAttempt, allowMcpRequest, images } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
@@ -118,8 +120,9 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
       context.req.path.startsWith('/api/auth/') ? next() : needsSession(context, next),
     );
     api.route('/api/auth', publicAuthRoutes(ports, cookie));
-    api.route('/api/connected-apps', connectedAppRoutes(ports));
+    api.route('/api', connectedAppRoutes(ports));
     api.route('/api', ownerRoutes(ports, cookie));
+    api.route('/api', settingsRoutes(settings));
     api.route('/api', libraryRoutes(library));
     api.route('/api/image', imageRoutes({ library: library.library, images }));
 

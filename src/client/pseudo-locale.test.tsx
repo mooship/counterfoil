@@ -33,11 +33,15 @@ afterEach(() => {
 function otherWords(): string[] {
   const found: string[] = [];
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  // Words that may break part way are several texts in one box, and are read as the one they are.
+  const read = new Set<Element>();
   while (texts.nextNode()) {
-    const text = texts.currentNode.textContent?.trim();
-    if (text && !text.startsWith('[') && texts.currentNode.parentElement?.checkVisibility()) {
-      found.push(text);
-    }
+    const box = texts.currentNode.parentElement;
+    if (!box || read.has(box)) continue;
+    const isBroken = box.querySelector(':scope > wbr') !== null;
+    if (isBroken) read.add(box);
+    const text = (isBroken ? box : texts.currentNode).textContent?.trim();
+    if (text && !text.startsWith('[') && box.checkVisibility()) found.push(text);
   }
   for (const labelled of document.querySelectorAll('[aria-label]')) {
     const label = labelled.getAttribute('aria-label') ?? '';
@@ -69,9 +73,109 @@ const items = [
   },
 ];
 
+const at = '2026-12-20T18:30:00.000Z';
+const spokenTime = expect.any(String);
+
+/** What Settings shows, all of it invented. */
+const settingsAnswers: Record<string, object> = {
+  '/api/preferences': { timeZone: 'UTC' },
+  '/api/about': {
+    version: '0.0.0',
+    sources: [
+      {
+        source: 'tvmaze',
+        name: 'TVmaze',
+        licence: 'CC-BY-SA-4.0',
+        licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+        url: 'https://www.tvmaze.com/',
+      },
+    ],
+    jobs: [
+      {
+        name: 'season_refresh',
+        startedAt: at,
+        finishedAt: at,
+        done: 12,
+        failed: 1,
+        errorCode: 'internal',
+      },
+    ],
+  },
+  '/api/connected-apps': {
+    connectedApps: [
+      {
+        id: 'app',
+        clientName: 'Example assistant',
+        redirectHost: 'claude.ai',
+        scopes: ['library:read', 'library:write'],
+        connectedAt: at,
+        lastUsedAt: null,
+        expiresAt: at,
+      },
+    ],
+  },
+  '/api/passkeys': {
+    passkeys: [{ id: 'phone', name: 'Phone', createdAt: at, lastUsedAt: at }],
+  },
+  '/api/sessions': {
+    sessions: [
+      {
+        id: 'here',
+        passkeyId: 'phone',
+        createdAt: at,
+        lastUsedAt: at,
+        expiresAt: at,
+        isCurrent: true,
+      },
+    ],
+  },
+  '/api/taste-rules': {
+    items: [
+      {
+        id: 'rule',
+        kind: 'avoid',
+        text: 'no heists',
+        active: true,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ],
+    next: null,
+  },
+  '/api/changes': {
+    items: [
+      {
+        id: 'change',
+        writeId: 'write',
+        actor: 'assistant',
+        clientId: 'app',
+        clientName: 'Example assistant',
+        operation: 'update_stub',
+        entity: 'stub',
+        entityId: 'two',
+        before: null,
+        after: {
+          status: 'watched',
+          rating: 8,
+          reaction: 'Slow.',
+          whereWatched: 'A sofa',
+          tags: ['calm'],
+          colour: null,
+        },
+        createdAt: at,
+        undoneAt: null,
+        title: { titleId: 'one', name: 'Silt', kind: 'series', year: 2019 },
+      },
+    ],
+    next: null,
+  },
+};
+
 async function open(address: string, { session = true, library = items } = {}) {
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/api/sessions') return new Response(null, { status: session ? 200 : 401 });
+    if (path === '/api/sessions' && !session) return new Response(null, { status: 401 });
+    const answer = settingsAnswers[path.split('?')[0] ?? ''];
+    if (answer) return Response.json(answer);
     // There are no seasons and no suggestions, which the stubs are not.
     const isStubs = path === '/api/stubs/search';
     return Response.json({ items: isStubs ? library : [], next: null });
@@ -99,6 +203,22 @@ test('longer words fit a small phone on every screen', async () => {
     await expect.element(screen.getByRole('heading', { level: 1 })).toBeVisible();
     await expect.element(screen.getByRole('main').getByRole('status').first()).toBeInTheDocument();
     await fits();
+    await screen.unmount();
+  }
+
+  for (const [address, others] of [
+    // Once among those that are on, and once among those that are off.
+    ['/settings/taste-rules', ['no heists', 'no heists']],
+    ['/settings/activity', [spokenTime, 'Silt']],
+    ['/settings/apps', ['\u2068“Example assistant”\u2069', `${location.origin}/mcp`]],
+    ['/settings/passkeys', ['Phone']],
+    ['/settings/about', ['TVmaze', 'www.tvmaze.com']],
+  ] as const) {
+    screen = await open(address);
+    await expect
+      .element(screen.getByRole('main').getByRole('heading', { level: 2 }).first())
+      .toBeVisible();
+    await fits([...others]);
     await screen.unmount();
   }
 

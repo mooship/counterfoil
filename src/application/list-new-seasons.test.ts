@@ -12,7 +12,7 @@ async function seasonsOf(premieredOn: string | null) {
   const seasons: Pick<Seasons, 'listNew'> = {
     listNew: async (filter) => {
       asked.push(filter);
-      return { items: [{ title, season: { ...season, premieredOn } }], next: null };
+      return { items: [{ title, colour: 3, season: { ...season, premieredOn } }], next: null };
     },
   };
   return { owned, seasons, asked };
@@ -24,7 +24,7 @@ test('asks for the new seasons of series that have not been dropped', async () =
   const found = await listNewSeasons({ ...owned.ports, seasons }, { limit: 50 });
 
   expect(asked).toEqual([{ includeDropped: false }]);
-  expect(found).toMatchObject({ items: [{ isDue: false }], next: null });
+  expect(found).toMatchObject({ items: [{ colour: 3, isDue: false }], next: null });
 });
 
 test.for([
@@ -33,7 +33,9 @@ test.for([
 ])('in %s a season of 1 January is still to come: %s', async ([timeZone, isDue]) => {
   const { owned, seasons } = await seasonsOf('2027-01-01');
   const now = () => new Date('2026-12-31T20:00:00Z');
-  const ports = { ...owned.ports, seasons, now, timeZone: timeZone as string };
+  // The one chosen in the app, whatever the instance was set up with.
+  await owned.ports.preferences.save({ timeZone: timeZone as string }, now());
+  const ports = { ...owned.ports, seasons, now };
 
   const found = await listNewSeasons(ports, { limit: 50 });
 

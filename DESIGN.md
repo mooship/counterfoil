@@ -51,6 +51,9 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `TextField`   | An error says what is wrong and how to fix it                                                                         |
 | `RatingInput` | One to ten, as a radio group                                                                                          |
 | `Choice`      | One of a few, each with words that say what it means. Nothing is chosen beforehand if the choice gives something away |
+| `Segmented`   | One of two or three short choices, side by side                                                                       |
+| `SelectField` | One of many, in the device's own list                                                                                 |
+| `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                       |
 | `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
 | `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
 | `Segmented`   | One of two or three short choices, side by side                                                                       |
@@ -85,16 +88,17 @@ A long list is shown as a grid of stubs or as a list of rows, and the choice is 
 Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`, unless its page asks to, as a title's does, where the name is printed on the ticket.
 
 - The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is filled with `ink` and lettered in `bg`, so that it cannot be taken for the focus ring, which is drawn clear of the fill. Content stops growing at `size.content`.
-- The code of the other tabs is fetched a moment after a screen is drawn, so that it holds up nothing.
+- The code of a tab is fetched when it is reached for, by pointer or focus on its link, or opened. Nothing is fetched ahead by the clock, so that the first screen carries only its own.
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
+- A page that belongs to a tab has a link back to it above its heading, because an installed app shows no Back button. The tab stays the current one.
 - A sheet opened with `useSheet` is closed by the browser's Back.
 - A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
 - Leaving it returns focus to the link that opened it, without moving the list.
 
 ## Up next
 
-New seasons as rows, then what is waiting as tickets, then what Claude suggested. A suggestion is a row with its counterfoil under it: the reason, and two answers of equal weight. Each list waits and fails on its own. An answered card leaves at once, comes back if saving fails, and passes the focus to the next one.
+New seasons as rows, then the watchlist as tickets, then what Claude suggested. Each keeps its heading while it is asked for, and says on a blank stub when it has nothing. The watchlist shows six tickets and offers the rest, and its tickets carry no status. A suggestion is a stacked row with its counterfoil under it: the reason, and two answers of equal weight. Each list waits and fails on its own. An answered card leaves at once, comes back if saving fails, and passes the focus to the next one.
 
 ## Saved, with Undo
 
@@ -109,6 +113,15 @@ A date says no more than is known. A poster's place keeps the catalogue's propor
 ## States
 
 `src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
+
+## Settings
+
+The first page is short: what is chosen in one press, and a list of pages. Each of those has one subject.
+
+- What cannot be undone is asked first, in a sheet that says what will happen and when. What can be undone is done at once.
+- Once a row has gone, focus goes to the heading of the page, and what was done is said there. After more rows have come, it goes to the first of them.
+- A sheet belongs to the page, not to a row that what it does can take away.
+- What an app calls itself is in quotation marks, is never the only thing said of it, and is kept apart from the words around it, so that it cannot reorder them.
 
 ## Motion
 

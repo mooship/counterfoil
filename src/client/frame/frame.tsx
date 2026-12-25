@@ -6,7 +6,6 @@ import {
   type RefObject,
   Suspense,
   useDeferredValue,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -18,12 +17,16 @@ import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
+import { keepClearOfStrip } from './keep-clear.ts';
 import { ListTabContext, PageFrameContext, ShownPathContext } from './page-context.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
 import { type Saved, SavedContext, SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
 import { useHasPanes } from './use-is-wide.ts';
+
+/** A failure here is met, and said, when the tab is opened. */
+const fetchCodeOf = (tab: Tab) => void tab.load?.().catch(() => {});
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -60,6 +63,7 @@ export function Frame({
   const list = fallback ? tabs.find((each) => each.path === (from ?? fallback)) : undefined;
   const beside = hasPanes ? list : undefined;
   const current = tab ?? beside;
+  const above = tabs.find((each) => each.path === route?.options.staticData?.under);
   // A tab is made when it is first opened, and then kept.
   const [opened, setOpened] = useState<readonly Tab[]>([]);
   if (current && !opened.includes(current)) setOpened([...opened, current]);
@@ -72,7 +76,7 @@ export function Frame({
   return (
     <div className={styles.frame}>
       {/* What is at the foot of a phone, before the page so that it is soon got to. */}
-      <div className={styles.foot}>
+      <div ref={keepClearOfStrip} className={styles.foot}>
         <SavedMessage saved={saved} onDone={() => setSaved(null)} />
         <nav className={styles.nav} aria-label={m.tabs_label()}>
           <p className={styles.wordmark}>{m.app_name()}</p>
@@ -83,8 +87,12 @@ export function Frame({
                   to={each.path}
                   className={styles.tab}
                   activeOptions={{ exact: true }}
-                  // Marked, though not the page: what is open was opened from it.
-                  {...(!tab && each === list && { 'aria-current': 'true' })}
+                  // Its code is fetched once it is reached for, and not before.
+                  onPointerDown={() => fetchCodeOf(each)}
+                  onPointerEnter={() => fetchCodeOf(each)}
+                  onFocus={() => fetchCodeOf(each)}
+                  // Marked, though not the page: what is open was opened from it, or is under it.
+                  {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
                 >
                   {each.name()}
                 </Link>
@@ -112,7 +120,7 @@ export function Frame({
             {opened.map((each) => (
               <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
                 <ViewTransition default="none" enter="auto" exit="auto">
-                  <Page tabs={tabs} path={each.path} name={each.name()} entries={entries}>
+                  <Page path={each.path} name={each.name()} entries={entries}>
                     <ListTabContext value={each.path}>
                       <each.Screen />
                     </ListTabContext>
@@ -123,9 +131,9 @@ export function Frame({
             {!tab && (
               <Page
                 key={path}
-                tabs={tabs}
                 path={path}
                 name={name}
+                above={above}
                 entries={entries}
                 isBeside={beside !== undefined}
                 awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
@@ -205,40 +213,20 @@ function useArrival(
   return awaitedRef;
 }
 
-/**
- * How long after a screen is drawn the code of the other tabs is asked for. Long enough that
- * the screen is seen and in use first, which the budget of the first load counts on.
- */
-export const FETCH_TABS_AFTER = 3000;
-
-/**
- * Fetches the code of every tab, so that losing the network does not matter. Beside a screen
- * and under the same boundary, it runs only once that screen is drawn, and so holds up none.
- */
-function FetchTabs({ tabs }: { tabs: readonly Tab[] }) {
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      // A failure here is met, and said, when the tab is opened.
-      for (const each of tabs) each.load?.().catch(() => {});
-    }, FETCH_TABS_AFTER);
-    return () => clearTimeout(timer);
-  }, [tabs]);
-  return null;
-}
-
 /** A screen under its heading. Whatever fails inside it leaves the tabs standing. */
 function Page({
-  tabs,
   path,
   name,
+  above,
   entries,
   isBeside = false,
   awaitedRef,
   children,
 }: {
-  tabs: readonly Tab[];
   path: string;
   name: string;
+  /** The tab that the page is under. */
+  above?: Tab | undefined;
   entries: number;
   isBeside?: boolean;
   /** Given for a page that draws its own heading. */
@@ -277,6 +265,11 @@ function Page({
       data-page
       {...(isBeside && { 'aria-labelledby': headingId(path) })}
     >
+      {above && (
+        <Link to={above.path} className={styles.above}>
+          {m.back_to({ page: above.name() })}
+        </Link>
+      )}
       {!ownHeading && heading}
       <CatchBoundary
         getResetKey={() => `${failures} ${entries}`}
@@ -308,7 +301,6 @@ function Page({
           }
         >
           <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
-          <FetchTabs tabs={tabs} />
         </Suspense>
       </CatchBoundary>
     </Element>
