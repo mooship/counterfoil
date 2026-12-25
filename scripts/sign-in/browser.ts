@@ -23,17 +23,13 @@ export async function openPage(browser: Browser, server: BuiltServer, origin: st
     addresses.push(url.href);
     if (url.origin !== origin) return route.abort();
     const body = request.postData();
-    // A page left open may still ask after its test has closed the server.
-    const response = await server
-      .fetch(url.pathname + url.search, {
-        method: request.method(),
-        headers: await request.allHeaders(),
-        ...(body !== null && { body }),
-        // The browser is to follow it, or not.
-        redirect: 'manual',
-      })
-      .catch(() => null);
-    if (!response) return route.abort();
+    const response = await server.fetch(url.pathname + url.search, {
+      method: request.method(),
+      headers: await request.allHeaders(),
+      ...(body !== null && { body }),
+      // The browser is to follow it, or not.
+      redirect: 'manual',
+    });
     return route.fulfill({
       status: response.status,
       headers: Object.fromEntries(response.headers),
