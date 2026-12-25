@@ -44,7 +44,12 @@ const PART_BYTES = 20 * 1024 * 1024;
 /** Well below D1's 2,000,000 bytes for one parameter. */
 const PARAMETER_BYTES = 500_000;
 const KEPT = 5;
-const PREFIX = 'backup/';
+
+/**
+ * The first part of every name. Those of a deployment and those of every week are kept apart,
+ * so that neither ever removes the other's.
+ */
+export type BackupKind = 'backup' | 'weekly';
 
 type Manifest = {
   format: 1;
@@ -158,12 +163,12 @@ const countByTable = (lines: Lines): Record<string, number> =>
 export async function writeBackup(
   storage: Storage,
   lines: Lines,
-  about: Pick<Manifest, 'commit' | 'bookmark' | 'migrations'> & { now: Date },
+  about: Pick<Manifest, 'commit' | 'bookmark' | 'migrations'> & { kind: BackupKind; now: Date },
   partBytes = PART_BYTES,
 ): Promise<string> {
-  const { now, ...rest } = about;
+  const { kind, now, ...rest } = about;
   const takenAt = now.toISOString();
-  const name = `${PREFIX}${takenAt.replaceAll(':', '-')}-${about.commit.slice(0, 7)}`;
+  const name = `${kind}/${takenAt.replaceAll(':', '-')}-${about.commit.slice(0, 7)}`;
   const parts: Manifest['parts'] = [];
   for (const piece of inPiecesOf(partBytes, lines)) {
     const key = `${name}/part-${String(parts.length + 1).padStart(4, '0')}`;
@@ -230,8 +235,8 @@ export function differences(one: Lines, other: Lines): string[] {
   return backedUp.filter((table) => textOf(one, table) !== textOf(other, table));
 }
 
-export async function listBackups(storage: Storage): Promise<string[]> {
-  const keys = await storage.list(PREFIX);
+export async function listBackups(storage: Storage, kind: BackupKind): Promise<string[]> {
+  const keys = await storage.list(`${kind}/`);
   return keys
     .filter((key) => key.endsWith('/manifest'))
     .map((key) => key.slice(0, -'/manifest'.length))
@@ -250,8 +255,8 @@ export const unmarkChanged = (storage: Storage, name: string): Promise<void> =>
  * that changed nothing. However many of them fail, they cannot push out the ones that matter.
  */
 export async function removeOldBackups(storage: Storage): Promise<void> {
-  const keys = await storage.list(PREFIX);
-  const whole = await listBackups(storage);
+  const keys = await storage.list('backup/');
+  const whole = await listBackups(storage, 'backup');
   const isChanged = (name: string) => keys.includes(changedKey(name));
   const kept = [
     ...whole.filter(isChanged).slice(-KEPT),

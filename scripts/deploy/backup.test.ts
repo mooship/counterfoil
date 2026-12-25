@@ -69,6 +69,7 @@ function createStorage() {
 }
 
 const about = (day: number) => ({
+  kind: 'backup' as const,
   commit: 'abcdef0123456789abcdef0123456789abcdef01',
   bookmark: 'a-bookmark',
   migrations: [...migrations.keys()],
@@ -157,7 +158,11 @@ test('runs that failed cannot push out the backups from before a change', async 
 
   await removeOldBackups(storage);
 
-  expect(await listBackups(storage)).toEqual([...changed.slice(2), ...unchanged.slice(1, 6), last]);
+  expect(await listBackups(storage, 'backup')).toEqual([
+    ...changed.slice(2),
+    ...unchanged.slice(1, 6),
+    last,
+  ]);
   expect(values.has(`${unchanged[6]}/part-0001`)).toBe(false);
   expect(values.has('passed')).toBe(true);
 });
