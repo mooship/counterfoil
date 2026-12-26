@@ -160,7 +160,9 @@ export async function finishImport(
   const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>('/api/import/options', {
     id,
   }).catch((error) => {
-    throw hasFailed(error) ? refusal(m.import_failed()) : error;
+    if (!hasFailed(error)) throw error;
+    // This try was not begun, but an earlier one may still be under way.
+    throw isUnclear ? new ImportUnclear() : refusal(m.import_failed());
   });
   const proof = await startAuthentication({ optionsJSON });
   onProved();

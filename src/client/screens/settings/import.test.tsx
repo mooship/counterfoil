@@ -361,6 +361,82 @@ test('Cancel says nothing of what it could not find out, and can be pressed agai
   await expect.element(page.getByText('Cancelled. Nothing was imported.')).toBeVisible();
 });
 
+test.for([
+  ['the passkey is dismissed', 'No passkey was used'],
+  ['what to sign cannot be fetched', 'could not be reached'],
+  ['the server fails before it can be asked to import', unclear],
+] as const)('it stays unclear when, on the next try, %s', async ([how, why]) => {
+  const { instead, state } = serve();
+  const passkey = usePasskey();
+  instead['POST /api/import/finish'] = [lost];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+
+  if (how.includes('dismissed')) {
+    passkey.mockRejectedValueOnce(new DOMException('No', 'NotAllowedError'));
+  } else {
+    const failing = how.includes('fails') ? () => refuse(500, 'internal') : lost;
+    instead['POST /api/import/options'] = [failing];
+  }
+  await button('Import library').click();
+  await expect.element(button('Import library')).not.toHaveAttribute('aria-disabled');
+  await expect.element(alert(why)).toBeVisible();
+  expect(page.getByText(/Nothing (has been|was) imported/).elements()).toEqual([]);
+
+  // The first request was with the server all along.
+  Object.assign(state, done);
+  await button('Cancel').click();
+
+  await expect
+    .element(page.getByText('Your file was imported before you cancelled.', { exact: false }))
+    .toBeVisible();
+});
+
+test('another file is taken only once it is known what became of the first', async () => {
+  const { instead, state, asked } = serve();
+  usePasskey();
+  instead['POST /api/import/finish'] = [
+    () => {
+      instead['GET /api/import'] = [lost, lost];
+      Object.assign(state, done);
+      return lost();
+    },
+  ];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+
+  await choose(whole);
+  await expect.element(button('Choose another file')).not.toHaveAttribute('aria-disabled');
+  await expect.element(alert(unclear)).toBeVisible();
+  await choose(whole);
+
+  await expect
+    .element(page.getByText('Your first file was imported after all.', { exact: false }))
+    .toBeVisible();
+  expect(asked().filter((route) => route === 'POST /api/import')).toHaveLength(1);
+  expect(page.getByText(/nothing (has been|was) imported/i).elements()).toEqual([]);
+});
+
+test('another file is checked if the first was not imported', async () => {
+  const { instead, asked } = serve();
+  usePasskey();
+  instead['POST /api/import/finish'] = [lost];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+
+  await choose(whole);
+
+  await expect.element(checked()).toBeVisible();
+  expect(alert().elements()).toEqual([]);
+  expect(asked().filter((route) => route === 'POST /api/import')).toHaveLength(2);
+});
+
 test('an answer from something in front of the server leaves it open', async () => {
   const { instead } = serve();
   usePasskey();

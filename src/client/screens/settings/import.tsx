@@ -138,10 +138,10 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
         await finishImport(id, { isUnclear, onProved });
       } catch (error) {
         const isLost = error instanceof ImportUnclear;
-        // Any other failure of a later try came after the server had said that it was not done.
-        setIsUnclear(isLost);
         kept.current = id;
         const isFinal = error instanceof RequestFailed && final.has(error.failure.code ?? '');
+        // Whatever stops a later try, the server may still be at work on the first.
+        setIsUnclear((wasUnclear) => !isFinal && (isLost || wasUnclear));
         if (isFinal) setChecked(undefined);
         if (isFinal || (isGone.current && !isLost)) await forget();
         throw error;
@@ -150,26 +150,36 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
     });
   }
 
-  /** The buttons stay until the server has said what became of the file. */
-  function cancelOnceKnown(id: string) {
+  /** After an unclear end. The buttons stay until the server has said what became of the file. */
+  function giveUp(id: string, newsIfDone: string, onForgotten: () => void) {
     setStep(undefined);
     importing.attempt(async () => {
       const outcome = await cancelUnclear(id);
       kept.current = null;
       if (outcome === 'imported') {
-        arrive(m.import_done_before_cancel());
+        arrive(newsIfDone);
         return;
       }
       setIsUnclear(false);
       setChecked(undefined);
-      setIsCancelled(true);
-      await forget();
+      if (!isGone.current) onForgotten();
     });
+  }
+
+  function choose(file: File) {
+    if (isUnclear && checked) {
+      giveUp(checked.id, m.import_done_before_other(), () => check(file));
+    } else {
+      check(file);
+    }
   }
 
   function cancel() {
     if (isUnclear && checked) {
-      cancelOnceKnown(checked.id);
+      giveUp(checked.id, m.import_done_before_cancel(), () => {
+        setIsCancelled(true);
+        forget();
+      });
       return;
     }
     leaving.current?.abort();
@@ -201,7 +211,7 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
       <section className={styles.section}>
         {(now.isLibraryEmpty || !isIdle) && (
           <div ref={choice} className={styles.actions}>
-            <ChooseFile isOther={checked !== undefined} pending={isBusy} onChoose={check} />
+            <ChooseFile isOther={checked !== undefined} pending={isBusy} onChoose={choose} />
           </div>
         )}
         <p role="status" className={styles.status}>

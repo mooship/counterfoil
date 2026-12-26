@@ -433,6 +433,7 @@
   "import_failed": "The server could not import the file. Nothing was imported, and the file on your device is unchanged. Cloudflare’s free plan may have reached its limit for the day. If so, try again after midnight UTC. A file that needs more than that limit needs a paid plan.",
   "import_done": "Done. All that was in the file is now in your library.",
   "import_done_before_cancel": "Your file was imported before you cancelled. All that was in it is now in your library.",
+  "import_done_before_other": "Your first file was imported after all. All that was in it is now in your library, so the other file was not used.",
   "import_see": "See your stubs",
   "import_unfinished_heading": "An import was not finished",
   "import_unfinished": "The server still has a copy of a file that was sent but not imported. It deletes that copy after about a day, or when you choose a file. The file on your device stays as it is.",
