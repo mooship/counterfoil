@@ -317,8 +317,9 @@ test('what is refused does not block the rest, and can be corrected', async () =
   await left('log', { viewings: [{ titleId: id(2) }] }, {}, { ...lamp, titleId: id(2) as never });
   const { screen } = await open('/waiting');
   await expect.element(screen.getByText(/That day has not come yet/)).toBeVisible();
-  expect(server.sent).toHaveLength(2);
-  expect(await queued()).toHaveLength(1);
+  // The refusal is shown as soon as it is known, and the other may still be on its way.
+  await expect.poll(() => server.sent).toHaveLength(2);
+  await expect.poll(queued).toHaveLength(1);
 
   await button(screen, 'Change the viewing of The Lamp Room').click();
   const dialog = screen.getByRole('dialog');
