@@ -3,7 +3,7 @@ import { type Change, FORM, type Made, stateOf } from './change.ts';
 /* What follows from one change for the others in the queue. */
 
 /** Whether a change names what the change with this ID is to make. */
-export function reliesOn({ about, body }: Change, id: string): boolean {
+function reliesOn({ about, body }: Change, id: string): boolean {
   const { viewingId, writeId, seen } = body as {
     viewingId?: string;
     writeId?: string;
