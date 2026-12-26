@@ -174,6 +174,7 @@ test('that a file takes more than a day of writes is said before the import', as
   await choose(whole);
 
   await expect.element(page.getByText('until midnight UTC', { exact: false })).toBeVisible();
+  await expect.element(page.getByText('needs a paid plan', { exact: false })).toBeVisible();
 });
 
 test('a library with something in it takes no file, and the page says why', async () => {
@@ -316,9 +317,64 @@ test('while that is not known, nothing on the page says that nothing was importe
   await button('Cancel').click();
 
   await expect
-    .element(page.getByText('There is something in your library', { exact: false }))
+    .element(page.getByText('Your file was imported before you cancelled.', { exact: false }))
     .toBeVisible();
+  await expect.element(page.getByRole('link', { name: 'See your stubs' })).toBeVisible();
+  await expect.element(page.getByRole('heading', { level: 1, name: 'Import' })).toHaveFocus();
   expect(page.getByText(/Nothing (has been|was) imported/).elements()).toEqual([]);
+});
+
+test('Cancel says that nothing was imported once the server has said so', async () => {
+  const { instead, state } = serve();
+  usePasskey();
+  instead['POST /api/import/finish'] = [lost];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+
+  await button('Cancel').click();
+
+  await expect.element(page.getByText('Cancelled. Nothing was imported.')).toBeVisible();
+  expect(state.waiting).toBeNull();
+});
+
+test.for([
+  ['the import', 'POST /api/import/finish'],
+  ['what to sign', 'POST /api/import/options'],
+])('a server that fails at %s is not taken for a lost connection', async ([, route]) => {
+  const { instead } = serve();
+  usePasskey();
+  instead[String(route)] = [() => refuse(500, 'internal'), () => refuse(500, 'internal')];
+  await open();
+  await choose(whole);
+
+  for (let press = 0; press < 2; press += 1) {
+    await button('Import library').click();
+    await expect.element(alert('The server could not import the file.')).toBeVisible();
+    await expect.element(alert('needs a paid plan')).toBeVisible();
+    expect(alert(unclear).elements()).toEqual([]);
+    await expect.element(button('Import library')).not.toHaveAttribute('aria-disabled');
+  }
+  await button('Import library').click();
+  await expect.element(page.getByText('Done.', { exact: false })).toBeVisible();
+});
+
+test('a server that fails, and then cannot be asked, leaves it open', async () => {
+  const { instead } = serve();
+  usePasskey();
+  instead['POST /api/import/finish'] = [
+    () => {
+      instead['GET /api/import'] = [lost];
+      return refuse(500, 'internal');
+    },
+  ];
+  await open();
+  await choose(whole);
+
+  await button('Import library').click();
+
+  await expect.element(alert(unclear)).toBeVisible();
 });
 
 test('pressing again tells that it was imported after all, without the passkey', async () => {
@@ -439,14 +495,24 @@ test('the summary has the focus once a file is checked, but takes it from nothin
   await expect.element(elsewhere).toHaveFocus();
 });
 
-test.for([
+const sizes = [
   [320, 640, '100%'],
   [430, 932, '100%'],
   [430, 932, '200%'],
   [320, 640, '200%'],
   [932, 430, '100%'],
   [932, 430, '200%'],
-] as const)(
+] as const;
+
+/** Whether nothing of a button is under the bar of tabs, or outside the window. */
+function isClear(name: string): boolean {
+  const box = button(name).element().getBoundingClientRect();
+  const beside = page.getByRole('navigation').element().getBoundingClientRect();
+  const isBeside = beside.height > window.innerHeight / 2;
+  return box.top >= 0 && box.bottom <= (isBeside ? window.innerHeight : beside.top);
+}
+
+test.for(sizes)(
   'the button stays in sight at %i by %i with text at %s',
   async ([width, height, text]) => {
     await page.viewport(width, height);
@@ -464,23 +530,48 @@ test.for([
     await expect.element(checked()).toBeInTheDocument();
     await document.fonts.ready;
     const importing = button('Import library');
-    const bar = page.getByRole('navigation').element();
-    const isClear = () => {
-      const box = importing.element().getBoundingClientRect();
-      const beside = bar.getBoundingClientRect();
-      const isBeside = beside.height > window.innerHeight / 2;
-      return box.top >= 0 && box.bottom <= (isBeside ? window.innerHeight : beside.top);
-    };
 
     await importing.click();
     await expect.element(page.getByText('Follow the prompt from your device.')).toBeInTheDocument();
     await expect.element(importing).toHaveFocus();
-    await expect.poll(isClear).toBe(true);
+    await expect.poll(() => isClear('Import library')).toBe(true);
 
     refusePasskey(new DOMException('No', 'NotAllowedError'));
     await expect.element(alert('No passkey was used')).toBeInTheDocument();
     await expect.element(importing).toHaveFocus();
-    await expect.poll(isClear).toBe(true);
+    await expect.poll(() => isClear('Import library')).toBe(true);
+  },
+);
+
+test.for(sizes)(
+  'Cancel stays in sight when the connection is lost at %i by %i with text at %s',
+  async ([width, height, text]) => {
+    await page.viewport(width, height);
+    document.documentElement.style.fontSize = text;
+    const { instead } = serve();
+    let lose = () => {};
+    instead['POST /api/import/part'] = [
+      () =>
+        new Promise((_, reject) => {
+          lose = () => reject(new TypeError('Failed to fetch'));
+        }),
+    ];
+    await open();
+    await document.fonts.ready;
+    await choose(whole);
+    await expect.element(page.getByText('0% read')).toBeInTheDocument();
+    const cancel = button('Cancel').element() as HTMLElement;
+    cancel.focus();
+    // Just above the bar, where one more line pushes it under.
+    cancel.scrollIntoView({ block: 'nearest' });
+    expect(isClear('Cancel')).toBe(true);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    lose();
+
+    await expect.element(page.getByText('Connection lost. Trying again.')).toBeInTheDocument();
+    await expect.element(button('Cancel')).toHaveFocus();
+    await expect.poll(() => isClear('Cancel')).toBe(true);
   },
 );
 

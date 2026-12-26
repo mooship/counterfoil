@@ -574,6 +574,20 @@ test('no more parts are kept than the limit, which a file of the most bytes stay
   expect(MAX_IMPORT_PARTS).toBeGreaterThan(most);
 });
 
+test('that an import is done is known for a day from then, however long the file waited', async () => {
+  const ports = portsOf(to.d1);
+  const sent = await send(await exportFrom(from.d1));
+  if (!sent.ok) throw new Error(sent.code);
+  const DAY = 24 * 60 * 60 * 1000;
+  const done = new Date(now.getTime() + DAY - 1);
+  await ports.imports.move(sent.id, done);
+
+  await forgetOldImport({ ...ports, now: () => new Date(done.getTime() + DAY) });
+  expect((await ports.imports.find()).finished).toBe(sent.id);
+  await forgetOldImport({ ...ports, now: () => new Date(done.getTime() + DAY + 1) });
+  expect((await ports.imports.find()).finished).toBeNull();
+});
+
 test('what waits is forgotten after a day', async () => {
   const ports = portsOf(to.d1);
   await startImport(ports, { about, counts: none });
