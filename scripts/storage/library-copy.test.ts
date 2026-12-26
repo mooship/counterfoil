@@ -1,8 +1,11 @@
+import { getTableColumns, getTableName, is } from 'drizzle-orm';
+import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { type ExportPlace, readExportPart } from '#application/export/read-part.ts';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
 import { type ExportKind, libraryExportSchema } from '#domain/library-export.ts';
 import { createD1LibraryCopy } from '#infrastructure/d1/library-copy.ts';
+import * as schema from '#infrastructure/d1/schema.ts';
 import { createExamples, saveAll } from './examples.ts';
 import { createD1Storage, createTestIds, openD1Storage } from './storage-under-test.ts';
 import { watch } from './watched-d1.ts';
@@ -342,9 +345,6 @@ const leftOut: Rows = {
 };
 /** The database makes these again by itself. */
 const madeByTriggers = ['title_search_rows'];
-/** The migrations that were applied, which `cf` and the tests keep. */
-const notOurs = /^(sqlite_|_cf_|d1_)/;
-
 async function insert(rows: Rows) {
   await local.d1.batch(
     Object.entries(rows).map(([table, row]) =>
@@ -366,21 +366,22 @@ async function emptySignIn() {
   );
 }
 
-test('every table and column is either exported or left out on purpose', async () => {
-  const { results: tables } = await local.d1
-    .prepare('PRAGMA table_list')
-    .all<{ name: string; type: string }>();
-  const names = tables
-    .filter(({ name, type }) => type === 'table' && !notOurs.test(name))
-    .map(({ name }) => name);
+// From the schema of this version and not from the database. A deployment runs the tests of the
+// version before on the tables of the next, which may have more. `pnpm check:migrations` sees to
+// it that the schema has every table and column of its own migrations.
+test('every table and column is either exported or left out on purpose', () => {
+  const tables = Object.values(schema)
+    .filter((table) => is(table, SQLiteTable))
+    .map((table) => ({
+      name: getTableName(table),
+      columns: Object.values(getTableColumns(table)).map(({ name }) => name),
+    }))
+    .filter(({ name }) => !madeByTriggers.includes(name));
   const known = { ...exported, ...leftOut };
-  expect(names.toSorted()).toEqual([...Object.keys(known), ...madeByTriggers].toSorted());
+  expect(tables.map(({ name }) => name).toSorted()).toEqual(Object.keys(known).toSorted());
 
-  for (const [table, row] of Object.entries(known)) {
-    const { results: columns } = await local.d1
-      .prepare(`PRAGMA table_info(${table})`)
-      .all<{ name: string }>();
-    expect(Object.keys(row).toSorted(), table).toEqual(columns.map(({ name }) => name).toSorted());
+  for (const { name, columns } of tables) {
+    expect(Object.keys(known[name] ?? {}).toSorted(), name).toEqual(columns.toSorted());
   }
 });
 
