@@ -60,7 +60,8 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
       {
         heading: 'In your browser',
         paragraphs: [
-          'Signing in sets one cookie, which keeps you signed in. If you choose a light or dark look, your browser remembers it. Signing out removes both, but a chosen look stays if a sign-in simply runs out. While an app is being connected, the browser also holds that request, until the tab is closed or you sign out.',
+          'Signing in sets one cookie, which keeps you signed in. If you choose a light or dark look, your browser remembers it. While an app is being connected, the browser also holds that request, until the tab is closed or you sign out.',
+          "While the owner is signed in, the browser also keeps a copy of what was loaded from the library, which passkey and sign-in were used and when that sign-in ends, any changes not sent yet, and the ID numbers of recent changes, so that the app works without a connection. Signing out removes the cookie, the chosen look, that copy and those changes. If the browser does not remove them, the app says so. If a sign-in runs out or is ended from another device, they stay on this device until someone signs out or clears it there, or another library's copy replaces them. Until the app next reaches the server or, by the device's clock, that sign-in would have run out, 30 days after its last use and 90 at most, anyone who can unlock the device can open the app and read that copy.",
         ],
       },
       {
