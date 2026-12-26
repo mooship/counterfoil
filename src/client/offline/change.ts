@@ -1,5 +1,4 @@
 import type { TitleKind } from '#domain/title.ts';
-import { createUuidV7 } from '#domain/uuid-v7.ts';
 import type { api } from '../server/api.ts';
 
 type Body<Route extends (sent: never) => unknown> = Parameters<Route>[0] extends {
@@ -68,38 +67,7 @@ export type Change = {
   };
 }[Kind];
 
-const FORM = 1;
-
-const newId = createUuidV7({
-  now: Date.now,
-  randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
-});
-
-export function changeOf<Each extends Kind>(kind: Each, about: About, body: Bodies[Each]) {
-  const id = newId();
-  const made = {
-    ...{ form: FORM, library: '', id, key: id },
-    ...{ madeAt: Date.now(), triedAt: null, refusal: null },
-  };
-  const isNew = kind === 'add' || kind === 'match';
-  // TypeScript cannot follow that a kind and its body stay together.
-  return {
-    ...made,
-    about: isNew ? { ...about, titleId: id } : about,
-    kind,
-    body,
-  } as Extract<Change, { kind: Each }>;
-}
-
-export const newKey = (): string => newId();
-
-/** To be sent as something new: the last key was used up, or the server may have forgotten it. */
-export const renewed = <Each extends Change>(change: Each, key: string): Each => ({
-  ...change,
-  key,
-  triedAt: null,
-  refusal: null,
-});
+export const FORM = 1;
 
 /**
  * The server forgets a key after 30 days. It then cannot tell a change that it has from a new
@@ -130,27 +98,6 @@ export function stateOf({ form, kind, refusal, triedAt }: Change) {
 export const isUnderWay = (change: Change) =>
   change.triedAt !== null && stateOf(change) === 'waiting';
 
-/** Whether a change names what the change with this ID is to make. */
-export function reliesOn({ about, body }: Change, id: string): boolean {
-  const { viewingId, writeId, seen } = body as {
-    viewingId?: string;
-    writeId?: string;
-    seen?: { id: string };
-  };
-  return [about.titleId, viewingId, writeId, seen?.id].includes(id);
-}
-
-/** The queue without a change, and without all that relies on it. */
-export function without(queue: readonly Change[], id: string): readonly Change[] {
-  const gone = new Set([id]);
-  return queue.filter((change) => {
-    if (gone.has(change.id)) return false;
-    if (![...gone].some((each) => reliesOn(change, each))) return true;
-    gone.add(change.id);
-    return false;
-  });
-}
-
 /** What the server made of a change, by which the changes after it can name it. */
 export type Made = {
   /** The title that the change was about, as the changes after it name that. */
@@ -163,64 +110,3 @@ export type Made = {
   /** Whether it wrote, so that the stub had the version before when it did. */
   isSaved: boolean;
 };
-
-type Seen = { id: string; version: number } | null | undefined;
-
-/** The stub that a later change is to say it saw, as this device then knows it. */
-function seenAfter(seen: Seen, id: string, { stub, isSaved }: Made): Seen {
-  if (!stub || seen === undefined) return seen;
-  if (seen === null) return isSaved && stub.version === 1 ? stub : seen;
-  if (seen.id === id) return stub;
-  // Only where nothing came between, or a change made elsewhere would be written over.
-  return isSaved && seen.id === stub.id && seen.version === stub.version - 1 ? stub : seen;
-}
-
-/**
- * A change with what the one with this ID made named in it. One that was sent before stays as
- * it was sent, or its key would no longer fit it.
- */
-export function knowing(change: Change, id: string, made: Made): Change {
-  const { form, triedAt, about, kind, body } = change;
-  if (form !== FORM || triedAt !== null || about.titleId !== made.of) return change;
-  const named = (old: string, now: string | null | undefined) => (old === id && now ? now : old);
-  const titleId = named(about.titleId, made.titleId);
-  const next = { ...change, about: { ...about, titleId } } as Change;
-  const put = (changed: object) => ({ ...next, body: { ...body, ...changed } }) as Change;
-  if (kind === 'log') return put({ viewings: body.viewings.map((item) => ({ ...item, titleId })) });
-  if (kind === 'want') {
-    const stubs = body.stubs.map((item) => {
-      const seen = seenAfter(item.seen, id, made);
-      return { ...item, titleId, ...(seen !== undefined && { seen }) };
-    });
-    return put({ stubs });
-  }
-  if (kind === 'edit' || kind === 'delete') {
-    const seen = seenAfter(body.seen, id, made);
-    return put({ viewingId: named(body.viewingId, made.viewingId), ...(seen && { seen }) });
-  }
-  return kind === 'undo' ? put({ writeId: named(body.writeId, made.writeId) }) : next;
-}
-
-/** The queue once a change is done: without it, and with what it made named in those after it. */
-export const settled = (queue: readonly Change[], id: string, made: Made): readonly Change[] =>
-  queue.flatMap((change) => {
-    if (change.id === id) return [];
-    // It wrote nothing, so there is nothing to take back.
-    const isMoot = change.kind === 'undo' && change.body.writeId === id && made.writeId === null;
-    return isMoot ? [] : [knowing(change, id, made)];
-  });
-
-/** The first change that can be sent now, of those that are not to be passed over. */
-export function nextOf(queue: readonly Change[], passed: ReadonlySet<string>): Change | undefined {
-  return queue.find((change, at) => {
-    if (stateOf(change) !== 'waiting' || passed.has(change.id)) return false;
-    // In the order they were made for one title. What was refused holds up only what relies on it.
-    return !queue
-      .slice(0, at)
-      .some((earlier) =>
-        stateOf(earlier) === 'waiting'
-          ? earlier.about.titleId === change.about.titleId
-          : reliesOn(change, earlier.id),
-      );
-  });
-}

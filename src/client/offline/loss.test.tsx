@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import { page } from 'vitest/browser';
 import { cleanup } from 'vitest-browser-react';
 import { leaveSession } from '../server/queries.ts';
-import { changeOf } from './change.ts';
 import { amend, readAll } from './device.ts';
+import { changeOf } from './make-change.ts';
 import { HELD, type Held } from './queue.ts';
 import { correct, flush, submit, undo } from './send.ts';
 import {

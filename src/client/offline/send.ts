@@ -2,23 +2,11 @@ import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { type Answer, api, ask, undecided } from '../server/api.ts';
 import { checkedSession, sessionQuery } from '../server/queries.ts';
 import { refreshLibrary } from '../server/write.ts';
-import {
-  type About,
-  type Change,
-  changeOf,
-  isUnderWay,
-  knowing,
-  type Made,
-  newKey,
-  nextOf,
-  type Refusal,
-  renewed,
-  settled,
-  stateOf,
-  without,
-} from './change.ts';
+import { type About, type Change, isUnderWay, type Made, type Refusal, stateOf } from './change.ts';
+import { changeOf, newKey, renewed } from './make-change.ts';
 import { patchLibrary } from './patch.ts';
 import { amendHeld, attend, type Held, noting, ownerNow, tellTabs } from './queue.ts';
+import { knowing, nextOf, settled, without } from './queue-order.ts';
 import { REQUEST_PATIENCE, within } from './within.ts';
 
 /** A form waits this long to say how it went. After that it says that the change is waiting. */

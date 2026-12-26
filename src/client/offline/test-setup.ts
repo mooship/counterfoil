@@ -9,8 +9,9 @@ import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
 import { createQueryClient } from '../server/queries.ts';
-import { type Bodies, type Change, changeOf, type Kind } from './change.ts';
+import type { Bodies, Change, Kind } from './change.ts';
 import { amend, read, readAll } from './device.ts';
+import { changeOf } from './make-change.ts';
 import { HELD, type Held } from './queue.ts';
 
 export const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, '0')}`;

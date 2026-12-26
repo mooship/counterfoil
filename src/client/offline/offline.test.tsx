@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { cleanup } from 'vitest-browser-react';
 import type { ListedStub, TitleEntry } from '../server/queries.ts';
-import { changeOf } from './change.ts';
 import { readAll, writeAll } from './device.ts';
 import { KEPT_FORM } from './kept-library.ts';
+import { changeOf } from './make-change.ts';
 import { amendHeld, HELD } from './queue.ts';
 import {
   button,

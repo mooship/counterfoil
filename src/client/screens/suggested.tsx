@@ -10,7 +10,7 @@ import { StubRow } from '../components/stub-row.tsx';
 import { TextField } from '../components/text-field.tsx';
 import { useSaved } from '../frame/page-context.ts';
 import { useSheet } from '../frame/use-sheet.ts';
-import { changeOf } from '../offline/change.ts';
+import { changeOf } from '../offline/make-change.ts';
 import { useQueue } from '../offline/queue.ts';
 import { stubIn, submit } from '../offline/send.ts';
 import { m } from '../paraglide/messages.js';

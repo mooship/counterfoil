@@ -1,17 +1,8 @@
 import { expect, test } from 'vitest';
 import { idSchema } from '#domain/record.ts';
-import {
-  type About,
-  type Change,
-  changeOf,
-  knowing,
-  type Made,
-  nextOf,
-  renewed,
-  settled,
-  stateOf,
-  without,
-} from './change.ts';
+import { type About, type Change, type Made, stateOf } from './change.ts';
+import { changeOf, renewed } from './make-change.ts';
+import { knowing, nextOf, settled, without } from './queue-order.ts';
 
 const lamp: About = {
   titleId: 'lamp',

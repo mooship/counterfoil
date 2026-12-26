@@ -10,7 +10,8 @@ import { Segmented } from '../../components/segmented.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSaved } from '../../frame/page-context.ts';
 import { formatNumber } from '../../i18n/locale.ts';
-import { type Change, changeOf } from '../../offline/change.ts';
+import type { Change } from '../../offline/change.ts';
+import { changeOf } from '../../offline/make-change.ts';
 import { entryOf, type ShownEntry, useEntry, withPending } from '../../offline/pending.ts';
 import { queueNow } from '../../offline/queue.ts';
 import {
