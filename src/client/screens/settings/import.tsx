@@ -148,13 +148,7 @@ function Import({ onDone }: { onDone: () => void }) {
           <ChooseFile isOther={checked !== undefined} pending={isBusy} onChoose={check} />
         )}
         <p role="status" className={styles.status}>
-          {checking.isPending
-            ? m.import_checking()
-            : importing.isPending
-              ? isProved
-                ? m.import_importing()
-                : m.device_prompt()
-              : checked && m.import_checked()}
+          {checking.isPending ? m.import_checking() : checked && m.import_checked()}
         </p>
         {/* On its own, as what is above would be read out again with it. */}
         <p role="status" className={styles.news}>
@@ -164,8 +158,12 @@ function Import({ onDone }: { onDone: () => void }) {
         {checking.isPending && progress && (
           <p className={styles.quiet}>{m.import_so_far({ share: percent(progress.share) })}</p>
         )}
-        <FailureNotice>{(checking.failure ?? importing.failure)?.message}</FailureNotice>
         {checked && <FileSummary {...checked} />}
+        {/* By the buttons, as what is in the file can fill a small screen. */}
+        <p role="status" className={styles.news}>
+          {importing.isPending && (isProved ? m.import_importing() : m.device_prompt())}
+        </p>
+        <FailureNotice>{(checking.failure ?? importing.failure)?.message}</FailureNotice>
         {!isIdle && (
           <div className={styles.actions}>
             {checked && (

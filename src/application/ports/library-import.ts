@@ -4,7 +4,7 @@ import type { ImportCounts, ImportPart } from '#domain/library-import.ts';
 export type ImportAbout = ExportAbout & { counts: ImportCounts };
 
 /** What records carry with them, which decides with their number how much there is to write. */
-export type Carried = {
+type Carried = {
   genres: number;
   externalIds: number;
   seasons: number;

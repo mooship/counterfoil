@@ -3,7 +3,7 @@ import { type ExportList, exportListSchema, exportRecordSchemas } from './librar
 import { idSchema } from './record.ts';
 
 /** Far more than a library of thousands of titles takes, and far less than a database may hold. */
-export const MAX_IMPORT_PARTS = 2_000;
+const MAX_IMPORT_PARTS = 2_000;
 export const MAX_IMPORT_BYTES = 100_000_000;
 
 /** A file as it is announced. Both are read by rules of their own, which say more than that it is not valid. */
