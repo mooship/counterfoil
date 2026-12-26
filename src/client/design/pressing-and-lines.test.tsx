@@ -11,6 +11,7 @@ import { Sheet } from '../components/sheet.tsx';
 import { ShowMore } from '../components/show-more.tsx';
 import { BlankStub, Stub } from '../components/stub.tsx';
 import { createAppRouter } from '../frame/routes.tsx';
+import { signedIn } from '../offline/test-setup.ts';
 import { createQueryClient } from '../server/queries.ts';
 import './global.css.ts';
 
@@ -127,7 +128,9 @@ test('a phone draws no grey box over what is pressed, and selects none of its wo
 
 test('on a phone the first tab starts where the page does', async () => {
   await page.viewport(430, 932);
-  vi.stubGlobal('fetch', async () => Response.json({ items: [], next: null }));
+  vi.stubGlobal('fetch', async (path: string) =>
+    path === '/api/sessions' ? signedIn() : Response.json({ items: [], next: null }),
+  );
   const history = createMemoryHistory({ initialEntries: ['/'] });
   const screen = await render(
     <App router={createAppRouter({ history })} queryClient={createQueryClient()} />,
@@ -149,7 +152,9 @@ test.for([320, 330])('at %i pixels every tab has its name on one line', async (w
   onTestFinished(() => {
     document.body.style.fontFamily = '';
   });
-  vi.stubGlobal('fetch', async () => Response.json({ items: [], next: null }));
+  vi.stubGlobal('fetch', async (path: string) =>
+    path === '/api/sessions' ? signedIn() : Response.json({ items: [], next: null }),
+  );
   const history = createMemoryHistory({ initialEntries: ['/'] });
   const screen = await render(
     <App router={createAppRouter({ history })} queryClient={createQueryClient()} />,
