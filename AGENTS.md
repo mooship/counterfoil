@@ -60,9 +60,9 @@ Use the `work-issue` skill for the full procedure.
 
 ## Subagents
 
-The main session coordinates. It chooses issues, briefs subagents, checks their evidence and owns every merge.
+The main session coordinates and keeps its own context small. It chooses issues, plans, briefs subagents, checks their evidence and owns every merge. It reads short reports, not whole files, full diffs, logs or test output: a subagent looks those up. To check a claim, it runs one narrow command.
 
-- Give each independent issue to a builder, in its own worktree and branch. Do work yourself when briefing a subagent would cost more: they share the owner's usage limit.
+- Give each independent issue to a builder, in its own worktree and branch. Edit directly only for a few lines in a file that is already open.
 - Keep at most three pull requests open. Only one branch at a time may add a migration.
 - A brief holds the issue number, the exact spec sections to read, acceptance criteria, the files or layers it owns, and what to report back, in at most 300 words.
 - A builder runs only the affected tests while it works, and `pnpm check` once at the end. Long output goes to a file, of which only the failures are read.
