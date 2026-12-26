@@ -83,6 +83,6 @@ jobs:
           # The API lists at most 3000 files, so a larger change is labelled without looking.
           count=$(gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .changed_files)
           files=$(gh api --paginate "repos/$GH_REPO/pulls/$NUMBER/files" --jq '.[] | .filename, .previous_filename // empty')
-          if [ "$count" -ge 3000 ] || grep -E '^(coverage-policy\.ts|biome\.json|\.github/|scripts/(deploy|migrations)/|scripts/(check-migrations|deploy-production|restore-backup|local-d1)\.ts)|(^|/)(AGENTS\.md|CLAUDE\.md|\.claude/)' <<< "$files"; then
+          if [ "$count" -ge 3000 ] || grep -E '^(coverage-policy\.ts|biome\.json|\.github/|scripts/(deploy|migrations)/|scripts/(check-migrations|deploy-production|restore-backup|weekly-backup|local-d1)\.ts)|(^|/)(AGENTS\.md|CLAUDE\.md|\.claude/)' <<< "$files"; then
             label needs-owner
           fi

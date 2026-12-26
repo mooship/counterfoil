@@ -200,7 +200,6 @@ Dynamic paths must run the Worker before static assets, so the SPA fallback can 
 | `DB` | D1 | Library, sessions, passkeys, connected apps |
 | `OAUTH_KV` | KV | OAuth clients, grants, tokens. Good for nothing without the app's row in D1 |
 | `ASSETS` | Static assets | The page that the consent page is made from |
-| `BACKUPS` | R2, optional | Weekly backups |
 | `AUTH_LIMITER`, `MCP_LIMITER` | Rate limit | Abuse protection |
 | `INSTANCE_NAME` | Variable | Display name, for example "Stubs" |
 | `PUBLIC_ORIGIN` | Variable | Canonical origin for passkeys and OAuth |
@@ -779,10 +778,12 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 
 - Export everything as versioned JSON, or viewings as CSV. CSV cells beginning with formula characters are escaped.
 - JSON can be imported into another instance after validation and a dry-run summary.
-- D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. When `BACKUPS` is bound, a weekly job writes the same JSON export to a private R2 bucket and keeps the last 12. Settings shows the last successful backup and warns after 14 days without one.
-- Backups contain no passkeys, sessions or tokens.
+- D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. So a scheduled GitHub workflow backs the library up every week, with the code, the storage and the checks of a deployment's own backup (17.2). It keeps the last 12 that passed those checks. They are in a private KV namespace that the Worker cannot reach. KV needs no billing details, and R2 may.
+- The weekly backup only reads the database, and never runs beside a deployment. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.
+- Settings shows the last successful backup and warns after 14 days without one. This is not built yet. The Worker cannot read the backups, so it has to be told of them in some other way.
+- Backups contain no passkeys, sessions or tokens. What is deleted in the app stays in the earlier weekly backups until they are removed, after about 12 weeks.
 - A restore into an empty instance is an automated test. An untested backup does not count.
-- "Delete everything" removes library data, backups, grants and sessions. The page says that D1's point-in-time recovery may retain it for a limited period.
+- "Delete everything" removes library data, backups, grants and sessions. How it removes the backups is still open, because the Worker cannot reach them. The page says that D1's point-in-time recovery may retain it for a limited period.
 
 ---
 

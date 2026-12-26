@@ -1,8 +1,9 @@
-import { openLocalDatabases } from '../local-d1.ts';
+import { type LocalDatabase, openLocalDatabases } from '../local-d1.ts';
 import { migrationProblems } from '../migrations/check.ts';
 import { findDestructiveSql } from '../migrations/destructive-sql.ts';
 import type { MigrationFiles } from '../migrations/history.ts';
 import {
+  type BackupKind,
   differences,
   loadRows,
   markChanged,
@@ -14,7 +15,7 @@ import {
   writeBackup,
 } from './backup.ts';
 import type { Query } from './cloudflare.ts';
-import { type Job, requireTime } from './job.ts';
+import { type Job, requireTime, type World } from './job.ts';
 import { Stopped } from './stopped.ts';
 
 export async function appliedMigrations(query: Query): Promise<string[]> {
@@ -24,27 +25,47 @@ export async function appliedMigrations(query: Query): Promise<string[]> {
   return rows.map(({ name }) => String(name));
 }
 
+export function requireKnown(migrations: MigrationFiles, applied: readonly string[]): void {
+  const unknown = applied.filter((name) => !migrations.has(name));
+  if (unknown.length > 0) {
+    throw new Stopped(`The database has migrations that this commit lacks: ${unknown.join(', ')}.`);
+  }
+}
+
 const only = (migrations: MigrationFiles, names: readonly string[]): MigrationFiles =>
   new Map([...migrations].filter(([name]) => names.includes(name)));
 
+/** What copying the library needs, of a deployment or of anything else. */
+type Source = Pick<Job, 'say' | 'cloudflare' | 'storage' | 'commit' | 'migrations'> & {
+  world: Pick<World, 'now' | 'wait'>;
+  settings: Pick<Job['settings'], 'D1_DATABASE_ID'>;
+};
+
 /**
  * Copies the library to the owner's own storage, reads it back from there, loads it into an
- * empty database and compares. Then it tries the new migrations on that copy. Nothing in
- * production has changed when this returns, or when it throws.
+ * empty database and compares. It only reads production. What else is given can use the copy.
+ * Returns the name of the backup.
  */
-export async function backUp(
-  job: Job,
+export async function copyLibrary(
+  source: Source,
+  kind: BackupKind,
   applied: readonly string[],
-  pending: readonly string[],
+  use: (copy: LocalDatabase) => Promise<void> = async () => {},
 ): Promise<string> {
-  const { world, settings, say, cloudflare, storage, commit, migrations } = job;
+  const { world, settings, say, cloudflare, storage, commit, migrations } = source;
   const { query, bookmark } = cloudflare.database(settings.D1_DATABASE_ID);
 
   if (applied.length === 0 && (await tablesPresent(query)).length > 0) {
     throw new Stopped('The database has tables, but no record of the migrations that made them.');
   }
   const lines = await readLibraryRows(query);
-  const about = { commit, bookmark: await bookmark(), migrations: [...applied], now: world.now() };
+  const about = {
+    kind,
+    commit,
+    bookmark: await bookmark(),
+    migrations: [...applied],
+    now: world.now(),
+  };
   const name = await writeBackup(storage, lines, about);
   const backup = await readBackup(storage, name, world.wait);
 
@@ -59,19 +80,30 @@ export async function backUp(
       throw new Stopped(`The backup does not give back the same rows of ${different.join(', ')}.`);
     }
     say(`The backup ${name} was read back and matches the library.`);
+    await use(databases.COPY);
+    return name;
+  } finally {
+    await close();
+  }
+}
 
+/** Backs the library up, and tries the new migrations on the copy. */
+export function backUp(
+  job: Job,
+  applied: readonly string[],
+  pending: readonly string[],
+): Promise<string> {
+  const { say, migrations } = job;
+  return copyLibrary(job, 'backup', applied, async (copy) => {
     const destructive = pending.flatMap((file) => findDestructiveSql(migrations.get(file) ?? ''));
-    const problems = await migrationProblems(databases.COPY, migrations, destructive);
+    const problems = await migrationProblems(copy, migrations, destructive);
     if (problems.length > 0) {
       // How many rows there are is the owner's business.
       const listed = problems.map((problem) => problem.replaceAll(/\b\d+\b/g, 'some')).join('\n');
       throw new Stopped(`The migrations do harm to a copy of the library.\n${listed}`);
     }
     say('The migrations work on a copy of the library.');
-    return name;
-  } finally {
-    await close();
-  }
+  });
 }
 
 export async function migrateProduction(

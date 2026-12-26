@@ -3,6 +3,7 @@ import { readMigrations } from '../migrations/history.ts';
 import {
   differences,
   listBackups,
+  listCheckedWeekly,
   loadRows,
   readBackup,
   readLibraryRows,
@@ -46,7 +47,10 @@ export async function restore(options: Options): Promise<void> {
   const cloudflare = createCloudflare(account, options);
   const storage = cloudflare.storage(value('BACKUPS_KV_ID'));
   if (!name) {
-    const names = await listBackups(storage);
+    const names = [
+      ...(await listCheckedWeekly(storage)),
+      ...(await listBackups(storage, 'backup')),
+    ];
     print(names.length > 0 ? names.join('\n') : 'There are no backups.');
     return;
   }
