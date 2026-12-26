@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { createFakeTvmaze } from '#infrastructure/catalogue/fake-tvmaze.ts';
+import { createD1LibraryImport } from '#infrastructure/d1/library-import.ts';
 import { createMemoryKv } from './connect/memory-kv.ts';
 import { createExamples, saveAll } from './storage/examples.ts';
 import { createD1Storage, openD1Storage } from './storage/storage-under-test.ts';
@@ -18,7 +19,7 @@ afterAll(async () => {
   await local.close();
 });
 
-test('the trigger refreshes the seasons in the database, from TVmaze and not from the cache', async () => {
+test('the trigger forgets an old import, and refreshes the seasons in the database, from TVmaze and not from the cache', async () => {
   const make = createExamples();
   const title = make.title({
     kind: 'series',
@@ -28,6 +29,17 @@ test('the trigger refreshes the seasons in the database, from TVmaze and not fro
   const viewing = make.viewing(stub, '2025-01-15', { seasonNumber: 1 });
   const { library, jobs, seasons } = createD1Storage(local.d1);
   await saveAll(library, [make.creation({ title, stub, viewings: [viewing] })]);
+
+  const imports = createD1LibraryImport(local.d1, make.newId);
+  const about = {
+    format: 'counterfoil-library',
+    version: 1,
+    exportedAt: new Date(0),
+    preferences: null,
+    counts: { titles: 0, stubs: 0, viewings: 0, suggestions: 0, tasteRules: 0, changes: 0 },
+  } as const;
+  const TWO_DAYS_MS = 48 * 60 * 60 * 1000;
+  await imports.start(make.newId(), about, new Date(Date.now() - TWO_DAYS_MS));
 
   const next = { number: 2, name: '', episodeOrder: 6, premiereDate: '2025-06-01' };
   const show = { id: 900001, name: 'Lighthouse Lane', genres: [] };
@@ -53,6 +65,7 @@ test('the trigger refreshes the seasons in the database, from TVmaze and not fro
   await worker.scheduled();
 
   expect(log.mock.calls).toEqual([[expect.objectContaining({ route: 'scheduled', status: 200 })]]);
+  expect(await imports.find()).toEqual({ waiting: null, finished: null });
   expect(await jobs.listRuns()).toMatchObject([{ name: 'season_refresh', done: 1, failed: 0 }]);
   const { items } = await seasons.listNew({ includeDropped: false }, { limit: 10 });
   expect(items.map(({ season }) => season.number)).toEqual([2]);

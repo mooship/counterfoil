@@ -5,6 +5,7 @@ import { languageTag } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { fetchExport, type Progress, saveFile } from './export-file.ts';
+import { FailureNotice } from './failure-notice.tsx';
 import * as styles from './settings.css.ts';
 
 export function ExportScreen() {
@@ -81,15 +82,6 @@ function ExportSection({
 
   const failure =
     making.failure?.message ?? (saving.failure && m.export_save_failed({ button: saveAction }));
-  const alert = useRef<HTMLParagraphElement>(null);
-  // Large text can put it under the bar of tabs. Whoever has gone on elsewhere is left there.
-  useEffect(() => {
-    const words = alert.current;
-    if (failure && words?.parentElement?.contains(document.activeElement)) {
-      words.scrollIntoView({ block: 'nearest' });
-    }
-  }, [failure]);
-
   return (
     <section className={styles.section}>
       <h2 className={styles.heading}>{heading}</h2>
@@ -114,9 +106,7 @@ function ExportSection({
       {making.isPending && progress && progress.bytes > 0 && (
         <p className={styles.quiet}>{m.export_so_far({ size: sizeOf(progress.bytes) })}</p>
       )}
-      <p ref={alert} role="alert" className={styles.failure}>
-        {failure}
-      </p>
+      <FailureNotice>{failure}</FailureNotice>
       {file && (
         <div className={styles.actions}>
           <Button pending={saving.isPending} onClick={() => saving.attempt(() => saveFile(file))}>

@@ -79,6 +79,7 @@ const spokenTime = expect.any(String);
 /** What Settings shows, all of it invented. */
 const settingsAnswers: Record<string, object> = {
   '/api/preferences': { timeZone: 'UTC' },
+  '/api/import': { isLibraryEmpty: true, waiting: 'left-behind', finished: null },
   '/api/about': {
     version: '0.0.0',
     sources: [
@@ -213,6 +214,7 @@ test('longer words fit a small phone on every screen', async () => {
     ['/settings/apps', ['\u2068“Example assistant”\u2069', `${location.origin}/mcp`]],
     ['/settings/passkeys', ['Phone']],
     ['/settings/export', []],
+    ['/settings/import', []],
     ['/settings/about', ['TVmaze', 'www.tvmaze.com']],
   ] as const) {
     screen = await open(address);

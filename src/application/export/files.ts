@@ -1,9 +1,5 @@
-import {
-  EXPORT_FORMAT,
-  EXPORT_VERSION,
-  type ExportKind,
-  exportListSchema,
-} from '#domain/library-export.ts';
+import { EXPORT_FORMAT, exportLists } from '#domain/export-file.ts';
+import { EXPORT_VERSION, type ExportKind } from '#domain/library-export.ts';
 import type { LibraryCopy, ViewingLine } from '../ports/library-copy.ts';
 import type { PreferenceStore } from '../ports/preferences.ts';
 import { BYTE_ORDER_MARK, csvLine } from './csv.ts';
@@ -67,7 +63,7 @@ export const exportFiles: Record<ExportKind, ExportFile> = {
       // The lists go on inside the same object.
       return JSON.stringify(about).slice(0, -1);
     },
-    sections: exportListSchema.options.map((list, index) => ({
+    sections: exportLists.map((list, index) => ({
       heading: `${index === 0 ? '' : '\n]'},\n"${list}":[`,
       async read(copy, after, bytes) {
         const piece = await copy.readRecords(list, after, bytes);

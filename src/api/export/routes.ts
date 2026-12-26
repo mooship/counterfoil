@@ -5,7 +5,8 @@ import { readExportPart } from '#application/export/read-part.ts';
 import { askToExport, isTicketGood, startExport } from '#application/export/start-export.ts';
 import type { TimeZonePorts } from '#application/preferences.ts';
 import type { SignInPorts } from '#application/sign-in/ports.ts';
-import { exportKindSchema, exportListSchema } from '#domain/library-export.ts';
+import { exportLists } from '#domain/export-file.ts';
+import { exportKindSchema } from '#domain/library-export.ts';
 import { passkeyProofSchema } from '#domain/passkey.ts';
 import { type ApiEnvironment, failure } from '../failure.ts';
 import { readJsonBody } from '../json-body.ts';
@@ -18,7 +19,7 @@ const partSchema = kindSchema.extend({
   from: z
     .strictObject({
       mark: z.string().max(500),
-      section: z.int().min(0).max(exportListSchema.options.length),
+      section: z.int().min(0).max(exportLists.length),
       after: z.string().max(100),
     })
     .optional(),

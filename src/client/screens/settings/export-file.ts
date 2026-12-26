@@ -3,9 +3,9 @@ import {
   startAuthentication,
 } from '@simplewebauthn/browser';
 import type { ExportKind } from '#domain/library-export.ts';
-import { m } from '../../paraglide/messages.js';
 import { askFor } from '../../sign-in/passkeys.ts';
 import { RequestFailed, send } from '../../sign-in/requests.ts';
+import { sendPart, wholeBody } from './send-parts.ts';
 
 const types: Record<ExportKind, string> = { library: 'application/json', viewings: 'text/csv' };
 
@@ -14,31 +14,6 @@ const READINGS = 3;
 
 /** How far an export has got. The bytes are those of this reading, which begins with none. */
 export type Progress = { bytes: number; notice: 'retrying' | 'restarted' | null };
-
-/** How long to wait before each new try at a part. The ticket is good for ten minutes. */
-const WAITS_MS = [1_000, 2_000, 4_000];
-
-/**
- * One part. A large library has many, on a phone that may lose its connection for a moment, so
- * one that fails is asked for again. Not what the server refuses, as it would do so again.
- */
-async function readPart(body: object, signal: AbortSignal, onRetry: () => void) {
-  for (let tries = 0; ; tries += 1) {
-    signal.throwIfAborted();
-    try {
-      const response = await send('POST', '/api/export/part', body);
-      const bytes = await response.blob().catch(() => {
-        throw new RequestFailed({ message: m.failure_unreachable() }, true);
-      });
-      return { bytes, next: response.headers.get('Next-Part') };
-    } catch (error) {
-      const wait = WAITS_MS[tries];
-      if (!(error instanceof RequestFailed && error.mayPass) || wait === undefined) throw error;
-      onRetry();
-      await new Promise((done) => setTimeout(done, wait));
-    }
-  }
-}
 
 /**
  * The parts of the file, one after another as the server made them. As bytes and not as text,
@@ -57,7 +32,14 @@ async function readParts(
   let next: string | null = null;
   do {
     const from: object = next === null ? {} : { from: JSON.parse(next) };
-    const part = await readPart({ kind, ticket, ...from }, signal, () => report(true));
+    const part = await sendPart(
+      { path: '/api/export/part', body: { kind, ticket, ...from }, signal },
+      async (response) => ({
+        bytes: await wholeBody(response.blob()),
+        next: response.headers.get('Next-Part'),
+      }),
+      () => report(true),
+    );
     parts.push(part.bytes);
     bytes += part.bytes.size;
     report(false);

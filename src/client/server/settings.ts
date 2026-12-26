@@ -20,6 +20,12 @@ export const preferencesQuery = queryOptions({
   queryFn: () => answered(ask(api.preferences.$get())),
 });
 
+/** Whether a file can be imported, and whether one is left over from before. */
+export const importStateQuery = queryOptions({
+  queryKey: ['import'],
+  queryFn: () => answered(ask(api.import.$get())),
+});
+
 export const aboutQuery = queryOptions({
   queryKey: ['about'],
   queryFn: () => answered(ask(api.about.$get())),
@@ -69,7 +75,7 @@ export const changesQuery = infiniteQueryOptions({
 });
 
 /** After a write that can have changed anything. What is on the screen is asked for again now. */
-const refreshLibrary = (client: QueryClient): Promise<void> =>
+export const refreshLibrary = (client: QueryClient): Promise<void> =>
   client.invalidateQueries({
     predicate: ({ queryKey }) => queryKey[0] !== sessionQuery.queryKey[0],
   });

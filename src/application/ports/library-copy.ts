@@ -1,4 +1,4 @@
-import type { ExportList } from '#domain/library-export.ts';
+import type { ExportList } from '#domain/export-file.ts';
 
 /** Some rows in the order of their IDs, and where the next ones go on from. */
 type Piece<Rows> = {

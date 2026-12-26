@@ -130,3 +130,58 @@ test('a version that is not known is refused, and what is wrong is said', () => 
   const { error } = libraryExportSchema.safeParse({ ...file, version: 2 });
   expect(error?.issues.map(({ path }) => path)).toEqual([['version']]);
 });
+
+/** The file with one of its texts, or of what may be a text, replaced: each in turn. */
+function withLongTexts(value: unknown, path = 'file'): [path: string, changed: unknown][] {
+  if (typeof value === 'string' || value === null) return [[path, 'x'.repeat(50_000)]];
+  if (typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, item]) =>
+    withLongTexts(item, `${path}.${key}`).map(([at, changed]): [string, unknown] => [
+      at,
+      Array.isArray(value)
+        ? value.map((other, index) => (String(index) === key ? changed : other))
+        : { ...value, [key]: changed },
+    ]),
+  );
+}
+
+test.for(withLongTexts(file))('no text is as long as it likes: %s', ([, changed]) => {
+  expect(libraryExportSchema.safeParse(changed).success).toBe(false);
+});
+
+const [series] = file.titles;
+const [stub] = file.stubs;
+const [change] = file.changes;
+const withTitle = (over: object) => ({ ...file, titles: [{ ...series, ...over }] });
+const withChange = (over: object) => ({ ...file, changes: [{ ...change, ...over }] });
+const seasonsTo = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ ...series?.seasons[0], number: index + 1 }));
+const from = (over: object) => withTitle({ seasonsFrom: { ...series?.seasonsFrom, ...over } });
+const stubChange = (version: number, side: string) =>
+  withChange({ entity: 'stub', before: stub, after: stub, [side]: { ...stub, version } });
+
+test.for([
+  // Twenty times what one answer of the catalogue can bring.
+  ['seasons', withTitle({ seasons: seasonsTo(2_000) }), withTitle({ seasons: seasonsTo(2_001) })],
+  // The longest that a title can be linked by.
+  ['provider', from({ provider: 'p'.repeat(100) }), from({ provider: 'p'.repeat(101) })],
+  ['external ID', from({ externalId: '1'.repeat(200) }), from({ externalId: '1'.repeat(201) })],
+  // What the database would refuse, but only in the midst of the import.
+  ['end year', from({ endYear: 0 }), from({ endYear: -1 })],
+  // As long as the document that an app has to have it in.
+  [
+    'client',
+    withChange({ clientId: 'c'.repeat(5_120) }),
+    withChange({ clientId: 'c'.repeat(5_121) }),
+  ],
+  [
+    'version',
+    { ...file, stubs: [{ ...stub, version: 1_000_000_000 }] },
+    { ...file, stubs: [{ ...stub, version: 1_000_000_001 }] },
+  ],
+  ['version before', stubChange(1_000_000_000, 'before'), stubChange(1_000_000_001, 'before')],
+  ['version after', stubChange(1_000_000_000, 'after'), stubChange(1_000_000_001, 'after')],
+] as const)('%s has a limit, above what the app stores', ([, most, tooMuch]) => {
+  expect(libraryExportSchema.safeParse(most).error).toBeUndefined();
+  expect(libraryExportSchema.safeParse(tooMuch).success).toBe(false);
+});

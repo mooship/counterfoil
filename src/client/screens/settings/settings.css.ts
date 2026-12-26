@@ -123,3 +123,17 @@ export const beside = style({
   alignItems: 'center',
   gap: space.sm,
 });
+
+/** How many of each, as wide as the longest name and number take. */
+export const counts = style({ display: 'grid', gap: space.xs });
+
+export const count = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'space-between',
+  columnGap: space.md,
+  fontVariantNumeric: 'tabular-nums',
+});
+
+/** A heading that the page scrolls to, with the line before it still in sight. */
+export const arrival = style([heading, { scrollMarginTop: size.target }]);
