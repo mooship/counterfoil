@@ -934,7 +934,7 @@ test('each tab keeps what was in it, and its place', async () => {
   await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
 });
 
-test('a change of page is animated by React, and not by the router', async () => {
+test('a change of tab is not animated, by React or by the router', async () => {
   serve();
   const animate = vi.spyOn(document, 'startViewTransition');
   const { screen, router } = await open('/');
@@ -944,8 +944,8 @@ test('a change of page is animated by React, and not by the router', async () =>
   await goTo(screen, 'Up next');
 
   await expect.element(heading(screen, 'Up next')).toHaveFocus();
-  expect(animate).toHaveBeenCalled();
-  // With the router's own option off, every call is React's.
+  expect(animate).not.toHaveBeenCalled();
+  // Off, so that the ticket that moves to its page is React's alone.
   expect(router.options.defaultViewTransition).toBeUndefined();
 });
 

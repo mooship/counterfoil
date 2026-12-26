@@ -10,7 +10,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  ViewTransition,
 } from 'react';
 import { button } from '../components/button.css.ts';
 import { BlankStub } from '../components/stub.tsx';
@@ -50,14 +49,17 @@ export function Frame({
   entranceRef: RefObject<boolean>;
 }) {
   const router = useRouter();
-  // Deferred, so that React renders a change of page as a transition. That is what
-  // `<ViewTransition>` answers to, and the router's own store cannot be read in one.
+  // Deferred, so that React renders a change of page as a transition. That is what the
+  // `<ViewTransition>` of a ticket answers to, and the router's own store cannot be read in one.
   const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
   // The path is that of the match, which comes after the address while code is being fetched.
   // Until then the page that was left stays, and nothing is taken for missing.
   const path = match?.pathname ?? router.state.location.pathname;
   const from = useDeferredValue(useRouterState({ select: ({ location }) => location.state.from }));
   const tab = tabs.find((each) => each.path === path);
+  // The address comes first, and takes the mark off a tab's link before the page is drawn.
+  const address = useRouterState({ select: ({ location }) => location.pathname });
+  const isOffTabs = !tabs.some((each) => each.path === address);
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
   const otherName = route?.options.staticData?.name;
   const Other = otherName && (route.options.component as OtherPage['Screen'] | undefined);
@@ -106,7 +108,10 @@ export function Frame({
                     each.again();
                   }}
                   // Marked, though not the page: what is open was opened from it, or is under it.
-                  {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
+                  // And kept until then, or the picture of the bar as it was would have no mark.
+                  {...((tab ? each === tab && isOffTabs : each === list || each === above) && {
+                    'aria-current': 'true',
+                  })}
                 >
                   {each.name()}
                 </Link>
@@ -133,13 +138,11 @@ export function Frame({
           <ShownPathContext value={path}>
             {opened.map((each) => (
               <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
-                <ViewTransition default="none" enter="auto" exit="auto">
-                  <Page path={each.path} name={each.name()} entries={entries}>
-                    <ListTabContext value={each.path}>
-                      <each.Screen />
-                    </ListTabContext>
-                  </Page>
-                </ViewTransition>
+                <Page path={each.path} name={each.name()} entries={entries}>
+                  <ListTabContext value={each.path}>
+                    <each.Screen />
+                  </ListTabContext>
+                </Page>
               </Activity>
             ))}
             {!tab && (

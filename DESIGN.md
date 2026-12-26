@@ -112,7 +112,7 @@ Every screen goes into `src/client/frame/`, which gives it its heading, its plac
 - A page that belongs beside a list, as a title's does, is named in `routes.tsx` with `beside`. It goes beside the tab it was opened from, or the named one after a direct visit, and that tab stays marked. From 56.25em, which is 900px at the usual text size, it stands there, scrolls by itself, and can be skipped to from the list. Otherwise it is a page of its own.
 - Leaving it returns focus to the link that opened it, without moving the list.
 - No focus ring is drawn after a press, until a key other than a modifier is used, save on what is typed in or chosen from a list. Focus that arriving moves is always ringable (`onArrival`). A button takes the focus when pressed, in Safari too, so that what it opens can give it back.
-- The ring of focus is drawn outside what has it. Where that is joined to its neighbours, as the rows of a list of pages or a suggested ticket and its counterfoil, it is drawn inside, with `ringInside`.
+- The ring of focus is drawn outside what has it. A field's is drawn over its border, in place of it, so that there is one line and not two. Where that is joined to its neighbours, as the rows of a list of pages or a suggested ticket and its counterfoil, it is drawn inside, with `ringInside`.
 
 ## The installed app
 
@@ -161,7 +161,9 @@ The first page is short: what is chosen in one press, and a list of pages. Each 
 
 ## Motion
 
-The tear is the one flourish. It plays once, when `torn` becomes true, and never on arrival. With reduced motion it is instant. Give nothing else a flourish. A change of page is only a short cross-fade. The one thing carried from page to page is the ticket that was opened, which moves from the list to the head of its page. With reduced motion there is neither.
+The tear is the one flourish. It plays once, when `torn` becomes true, and never on arrival. With reduced motion it is instant. Give nothing else a flourish. A page takes the place of another at once. The one thing carried from page to page is the ticket that was opened, which moves from the list to the head of its page, and back. With reduced motion it does not.
+
+A ticket that moves is painted over everything that is not named to the browser. What lies over the page, such as the tab bar, the strip behind the clock, a notice that sticks and the saved message, takes `aboveTickets`, which keeps it on top and still. A sheet that opens ends the move.
 
 ## Adding a component
 
