@@ -260,11 +260,18 @@ globalStyle('::view-transition-group(*), ::view-transition-old(*), ::view-transi
   '@media': { [media.reducedMotion]: { animation: 'none' } },
 });
 
-// What lies over a ticket that moves (above-tickets.ts) is there as it is now, from the start.
-globalStyle('::view-transition-group(.still), ::view-transition-new(.still)', {
-  animation: 'none',
-});
-globalStyle('::view-transition-old(.still)', { display: 'none' });
+// What lies over a ticket that moves (above-tickets.ts) neither fades nor moves. It is drawn as it
+// was: after Back to a scrolled list, WebKit paints nothing for the new picture of the bar.
+globalStyle(
+  '::view-transition-group(.still), ::view-transition-old(.still), ::view-transition-new(.still)',
+  { animation: 'none' },
+);
+globalStyle('::view-transition-new(.still)', { display: 'none' });
+// What is on one side only has one picture: a new one is shown, and an old one is not left over.
+globalStyle('::view-transition-new(.still):only-child', { display: 'block' });
+globalStyle('::view-transition-old(.still):only-child', { display: 'none' });
+// What is said on a phone makes the bar's part taller, and the tabs are at its end.
+globalStyle('::view-transition-old(foot)', { top: 'auto', bottom: 0 });
 
 /** A ticket that moves from the list to its page takes longer than a fade, to be followed. */
 globalStyle('::view-transition-group(.ticket)', {

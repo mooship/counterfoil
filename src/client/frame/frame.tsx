@@ -57,6 +57,9 @@ export function Frame({
   const path = match?.pathname ?? router.state.location.pathname;
   const from = useDeferredValue(useRouterState({ select: ({ location }) => location.state.from }));
   const tab = tabs.find((each) => each.path === path);
+  // The address comes first, and takes the mark off a tab's link before the page is drawn.
+  const address = useRouterState({ select: ({ location }) => location.pathname });
+  const isOffTabs = !tabs.some((each) => each.path === address);
   const route = match && router.routesById[match.routeId as keyof typeof router.routesById];
   const otherName = route?.options.staticData?.name;
   const Other = otherName && (route.options.component as OtherPage['Screen'] | undefined);
@@ -105,7 +108,10 @@ export function Frame({
                     each.again();
                   }}
                   // Marked, though not the page: what is open was opened from it, or is under it.
-                  {...(!tab && (each === list || each === above) && { 'aria-current': 'true' })}
+                  // And kept until then, or the picture of the bar as it was would have no mark.
+                  {...((tab ? each === tab && isOffTabs : each === list || each === above) && {
+                    'aria-current': 'true',
+                  })}
                 >
                   {each.name()}
                 </Link>

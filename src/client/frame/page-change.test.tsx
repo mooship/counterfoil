@@ -306,6 +306,61 @@ test('a ticket that moves stays under what was saved, on a wide screen', async (
   expect((await painted(place)) === still).toBe(true);
 });
 
+/** Which of the two pictures of a part of the page is drawn, as the browser has it now. */
+function drawn(name: string) {
+  const [before, after] = ['old', 'new'].map((which) => {
+    const style = getComputedStyle(document.documentElement, `::view-transition-${which}(${name})`);
+    return style.display !== 'none' && style.animationName === 'none' && style.opacity === '1';
+  });
+  return { before, after };
+}
+
+// WebKit paints nothing for the new picture of the bar after Back to a scrolled list, so what is
+// there on both sides is drawn from the old one. Chromium draws either, so this reads the styles.
+test('what lies over a moving ticket is drawn as it was, where it was there before', async () => {
+  await cdp().send('Emulation.setSafeAreaInsetsOverride', { insets: { top: CLOCK, bottom: 34 } });
+  const { screen, history } = await open();
+  await expect.element(stub(screen, 6)).toBeVisible();
+  await cutThrough(screen, 6, 400);
+  let held = holdAt(0.5);
+  (stub(screen, 6).element() as HTMLElement).click();
+  await expect.poll(() => held.length).toBe(1);
+  await letGo(held);
+  vi.mocked(document.startViewTransition).mockRestore();
+  held = holdAt(0.5);
+
+  history.back();
+
+  await expect.poll(() => held.length).toBe(1);
+  expect(drawn('foot')).toEqual({ before: true, after: false });
+  expect(drawn('clock')).toEqual({ before: true, after: false });
+  // The bar is at the foot of its group, so that what was said above it does not move it.
+  const old = getComputedStyle(document.documentElement, '::view-transition-old(foot)');
+  expect(old.bottom).toBe('0px');
+});
+
+// Such as what was last saved, on a wide screen, or what is said when the server is not reached.
+test('what lies over a moving ticket on one side only is drawn if it comes, and not if it goes', async () => {
+  const still = (name: string) => {
+    const element = document.createElement('p');
+    Object.assign(element.style, { viewTransitionName: name, viewTransitionClass: 'still' });
+    element.textContent = name;
+    return element;
+  };
+  const goes = document.body.appendChild(still('goes'));
+  const comes = still('comes');
+  onTestFinished(() => comes.remove());
+
+  const transition = document.startViewTransition(() => {
+    goes.remove();
+    document.body.append(comes);
+  });
+  await transition.ready;
+
+  expect(drawn('comes').after).toBe(true);
+  expect(drawn('goes').before).toBe(false);
+});
+
 test('a sheet that opens while a ticket moves is not under it', async () => {
   const errors = vi.spyOn(console, 'error');
   const { screen, history } = await open();
