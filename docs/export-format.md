@@ -53,7 +53,7 @@ Settings can import the JSON file, into an empty library only: one with no title
 
 A file that is not imported is forgotten when its page is left or cancelled, when another takes its place, and at the latest about a day after it was begun. If the tab is closed or reloaded, the server is not told: its copy then stays until that day is over, or until the page of the import, which names it, is opened and told to delete it. A file may have 100 MB.
 
-Once a file is imported, its ID is remembered for about a day and nothing else of it. An app that lost the answer can so find out that it was done.
+Once a file is imported, its ID and the time it was done are remembered for about a day, and nothing else of it. An app that lost the answer can so find out that it was done.
 
 A record has a limit for everything in it, above what the app itself can have stored: 2,000 seasons to a series, a stub version of 1,000,000,000, and 5,120 characters for the ID of a connected app. Two open suggestions of one title are allowed, as two requests at the same moment can leave them.
 
