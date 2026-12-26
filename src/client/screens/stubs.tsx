@@ -14,6 +14,8 @@ import { focusPageHeading } from '../frame/focus-heading.ts';
 import { useFetched } from '../frame/use-fetched.ts';
 import { useSettled } from '../frame/use-settled.ts';
 import { useSheet } from '../frame/use-sheet.ts';
+import { withPendingStubs } from '../offline/pending.ts';
+import { useQueue } from '../offline/queue.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
 import {
@@ -44,7 +46,9 @@ const filterFor = (text: string, filters: Filters): StubFilter => ({
 const narrows = (filter: StubFilter) => Object.keys(filter).length > 0;
 
 const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
-  one.length === other.length && one.every((item, at) => item === other[at]);
+  one.length === other.length &&
+  // One with a change that waits is made anew each time.
+  one.every((item, at) => item === other[at] || JSON.stringify(item) === JSON.stringify(other[at]));
 
 /**
  * Makes the stubs that have arrived ready to search, before anything is typed. An effect
@@ -62,7 +66,12 @@ const loadSheet = async () => (await loadFilterSheet()).FilterSheet;
  */
 function useFound(text: string, filters: Filters) {
   const library = useSuspenseInfiniteQuery(stubsQuery);
-  const loaded = itemsOf(library.data, ({ stub }) => stub.id);
+  const queue = useQueue();
+  const asIfDone = (items: readonly ListedStub[]) => {
+    const { listed, fresh } = withPendingStubs(items, queue);
+    return [...fresh, ...listed];
+  };
+  const loaded = asIfDone(itemsOf(library.data, ({ stub }) => stub.id));
   const isWhole = !library.hasNextPage;
   const watched = useQuery({ ...watchingQuery, enabled: !isWhole }).data;
   usePrepared(watched && { pages: [watched] });
@@ -78,31 +87,39 @@ function useFound(text: string, filters: Filters) {
   usePrepared(search.data);
 
   const isAsked = JSON.stringify(asked) === JSON.stringify(shown);
-  const fromServer = itemsOf(search.data, ({ stub }) => stub.id);
+  const found = itemsOf(search.data, ({ stub }) => stub.id);
+  // The server cannot find what it was not sent. What it found by words stays found by them.
+  const { listed: fromServer } = withPendingStubs(found, queue);
+  const { text: _, ...attributes } = shown;
+  const changed = fromServer.filter((item, at) => item !== found[at]);
+  const fitting = new Set(searchStubs(changed, attributes));
+  const isGone = (item: ListedStub) => changed.includes(item) && !fitting.has(item);
   const answer =
     needsServer(shown) && isAsked && search.data && !search.isPlaceholderData
-      ? fromServer
+      ? [
+          ...searchStubs(withPendingStubs([], queue).fresh, shown),
+          ...fromServer.filter((item) => !isGone(item)),
+        ]
       : undefined;
   const hasFailed = isAsked && search.isError && answer === undefined;
   const isPaused = isAsked && search.fetchStatus === 'paused' && answer === undefined;
   const isWaiting = needsServer(shown) && answer === undefined && !hasFailed && !isPaused;
 
   const local = narrows(shown)
-    ? searchStubs(unite(loaded, watched?.items ?? [], fromServer), shown)
+    ? searchStubs(asIfDone(unite(loaded, watched?.items ?? [], fromServer)), shown)
     : loaded;
   // Until there is something to show for what is typed now, what was there stays.
-  const found = answer ?? local;
-  const isBlank = found.length === 0 && isWaiting;
-  const [last, setLast] = useState({ items: found, isNarrowed: narrows(shown) });
-  if (!isBlank && (last.isNarrowed !== narrows(shown) || !isSame(last.items, found)))
-    setLast({ items: found, isNarrowed: narrows(shown) });
+  const all = answer ?? local;
+  const isBlank = all.length === 0 && isWaiting;
+  const [last, setLast] = useState({ items: all, isNarrowed: narrows(shown) });
+  if (!isBlank && (last.isNarrowed !== narrows(shown) || !isSame(last.items, all)))
+    setLast({ items: all, isNarrowed: narrows(shown) });
   const { items, isNarrowed: isListNarrowed } = isBlank
     ? last
-    : { items: found, isNarrowed: narrows(shown) };
+    : { items: all, isNarrowed: narrows(shown) };
 
-  const watching = isWhole
-    ? loaded.filter(({ stub }) => stub.status === 'watching')
-    : (watched?.items ?? loaded.filter(({ stub }) => stub.status === 'watching'));
+  const known = isWhole ? loaded : watched ? asIfDone(watched.items) : loaded;
+  const watching = known.filter(({ stub }) => stub.status === 'watching');
 
   const paging = narrows(shown) ? (answer ? search : undefined) : library;
 

@@ -3,6 +3,7 @@ import { stubColourFor } from '#domain/stub-colour.ts';
 import { BlankStub } from '../components/stub.tsx';
 import { StubRow } from '../components/stub-row.tsx';
 import { formatNumber } from '../i18n/locale.ts';
+import { useQueue } from '../offline/queue.ts';
 import { m } from '../paraglide/messages.js';
 import { itemsOf } from '../server/queries.ts';
 import type { NewSeason } from '../server/up-next-queries.ts';
@@ -33,7 +34,12 @@ function Arrival({ item }: { item: NewSeason }) {
 
 export function NewSeasons({ list }: { list: List<NewSeason> }) {
   const keyOf = ({ title, season }: NewSeason) => `${title.id} ${season.number}`;
-  const items = itemsOf(list.data, keyOf);
+  const logged = new Set(
+    useQueue().flatMap(({ kind, about, body }) =>
+      kind === 'log' ? body.viewings.map((one) => `${about.titleId} ${one.seasonNumber}`) : [],
+    ),
+  );
+  const items = itemsOf(list.data, keyOf).filter((item) => !logged.has(keyOf(item)));
 
   return (
     <Part
