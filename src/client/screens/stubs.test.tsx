@@ -7,6 +7,7 @@ import { render } from 'vitest-browser-react';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { App } from '../app.tsx';
 import '../design/global.css.ts';
+import { reloadPage } from '../frame/reload.ts';
 import { createAppRouter } from '../frame/routes.tsx';
 import { isPrepared, searchStubs } from '../search/search-stubs.ts';
 import { createQueryClient, stubsQuery } from '../server/queries.ts';
@@ -14,6 +15,7 @@ import { loadFilterSheet } from './load-filter-sheet.ts';
 
 // Watched, not replaced: each test says if a fetch of the sheet is to fail.
 vi.mock('./load-filter-sheet.ts', { spy: true });
+vi.mock('../frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 const RealObserver = window.IntersectionObserver;
 
@@ -734,6 +736,32 @@ test('filters that do not load are said there, can be tried again, and lose noth
   await expect.element(screen.getByRole('dialog', { name: 'Filter your library' })).toBeVisible();
 });
 
+test('filters that fail a second time are got by reloading, when that is pressed', async () => {
+  serve();
+  vi.mocked(loadFilterSheet).mockImplementation(() =>
+    Promise.reject(new TypeError('Failed to fetch')),
+  );
+  onTestFinished(() => {
+    vi.mocked(loadFilterSheet).mockRestore();
+  });
+  const confirm = vi.spyOn(window, 'confirm');
+  onTestFinished(() => confirm.mockRestore());
+  const { screen } = await open();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+
+  await button(screen, 'Filters').click();
+  await button(screen, 'Try again').click();
+  await expect.element(button(screen, 'Reload the page')).toBeVisible();
+  // Coming near Filters again asks for them, and must not reload anything.
+  await button(screen, 'Filters').hover();
+  expect(reloadPage).not.toHaveBeenCalled();
+  await button(screen, 'Reload the page').click();
+
+  // Nothing is typed, so nothing is asked.
+  expect(confirm).not.toHaveBeenCalled();
+  expect(reloadPage).toHaveBeenCalledOnce();
+});
+
 test('filters that are slow to come are said to be loading', async () => {
   serve();
   vi.mocked(loadFilterSheet).mockImplementation(() => new Promise(() => {}));
@@ -913,6 +941,10 @@ test('the row of the open title is marked, and the whole row is the link', async
   const row = link.element().closest('article') as HTMLElement;
   const [over, under] = [link.element(), row].map((each) => each.getBoundingClientRect());
   expect([over?.width, over?.height]).toEqual([under?.width, under?.height]);
+  expect(getComputedStyle(link.element()).outlineStyle).toBe('solid');
+  // The mark is no ring of focus, and stays where one comes after a press.
+  (link.element() as HTMLElement).blur();
+  (link.element() as HTMLElement).focus({ focusVisible: true });
   expect(getComputedStyle(link.element()).outlineStyle).toBe('solid');
 });
 

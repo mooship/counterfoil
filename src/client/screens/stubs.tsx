@@ -239,10 +239,10 @@ export function StubsScreen() {
             kind="quiet"
             onClick={(event) => {
               focusPageHeading(event.currentTarget);
-              filterSheet.prepare();
+              filterSheet.retry();
             }}
           >
-            {m.try_again()}
+            {filterSheet.retryLabel}
           </Button>
         )}
       </div>

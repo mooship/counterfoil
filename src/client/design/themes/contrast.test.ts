@@ -71,6 +71,17 @@ test.for(Object.entries(themes))(
   },
 );
 
+test.for(Object.entries(themes))(
+  'a divider is seen in the %s theme, and is no border',
+  ([, theme]) => {
+    for (const background of backgrounds) {
+      const ratio = contrast(theme.color.divider, theme.color[background]);
+      expect(ratio).toBeGreaterThan(1.2);
+      expect(ratio).toBeLessThan(contrast(theme.color.line, theme.color[background]) / 2);
+    }
+  },
+);
+
 /** Oklab, where the distance between two colours follows how different they look. */
 function oklab(hex: string): [number, number, number] {
   const [red = 0, green = 0, blue = 0] = linear(hex);

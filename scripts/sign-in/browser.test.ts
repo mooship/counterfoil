@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { chromium, type Page } from 'playwright';
 import { expect, onTestFinished, test } from 'vitest';
 import type { BuiltServer } from '../built-worker.ts';
 import { openPage } from './browser.ts';
@@ -34,4 +34,16 @@ test('leaving a page waits for the answers it still asked for, so that its serve
 
   expect(events).toEqual(['answered', 'left']);
   expect(page.isClosed()).toBe(true);
+}, 30_000);
+
+test('a page is left by itself when its test ends, before what started earlier', async () => {
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const server = { fetch: async () => new Response('An example') } as unknown as BuiltServer;
+  let page: Page | undefined;
+  onTestFinished(() => expect(page?.isClosed()).toBe(true));
+
+  ({ page } = await openPage(browser, server, ORIGIN));
+
+  expect(page.isClosed()).toBe(false);
 }, 30_000);

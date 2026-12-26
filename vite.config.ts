@@ -7,6 +7,7 @@ import babel from '@rolldown/plugin-babel';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig, type LogLevel, type Plugin } from 'vite';
+import { serviceWorker } from './scripts/pwa/service-worker-plugin.ts';
 import { pagePolicy, UNCHANGED } from './src/api/security-headers.ts';
 
 /**
@@ -103,9 +104,14 @@ export default defineConfig({
     // A component the compiler cannot handle stops the build instead of being skipped.
     babel({ presets: [reactCompilerPreset({ panicThreshold: 'all_errors' })] }),
     worker,
+    serviceWorker(),
   ],
   // For a test, which builds and shows only what is wrong.
   logLevel: (process.env['BUILD_LOG_LEVEL'] as LogLevel | undefined) ?? 'info',
   // A deployment would upload the Worker's source map along with it.
-  environments: { worker: { build: { sourcemap: false } } },
+  environments: {
+    worker: { build: { sourcemap: false } },
+    // For browsers from before 2024, which without it only fetch a file or two a moment later.
+    client: { build: { modulePreload: { polyfill: false } } },
+  },
 });

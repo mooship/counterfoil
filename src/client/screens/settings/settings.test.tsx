@@ -327,6 +327,28 @@ test('the pages of Settings are reached by keyboard', async () => {
   await expect.element(heading(screen, 'Activity')).toHaveFocus();
 });
 
+test('what is under the time zone stays where it is when that arrives', async () => {
+  await page.viewport(430, 932);
+  const { instead } = serve();
+  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  instead.set('GET /api/preferences', () => held.then(() => Response.json({ timeZone })));
+  const { screen } = await open('/settings');
+  const topOf = () =>
+    screen.getByRole('heading', { name: 'Account' }).element().getBoundingClientRect().top;
+  // The code of the part has come, and its answer has not.
+  await expect.element(screen.getByText(/^It decides what day it is/)).toBeInTheDocument();
+  const before = topOf();
+
+  answer();
+
+  await expect.element(button(screen, 'Change time zone')).toBeVisible();
+  expect(Math.abs(topOf() - before)).toBeLessThan(1);
+});
+
 test('the time zone is chosen from a list, and Back closes it without a change', async () => {
   const { state, sent } = serve();
   const { screen, history, queryClient } = await open('/settings');
@@ -1280,4 +1302,19 @@ test('Settings links to the privacy page, which the Worker writes, so the router
   );
   link.element().dispatchEvent(press);
   expect(isCancelled).toBe(false);
+});
+
+test('the steps to install are a section of their own, as far off as the others', async () => {
+  serve();
+  const { screen } = await open('/settings');
+  const sectionOf = (name: string) =>
+    screen.getByRole('heading', { name, exact: true }).element().closest('section');
+  await expect
+    .element(screen.getByRole('heading', { name: 'Install on your iPhone' }))
+    .toBeVisible();
+
+  const zone = sectionOf('Time zone')?.getBoundingClientRect();
+  const install = sectionOf('Install on your iPhone')?.getBoundingClientRect();
+
+  expect((install?.top ?? 0) - (zone?.bottom ?? 0)).toBeGreaterThanOrEqual(32);
 });

@@ -13,6 +13,8 @@ export const securityHeaders = {
     "base-uri 'none'",
     "frame-ancestors 'none'",
     "require-trusted-types-for 'script'",
+    // The one policy there is, which src/client/pwa/register.ts makes to register the worker.
+    'trusted-types service-worker',
   ].join('; '),
   'Strict-Transport-Security': 'max-age=63072000',
   'X-Content-Type-Options': 'nosniff',

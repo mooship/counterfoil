@@ -292,6 +292,34 @@ test('if sign-in cannot be fetched that is said, what was typed is kept, and it 
   await expect.element(screen.getByLabelText('Note')).toHaveValue('Half a thought');
 });
 
+test.for([
+  { answer: false, reloads: 0 },
+  { answer: true, reloads: 1 },
+])(
+  'a sign-in page that fails twice is got by reloading, which asks first about words: $answer',
+  async ({ answer, reloads }) => {
+    const { state } = serve();
+    usePasskey();
+    const { screen } = await open('/add', withScreen('/add', Draft));
+    await screen.getByLabelText('Note').fill('Half a thought');
+    vi.mocked(reloadPage).mockClear();
+    vi.mocked(loadSignInPage).mockRejectedValue(new TypeError('Failed to fetch'));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(answer);
+    onTestFinished(() => {
+      vi.mocked(loadSignInPage).mockRestore();
+      confirm.mockRestore();
+    });
+
+    state.session = false;
+    await screen.getByRole('button', { name: 'Ask' }).click();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await screen.getByRole('button', { name: 'Reload the page' }).click();
+
+    expect(confirm).toHaveBeenCalledWith('Reloading will lose what you have not saved.');
+    expect(reloadPage).toHaveBeenCalledTimes(reloads);
+  },
+);
+
 test('a library that was refused is asked for again after signing in', async () => {
   const { state } = serve({ items: [listed(1, 'Silt')] });
   usePasskey();
@@ -406,6 +434,41 @@ test('says that it is loading under the heading, with the tabs in place', async 
   await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
   await expect.element(heading(screen, 'Stubs')).toBeVisible();
   await expect.element(tabLink(screen, 'Add')).toBeVisible();
+});
+
+test.for([
+  [430, 932],
+  [1440, 900],
+] as const)('at %i by %i the library is drawn where its stubs will be', async ([width, height]) => {
+  await page.viewport(width, height);
+  let answer = () => {};
+  const items = [listed(1, 'Silt', { status: 'watching' }), listed(2, 'Kite')];
+  const held = new Promise<void>((done) => {
+    answer = done;
+  });
+  serve({ library: () => held.then(() => Response.json({ items, next: null })) });
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  const waiting = screen.getByText('Loading.').element().parentElement as Element;
+  const blank = Number.parseFloat(getComputedStyle(waiting, '::after').height);
+  const drawnAt = waiting.getBoundingClientRect().bottom - blank;
+  expect(blank).toBeGreaterThan(100);
+
+  answer();
+
+  await expect.element(screen.getByRole('article').first()).toBeVisible();
+  const { top } = screen.getByRole('article').first().element().getBoundingClientRect();
+  expect(Math.abs(top - drawnAt)).toBeLessThan(2);
+});
+
+test('a page of a tab is drawn as blank tickets while its code comes', async () => {
+  serve();
+  const Never = lazy(() => new Promise<never>(() => {}));
+  const { screen } = await open('/up-next', withScreen('/up-next', Never));
+
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  const waiting = screen.getByText('Loading.').element().parentElement as Element;
+  expect(waiting.getBoundingClientRect().height).toBeGreaterThan(100);
 });
 
 test('a screen that fails says why, keeps the tabs, and tries again', async () => {
@@ -607,6 +670,26 @@ test('a screen with a fault offers to reload, and says nothing of the fault', as
   expect(document.body.textContent).not.toContain('private');
   await goTo(screen, 'Up next');
   await expect.element(heading(screen, 'Up next')).toHaveFocus();
+});
+
+test('reloading after a fault asks before words typed elsewhere are lost', async () => {
+  serve();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.mocked(reloadPage).mockClear();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  onTestFinished(() => confirm.mockRestore());
+  const tabs = withScreen('/add', Draft).map((tab) =>
+    tab.path === '/up-next' ? { ...tab, Screen: Broken } : tab,
+  );
+  const { screen } = await open('/add', tabs);
+  await screen.getByLabelText('Note').fill('Half a thought');
+  await goTo(screen, 'Up next');
+
+  await screen.getByRole('button', { name: 'Reload the page' }).click();
+
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(reloadPage).not.toHaveBeenCalled();
 });
 
 test('offline, it says so, and that nothing has been loaded yet', async () => {

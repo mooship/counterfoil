@@ -1,13 +1,18 @@
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { todayIn } from '#domain/day.ts';
 import { App } from '../../app.tsx';
 import '../../design/global.css.ts';
+import { reloadPage } from '../../frame/reload.ts';
 import { createAppRouter } from '../../frame/routes.tsx';
 import { createQueryClient } from '../../server/queries.ts';
+import { loadLogSheet } from './load-log-sheet.ts';
+
+vi.mock('./load-log-sheet.ts', { spy: true });
+vi.mock('../../frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 /** The day in the zone the fake instance is set to, worked out as the app is to. */
 const today = () => todayIn(ZONE, new Date());
@@ -455,6 +460,27 @@ test('a title that the library has by name is offered, or added as a different o
 
   await expect.element(dialog).not.toBeInTheDocument();
   expect(sent[1]?.body).toMatchObject({ name: 'Tide Table', isDifferent: true });
+});
+
+test('the question on closing stands clear of what was found', async () => {
+  await page.viewport(430, 700);
+  serve({
+    entries: Array.from({ length: 12 }, (_, place) => entry(place + 1, `Lamp ${place + 1}`)),
+  });
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  await userEvent.keyboard('Lamp');
+  await expect.element(dialog.getByRole('button', { name: /^Lamp/ }).first()).toBeInTheDocument();
+
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const question = dialog.getByText('Close without saving what you typed?');
+  await expect.element(question).toBeVisible();
+  const found = dialog.getByRole('textbox', { name: 'Title' }).element().closest('form')
+    ?.firstElementChild as Element;
+  const { top } = question.element().getBoundingClientRect();
+  expect(found.scrollHeight).toBeGreaterThan(found.clientHeight);
+  expect(found.getBoundingClientRect().bottom).toBeLessThanOrEqual(top);
 });
 
 test('closing with something typed asks once, in the sheet, and Back does the same', async () => {
@@ -1258,6 +1284,25 @@ test('a discard that cannot reach the server says that a viewing may have been l
   await expect.element(screen.getByText(MAYBE)).toBeVisible();
 });
 
+test('Back from an untouched form after a lost answer says that it may have been logged', async () => {
+  await phone();
+  serve({
+    entries: [lamp()],
+    write: () => {
+      throw new TypeError('offline');
+    },
+  });
+  const { screen, history } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: 'Log a viewing' }).click();
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog.getByRole('alert')).not.toHaveTextContent('');
+
+  history.back();
+
+  await expect.element(screen.getByText(MAYBE)).toBeVisible();
+});
+
 test('a day picked over one that has since been forgotten elsewhere is kept', async () => {
   await phone();
   const series = bay();
@@ -1311,4 +1356,39 @@ test('that it is a different one is not said of the next title', async () => {
 
   await expect.element(dialog).not.toBeInTheDocument();
   expect(sent[2]?.body).toEqual({ kind: 'film', name: 'Salt' });
+});
+
+test('a form that fails to load a second time is got by reloading', async () => {
+  await phone();
+  serve({ entries: [bay()] });
+  vi.mocked(loadLogSheet).mockRejectedValue(new TypeError('Failed to fetch'));
+  onTestFinished(() => {
+    vi.mocked(loadLogSheet).mockRestore();
+  });
+  const { screen } = await open(`/titles/${id(2)}`);
+  await screen.getByRole('button', { name: /Edit the viewing/ }).click();
+
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await screen.getByRole('button', { name: 'Reload the page' }).click();
+
+  expect(reloadPage).toHaveBeenCalledOnce();
+});
+
+test('the ring of a field is not cut off by what scrolls', async () => {
+  serve();
+  await open();
+  // The title, which has the focus as the form opens.
+  await expect.poll(() => document.activeElement?.tagName).toBe('INPUT');
+  const field = document.activeElement as HTMLElement;
+  let scrolled = field.parentElement as HTMLElement;
+  while (getComputedStyle(scrolled).overflowY !== 'auto') {
+    scrolled = scrolled.parentElement as HTMLElement;
+  }
+
+  const look = getComputedStyle(field);
+  const reach = Number.parseFloat(look.outlineWidth) + Number.parseFloat(look.outlineOffset);
+  const [inner, outer] = [field, scrolled].map((each) => each.getBoundingClientRect());
+  expect(Number(inner?.left) - Number(outer?.left)).toBeGreaterThanOrEqual(reach);
+  expect(Number(outer?.right) - Number(inner?.right)).toBeGreaterThanOrEqual(reach);
+  expect(Number(inner?.top) - Number(outer?.top)).toBeGreaterThanOrEqual(reach);
 });
