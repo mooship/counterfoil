@@ -513,6 +513,127 @@ describe.each(implementations)('%s', (_name, create) => {
       });
     });
 
+    describe('of a series with no viewing of a numbered season', () => {
+      const change = (day: string, before: Stub | null, after: Stub | null) => ({
+        ...make.change('stub', before, after),
+        createdAt: at(day),
+      });
+      const write = (each: ReturnType<typeof change>, ...undoes: string[]) =>
+        saveAll(storage.library, [{ changes: [each], ...(undoes.length > 0 && { undoes }) }]);
+
+      /** A series put on a stub on a day, with a season for each premiere, numbered from 1. */
+      async function record(day: string, values: Partial<Stub>, ...premieres: string[]) {
+        const title = make.title({
+          kind: 'series',
+          name: 'Harbour Clocks',
+          externalIds: [{ provider, externalId: '7' }],
+        });
+        // Made and edited at other times than the one that counts.
+        const stub = make.stub(title, { createdAt: at('2020-01-01'), ...values });
+        const first = change(day, null, stub);
+        await saveAll(storage.library, [{ changes: [make.change('title', null, title), first] }]);
+        const own = premieres.map((premieredOn, place) => season(place + 1, { premieredOn }));
+        await refresh('2026-01-02', answer(title, ...own));
+        return { title, stub, first };
+      }
+      const numbers = async (includeDropped = false) =>
+        (await listNew(includeDropped)).map(([, number]) => number);
+
+      test.each(['watched', 'watching', 'paused'] as const)(
+        'are those that come after the day it was recorded as %s, and none that was out',
+        async (status) => {
+          const { title } = await record(
+            '2025-03-01',
+            { status, rating: 8 },
+            ...['2024-01-01', '2025-02-28', '2025-03-01', '2025-03-02', '2026-09-01'],
+          );
+
+          expect(await numbers()).toEqual([5, 4]);
+          const found = await storage.seasons.findSeasons(title.id, today);
+          expect(found.map(({ isNew }) => isNew)).toEqual([false, false, false, true, true]);
+        },
+      );
+
+      test.each(['want', 'dropped'] as const)('are none if it is %s', async (status) => {
+        const { title } = await record('2025-03-01', { status }, '2024-01-01', '2026-09-01');
+
+        expect(await numbers(true)).toEqual([]);
+        const found = await storage.seasons.findSeasons(title.id, today);
+        expect(found.some(({ isNew }) => isNew)).toBe(false);
+      });
+
+      test('count from the day it left the watchlist, and an edited review moves nothing', async () => {
+        const { stub } = await record(
+          '2024-03-01',
+          { status: 'want' },
+          ...['2024-06-01', '2025-06-01', '2025-10-01'],
+        );
+        const { after: seen } = make.edit(stub, { status: 'watched', rating: 7 });
+        await write(change('2025-03-01', stub, seen));
+        expect(await numbers()).toEqual([3, 2]);
+
+        const { after: edited } = make.edit(seen, { reaction: 'Better the second time' });
+        await write(change('2025-12-01', seen, edited));
+        const { after: paused } = make.edit(edited, { status: 'paused' });
+        await write(change('2025-12-02', edited, paused));
+        expect(await numbers()).toEqual([3, 2]);
+      });
+
+      test('do not count from a change of status that was undone', async () => {
+        const { stub } = await record('2024-03-01', { status: 'want' }, '2025-06-01', '2025-10-01');
+        const { after: seen } = make.edit(stub, { status: 'watched' });
+        const mistake = change('2025-03-01', stub, seen);
+        await write(mistake);
+        expect(await numbers()).toEqual([2, 1]);
+
+        const { after: back } = make.edit(seen, { status: 'want' });
+        await write(change('2025-03-02', seen, back), mistake.id);
+        expect(await numbers()).toEqual([]);
+
+        const { after: again } = make.edit(back, { status: 'watched' });
+        await write(change('2025-08-01', back, again));
+        expect(await numbers()).toEqual([2]);
+      });
+
+      test('follow the viewings from the first one of a numbered season on', async () => {
+        const { stub } = await record(
+          '2024-03-01',
+          { status: 'watched' },
+          ...['2024-01-01', '2024-06-01', '2025-10-01'],
+        );
+        const first = make.edit(stub, {});
+        const unnumbered = make.viewing(stub, '2025-12-01');
+        await saveAll(storage.library, [
+          { changes: [first.change, make.change('viewing', null, unnumbered)] },
+        ]);
+        // It does not say which season it was, so it changes nothing.
+        expect(await numbers()).toEqual([3, 2]);
+
+        const second = make.viewing(stub, '2025-01-01', { seasonNumber: 2 });
+        await saveAll(storage.library, [
+          { changes: [make.edit(first.after, {}).change, make.change('viewing', null, second)] },
+        ]);
+        expect(await numbers()).toEqual([3]);
+      });
+
+      test('are none if only a special was watched', async () => {
+        const { stub } = await record('2024-03-01', { status: 'watching' }, '2025-10-01');
+        const special = make.viewing(stub, '2025-01-01', { seasonNumber: 0 });
+        await saveAll(storage.library, [
+          { changes: [make.edit(stub, {}).change, make.change('viewing', null, special)] },
+        ]);
+
+        expect(await numbers()).toEqual([]);
+      });
+
+      test('are never specials', async () => {
+        const { title } = await record('2024-03-01', { status: 'watched' }, '2025-10-01');
+        await refresh('2026-01-03', answer(title, season(0, { premieredOn: '2025-12-25' })));
+
+        expect(await numbers()).toEqual([1]);
+      });
+    });
+
     test('are only of series that were watched, and of dropped ones if asked', async () => {
       const viewings: [string, object][] = [['2025-06-01', {}]];
       const watched = await addSeries('1', { viewings });

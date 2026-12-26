@@ -11,6 +11,7 @@ import {
   type UnaskedSeries,
 } from '#application/ports/seasons.ts';
 import { aYearBefore, seasonSchema } from '#domain/season.ts';
+import { SEEN_STATUSES } from '#domain/status.ts';
 import { stubColourSchema } from '#domain/stub-colour.ts';
 import { titleSchema } from '#domain/title.ts';
 import { titleColumns } from './columns.ts';
@@ -36,22 +37,47 @@ const newFrom = sql`coalesce(seasons.premiered_on,
   case when seasons.created_at > season_refreshes.created_at
     then ${dayOf(sql`seasons.created_at`)} end)`;
 
+const isSeen = (status: SQL) => sql`${status} in ${SEEN_STATUSES}`;
+
+/**
+ * The day a stub was first recorded as seen. The changes of one stub are read by an index, in
+ * the order they were made, and only up to the one that is looked for.
+ */
+const recordedAsSeen = sql`(
+  select ${dayOf(sql`changes.created_at`)} from changes
+  where changes.entity_id = stubs.id and changes.entity = 'stub' and changes.undone_at is null
+    and ${isSeen(sql`changes.after ->> 'status'`)}
+  order by changes.id limit 1
+)`;
+
 /**
  * The one rule of which seasons are new to the owner, for each series that `viewings`
  * and `series` leave in. Each series is looked at once for its highest season and the
  * first day of that. SQLite takes `first_day` from the row that has the greatest season
  * number, as it documents.
+ *
+ * A series that was seen, but with no viewing that says of which season, counts from the day
+ * that was recorded, with 0 as its highest season.
  */
-const newSeasons = (today: string, viewings: SQL, series: SQL) => sql`
-  select seasons.id as season_id, ${newFrom} as new_from
-  from (
+const newSeasons = (today: string, only: (stubId: SQL) => SQL, series: SQL) => sql`
+  with by_viewing as materialized (
     select stub_id, max(season_number) as highest, first_day
     from (
       select stub_id, season_number, min(${newAfter(today)}) as first_day
-      from viewings where season_number > 0 and ${viewings}
+      from viewings where season_number is not null and ${only(sql`stub_id`)}
       group by stub_id, season_number
     )
     group by stub_id
+  )
+  select seasons.id as season_id, ${newFrom} as new_from
+  from (
+    select stub_id, highest, first_day from by_viewing where highest > 0
+    union all
+    select stubs.id, 0, ${recordedAsSeen}
+    from stubs
+    cross join season_refreshes on season_refreshes.title_id = stubs.title_id
+    where ${isSeen(sql`stubs.status`)} and ${only(sql`stubs.id`)}
+      and stubs.id not in (select stub_id from by_viewing)
   ) as watched
   cross join stubs on stubs.id = watched.stub_id
   cross join season_refreshes on season_refreshes.title_id = stubs.title_id
@@ -200,7 +226,7 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
       const listed = sql`${includeDropped ? sql`true` : sql`stubs.status <> 'dropped'`}
         ${after ? sql`and (new_from, seasons.id) < (${after.sortedBy}, ${after.id})` : sql``}`;
       const newest = sql`(
-        ${newSeasons(today, sql`true`, listed)}
+        ${newSeasons(today, () => sql`true`, listed)}
         order by new_from desc, seasons.id desc limit ${size + 1}
       ) as newest`;
       const rows = await db
@@ -240,7 +266,8 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
     },
 
     async findSeasons(titleId, today) {
-      const own = sql`stub_id in (select id from stubs where title_id = ${titleId})`;
+      const own = (stubId: SQL) =>
+        sql`${stubId} in (select id from stubs where title_id = ${titleId})`;
       const rows = await db.all<{ isNew: number } & Record<string, unknown>>(sql`
         select number, name, episode_count as episodeCount, premiered_on as premieredOn,
           id in (select season_id from (${newSeasons(today, own, sql`true`)})) as isNew

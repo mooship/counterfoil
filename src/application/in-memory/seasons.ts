@@ -1,5 +1,7 @@
 import { recordIdOf } from '#domain/change.ts';
 import { aYearBefore } from '#domain/season.ts';
+import { SEEN_STATUSES, type Status } from '#domain/status.ts';
+import type { Stub } from '#domain/stub.ts';
 import { externalIdKey } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { Jobs } from '../ports/jobs.ts';
@@ -63,21 +65,48 @@ function merged(
   };
 }
 
+const isSeen = (status: Status | undefined) => SEEN_STATUSES.some((seen) => seen === status);
+
+/** The day a stub was first recorded as seen, by a change that was not undone. */
+function recordedAsSeen(state: InMemoryState, stub: Stub): string | null {
+  const [first] = state.changes
+    .filter(
+      (change) =>
+        change.entity === 'stub' &&
+        change.undoneAt === null &&
+        change.after?.id === stub.id &&
+        isSeen(change.after.status),
+    )
+    .sort(byId);
+  return first ? dayOf(first.createdAt) : null;
+}
+
+/** The highest season watched, or 0 if none is known, and the day after which more are new. */
+function lastSeen(state: InMemoryState, { stub, viewings }: LibraryEntry, today: string) {
+  const numbers = viewings.flatMap(({ seasonNumber }) => seasonNumber ?? []);
+  if (numbers.length === 0) {
+    const day = stub && isSeen(stub.status) ? recordedAsSeen(state, stub) : null;
+    return day === null ? null : { highest: 0, day };
+  }
+  const highest = Math.max(...numbers);
+  const [day] = viewings
+    .filter(({ seasonNumber }) => seasonNumber === highest)
+    .map((viewing) => newAfter(viewing, today))
+    .sort();
+  return highest === 0 || day === undefined ? null : { highest, day };
+}
+
 /** The seasons of a series that are new to the owner, each with the day it counts from. */
-function newSeasonsOf(state: InMemoryState, { title, viewings }: LibraryEntry, today: string) {
+function newSeasonsOf(state: InMemoryState, entry: LibraryEntry, today: string) {
+  const { title } = entry;
   const known = state.seasons.get(title.id);
-  const highest = Math.max(0, ...viewings.map(({ seasonNumber }) => seasonNumber ?? 0));
-  if (!known || highest === 0) return [];
+  const seen = lastSeen(state, entry, today);
+  if (!known || !seen) return [];
   if (!title.externalIds.some((id) => externalIdKey(id) === externalIdKey(known.link))) return [];
-  const firstDay =
-    viewings
-      .filter(({ seasonNumber }) => seasonNumber === highest)
-      .map((viewing) => newAfter(viewing, today))
-      .sort()[0] ?? '';
   return known.seasons.flatMap(({ id, createdAt, ...season }) => {
     const announced = createdAt > known.createdAt ? dayOf(createdAt) : null;
     const newFrom = season.premieredOn ?? announced;
-    return newFrom === null || newFrom <= firstDay || season.number <= highest
+    return newFrom === null || newFrom <= seen.day || season.number <= seen.highest
       ? []
       : [{ id, newFrom, season }];
   });
