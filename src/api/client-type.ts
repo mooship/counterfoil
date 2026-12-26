@@ -1,4 +1,6 @@
+import type { JSONParsed } from 'hono/utils/types';
 import type { errorMessages } from '#application/error.ts';
+import type { ImportSummary as Summary } from '#application/import/check-import.ts';
 import type { ownerRoutes } from './auth/owner-routes.ts';
 import type { connectedAppRoutes } from './connect/app-routes.ts';
 import type { importRoutes } from './import/routes.ts';
@@ -23,3 +25,6 @@ export type ApiError = {
   code: Exclude<keyof typeof errorMessages, 'not_all_saved'>;
   message: string;
 };
+
+/** What a checked file holds, as it arrives. */
+export type ImportSummary = JSONParsed<Summary>;

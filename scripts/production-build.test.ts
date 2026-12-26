@@ -760,15 +760,22 @@ describe('in a browser', () => {
     expect(await viewings.count()).toBe(2);
   }, 30_000);
 
-  test('the owner takes a copy of the library away, after a passkey check for each file', async () => {
-    const exportServer = await serve(worker, vars);
-    onTestFinished(() => exportServer.close());
-    const { page, addresses, problems } = await openPage(browser, exportServer, vars.PUBLIC_ORIGIN);
+  /** An instance with nothing in it yet but the owner, who is signed in. */
+  async function openAsOwner(server: BuiltServer) {
+    const opened = await openPage(browser, server, vars.PUBLIC_ORIGIN);
+    const { page } = opened;
     await addVirtualAuthenticator(page);
     await fillInSetup(page, 'Test phone');
     await page.getByRole('link', { name: 'Go to sign in' }).click();
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.getByRole('link', { name: 'Settings' }).waitFor();
+    return opened;
+  }
+
+  test('the owner takes a copy of the library away, and puts it into another instance', async () => {
+    const exportServer = await serve(worker, vars);
+    onTestFinished(() => exportServer.close());
+    const { page, addresses, problems } = await openAsOwner(exportServer);
     const database = await exportServer.database();
     const { add, log } = createUseCases({
       ...createD1Storage(database),
@@ -817,7 +824,28 @@ describe('in a browser', () => {
       .poll(() => JSON.stringify(exportServer.getLogs()))
       .toMatch(/"?\/api\/export\/part/);
     expect(JSON.stringify(exportServer.getLogs())).not.toMatch(/Invented|counterfoil-/);
-  }, 30_000);
+
+    const importServer = await serve(worker, vars);
+    onTestFinished(() => importServer.close());
+    const other = await openAsOwner(importServer);
+    await other.page.goto(`${vars.PUBLIC_ORIGIN}/settings/import`);
+    const choosing = other.page.waitForEvent('filechooser');
+    await other.page.getByRole('button', { name: 'Choose file' }).click();
+    const file = { name: library.name, mimeType: 'application/json' };
+    await (await choosing).setFiles({ ...file, buffer: Buffer.from(library.text) });
+    await other.page.getByRole('button', { name: 'Import library' }).click();
+    await other.page.getByRole('link', { name: 'See your stubs' }).click();
+    await other.page.getByRole('link', { name }).waitFor();
+
+    const again = await importServer.database();
+    const kept = 'SELECT id, stub_id, reaction, watched_on, created_at FROM viewings ORDER BY id';
+    expect((await again.prepare(kept).all()).results).toEqual(
+      (await database.prepare(kept).all()).results,
+    );
+    expect(other.addresses.join()).not.toMatch(/Invented/);
+    expect(other.problems.filter((problem) => !problem.includes('401'))).toEqual([]);
+    expect(JSON.stringify(importServer.getLogs())).not.toMatch(/Invented|counterfoil-/);
+  }, 60_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
   test.for(['/setup/', '/SETUP', '/Setup'])('%s is not the setup page', async (path) => {

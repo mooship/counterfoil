@@ -12,10 +12,7 @@ import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Waiting } from '../../states/states.tsx';
 import * as styles from './settings.css.ts';
-import { nameToday, zoneHere, zonesWith } from './time-zones.ts';
-
-/** As a person would write it. The names themselves are the same in every language. */
-const spoken = (zone: string) => zone.replaceAll('_', ' ');
+import { nameToday, spoken, zoneHere, zonesWith } from './time-zones.ts';
 
 /** What is under the heading of the section, apart from the rest of the page, which works without it. */
 export function TimeZone({ onReplaced }: { onReplaced: () => void }) {
