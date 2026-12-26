@@ -34,6 +34,8 @@ const implementations: [string, () => Promise<Storage>][] = [
 ];
 
 const provider = 'tvmaze';
+/** Where the owner is. */
+const today = '2026-01-20';
 const at = (day: string) => new Date(`${day}T09:00:00Z`);
 
 const season = (number: number, values: Partial<Season> = {}): Season => ({
@@ -107,11 +109,10 @@ describe.each(implementations)('%s', (_name, create) => {
     seasons,
   });
 
-  const listNew = async (includeDropped = false) =>
-    (await storage.seasons.listNew({ includeDropped }, { limit: 100 })).items.map((item) => [
-      item.title.name,
-      item.season.number,
-    ]);
+  const listNew = async (includeDropped = false, now = today) =>
+    (await storage.seasons.listNew({ includeDropped, today: now }, { limit: 100 })).items.map(
+      (item) => [item.title.name, item.season.number],
+    );
 
   describe('the state of a job', () => {
     test('is replaced only by whoever has seen the latest', async () => {
@@ -244,7 +245,7 @@ describe.each(implementations)('%s', (_name, create) => {
         answer(other, season(4, { premieredOn: '2025-07-01' })),
       );
 
-      expect(await storage.seasons.findSeasons(title.id)).toEqual([
+      expect(await storage.seasons.findSeasons(title.id, today)).toEqual([
         { ...season(1), isNew: false },
         { ...season(2, { premieredOn: '2025-05-21' }), isNew: false },
         { ...later, isNew: true },
@@ -254,14 +255,14 @@ describe.each(implementations)('%s', (_name, create) => {
     test('are none if the catalogue was never asked', async () => {
       const { title } = await addSeries('1');
 
-      expect(await storage.seasons.findSeasons(title.id)).toEqual([]);
+      expect(await storage.seasons.findSeasons(title.id, today)).toEqual([]);
     });
 
     test('are not new where nothing was watched', async () => {
       const { title } = await addSeries('1');
       await refresh('2026-01-02', answer(title, season(1, { premieredOn: '2025-07-01' })));
 
-      expect(await storage.seasons.findSeasons(title.id)).toEqual([
+      expect(await storage.seasons.findSeasons(title.id, today)).toEqual([
         { ...season(1, { premieredOn: '2025-07-01' }), isNew: false },
       ]);
     });
@@ -275,7 +276,10 @@ describe.each(implementations)('%s', (_name, create) => {
       });
       await refresh('2026-01-02', answer(title, season(2, { premieredOn: '2027-02-01' })));
 
-      const { items } = await storage.seasons.listNew({ includeDropped: false }, { limit: 10 });
+      const { items } = await storage.seasons.listNew(
+        { includeDropped: false, today },
+        { limit: 10 },
+      );
       expect(items).toMatchObject([{ colour: 4 }]);
     });
 
@@ -299,7 +303,10 @@ describe.each(implementations)('%s', (_name, create) => {
         ),
       );
 
-      const { items } = await storage.seasons.listNew({ includeDropped: false }, { limit: 10 });
+      const { items } = await storage.seasons.listNew(
+        { includeDropped: false, today },
+        { limit: 10 },
+      );
       expect(items).toEqual([
         { title, colour: null, season: season(5, { premieredOn: '2027-02-01' }) },
         {
@@ -377,7 +384,6 @@ describe.each(implementations)('%s', (_name, create) => {
       ['month', '2025-06-01', '2025-06-09', '2025-06-09'],
       ['year', '2024-01-01', '2025-06-01', '2024-12-31'],
       ['year', '2025-01-01', '2025-06-01', '2025-06-01'],
-      ['unknown', null, '2025-06-01', '2025-06-01'],
     ])(
       'after a %s of %s logged on %s start after %s',
       async (datePrecision, watchedOn, logged, last) => {
@@ -393,6 +399,56 @@ describe.each(implementations)('%s', (_name, create) => {
         expect(await listNew()).toEqual([['Series 1', 3]]);
       },
     );
+
+    describe('after a viewing with no date', () => {
+      const undated = (logged: string, more: object = {}): [string, object] => [logged, more];
+      const around = [
+        season(2, { premieredOn: '2025-01-20' }),
+        season(3, { premieredOn: '2025-01-21' }),
+        season(4, { premieredOn: '2027-02-01' }),
+      ];
+
+      test('are those of the last twelve months and those still to come', async () => {
+        // Logged after season 3 came, which says nothing of when it was watched.
+        const { title } = await addSeries('1', { viewings: [undated('2026-01-02')] });
+        await refresh('2026-01-02', answer(title, ...around));
+
+        expect(await listNew()).toEqual([
+          ['Series 1', 4],
+          ['Series 1', 3],
+        ]);
+        const found = await storage.seasons.findSeasons(title.id, today);
+        expect(found.map(({ isNew }) => isNew)).toEqual([false, true, true]);
+        expect(await listNew(false, '2026-01-21')).toEqual([['Series 1', 4]]);
+      });
+
+      test('stay new if they came after it was logged, however long ago that is', async () => {
+        const { title } = await addSeries('1', { viewings: [undated('2025-01-19')] });
+        await refresh('2026-01-02', answer(title, ...around));
+
+        expect(await listNew(false, '2030-01-01')).toHaveLength(3);
+      });
+
+      test('are not hidden by a dated viewing of the same season', async () => {
+        const again = { watchedOn: '2026-01-10', datePrecision: 'day' };
+        const { title } = await addSeries('1', {
+          viewings: [undated('2026-01-02'), ['2026-01-10', again]],
+        });
+        await refresh('2026-01-02', answer(title, ...around));
+
+        expect(await listNew()).toHaveLength(2);
+      });
+
+      test('keep to the date of the highest season if only a lower one has none', async () => {
+        const second = { seasonNumber: 2, watchedOn: '2026-01-10', datePrecision: 'day' };
+        const { title } = await addSeries('1', {
+          viewings: [undated('2026-01-02'), ['2026-01-10', second]],
+        });
+        await refresh('2026-01-02', answer(title, ...around));
+
+        expect(await listNew()).toEqual([['Series 1', 4]]);
+      });
+    });
 
     test('are only of series that were watched, and of dropped ones if asked', async () => {
       const viewings: [string, object][] = [['2025-06-01', {}]];
@@ -421,7 +477,10 @@ describe.each(implementations)('%s', (_name, create) => {
       const found: string[] = [];
       let after: Parameters<Storage['seasons']['listNew']>[1]['after'];
       do {
-        const page = await storage.seasons.listNew({ includeDropped: false }, { limit: 2, after });
+        const page = await storage.seasons.listNew(
+          { includeDropped: false, today },
+          { limit: 2, after },
+        );
         found.push(...page.items.map(({ title }) => title.name));
         after = page.next ?? undefined;
       } while (after);
@@ -434,7 +493,7 @@ describe.each(implementations)('%s', (_name, create) => {
     const viewings: [string, object][] = [['2025-06-01', {}]];
     const known = season(2, { name: 'Winter', episodeCount: 6, premieredOn: '2026-02-01' });
     const seasonsOf = async () =>
-      (await storage.seasons.listNew({ includeDropped: true }, { limit: 100 })).items.map(
+      (await storage.seasons.listNew({ includeDropped: true, today }, { limit: 100 })).items.map(
         (item) => item.season,
       );
 

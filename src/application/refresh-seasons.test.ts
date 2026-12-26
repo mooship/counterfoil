@@ -110,7 +110,9 @@ async function addSeries(count: number): Promise<string[]> {
 }
 
 const newSeasons = async () =>
-  (await library.seasons.listNew({ includeDropped: false }, { limit: 100 })).items
+  (
+    await library.seasons.listNew({ includeDropped: false, today: '2026-12-28' }, { limit: 100 })
+  ).items
     .map(({ title, season: { number } }) => `${title.name}: ${number}`)
     .sort();
 

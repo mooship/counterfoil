@@ -54,7 +54,10 @@ test('the trigger refreshes the seasons in the database, from TVmaze and not fro
 
   expect(log.mock.calls).toEqual([[expect.objectContaining({ route: 'scheduled', status: 200 })]]);
   expect(await jobs.listRuns()).toMatchObject([{ name: 'season_refresh', done: 1, failed: 0 }]);
-  const { items } = await seasons.listNew({ includeDropped: false }, { limit: 10 });
+  const { items } = await seasons.listNew(
+    { includeDropped: false, today: '2026-12-28' },
+    { limit: 10 },
+  );
   expect(items.map(({ season }) => season.number)).toEqual([2]);
   expect(fake.requests).toHaveLength(1);
   expect(openCache).not.toHaveBeenCalled();

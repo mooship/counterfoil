@@ -32,7 +32,7 @@ export const listNewSeasonsTool = defineTool({
   name: 'list_new_seasons',
   title: 'List new seasons',
   description: [
-    'Lists seasons that premiered, or were announced, after the owner last watched the series, newest first. Use it when the owner asks what is new in what they follow.',
+    'Lists seasons that premiered, or were announced, after the owner last watched the series, newest first. If no date is known for that, it lists what premiered in the last 12 months or is still to come. Use it when the owner asks what is new in what they follow.',
     'It covers only series in the library, as their seasons were when last asked for. It does not search for new series.',
     'Series that may still get seasons are asked about weekly, or near it. Dropped series are not asked about again, so includeDropped shows only what was known of them before.',
   ].join('\n'),

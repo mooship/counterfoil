@@ -258,7 +258,10 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
 
   // The list has to look at every series that was watched, but at each table only once.
   watched.ran.length = 0;
-  const page = await worker.seasons.listNew({ includeDropped: false }, { limit: 50 });
+  const page = await worker.seasons.listNew(
+    { includeDropped: false, today: '2026-12-28' },
+    { limit: 50 },
+  );
   expect(page.items).toHaveLength(50);
   expect(watched.ran).toHaveLength(1);
   const rows = await rowsRead();

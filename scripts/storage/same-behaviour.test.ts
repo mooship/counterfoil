@@ -343,8 +343,8 @@ async function everythingIn(
       await taste.listTasteRules({ active: false }, page),
     ],
     newSeasons: [
-      await seasons.listNew({ includeDropped: false }, page),
-      await seasons.listNew({ includeDropped: true }, { limit: 1 }),
+      await seasons.listNew({ includeDropped: false, today: '2026-12-28' }, page),
+      await seasons.listNew({ includeDropped: true, today: '2026-12-28' }, { limit: 1 }),
     ].map(({ items, next }) => ({ items, end: next?.sortedBy })),
     ongoing: await seasons.listOngoing({
       provider: 'tvmaze',
@@ -600,8 +600,14 @@ test('both versions know the same seasons after any run of refreshes, viewings a
         }
         const lists = [];
         for (const { seasons } of versions) {
-          const whole = await seasons.listNew({ includeDropped: true }, { limit: 100 });
-          const page = await seasons.listNew({ includeDropped: false }, { limit: 1 });
+          const whole = await seasons.listNew(
+            { includeDropped: true, today: '2026-12-28' },
+            { limit: 100 },
+          );
+          const page = await seasons.listNew(
+            { includeDropped: false, today: '2026-12-28' },
+            { limit: 1 },
+          );
           lists.push({ whole: whole.items, page: page.items, end: page.next?.sortedBy });
         }
         expect(lists[1]).toEqual(lists[0]);

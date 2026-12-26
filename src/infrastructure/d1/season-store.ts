@@ -4,7 +4,7 @@ import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 import type { NewId } from '#application/ports/new-id.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import type { LinkedSeries, RefreshStep, Seasons } from '#application/ports/seasons.ts';
-import { seasonSchema } from '#domain/season.ts';
+import { aYearBefore, seasonSchema } from '#domain/season.ts';
 import { stubColourSchema } from '#domain/stub-colour.ts';
 import { titleSchema } from '#domain/title.ts';
 import { titleColumns } from './columns.ts';
@@ -14,12 +14,15 @@ import { seasons, stubs, titles } from './schema.ts';
 
 const dayOf = (milliseconds: SQL) => sql`date(${milliseconds} / 1000, 'unixepoch')`;
 
-/** The last day that the owner can have watched, for a viewing whose date is not exact. */
-const latestDay = sql`case date_precision
+/**
+ * The day after which a season is new, for one viewing of the season before: the last day that
+ * it can have been. Without any date it says nothing, and what came lately counts too.
+ */
+const newAfter = (today: string) => sql`case date_precision
   when 'day' then watched_on
   when 'month' then min(date(watched_on, 'start of month', '+1 month', '-1 day'), ${dayOf(sql`viewings.created_at`)})
   when 'year' then min(substr(watched_on, 1, 4) || '-12-31', ${dayOf(sql`viewings.created_at`)})
-  else ${dayOf(sql`viewings.created_at`)}
+  else min(${aYearBefore(today)}, ${dayOf(sql`viewings.created_at`)})
 end`;
 
 /** The day a season counts from, and null if it is not known to be newer than the series. */
@@ -33,12 +36,12 @@ const newFrom = sql`coalesce(seasons.premiered_on,
  * first day of that. SQLite takes `first_day` from the row that has the greatest season
  * number, as it documents.
  */
-const newSeasons = (viewings: SQL, series: SQL) => sql`
+const newSeasons = (today: string, viewings: SQL, series: SQL) => sql`
   select seasons.id as season_id, ${newFrom} as new_from
   from (
     select stub_id, max(season_number) as highest, first_day
     from (
-      select stub_id, season_number, min(${latestDay}) as first_day
+      select stub_id, season_number, min(${newAfter(today)}) as first_day
       from viewings where season_number > 0 and ${viewings}
       group by stub_id, season_number
     )
@@ -144,13 +147,13 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
       return saved?.results.length === 1;
     },
 
-    async listNew({ includeDropped }, page) {
+    async listNew({ includeDropped, today }, page) {
       const { after } = page;
       const size = pageSize(page);
       const listed = sql`${includeDropped ? sql`true` : sql`stubs.status <> 'dropped'`}
         ${after ? sql`and (new_from, seasons.id) < (${after.sortedBy}, ${after.id})` : sql``}`;
       const newest = sql`(
-        ${newSeasons(sql`true`, listed)}
+        ${newSeasons(today, sql`true`, listed)}
         order by new_from desc, seasons.id desc limit ${size + 1}
       ) as newest`;
       const rows = await db
@@ -189,11 +192,11 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
       };
     },
 
-    async findSeasons(titleId) {
+    async findSeasons(titleId, today) {
       const own = sql`stub_id in (select id from stubs where title_id = ${titleId})`;
       const rows = await db.all<{ isNew: number } & Record<string, unknown>>(sql`
         select number, name, episode_count as episodeCount, premiered_on as premieredOn,
-          id in (select season_id from (${newSeasons(own, sql`true`)})) as isNew
+          id in (select season_id from (${newSeasons(today, own, sql`true`)})) as isNew
         from seasons where title_id = ${titleId}
         order by number`);
       return rows.map((row) => ({ ...seasonSchema.parse(row), isNew: row.isNew === 1 }));

@@ -60,13 +60,19 @@ export type Seasons = {
    * season counts if its number is higher and it premiered, or will, after the day that the
    * owner first watched the latest one, so that watching an old one again hides nothing.
    * One with no date counts from the day it was announced, if it was not there when the
-   * seasons were first asked for. A viewing with an inexact date is taken to be as late as
-   * it can have been, which is never after the day it was logged.
+   * seasons were first asked for. A viewing of some month or year is taken to be as late as
+   * it can have been, which is never after the day it was logged. One with no date at all may
+   * have been long before it was logged, so for that a season counts if it came within the
+   * twelve months before `today`, or after the day it was logged if that was earlier still.
+   * `today` is the day where the owner is.
    */
-  listNew(filter: { includeDropped: boolean }, page: PageRequest): Promise<Page<NewSeason>>;
+  listNew(
+    filter: { includeDropped: boolean; today: string },
+    page: PageRequest,
+  ): Promise<Page<NewSeason>>;
   /**
    * Every season of one series, by number. New is as `listNew` has it, and is said of a
    * dropped series too, which that list leaves out unless asked.
    */
-  findSeasons(titleId: string): Promise<TitleSeason[]>;
+  findSeasons(titleId: string, today: string): Promise<TitleSeason[]>;
 };

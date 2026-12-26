@@ -1,3 +1,4 @@
+import { aYearBefore } from '#domain/season.ts';
 import { externalIdKey } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { Jobs } from '../ports/jobs.ts';
@@ -17,10 +18,13 @@ function lastDayOfMonth(day: string): string {
   return dayOf(date);
 }
 
-/** The last day that the owner can have watched. */
-function latestDay({ watchedOn, datePrecision, createdAt }: Viewing): string {
+/** The day after which a season is new, for one viewing of the season before. */
+function newAfter({ watchedOn, datePrecision, createdAt }: Viewing, today: string): string {
   const logged = dayOf(createdAt);
-  if (watchedOn === null) return logged;
+  if (watchedOn === null) {
+    const lately = aYearBefore(today);
+    return logged < lately ? logged : lately;
+  }
   if (datePrecision === 'day') return watchedOn;
   const end =
     datePrecision === 'month' ? lastDayOfMonth(watchedOn) : `${watchedOn.slice(0, 4)}-12-31`;
@@ -59,7 +63,7 @@ function merged(
 }
 
 /** The seasons of a series that are new to the owner, each with the day it counts from. */
-function newSeasonsOf(state: InMemoryState, { title, viewings }: LibraryEntry) {
+function newSeasonsOf(state: InMemoryState, { title, viewings }: LibraryEntry, today: string) {
   const known = state.seasons.get(title.id);
   const highest = Math.max(0, ...viewings.map(({ seasonNumber }) => seasonNumber ?? 0));
   if (!known || highest === 0) return [];
@@ -67,7 +71,7 @@ function newSeasonsOf(state: InMemoryState, { title, viewings }: LibraryEntry) {
   const firstDay =
     viewings
       .filter(({ seasonNumber }) => seasonNumber === highest)
-      .map(latestDay)
+      .map((viewing) => newAfter(viewing, today))
       .sort()[0] ?? '';
   return known.seasons.flatMap(({ id, createdAt, ...season }) => {
     const announced = createdAt > known.createdAt ? dayOf(createdAt) : null;
@@ -138,11 +142,11 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
       return true;
     },
 
-    async listNew({ includeDropped }, page) {
+    async listNew({ includeDropped, today }, page) {
       const state = read();
       const found = entriesIn(state).flatMap((entry) => {
         if (entry.stub?.status === 'dropped' && !includeDropped) return [];
-        return newSeasonsOf(state, entry).map(({ id, newFrom, season }) => ({
+        return newSeasonsOf(state, entry, today).map(({ id, newFrom, season }) => ({
           id,
           newFrom,
           item: { title: entry.title, colour: entry.stub?.colour ?? null, season },
@@ -152,10 +156,10 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
       return { items: items.map(({ item }) => item), next };
     },
 
-    async findSeasons(titleId) {
+    async findSeasons(titleId, today) {
       const state = read();
       const entry = entriesIn(state).find(({ title }) => title.id === titleId);
-      const isNew = new Set(entry && newSeasonsOf(state, entry).map(({ id }) => id));
+      const isNew = new Set(entry && newSeasonsOf(state, entry, today).map(({ id }) => id));
       return [...(state.seasons.get(titleId)?.seasons ?? [])]
         .sort((one, other) => one.number - other.number)
         .map(({ id, createdAt, ...season }) => ({ ...season, isNew: isNew.has(id) }));

@@ -16,10 +16,7 @@ export async function listNewSeasons(
   }: TimeZonePorts & { seasons: Pick<Seasons, 'listNew'>; now: () => Date },
   { includeDropped = false, ...page }: PageRequest & { includeDropped?: boolean },
 ) {
-  const [{ items, next }, timeZone] = await Promise.all([
-    seasons.listNew({ includeDropped }, page),
-    readTimeZone(timeZonePorts),
-  ]);
-  const today = todayIn(timeZone, now());
+  const today = todayIn(await readTimeZone(timeZonePorts), now());
+  const { items, next } = await seasons.listNew({ includeDropped, today }, page);
   return { next, items: items.map((item) => ({ ...item, isDue: isDue(item.season, today) })) };
 }
