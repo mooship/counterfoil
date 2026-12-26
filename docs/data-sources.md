@@ -29,7 +29,9 @@ an undue burden on the service.
 ### User-Agent
 
 Every request must identify the client and give a way to contact whoever runs it, or it may
-be refused. Counterfoil sends `Counterfoil/0.0 (<CONTACT_URL>)`.
+be refused. Counterfoil sends `Counterfoil/0.0 (<CONTACT_URL>)`. On 26 December 2026 the query
+service answered 403 to a contact address at `example.com`, and asked for a real one. So local
+development with the example's `CONTACT_URL` gets nothing from Wikidata.
 
 ### Rate limits
 
@@ -42,10 +44,34 @@ be refused. Counterfoil sends `Counterfoil/0.0 (<CONTACT_URL>)`.
   seconds of processing in each 60 seconds, five queries at once, 30 failed queries a minute,
   and a query stops after 60 seconds. A client that carries on after a 429 may be banned.
 - A 429 or 503 says how long to wait in `Retry-After`, which Counterfoil respects. If the
-  wait would outlast the time allowed for the call, the call fails instead.
+  wait would outlast the time allowed for the call, the call fails instead. Without the header,
+  Wikimedia asks for five seconds or a wait that grows each time, and Counterfoil's grows.
 
 A search makes two requests, one after the other, and a lookup makes one. Workers share
 outbound addresses, so a limit can be reached through no fault of this app.
+
+### What goes wrong
+
+Read on 26 December 2026, in [Rate limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits),
+the User-Agent policy, [Errors and warnings](https://www.mediawiki.org/wiki/API:Errors_and_warnings),
+[Maxlag](https://www.mediawiki.org/wiki/Manual:Maxlag_parameter) and the manual of the query service:
+
+| Answer                                                                  | What it means                                     | What Counterfoil does                                         |
+| ----------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------- |
+| 429                                                                     | Too many requests                                 | Waits as told, up to three attempts                           |
+| 503                                                                     | A service behind is overloaded                    | The same, and for 502 and 504, which the pages do not mention |
+| 403                                                                     | The User-Agent is missing, generic or not liked   | Fails at once                                                 |
+| 200, with `ratelimited` or `maxlag` in the header `MediaWiki-API-Error` | The Action API was asked too much, or lags behind | As for 429                                                    |
+| 200, with a body that is not JSON or has another shape                  | Not described for the query service               | Asks once more, after a second                                |
+| 200, with more than 1 MiB                                               |                                                   | Fails at once, as it would be as large again                  |
+
+One more attempt and no more, because the pages ask not to repeat a query that ran out of time, and
+the query service allows a client 30 failed queries a minute. The time for a whole search or lookup
+stays eight seconds. The same rules hold for TVmaze.
+
+Each answer that could not be used is logged as a line of its own with the catalogue, the status and
+which kind of trouble it was: `limited`, `unavailable`, `timed_out`, `refused`, `too_large`,
+`not_json` or `wrong_shape`. It never holds the words searched for, an ID, the address or the answer.
 
 ### Endpoints
 

@@ -51,7 +51,7 @@ const newId = createUuidV7({
 });
 
 function createLibraryPorts({ publicOrigin, contactUrl, timeZone }: Configuration) {
-  const catalogue = { fetch, clock: systemClock, contactUrl };
+  const catalogue = { fetch, clock: systemClock, contactUrl, log: writeLog };
   const cache = createEdgeCache(() => caches.open('catalogue'), publicOrigin);
   return {
     library: createD1Library(env.DB, newId),
@@ -129,7 +129,7 @@ function createSchedule({ contactUrl }: Configuration) {
     jobs,
     seasons: createD1SeasonStore(env.DB, newId),
     // TVmaze itself, because its answers are kept for 30 days in the cache.
-    catalogue: createTvmazeCatalogue({ fetch, clock: systemClock, contactUrl }),
+    catalogue: createTvmazeCatalogue({ fetch, clock: systemClock, contactUrl, log: writeLog }),
     newId,
     now: () => new Date(),
   };

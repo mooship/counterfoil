@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import { createFakeClock } from './fake-clock.ts';
-import { createJsonFetcher } from './fetch-json.ts';
+import { type CatalogueTrouble, createJsonFetcher } from './fetch-json.ts';
 
 const schema = z.object({ answer: z.number() });
 const url = new URL('https://catalogue.example/api?q=1');
@@ -14,7 +14,9 @@ type Answer = Response | ((signal: AbortSignal) => Promise<Response>);
 function setUp(...answers: Answer[]) {
   const fake = createFakeClock(Date.parse('2030-01-01T00:00:00Z'));
   const requests: { url: string; init: RequestInit }[] = [];
+  const logged: CatalogueTrouble[] = [];
   const fetcher = createJsonFetcher({
+    log: (trouble) => logged.push(trouble),
     provider: 'wikidata',
     hosts: ['catalogue.example'],
     userAgent: 'Invented/1.0',
@@ -29,7 +31,7 @@ function setUp(...answers: Answer[]) {
   const controller = new AbortController();
   const ask = (budget = 8000, target = url) =>
     fetcher(target, schema, { signal: controller.signal, deadline: fake.clock.now() + budget });
-  return { ...fake, requests, ask, controller };
+  return { ...fake, requests, logged, ask, controller };
 }
 
 const failure = (reason: string) => ({ provider: 'wikidata', reason });
@@ -82,7 +84,7 @@ describe('a request', () => {
     ['is too large', new Response(`{"answer":4,"more":"${'x'.repeat(100)}"}`)],
     ['is a client error', status(404)],
   ])('fails if the answer %s', async (_case, response) => {
-    const { ask } = setUp(response);
+    const { ask } = setUp(response, response.clone());
 
     await expect(ask()).rejects.toMatchObject(failure('bad_response'));
   });
@@ -190,5 +192,78 @@ describe('backoff', () => {
 
     await expect(fixture.ask()).rejects.toMatchObject(failure('rate_limited'));
     expect(fixture.slept).toEqual([]);
+  });
+});
+
+describe('an answer that cannot be used', () => {
+  const secret = 'https://catalogue.example/api?q=1';
+
+  test.each([
+    ['is cut short', () => new Response('{"answer":'), 'not_json'],
+    ['is a page for people', () => new Response('<html>'), 'not_json'],
+    ['has another shape', () => json({ error: { code: 'internal' } }), 'wrong_shape'],
+  ])('is asked for once more if it %s', async (_case, bad, kind) => {
+    const recovered = setUp(bad(), json({ answer: 4 }));
+    expect(await recovered.ask()).toEqual({ answer: 4 });
+    expect(recovered.slept).toEqual([1000]);
+    expect(recovered.logged).toEqual([{ catalogue: 'wikidata', status: 200, trouble: kind }]);
+
+    const lasting = setUp(bad(), bad(), json({ answer: 4 }));
+    await expect(lasting.ask()).rejects.toMatchObject(failure('bad_response'));
+    expect(lasting.requests).toHaveLength(2);
+    expect(lasting.logged).toHaveLength(2);
+  });
+
+  test('is not asked for again if there is no time left to wait', async () => {
+    const { ask, requests } = setUp(new Response('<html>'), json({ answer: 4 }));
+
+    await expect(ask(1000)).rejects.toMatchObject(failure('bad_response'));
+    expect(requests).toHaveLength(1);
+  });
+
+  test.each([
+    ['refused', 403, () => status(403)],
+    ['refused', 400, () => status(400)],
+    ['too_large', 200, () => new Response('x'.repeat(101))],
+  ])('is not asked for again if it was %s with %i', async (trouble, code, bad) => {
+    const { ask, requests, logged } = setUp(bad(), json({ answer: 4 }));
+
+    await expect(ask()).rejects.toMatchObject(failure('bad_response'));
+    expect(requests).toHaveLength(1);
+    expect(logged).toEqual([{ catalogue: 'wikidata', status: code, trouble }]);
+  });
+
+  test.each(['ratelimited', 'maxlag', 'other, ratelimited'])(
+    'is a limit if a success says %s in its header, and waits as long as it is told',
+    async (code) => {
+      const headers = { 'MediaWiki-API-Error': code, 'Retry-After': '5' };
+      const { ask, slept, logged } = setUp(
+        json({ error: { code } }, { headers }),
+        status(429),
+        status(429),
+      );
+
+      await expect(ask()).rejects.toMatchObject(failure('rate_limited'));
+      expect(slept[0]).toBe(5000);
+      expect(logged).toMatchObject([
+        { status: 200, trouble: 'limited' },
+        { status: 429, trouble: 'limited' },
+        { status: 429, trouble: 'limited' },
+      ]);
+    },
+  );
+
+  test('is logged with nothing of the question, the address or the answer', async () => {
+    const { ask, logged } = setUp(
+      new Response(`<html>${secret}`),
+      () => Promise.reject(new TypeError(`fetch failed: ${secret}`)),
+      json({ answer: 4 }),
+    );
+
+    await expect(ask()).rejects.toMatchObject(failure('unavailable'));
+    expect(logged).toEqual([
+      { catalogue: 'wikidata', status: 200, trouble: 'not_json' },
+      { catalogue: 'wikidata', status: null, trouble: 'unavailable' },
+    ]);
   });
 });
