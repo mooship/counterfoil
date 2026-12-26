@@ -296,16 +296,21 @@ test('a server that closes gives up an answer that nobody read', async () => {
   expect(unread.bodyUsed).toBe(true);
 });
 
-describe.for([
-  ['off', securityHeaders['Content-Security-Policy']],
-  [
-    'on',
-    securityHeaders['Content-Security-Policy'].replace(
-      "script-src 'self'",
-      "script-src 'self' https://static.cloudflareinsights.com",
-    ),
-  ],
-] as const)('built and run with analytics %s', ([setting, screenPolicy]) => {
+describe.for(
+  Array.from({ length: 30 }).flatMap(
+    () =>
+      [
+        ['off', securityHeaders['Content-Security-Policy']],
+        [
+          'on',
+          securityHeaders['Content-Security-Policy'].replace(
+            "script-src 'self'",
+            "script-src 'self' https://static.cloudflareinsights.com",
+          ),
+        ],
+      ] as const,
+  ),
+)('built and run with analytics %s', ([setting, screenPolicy]) => {
   let built: BuiltServer;
 
   beforeAll(async () => {
