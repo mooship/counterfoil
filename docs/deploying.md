@@ -131,6 +131,18 @@ The deployment worked. "Could not apply service and environment tags" can also m
 
 GitHub can stop a run for reasons of its own, even just after the new version went live and before it was checked. Re-run it. Nothing says yet that this version passed, so the run checks it first. If it works, the run deploys it again, because the schedule for updates may not have been set. If a newer commit is waiting, that one goes live instead. If it does not, the run brings back the last version that passed, and opens an issue. The next merge does the same, whatever it changes.
 
+## Watching it
+
+An uptime monitor can ask `https://<hostname>/health` once a minute, with `GET` or `HEAD` and no sign-in.
+
+| Answer                               | Means                                                     |
+| ------------------------------------ | --------------------------------------------------------- |
+| 200 `{"status":"ok"}`                | The Worker runs, and its database answers                 |
+| 503 `{"status":"unavailable"}`       | The database failed, or did not answer within 1.5 seconds |
+| 503 with `misconfigured` as its code | A setting of the Worker is missing or not valid           |
+
+A 200 writes no log line. A 503 writes one, with `database_unavailable` or `misconfigured`.
+
 ## Doing it by hand
 
 You need this only if a run says so, or if your data is wrong. Only you do this: an agent never does.
