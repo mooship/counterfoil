@@ -8,8 +8,6 @@ export const screen = style({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
   gap: space.xl,
-  // Told apart from the name of the screen, which the first section follows at once.
-  paddingTop: space.xs,
 });
 
 export const part = style({
@@ -60,9 +58,9 @@ export const why = style({
   alignContent: 'start',
   gap: space.xxs,
   paddingBlock: space.sm,
-  borderTopWidth: size.focus,
+  borderTopWidth: size.stroke,
   borderTopStyle: 'dashed',
-  borderTopColor: color.bg,
+  borderTopColor: color.line,
 });
 
 export const label = style({ color: color.muted, fontSize: text.sm });

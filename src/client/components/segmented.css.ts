@@ -22,6 +22,7 @@ export const options = style({
 
 export const option = style({
   position: 'relative',
+  isolation: 'isolate',
   // Fills the frame where large text makes the choices stack.
   flex: '1 0 auto',
   display: 'flex',
@@ -35,10 +36,17 @@ export const option = style({
   fontWeight: font.weightStrong,
   overflowWrap: 'anywhere',
   cursor: 'pointer',
-  userSelect: 'none',
-  touchAction: 'manipulation',
   selectors: {
     '&:has(:checked)': { color: color.onAccent, backgroundColor: color.accent },
+    // Over the frame's line too, whose corners it then has.
+    '&:has(:checked)::before': {
+      content: '',
+      position: 'absolute',
+      zIndex: -1,
+      inset: `calc(-1 * ${size.border})`,
+      borderRadius: radius.control,
+      backgroundColor: 'inherit',
+    },
     // Inside the frame, or the ring would cover the choice beside it.
     '&:has(:focus-visible)': {
       outline: `${size.focus} solid ${color.accent}`,

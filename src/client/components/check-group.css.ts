@@ -23,7 +23,6 @@ export const option = style({
   borderRadius: radius.control,
   backgroundColor: color.surface,
   cursor: 'pointer',
-  touchAction: 'manipulation',
   selectors: {
     '&:has(:checked)': { borderColor: color.accent },
     '&:has(:focus-visible)': {

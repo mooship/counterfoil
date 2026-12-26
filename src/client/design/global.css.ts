@@ -18,7 +18,12 @@ globalStyle('*, *::before, *::after', { boxSizing: 'border-box' });
 
 // No bounce past the ends of the page, which in an installed app shows that there is a page, and
 // the text keeps its size when a phone is turned.
-globalStyle('html', { overscrollBehavior: 'none', WebkitTextSizeAdjust: '100%' });
+globalStyle('html', {
+  overscrollBehavior: 'none',
+  WebkitTextSizeAdjust: '100%',
+  // What is pressed says so itself, below, and not by a box drawn over it.
+  WebkitTapHighlightColor: 'transparent',
+});
 
 globalStyle('body', { margin: 0 });
 
@@ -34,7 +39,26 @@ globalStyle('body, [data-theme]', {
 
 globalStyle('h1, h2, h3, p, dl, dd', { margin: 0 });
 
+// No word is left alone on a last line.
+globalStyle('h1, h2, h3', { textWrap: 'balance' });
+globalStyle('p, dd, li, blockquote', { textWrap: 'pretty' });
+
 globalStyle('button, input, textarea, select', { font: 'inherit', color: 'inherit' });
+
+// Everything that can be pressed answers alike, at once, and a long press selects no words on it.
+// A stub is pressed through the link that lies over it, and answers in stub.css.ts.
+const pressable = ':where(a, button, summary, label:has(input))';
+globalStyle(pressable, {
+  touchAction: 'manipulation',
+  transitionProperty: 'opacity',
+  transitionDuration: tokens.motion.fast,
+});
+globalStyle(`${pressable}:active:not([aria-disabled])`, { opacity: 0.6 });
+globalStyle(':where(button, summary, label, nav a)', {
+  WebkitUserSelect: 'none',
+  userSelect: 'none',
+  WebkitTouchCallout: 'none',
+});
 
 globalStyle(':focus-visible', {
   outline: `${tokens.size.focus} solid ${tokens.color.accent}`,
