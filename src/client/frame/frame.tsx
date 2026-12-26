@@ -10,7 +10,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  ViewTransition,
 } from 'react';
 import { button } from '../components/button.css.ts';
 import { BlankStub } from '../components/stub.tsx';
@@ -50,8 +49,8 @@ export function Frame({
   entranceRef: RefObject<boolean>;
 }) {
   const router = useRouter();
-  // Deferred, so that React renders a change of page as a transition. That is what
-  // `<ViewTransition>` answers to, and the router's own store cannot be read in one.
+  // Deferred, so that React renders a change of page as a transition. That is what the
+  // `<ViewTransition>` of a ticket answers to, and the router's own store cannot be read in one.
   const match = useDeferredValue(useRouterState({ select: ({ matches }) => matches.at(-1) }));
   // The path is that of the match, which comes after the address while code is being fetched.
   // Until then the page that was left stays, and nothing is taken for missing.
@@ -133,13 +132,11 @@ export function Frame({
           <ShownPathContext value={path}>
             {opened.map((each) => (
               <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
-                <ViewTransition default="none" enter="auto" exit="auto">
-                  <Page path={each.path} name={each.name()} entries={entries}>
-                    <ListTabContext value={each.path}>
-                      <each.Screen />
-                    </ListTabContext>
-                  </Page>
-                </ViewTransition>
+                <Page path={each.path} name={each.name()} entries={entries}>
+                  <ListTabContext value={each.path}>
+                    <each.Screen />
+                  </ListTabContext>
+                </Page>
               </Activity>
             ))}
             {!tab && (

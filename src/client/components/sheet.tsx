@@ -40,6 +40,11 @@ function aboveKeyboard(sheet: HTMLElement | null) {
   };
 }
 
+/** A ticket still moving to its page is painted over all that has come since, and so is let go. */
+function settleTickets(sheet: HTMLElement | null) {
+  if (sheet) document.activeViewTransition?.skipTransition();
+}
+
 /** Rises from the bottom on a phone, and opens in the middle of a wider screen. */
 export function Sheet({
   open,
@@ -53,7 +58,7 @@ export function Sheet({
   return (
     <Dialog.Root open={open} onOpenChange={(isOpen) => onOpenChange(isOpen)}>
       <Dialog.Portal>
-        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Backdrop ref={settleTickets} className={styles.backdrop} />
         <Dialog.Popup
           ref={aboveKeyboard}
           className={styles.sheet}
