@@ -1,4 +1,5 @@
 import { style } from '@vanilla-extract/css';
+import { aboveTickets } from '../design/above-tickets.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
@@ -13,6 +14,7 @@ export const place = style({
       insetInlineEnd: `max(${space.lg}, env(safe-area-inset-right))`,
       bottom: `max(${space.lg}, env(safe-area-inset-bottom))`,
       width: `min(${size.ticket}, 100% - ${space.xxl})`,
+      ...aboveTickets('saved'),
     },
   },
 });

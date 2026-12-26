@@ -99,7 +99,7 @@ All of these are in stable React 19.3. Use them where the table says, not for th
 |---|---|
 | React Compiler 1.0 | On for the whole client from the first commit. CI fails if a component cannot be compiled |
 | `StrictMode` | Always on in development and component tests |
-| `<ViewTransition>`, `addTransitionType` | List to title page, with the stub as the shared element; separate forward, back and tab motion |
+| `<ViewTransition>` | List to title page and back, with the stub as the shared element. Tabs change at once |
 | `<Activity>` | Keep the four tabs alive, preserving scroll and filters; prepare the likely next screen at low priority |
 | `<Suspense>` with suspense queries | Loading states, with error boundaries beside them |
 | `useTransition`, `useDeferredValue` | Keep typing responsive while search results render |
@@ -113,7 +113,7 @@ All of these are in stable React 19.3. Use them where the table says, not for th
 Rules:
 
 - **Compiler:** use the stable Babel version through `reactCompilerPreset`. The Rust version is faster to build but still marked experimental; switch once that label goes. Do not add `useMemo`, `useCallback` or `memo` without a measurement.
-- **View transitions:** React owns them. Leave the router's own view-transition option off, so the two never compete. Confirm that router navigations trigger `<ViewTransition>` **[verify, W18]**. Reduced motion turns them off.
+- **View transitions:** React owns them. Leave the router's own view-transition option off, so the two never compete. Confirm that router navigations trigger `<ViewTransition>` **[verify, W18]**. Reduced motion turns them off. What lies over the page is named, so that a ticket that moves stays under it.
 - **Activity:** hidden tabs have their effects cleaned up but keep their state. Test that nothing keeps polling or announcing while hidden, and that hidden content cannot be focused.
 - **Effects:** only to synchronise with something outside React.
 - **Server data:** in TanStack Query, never copied into component state.
@@ -526,8 +526,8 @@ One self-hosted family: **Archivo Variable** through Fontsource, using its width
 - Stubs have square corners and one perforated edge. Controls use an 8px radius. Nothing else is rounded.
 - Elevation comes from surface colour, with one shadow reserved for sheets.
 - The signature moment: marking something watched tears the stub along its perforation, once, in under 400ms.
-- Page changes use React's `<ViewTransition>` where the browser supports it, with an instant change elsewhere.
-- With `prefers-reduced-motion`, the tear and page transitions become instant changes.
+- Pages change at once. A ticket moves from the list to its page and back with React's `<ViewTransition>`, where the browser supports it.
+- With `prefers-reduced-motion`, the tear and the ticket's move become instant changes.
 
 ### 8.5 Implementation
 
