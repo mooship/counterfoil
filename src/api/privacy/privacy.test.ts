@@ -120,12 +120,17 @@ test('the privacy page needs no session, and takes the look and the chosen theme
   expect(html.match(/<a href="\/">/g)).toHaveLength(2);
 });
 
+/** The words that the owner approved, all of them. */
+const approvedOnImport =
+  'If you import a library file, a copy of it is kept beside your library while it is checked. It is deleted when the import is done or cancelled, and otherwise after about a day. After an import, only its random ID is kept, also for about a day. Cloudflare’s own recovery copies of the database may hold the file for longer.';
+
 /** One phrase of each section, so that an emptied one is noticed. */
 test.for([
   ['the start', 'Stubs is one person’s private record'],
   ['the way to the owner', 'https://stubs.example/contact'],
   ['visiting', 'You cannot sign up'],
   ['what is stored', 'a history of every change, with which app made it'],
+  ['an import', approvedOnImport],
   ['the browser', 'Signing in sets one cookie'],
   ['assistants', 'goes to the assistant’s company, under its terms'],
   ['what assistants may do', 'It can change it only if the owner allows that when connecting it.'],
