@@ -30,13 +30,13 @@ export const message = style({
   paddingInline: `max(${space.md}, env(safe-area-inset-left)) max(${space.md}, env(safe-area-inset-right))`,
   backgroundColor: color.surface,
   // Torn along the top, as a ticket is.
-  borderTop: `${size.dash} dashed ${color.line}`,
+  borderTop: `${size.stroke} dashed ${color.line}`,
   overflowWrap: 'anywhere',
   '@media': {
     [media.wide]: {
       paddingInline: space.md,
       border: `${size.border} solid ${color.line}`,
-      borderTop: `${size.dash} dashed ${color.line}`,
+      borderTop: `${size.stroke} dashed ${color.line}`,
     },
   },
 });

@@ -1,10 +1,11 @@
 import { createMemoryHistory } from '@tanstack/react-router';
 import { useRef } from 'react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import { Button } from '../components/button.tsx';
+import { CheckGroup } from '../components/check-group.tsx';
 import { Segmented } from '../components/segmented.tsx';
 import { Sheet } from '../components/sheet.tsx';
 import { ShowMore } from '../components/show-more.tsx';
@@ -13,20 +14,24 @@ import { createAppRouter } from '../frame/routes.tsx';
 import { createQueryClient } from '../server/queries.ts';
 import './global.css.ts';
 
-afterEach(async () => {
-  vi.unstubAllGlobals();
-  document.documentElement.style.fontSize = '';
-  await cdp().send('Input.dispatchMouseEvent', {
+const release = () =>
+  cdp().send('Input.dispatchMouseEvent', {
     type: 'mouseReleased',
     x: 0,
     y: 0,
     button: 'left',
     clickCount: 1,
   });
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  document.documentElement.style.fontSize = '';
+  await release();
 });
 
-/** Presses the middle of `element`, and does not let go. */
+/** Presses the middle of `element`, and does not let go before the next. */
 async function press(element: Element) {
+  await release();
   const frame = window.frameElement?.getBoundingClientRect() ?? new DOMRect();
   const { left, top, width, height } = element.getBoundingClientRect();
   const at = { x: frame.left + left + width / 2, y: frame.top + top + height / 2 };
@@ -38,7 +43,11 @@ async function press(element: Element) {
   });
 }
 
-const opacityOf = (element: Element) => () => Number(getComputedStyle(element).opacity);
+/** As it is once it has done changing. */
+function opacityOf(element: Element) {
+  for (const change of element.getAnimations()) change.finish();
+  return Number(getComputedStyle(element).opacity);
+}
 
 test('a button shows that it is pressed, and one that is busy does not', async () => {
   const screen = await render(
@@ -47,16 +56,47 @@ test('a button shows that it is pressed, and one that is busy does not', async (
       <Button pending>Saving</Button>
     </>,
   );
-  const [save, saving] = ['Save', 'Saving'].map((name) =>
-    screen.getByRole('button', { name, exact: true }).element(),
+  const buttonNamed = (name: string) => screen.getByRole('button', { name, exact: true }).element();
+  const [save, saving] = [buttonNamed('Save'), buttonNamed('Saving')];
+
+  await press(save);
+  expect(opacityOf(save)).toBeLessThan(0.9);
+
+  await press(saving);
+  expect(saving.matches(':active')).toBe(true);
+  expect(opacityOf(saving)).toBe(1);
+});
+
+test('links and choices show that they are pressed', async () => {
+  const screen = await render(
+    <>
+      <a href="#there">There</a>
+      <Segmented
+        label="Show"
+        name="show"
+        value="all"
+        onValueChange={() => {}}
+        options={[
+          { value: 'all', label: 'All' },
+          { value: 'films', label: 'Films' },
+        ]}
+      />
+      <CheckGroup
+        label="Status"
+        options={[{ value: 'paused', label: 'Paused' }]}
+        value={[]}
+        onValueChange={() => {}}
+      />
+    </>,
   );
+  const choice = (name: string) => screen.getByText(name, { exact: true }).element();
+  const pressed = [choice('There'), choice('Films'), choice('Paused').closest('label') as Element];
 
-  await press(save as Element);
-  await expect.poll(opacityOf(save as Element)).toBeLessThan(0.9);
-
-  await press(saving as Element);
-  await expect.poll(opacityOf(save as Element)).toBe(1);
-  expect(opacityOf(saving as Element)()).toBe(1);
+  for (const each of pressed) {
+    expect(opacityOf(each)).toBe(1);
+    await press(each);
+    expect(opacityOf(each)).toBeLessThan(0.9);
+  }
 });
 
 test('a stub shows that the link over it is pressed', async () => {
@@ -74,7 +114,7 @@ test('a stub shows that the link over it is pressed', async () => {
 
   await press(stub);
 
-  await expect.poll(opacityOf(stub)).toBeLessThan(0.9);
+  expect(opacityOf(stub)).toBeLessThan(0.9);
 });
 
 test('a phone draws no grey box over what is pressed, and selects none of its words', async () => {
@@ -100,6 +140,51 @@ test('on a phone the first tab starts where the page does', async () => {
   const fill =
     tab.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(tab).borderLeftWidth);
   expect(fill).toBeCloseTo(heading.element().getBoundingClientRect().left, 0);
+});
+
+test.for([320, 330])('at %i pixels every tab has its name on one line', async (width) => {
+  await page.viewport(width, 640);
+  // As wide on every computer that this runs on, and no narrower than an iPhone's own.
+  document.body.style.fontFamily = 'Arial';
+  onTestFinished(() => {
+    document.body.style.fontFamily = '';
+  });
+  vi.stubGlobal('fetch', async () => Response.json({ items: [], next: null }));
+  const history = createMemoryHistory({ initialEntries: ['/'] });
+  const screen = await render(
+    <App router={createAppRouter({ history })} queryClient={createQueryClient()} />,
+  );
+  await expect.element(screen.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+
+  for (const name of ['Stubs', 'Up next', 'Add', 'Settings']) {
+    const words = document.createRange();
+    words.selectNodeContents(screen.getByRole('link', { name, exact: true }).element());
+    expect([name, words.getClientRects().length]).toEqual([name, 1]);
+  }
+});
+
+test.for([
+  ['a phone on its side', 844, 390],
+  ['a wide phone on its side', 932, 430],
+  ['a phone', 430, 932],
+] as const)('on %s the line in a sheet goes from edge to edge', async ([, width, height]) => {
+  await page.viewport(width, height);
+  const isUpright = height > width;
+  const insets = isUpright ? { top: 59, bottom: 34 } : { left: 59, right: 59, bottom: 21 };
+  await cdp().send('Emulation.setSafeAreaInsetsOverride', { insets });
+  onTestFinished(async () => {
+    await cdp().send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+  });
+  const screen = await render(
+    <Sheet open onOpenChange={() => {}} title="Add a title" closeLabel="Close">
+      <p>Words</p>
+    </Sheet>,
+  );
+  const sheet = screen.getByRole('dialog').element() as HTMLElement;
+  const header = screen.getByRole('heading').element().parentElement as HTMLElement;
+
+  expect(header.offsetWidth).toBe(sheet.clientWidth);
+  expect(sheet.scrollWidth).toBe(sheet.clientWidth);
 });
 
 test('the way out of a sheet stays beside a title that takes two lines', async () => {

@@ -1,4 +1,4 @@
-import { globalStyle, style } from '@vanilla-extract/css';
+import { createVar, globalStyle, style } from '@vanilla-extract/css';
 import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
@@ -7,6 +7,12 @@ const { color, motion, shadow, size, space } = tokens;
 
 // Above whatever of the page is stuck to its edges, such as the bar of tabs.
 const ABOVE_PAGE = 2;
+
+/**
+ * What a sheet leaves free at its sides and its end. A part that goes from side to side, or to the
+ * end, reaches out by the same.
+ */
+export const room = { left: createVar(), right: createVar(), end: createVar() };
 
 export const backdrop = style({
   position: 'fixed',
@@ -35,8 +41,13 @@ export const sheet = style({
   display: 'flex',
   flexDirection: 'column',
   gap: space.md,
-  paddingInline: `max(${space.lg}, env(safe-area-inset-left)) max(${space.lg}, env(safe-area-inset-right))`,
-  paddingBottom: `max(${space.lg}, env(safe-area-inset-bottom))`,
+  vars: {
+    [room.left]: `max(${space.lg}, env(safe-area-inset-left))`,
+    [room.right]: `max(${space.lg}, env(safe-area-inset-right))`,
+    [room.end]: `max(${space.lg}, env(safe-area-inset-bottom))`,
+  },
+  paddingInline: `${room.left} ${room.right}`,
+  paddingBottom: room.end,
   backgroundColor: color.surface,
   // Clear, so that only forced colours, which have no shadow, draw it.
   borderWidth: size.border,
@@ -54,6 +65,8 @@ export const sheet = style({
   },
   '@media': {
     [media.wide]: {
+      // Clear of the screen's edges, and of what lies over them.
+      vars: { [room.left]: space.lg, [room.right]: space.lg, [room.end]: space.lg },
       inset: 0,
       margin: 'auto',
       width: size.sheet,
@@ -74,8 +87,8 @@ export const header = style({
   paddingTop: space.md,
   paddingBottom: space.sm,
   // From side to side, so that what scrolls is cut off at an edge that can be seen.
-  marginInline: `calc(-1 * ${space.lg})`,
-  paddingInline: space.lg,
+  marginInline: `calc(-1 * ${room.left}) calc(-1 * ${room.right})`,
+  paddingInline: `${room.left} ${room.right}`,
   borderBottom: `${size.border} solid ${color.divider}`,
   backgroundColor: color.surface,
   display: 'flex',

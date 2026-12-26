@@ -60,7 +60,7 @@ globalStyle(`article:has(> ${cover})`, {
 globalStyle(`article:has(> ${cover}:active)`, { opacity: 0.6 });
 globalStyle(`article:has(> ${cover}:hover) :is(h1, h2, h3)`, {
   '@media': {
-    [hover]: { textDecoration: 'underline', textDecorationThickness: size.dash },
+    [hover]: { textDecoration: 'underline', textDecorationThickness: size.stroke },
   },
 });
 
@@ -103,7 +103,7 @@ export const blankFace = style([
   face,
   {
     ...notched('100% 0', '100% 100%', 'height'),
-    borderRightWidth: size.dash,
+    borderRightWidth: size.stroke,
     borderRightStyle: 'dashed',
     borderRightColor: color.line,
   },
@@ -118,7 +118,7 @@ export const uprightFace = style([
     display: 'grid',
     gap: space.md,
     paddingBlock: space.xl,
-    borderBottomWidth: size.dash,
+    borderBottomWidth: size.stroke,
     borderBottomStyle: 'dashed',
     borderBottomColor: color.line,
   },

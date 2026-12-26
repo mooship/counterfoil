@@ -58,7 +58,7 @@ export const why = style({
   alignContent: 'start',
   gap: space.xxs,
   paddingBlock: space.sm,
-  borderTopWidth: size.dash,
+  borderTopWidth: size.stroke,
   borderTopStyle: 'dashed',
   borderTopColor: color.line,
 });

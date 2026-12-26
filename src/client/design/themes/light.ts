@@ -54,7 +54,7 @@ export const light: Theme = {
     target: '44px',
     mark: '1.5rem',
     border: '1px',
-    dash: '2px',
+    stroke: '2px',
     focus: '3px',
     sheet: '36rem',
     ticket: '26rem',

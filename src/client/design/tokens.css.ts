@@ -50,7 +50,7 @@ export const tokens = createThemeContract({
     target: null,
     mark: null,
     border: null,
-    dash: null,
+    stroke: null,
     focus: null,
     sheet: null,
     ticket: null,

@@ -1,12 +1,10 @@
 import { globalStyle, style } from '@vanilla-extract/css';
 import { box, option } from '../../components/check-group.css.ts';
+import { room } from '../../components/sheet.css.ts';
 import { media } from '../../design/media.ts';
 import { tokens } from '../../design/tokens.css.ts';
 
 const { color, font, size, space, text } = tokens;
-
-/** What a sheet leaves free at its end. */
-const end = `max(${space.lg}, env(safe-area-inset-bottom))`;
 
 const stacked = {
   display: 'grid',
@@ -44,15 +42,7 @@ const scrolled = {
 export const fields = style(scrolled);
 
 /** As high before the answers come as after, so that the field does not move. */
-export const searching = style([
-  scrolled,
-  {
-    height: `calc(${size.search} + ${end})`,
-    // Nothing stands under it, so it goes on to the end of the sheet.
-    marginBottom: `calc(-1 * ${end})`,
-    paddingBottom: end,
-  },
-]);
+export const searching = style([scrolled, { height: size.search }]);
 
 export const search = style(stacked);
 export const group = style({ ...stacked, gap: space.xs });
@@ -165,14 +155,21 @@ export const foot = style([
   {
     flexShrink: 0,
     gap: space.xs,
-    marginInline: `calc(-1 * ${space.lg})`,
+    marginInline: `calc(-1 * ${room.left}) calc(-1 * ${room.right})`,
     paddingTop: space.md,
-    paddingInline: space.lg,
+    paddingInline: `${room.left} ${room.right}`,
     borderTop: `${size.border} solid ${color.divider}`,
   },
 ]);
 
 export const unfoot = style({ display: 'contents' });
+
+// With no bar under it, what is found goes on to the end of the sheet.
+globalStyle(`${searching}:has(+ ${unfoot})`, {
+  height: `calc(${size.search} + ${room.end})`,
+  marginBottom: `calc(-1 * ${room.end})`,
+  paddingBottom: room.end,
+});
 
 export const question = style({
   display: 'grid',
@@ -183,5 +180,5 @@ export const question = style({
 export const choices = style({ display: 'flex', flexWrap: 'wrap', gap: space.xs });
 
 /** One box to tick, as those in a group are. */
-export const check = style([option]);
+export const check = style([option, { justifySelf: 'start' }]);
 export const checkBox = style([box]);

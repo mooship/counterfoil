@@ -29,7 +29,7 @@ globalStyle(`${page} section`, {
   display: 'grid',
   gap: space.sm,
   // Parted as the parts of a title's page are.
-  borderTop: `${size.dash} dashed ${color.line}`,
+  borderTop: `${size.stroke} dashed ${color.line}`,
   paddingTop: space.lg,
   marginTop: space.xs,
 });

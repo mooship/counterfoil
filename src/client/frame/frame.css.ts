@@ -2,11 +2,9 @@ import { globalStyle, style } from '@vanilla-extract/css';
 import { pageHeading } from '../design/headings.ts';
 import { hover, media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
+import { tabEdge } from './tab-edge.ts';
 
 const { color, font, motion, radius, shadow, size, space, text } = tokens;
-
-/** Around a tab's fill: room for the focus ring, and a gap between the two. */
-const tabEdge = `calc(${size.focus} + ${space.xxs})`;
 
 export const frame = style({
   display: 'flex',
@@ -98,7 +96,8 @@ export const tab = style({
   justifyContent: 'center',
   height: '100%',
   minHeight: `calc(${size.target} + ${space.xs})`,
-  paddingInline: space.xxs,
+  // None at the sides, or a name would break in two on the narrowest phones.
+  paddingInline: 0,
   border: `${tabEdge} solid transparent`,
   borderRadius: `calc(${radius.control} + ${tabEdge})`,
   backgroundClip: 'padding-box',
@@ -142,7 +141,10 @@ export const main = style({
   paddingTop: `max(${space.lg}, env(safe-area-inset-top))`,
   paddingBottom: space.xl,
   paddingInline: `max(${space.md}, env(safe-area-inset-left)) max(${space.md}, env(safe-area-inset-right))`,
-  '@media': { [media.wide]: { paddingInline: space.xl } },
+  '@media': {
+    // The rail has the inset on its own side.
+    [media.wide]: { paddingInline: `${space.xl} max(${space.xl}, env(safe-area-inset-right))` },
+  },
 });
 
 /** A tab with a page beside it, each in a column of its own under the notice. */
@@ -236,7 +238,7 @@ export const above = style({
       height: space.xs,
       marginInlineStart: size.border,
       borderStyle: 'solid',
-      borderWidth: `0 0 ${size.dash} ${size.dash}`,
+      borderWidth: `0 0 ${size.stroke} ${size.stroke}`,
       borderColor: 'currentColor',
       transform: 'rotate(45deg)',
     },

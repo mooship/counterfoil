@@ -1,8 +1,9 @@
 import { globalStyle, style } from '@vanilla-extract/css';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
+import { tabEdge } from '../frame/tab-edge.ts';
 
-const { font, size, space, text } = tokens;
+const { font, space, text } = tokens;
 
 export const notice = style({
   display: 'flex',
@@ -12,7 +13,7 @@ export const notice = style({
   gap: space.xs,
   // In line with the page above, less the room that the bar leaves beside its tabs.
   paddingBlockStart: space.xs,
-  paddingInline: `calc(${size.focus} + ${space.xxs})`,
+  paddingInline: tabEdge,
   fontSize: text.sm,
   fontWeight: font.weightStrong,
   // Under one another in the rail, with the button as wide as the tabs.

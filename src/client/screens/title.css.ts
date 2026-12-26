@@ -112,7 +112,8 @@ export const tags = style({
 });
 
 export const tag = style({
-  paddingInline: space.xs,
+  paddingBlock: space.xxs,
+  paddingInline: space.sm,
   borderWidth: size.border,
   borderStyle: 'solid',
   borderColor: color.line,
@@ -125,7 +126,7 @@ export const section = style({
   gridTemplateColumns: 'minmax(0, 1fr)',
   gap: space.sm,
   paddingTop: space.md,
-  borderTopWidth: size.dash,
+  borderTopWidth: size.stroke,
   borderTopStyle: 'dashed',
   borderTopColor: color.line,
   overflowWrap: 'anywhere',
