@@ -200,7 +200,6 @@ Dynamic paths must run the Worker before static assets, so the SPA fallback can 
 | `DB` | D1 | Library, sessions, passkeys, connected apps |
 | `OAUTH_KV` | KV | OAuth clients, grants, tokens. Good for nothing without the app's row in D1 |
 | `ASSETS` | Static assets | The page that the consent page is made from |
-| `BACKUPS` | R2, optional | Weekly backups |
 | `AUTH_LIMITER`, `MCP_LIMITER` | Rate limit | Abuse protection |
 | `INSTANCE_NAME` | Variable | Display name, for example "Stubs" |
 | `PUBLIC_ORIGIN` | Variable | Canonical origin for passkeys and OAuth |
@@ -781,10 +780,12 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 - Export everything as versioned JSON, or viewings as CSV ([docs/export-format.md](docs/export-format.md)). CSV cells beginning with formula characters are escaped.
 - A file is fetched in parts, because a large library takes more CPU time than one request has. If anything was written between the first part and the last, the export starts again.
 - JSON can be imported into another instance after validation and a dry-run summary. Only an empty library takes a file: one with no titles, taste rules or changes. The parts of the file wait in a table of their own, and one transaction makes them the library or changes nothing. An import reads every older version of the file.
-- D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. When `BACKUPS` is bound, a weekly job writes the same JSON export to a private R2 bucket and keeps the last 12. Settings shows the last successful backup and warns after 14 days without one.
-- Backups contain no passkeys, sessions or tokens.
+- D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. So a scheduled GitHub workflow backs the library up every week, with the code, the storage and the checks of a deployment's own backup (17.2). It keeps the last 12 that passed those checks. They are in a private KV namespace that the Worker cannot reach. KV needs no billing details, and R2 may.
+- The weekly backup only reads the database, and never runs beside a deployment. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.
+- Settings shows the last successful backup and warns after 14 days without one. This is not built yet. The Worker cannot read the backups, so it has to be told of them in some other way.
+- Backups contain no passkeys, sessions or tokens. What is deleted in the app stays in the earlier weekly backups until they are removed, after about 12 weeks.
 - A restore into an empty instance is an automated test. An untested backup does not count.
-- "Delete everything" removes library data, backups, grants and sessions. The page says that D1's point-in-time recovery may retain it for a limited period.
+- "Delete everything" removes library data, backups, grants and sessions. How it removes the backups is still open, because the Worker cannot reach them. The page says that D1's point-in-time recovery may retain it for a limited period.
 
 ---
 
@@ -1045,7 +1046,7 @@ Claude works on its own by default. What limits it is how hard a mistake is to u
 - **Local deny rules.** `.claude/settings.json` blocks commands Claude never needs: printing the token, changing authentication, deleting or transferring repositories, changing visibility, editing secrets or rulesets, force pushing, bypassing checks with an admin merge, and editing the settings file itself. A pre-command hook rejects `gh` calls aimed at another repository. The initial setup in 18.1 is done before these rules take effect. They catch mistakes; they are not a security boundary.
 - **Guardrail changes get a second review.** Claude opens the pull request, labels it `needs-owner` and leaves it for the owner. CI adds that label to anything touching a guardrail path, or sections 12, 14 or 18 of this document. The owner may hand these reviews to another Claude session. Claude then merges only the exact commit that session has cleared, with CI green, and never on its own review alone.
 - **Signed work.** Commits by Claude carry a `Co-Authored-By` trailer, and its issues and comments end with "Written by Claude". Anything unsigned from the owner's account is the owner speaking. Claude never writes an unsigned comment and never records an approval on the owner's behalf.
-- **No production credentials in the session.** Only the deployment workflow holds the Cloudflare token, scoped to this Worker and its storage. Claude does not use a local Wrangler login against production.
+- **No production credentials in the session.** Only the deployment workflow holds the Cloudflare token, scoped to this Worker and its storage. Claude may use a local `cf` login to look something up, never to change anything. A hook catches mistakes in this.
 - **Migrations.** The deployment workflow applies every migration, and none waits for approval. Each runs only after that deployment has made a backup and checked that it can be read. If either step fails, the deployment stops and the old version keeps serving.
 - **Approvals.** Claude never approves a deployment.
 - **Rollback.** A failed production check rolls the code back automatically and opens an issue.
