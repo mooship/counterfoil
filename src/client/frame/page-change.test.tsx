@@ -144,7 +144,11 @@ async function painted({ x, y, width, height }: DOMRect) {
   return data;
 }
 
-/** Where two pictures differ and by how much, so that a failure says more than that they do. */
+/**
+ * Where two pictures differ and by how much, so that a failure says more than that they do. One
+ * step of 255 is not a difference: Linux rounds the smooth edge of a round corner that far apart
+ * when it draws it from the picture of a transition. A ticket that shows is some 200 steps.
+ */
 async function difference(one: string, other: string) {
   if (one === other) return null;
   const [a, b] = await Promise.all(
@@ -162,13 +166,13 @@ async function difference(one: string, other: string) {
     const most = Math.max(
       ...[0, 1, 2].map((part) => Math.abs((a.data[at + part] ?? 0) - (b.data[at + part] ?? 0))),
     );
-    if (most === 0) continue;
+    if (most <= 1) continue;
     found.pixels += 1;
     found.most = Math.max(found.most, most);
     const row = Math.floor(at / 4 / a.width);
     if (found.rows.at(-1) !== row) found.rows.push(row);
   }
-  return found;
+  return found.pixels === 0 ? null : found;
 }
 
 /** Where the group of the ticket is, as the browser has it now. */
