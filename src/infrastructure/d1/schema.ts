@@ -11,7 +11,7 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import type { Scope } from '#domain/access.ts';
 import { type Actor, actorSchema, type ChangeEntity } from '#domain/change.ts';
-import type { ExportList } from '#domain/library-export.ts';
+import type { ExportList } from '#domain/export-file.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import type { JobErrorCode, JobName } from '#domain/scheduled-job.ts';
 import { type Status, statusSchema } from '#domain/status.ts';
@@ -490,14 +490,16 @@ export const scheduledJobs = sqliteTable(
 /**
  * A file on its way to becoming the library, as far as it has come. It is no part of the library
  * until all of it is moved there at once, and then nothing of it is left here. Number 0 stands
- * for the file, and its kind says how far it is. The others hold the records of one list.
+ * for the file, and its kind says how far it is: that one stays for a day, without the file. The others hold the records of one list.
  */
 export const importParts = sqliteTable(
   'import_parts',
   {
     importId: text('import_id').notNull(),
     number: integer('number').notNull(),
-    kind: text('kind').$type<ExportList | 'open' | 'closed' | 'moving'>().notNull(),
+    kind: text('kind')
+      .$type<ExportList | 'open' | 'closed' | 'checked' | 'moving' | 'done'>()
+      .notNull(),
     /** Of the content. It comes before it, so that adding them up does not read what is long. */
     bytes: integer('bytes').notNull(),
     createdAt: createdAt(),

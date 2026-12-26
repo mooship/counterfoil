@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import { addPart } from '#application/import/add-part.ts';
 import { checkImport } from '#application/import/check-import.ts';
 import { askToImport, finishImport } from '#application/import/finish-import.ts';
@@ -11,7 +10,6 @@ import { type ApiEnvironment, failure } from '../failure.ts';
 import { readJsonBody } from '../json-body.ts';
 
 const finishSchema = importIdSchema.extend({ proof: passkeyProofSchema });
-const nothingSchema = z.strictObject({});
 
 /**
  * The way back in for an exported library. Every route needs a session, which `requireSession`
@@ -24,7 +22,7 @@ export function importRoutes(ports: SignInPorts & ImportPorts) {
     .get('/import', async (context) =>
       context.json({
         isLibraryEmpty: await imports.isLibraryEmpty(),
-        isWaiting: await imports.isWaiting(),
+        ...(await imports.find()),
       }),
     )
     .post('/import', async (context) => {
@@ -58,8 +56,9 @@ export function importRoutes(ports: SignInPorts & ImportPorts) {
       return refusal ? failure(context, refusal) : context.body(null, 204);
     })
     .delete('/import', async (context) => {
-      if (!(await readJsonBody(context, nothingSchema))) return failure(context, 'invalid_input');
-      await imports.forget();
+      const body = await readJsonBody(context, importIdSchema);
+      if (!body) return failure(context, 'invalid_input');
+      await imports.forget(body.id);
       return context.body(null, 204);
     });
 }

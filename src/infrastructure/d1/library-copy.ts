@@ -1,5 +1,5 @@
 import type { LibraryCopy, ViewingLine } from '#application/ports/library-copy.ts';
-import type { ExportList } from '#domain/library-export.ts';
+import type { ExportList } from '#domain/export-file.ts';
 import { withSafeErrors } from './safe-errors.ts';
 
 /*

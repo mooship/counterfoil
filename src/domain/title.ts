@@ -5,7 +5,10 @@ import { nameSetSchema, proseSchema, recordSchema, textSchema, timestampSchema }
 export const titleKindSchema = z.enum(['film', 'series']);
 export type TitleKind = z.infer<typeof titleKindSchema>;
 
-const externalIdSchema = z.object({ provider: textSchema(100), externalId: textSchema(200) });
+export const externalIdSchema = z.object({
+  provider: textSchema(100),
+  externalId: textSchema(200),
+});
 export type ExternalId = z.infer<typeof externalIdSchema>;
 
 /** Text that two external IDs share only if they are the same. */

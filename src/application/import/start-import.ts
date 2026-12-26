@@ -1,4 +1,5 @@
-import { EXPORT_FORMAT, EXPORT_VERSION, exportAboutSchema } from '#domain/library-export.ts';
+import { EXPORT_FORMAT } from '#domain/export-file.ts';
+import { EXPORT_VERSION, exportAboutSchema } from '#domain/library-export.ts';
 import { importCountsSchema } from '#domain/library-import.ts';
 import type { LibraryImport } from '../ports/library-import.ts';
 import type { NewId } from '../ports/new-id.ts';

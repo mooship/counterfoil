@@ -2,11 +2,17 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { type ExportPlace, readExportPart } from '#application/export/read-part.ts';
 import { addPart } from '#application/import/add-part.ts';
-import { checkImport, rowsToWrite } from '#application/import/check-import.ts';
+import { checkImport } from '#application/import/check-import.ts';
 import { forgetOldImport } from '#application/import/forget-old.ts';
 import { startImport } from '#application/import/start-import.ts';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
-import type { ExportList } from '#domain/library-export.ts';
+import {
+  type ExportList,
+  exportLists,
+  IMPORT_PART_LENGTH,
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_PARTS,
+} from '#domain/export-file.ts';
 import { importPartSchema } from '#domain/library-import.ts';
 import { createD1LibraryCopy } from '#infrastructure/d1/library-copy.ts';
 import { createD1LibraryImport } from '#infrastructure/d1/library-import.ts';
@@ -53,8 +59,8 @@ const portsOf = (d1: D1Database) => ({
   now: () => now,
 });
 
-/** All but the last step, as the app does it, in parts of a few records. Gives the ID, or why not. */
-async function send(file: File, d1 = to.d1, size = 3) {
+/** As the app does it, in parts of a few records. */
+async function sendUnchecked(file: File, d1 = to.d1, size = 3) {
   const ports = portsOf(d1);
   const { titles, stubs, viewings, suggestions, tasteRules, changes, ...about } = file;
   const lists = { titles, stubs, viewings, suggestions, tasteRules, changes };
@@ -62,7 +68,7 @@ async function send(file: File, d1 = to.d1, size = 3) {
     Object.entries(lists).map(([list, records]) => [list, records.length]),
   );
   const started = await startImport(ports, { about, counts });
-  if (!started.ok) return started;
+  if (!started.ok) throw new Error(started.code);
   let number = 0;
   for (const [list, records] of Object.entries(lists)) {
     for (let at = 0; at < records.length; at += size) {
@@ -71,7 +77,13 @@ async function send(file: File, d1 = to.d1, size = 3) {
       expect(await addPart(ports, importPartSchema.parse(part))).toBeUndefined();
     }
   }
-  return { id: started.id, ...(await checkImport(ports, started.id)) };
+  return { id: started.id };
+}
+
+/** All but the last step. Gives the ID, or why not. */
+async function send(file: File, d1 = to.d1) {
+  const { id } = await sendUnchecked(file, d1);
+  return { id, ...(await checkImport(portsOf(d1), id)) };
 }
 
 async function importInto(file: File, d1 = to.d1) {
@@ -193,7 +205,7 @@ test('a library that is exported and imported is the same library', async () => 
   }
   expect(await is.library.countLabels()).toEqual(await was.library.countLabels());
   expect(await is.library.findEntries([stub.titleId])).toMatchObject([{ stub: { rating: 9 } }]);
-  expect(await portsOf(to.d1).imports.isWaiting()).toBe(false);
+  expect((await portsOf(to.d1).imports.find()).waiting).toBeNull();
 });
 
 const indexed = `SELECT title_id, names, alternative_names, reactions, tags
@@ -325,7 +337,7 @@ test.for(Object.entries(damage))('a file with %s is refused and forgotten', asyn
   harm(file);
 
   expect(await send(file)).toMatchObject({ ok: false, code: 'import_damaged' });
-  expect(await portsOf(to.d1).imports.isWaiting()).toBe(false);
+  expect((await portsOf(to.d1).imports.find()).waiting).toBeNull();
   expect(await rows(to.d1)).toEqual(nothing);
 });
 
@@ -366,7 +378,7 @@ test.for([
 ] as const)('%j with %j is %s', async ([said, counts, code]) => {
   const ports = portsOf(to.d1);
   expect(await startImport(ports, { about: said, counts })).toEqual({ ok: false, code });
-  expect(await ports.imports.isWaiting()).toBe(false);
+  expect((await ports.imports.find()).waiting).toBeNull();
 });
 
 const things: Record<string, () => Promise<void>> = {
@@ -395,7 +407,7 @@ test.for(Object.entries(things))('a library with %s takes nothing in', async ([,
   await put();
   const before = await rows(to.d1);
 
-  expect(await send(file)).toEqual({ ok: false, code: 'library_not_empty' });
+  await expect(send(file)).rejects.toThrow('library_not_empty');
   expect(await rows(to.d1)).toEqual(before);
 });
 
@@ -449,6 +461,65 @@ test('once it is checked, an import takes no more parts', async () => {
   expect(await addPart(portsOf(to.d1), emptyPart(sent.id, 1))).toBe('import_gone');
 });
 
+test('a file whose check did not end cannot become the library', async () => {
+  await fillLibrary();
+  const ports = portsOf(to.d1);
+  const { id } = await sendUnchecked(await exportFrom(from.d1));
+  const survey = () => Promise.reject(new Error('The database is busy'));
+  const failing = { ...ports, imports: { ...ports.imports, survey } };
+
+  await expect(checkImport(failing, id)).rejects.toThrow('busy');
+  expect(await ports.imports.move(id, now)).toBe(false);
+  expect(await rows(to.d1)).toEqual(nothing);
+
+  // Checked again, it can.
+  expect(await checkImport(ports, id)).toMatchObject({ ok: true });
+  expect(await ports.imports.move(id, now)).toBe(true);
+});
+
+test('nor can one while it is looked at', async () => {
+  await fillLibrary();
+  const ports = portsOf(to.d1);
+  const { id } = await sendUnchecked(await exportFrom(from.d1));
+  let moved: boolean | undefined;
+  const survey: typeof ports.imports.survey = async (...asked) => {
+    moved = await ports.imports.move(id, now);
+    return ports.imports.survey(...asked);
+  };
+
+  await checkImport({ ...ports, imports: { ...ports.imports, survey } }, id);
+
+  expect(moved).toBe(false);
+});
+
+test('forgetting one import leaves another, and what is known of one that is done', async () => {
+  await fillLibrary();
+  const { imports } = portsOf(to.d1);
+  const sent = await send(await exportFrom(from.d1));
+  if (!sent.ok) throw new Error(sent.code);
+
+  await imports.forget(make.newId());
+  expect(await imports.find()).toEqual({ waiting: sent.id, finished: null });
+
+  await imports.move(sent.id, now);
+  await imports.forget(sent.id);
+  expect(await imports.find()).toEqual({ waiting: null, finished: sent.id });
+  // Only that it is done, and nothing of the file.
+  const left = await to.d1.prepare('SELECT number, content FROM import_parts').all();
+  expect(left.results).toEqual([{ number: 0, content: '{}' }]);
+});
+
+test('a title that got two open suggestions at one moment is imported with both', async () => {
+  const film = make.title({ name: 'Silt' });
+  const both = [make.suggestion(film), make.suggestion(film)];
+  const { library } = createD1Storage(from.d1);
+  await saveAll(library, [make.creation({ title: film, suggestions: both })]);
+  const file = await exportFrom(from.d1);
+
+  expect(await importInto(file)).toBe(true);
+  expect(await exportFrom(to.d1)).toEqual(file);
+});
+
 test('a part that is sent again counts once', async () => {
   const ports = portsOf(to.d1);
   const started = await startImport(ports, { about, counts: { ...none, tasteRules: 1 } });
@@ -485,11 +556,22 @@ test('no more is kept than the limit, whatever is sent', async () => {
     .run();
 
   expect(await addPart(ports, emptyPart(started.id, 2))).toBe('import_too_big');
-  expect(importPartSchema.safeParse({ ...emptyPart(started.id, 1), number: 2001 }).success).toBe(
-    false,
-  );
   // In the place of the large one there is room.
   expect(await addPart(ports, emptyPart(started.id, 1))).toBeUndefined();
+});
+
+test('no more parts are kept than the limit, which a file of the most bytes stays under', async () => {
+  const ports = portsOf(to.d1);
+  const started = await startImport(ports, { about, counts: none });
+  if (!started.ok) throw new Error(started.code);
+
+  const last = { ...emptyPart(started.id, 1), number: MAX_IMPORT_PARTS };
+  expect(await addPart(ports, last)).toBeUndefined();
+  expect(await addPart(ports, { ...last, number: MAX_IMPORT_PARTS + 1 })).toBe('import_too_big');
+  // Any two that follow each other hold more than one full part between them. The last of each
+  // list may hold less.
+  const most = (2 * MAX_IMPORT_BYTES) / IMPORT_PART_LENGTH + exportLists.length;
+  expect(MAX_IMPORT_PARTS).toBeGreaterThan(most);
 });
 
 test('what waits is forgotten after a day', async () => {
@@ -498,9 +580,9 @@ test('what waits is forgotten after a day', async () => {
   const DAY = 24 * 60 * 60 * 1000;
 
   await forgetOldImport({ ...ports, now: () => new Date(now.getTime() + DAY) });
-  expect(await ports.imports.isWaiting()).toBe(true);
+  expect((await ports.imports.find()).waiting).not.toBeNull();
   await forgetOldImport({ ...ports, now: () => new Date(now.getTime() + DAY + 1) });
-  expect(await ports.imports.isWaiting()).toBe(false);
+  expect((await ports.imports.find()).waiting).toBeNull();
 });
 
 test.for([
@@ -522,8 +604,11 @@ test('the rows that will be written are counted as the database counts them', as
   await fillLibrary();
   const sent = await send(await exportFrom(from.d1));
   if (!sent.ok) throw new Error(sent.code);
-  const survey = await portsOf(to.d1).imports.survey(sent.id, 'g');
+  const { imports } = portsOf(to.d1);
+  await imports.close(sent.id);
+  const survey = await imports.survey(sent.id, 'g');
   if (!survey) throw new Error('It was there to be looked at');
+  await imports.approve(sent.id);
   const statements: string[] = [];
   let written: number[] = [];
   const counting = {
@@ -546,7 +631,7 @@ test('the rows that will be written are counted as the database counts them', as
         statements[at] ?? '',
       ),
   );
-  expect(rowsToWrite(survey)).toBe(counted.reduce((sum, rows) => sum + rows, 0));
+  expect(survey.rowsToWrite).toBe(counted.reduce((sum, rows) => sum + rows, 0));
   expect(sent.summary.isOverDailyWrites).toBe(false);
 });
 
@@ -555,11 +640,16 @@ test('a file for which a day of writes is not enough is said to be one', async (
   const survey = async () => ({
     about: { ...about, exportedAt: now, preferences: null, counts: { ...none, changes: 40_000 } },
     held: { ...none, changes: 40_000 },
-    carried: { genres: 0, externalIds: 0, seasons: 0, seasonsFrom: 0, tags: 0 },
+    rowsToWrite: 100_001,
     activeRules: 0,
     faults: 0,
   });
-  const imports = { ...ports.imports, close: async () => true, survey } as typeof ports.imports;
+  const imports = {
+    ...ports.imports,
+    close: async () => true,
+    approve: async () => true,
+    survey,
+  } as typeof ports.imports;
 
   expect(await checkImport({ ...ports, imports }, 'any')).toMatchObject({
     summary: { isOverDailyWrites: true },

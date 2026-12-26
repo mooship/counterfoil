@@ -73,7 +73,7 @@ const ask = (id: string, as = cookie) =>
   instance.askFor('/api/import/options', { cookie: as, body: { id } });
 
 test('a file is checked, agreed to with a passkey, and then the library', async () => {
-  expect(await state()).toEqual({ isLibraryEmpty: true, isWaiting: false });
+  expect(await state()).toEqual({ isLibraryEmpty: true, waiting: null, finished: null });
   const id = await sendFile();
 
   expect(await check(id)).toEqual({
@@ -82,13 +82,13 @@ test('a file is checked, agreed to with a passkey, and then the library', async 
     timeZone: 'Pacific/Auckland',
     isOverDailyWrites: false,
   });
-  expect(await state()).toEqual({ isLibraryEmpty: true, isWaiting: true });
+  expect(await state()).toEqual({ isLibraryEmpty: true, waiting: id, finished: null });
   expect(await rules()).toBe(0);
 
   const done = await post('/finish', { id, proof: phone.prove(await ask(id)) });
   expect(done.status).toBe(204);
   expect(await rules()).toBe(1);
-  expect(await state()).toEqual({ isLibraryEmpty: false, isWaiting: false });
+  expect(await state()).toEqual({ isLibraryEmpty: false, waiting: null, finished: id });
 });
 
 test('a session alone brings nothing into the library', async () => {
@@ -152,12 +152,33 @@ test('a library that is no longer empty is left as it is', async () => {
   expect(await errorCode(await post('', { about, counts }))).toBe('library_not_empty');
 });
 
+test('an import that is done is known as such when it is asked for again', async () => {
+  const id = await sendFile();
+  await check(id);
+  const [first, second] = [phone.prove(await ask(id)), phone.prove(await ask(id))];
+
+  expect((await post('/finish', { id, proof: first })).status).toBe(204);
+  expect((await post('/finish', { id, proof: second })).status).toBe(204);
+  expect(await rules()).toBe(1);
+});
+
+test('one tab does not forget the file of another', async () => {
+  const id = await sendFile();
+  const other = '019ad72a-0000-7000-8000-000000000009';
+
+  for (const body of [{}, { id: other }]) {
+    await instance.send('DELETE', '/api/import', { cookie, body });
+  }
+
+  expect(await state()).toMatchObject({ waiting: id });
+});
+
 test('giving up forgets the file', async () => {
   const id = await sendFile();
 
-  const given = await instance.send('DELETE', '/api/import', { cookie, body: {} });
+  const given = await instance.send('DELETE', '/api/import', { cookie, body: { id } });
   expect(given.status).toBe(204);
-  expect(await state()).toEqual({ isLibraryEmpty: true, isWaiting: false });
+  expect(await state()).toEqual({ isLibraryEmpty: true, waiting: null, finished: null });
   expect(await errorCode(await post('/check', { id }))).toBe('import_gone');
 });
 

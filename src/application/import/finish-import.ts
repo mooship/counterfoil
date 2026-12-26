@@ -17,6 +17,8 @@ export async function finishImport(
 ): Promise<ImportRefusal | undefined> {
   if (!(await isConfirmedByOwner(ports, session, 'import', proof, id))) return 'passkey_refused';
   if (await imports.move(id, ports.now())) return undefined;
+  // The answer to an earlier try was lost, and it was done.
+  if ((await imports.find()).finished === id) return undefined;
   // An app or another tab may have written something since the file was checked.
   return (await imports.isLibraryEmpty()) ? 'import_gone' : 'library_not_empty';
 }

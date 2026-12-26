@@ -3,8 +3,8 @@ import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import type { ImportAbout, LibraryImport, Survey } from '#application/ports/library-import.ts';
 import type { NewId } from '#application/ports/new-id.ts';
 import { recordIdOf } from '#domain/change.ts';
-import type { ExportList } from '#domain/library-export.ts';
-import { type ImportPart, MAX_IMPORT_BYTES } from '#domain/library-import.ts';
+import { type ExportList, exportLists, MAX_IMPORT_BYTES } from '#domain/export-file.ts';
+import type { ImportPart } from '#domain/library-import.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import {
   changes,
@@ -123,6 +123,29 @@ const CARRIED = `SELECT
   ${carriedBy('stubs', 'tags')} AS tags,
   (SELECT count(*) FROM ${kept('tasteRules')} AND item.value ->> 'active') AS activeRules`;
 
+type Counts = Record<string, number>;
+
+/**
+ * How many rows a database counts as written: one for the row, and one for each index that has
+ * it. A title is in the search too. A test holds these against what the database says.
+ */
+const rowsWritten = (held: Survey['held'], carried: Counts) => {
+  const { genres = 0, externalIds = 0, seasons = 0, seasonsFrom = 0, tags = 0 } = carried;
+  return (
+    held.titles * 5 +
+    genres * 3 +
+    externalIds * 3 +
+    seasons * 3 +
+    seasonsFrom * 2 +
+    held.stubs * 6 +
+    tags * 3 +
+    held.viewings * 4 +
+    held.suggestions * 4 +
+    held.tasteRules * 3 +
+    held.changes * 3
+  );
+};
+
 const columnsOf = (table: SQLiteTable) =>
   Object.values(getTableColumns(table)).map(({ name }) => name);
 
@@ -188,8 +211,14 @@ export function createD1LibraryImport(d1: D1Database, newId: NewId): LibraryImpo
       return finds(`SELECT 1 WHERE ${isEmpty}`);
     },
 
-    async isWaiting() {
-      return finds('SELECT 1 FROM import_parts LIMIT 1');
+    async find() {
+      const { results } = await d1
+        .prepare('SELECT import_id AS id, kind FROM import_parts WHERE number = 0')
+        .all<{ id: string; kind: string }>();
+      return {
+        waiting: results.find(({ kind }) => kind !== 'done')?.id ?? null,
+        finished: results.find(({ kind }) => kind === 'done')?.id ?? null,
+      };
     },
 
     async start(id, about, now) {
@@ -232,7 +261,8 @@ export function createD1LibraryImport(d1: D1Database, newId: NewId): LibraryImpo
 
     async close(id) {
       return finds(
-        `UPDATE import_parts SET kind = 'closed' WHERE import_id = ? AND number = 0 RETURNING number`,
+        `UPDATE import_parts SET kind = 'closed'
+        WHERE import_id = ? AND number = 0 AND kind <> 'done' RETURNING number`,
         id,
       );
     },
@@ -255,22 +285,29 @@ export function createD1LibraryImport(d1: D1Database, newId: NewId): LibraryImpo
       ]);
       const content = about?.results[0]?.['content'];
       if (typeof content !== 'string') return null;
-      const { activeRules, ...inside } = (carried?.results[0] ?? {}) as Survey['carried'] & {
-        activeRules: number;
-      };
-      const counted = Object.fromEntries(
+      const { activeRules = 0, ...inside } = (carried?.results[0] ?? {}) as Counts;
+      const counted = new Map(
         (held?.results ?? []).map((row) => [row['kind'], Number(row['held'])]),
       );
+      const all = Object.fromEntries(
+        exportLists.map((list) => [list, counted.get(list) ?? 0]),
+      ) as Survey['held'];
       const known = JSON.parse(content) as ImportAbout & { exportedAt: string };
       return {
         about: { ...known, exportedAt: new Date(known.exportedAt) },
-        held: Object.fromEntries(
-          Object.keys(known.counts).map((list) => [list, counted[list] ?? 0]),
-        ) as Survey['held'],
-        carried: inside,
+        held: all,
+        rowsToWrite: rowsWritten(all, inside),
         activeRules,
         faults: Number(wrong?.results[0]?.['faults']),
       };
+    },
+
+    async approve(id) {
+      return finds(
+        `UPDATE import_parts SET kind = 'checked'
+        WHERE import_id = ? AND number = 0 AND kind = 'closed' RETURNING number`,
+        id,
+      );
     },
 
     async move(id, now) {
@@ -280,7 +317,7 @@ export function createD1LibraryImport(d1: D1Database, newId: NewId): LibraryImpo
         d1
           .prepare(
             `UPDATE import_parts SET kind = 'moving'
-            WHERE import_id = ? AND number = 0 AND kind = 'closed' AND ${isEmpty}
+            WHERE import_id = ? AND number = 0 AND kind = 'checked' AND ${isEmpty}
             RETURNING number`,
           )
           .bind(id),
@@ -295,19 +332,39 @@ export function createD1LibraryImport(d1: D1Database, newId: NewId): LibraryImpo
             SET time_zone = excluded.time_zone, updated_at = excluded.updated_at`,
           )
           .bind(id, now.getTime()),
-        d1.prepare(`DELETE FROM import_parts WHERE import_id = ?1 AND ${isMoving}`).bind(id),
+        d1
+          .prepare(`DELETE FROM import_parts WHERE import_id = ?1 AND number > 0 AND ${isMoving}`)
+          .bind(id),
+        // That it is done stays for a day, for an app that lost the answer. Nothing of the file does.
+        d1
+          .prepare(
+            `UPDATE import_parts SET kind = 'done', bytes = 2, content = '{}'
+            WHERE import_id = ? AND number = 0 AND kind = 'moving'`,
+          )
+          .bind(id),
       ]);
       return claimed?.results.length === 1;
     },
 
-    async forget(before) {
+    async forget(id) {
+      await d1
+        .prepare(
+          `DELETE FROM import_parts WHERE import_id = ?1 AND NOT EXISTS (
+            SELECT 1 FROM import_parts WHERE import_id = ?1 AND number = 0 AND kind = 'done'
+          )`,
+        )
+        .bind(id)
+        .run();
+    },
+
+    async forgetOld(before) {
       await d1
         .prepare(
           `DELETE FROM import_parts WHERE import_id IN (
             SELECT import_id FROM import_parts WHERE number = 0 AND created_at < ?
           )`,
         )
-        .bind(before?.getTime() ?? Number.MAX_SAFE_INTEGER)
+        .bind(before.getTime())
         .run();
     },
   });

@@ -1,7 +1,6 @@
-import { exportListSchema } from '#domain/library-export.ts';
+import { exportLists } from '#domain/export-file.ts';
 import type { ImportCounts } from '#domain/library-import.ts';
 import { MAX_ACTIVE_RULES } from '#domain/taste-rule.ts';
-import type { Survey } from '../ports/library-import.ts';
 import type { ImportRefusal } from './refusals.ts';
 import type { ImportPorts } from './start-import.ts';
 
@@ -9,26 +8,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** What Cloudflare's free plan lets all the databases of an account write in a day (SPEC.md 17.1). */
 const FREE_WRITES_A_DAY = 100_000;
-
-/**
- * How many rows a database counts as written: one for the row, and one for each index that has
- * it. A title is in the search too. A test holds these against what the database says.
- */
-export function rowsToWrite({ held, carried }: Pick<Survey, 'held' | 'carried'>): number {
-  return (
-    held.titles * 5 +
-    carried.genres * 3 +
-    carried.externalIds * 3 +
-    carried.seasons * 3 +
-    carried.seasonsFrom * 2 +
-    held.stubs * 6 +
-    carried.tags * 3 +
-    held.viewings * 4 +
-    held.suggestions * 4 +
-    held.tasteRules * 3 +
-    held.changes * 3
-  );
-}
 
 /**
  * The highest ID that somebody can have been given by now, on a clock a day ahead of ours. New
@@ -56,18 +35,19 @@ export async function checkImport(
   const survey = (await imports.close(id)) ? await imports.survey(id, latestId(now())) : null;
   if (!survey) return { ok: false, code: 'import_gone' };
   const { about, held, activeRules, faults } = survey;
-  const isWhole = exportListSchema.options.every((list) => held[list] === about.counts[list]);
+  const isWhole = exportLists.every((list) => held[list] === about.counts[list]);
   if (!isWhole || faults > 0 || activeRules > MAX_ACTIVE_RULES) {
-    await imports.forget();
+    await imports.forget(id);
     return { ok: false, code: 'import_damaged' };
   }
+  if (!(await imports.approve(id))) return { ok: false, code: 'import_gone' };
   return {
     ok: true,
     summary: {
       exportedAt: about.exportedAt,
       counts: about.counts,
       timeZone: about.preferences?.timeZone ?? null,
-      isOverDailyWrites: rowsToWrite(survey) > FREE_WRITES_A_DAY,
+      isOverDailyWrites: survey.rowsToWrite > FREE_WRITES_A_DAY,
     },
   };
 }
