@@ -5,7 +5,7 @@ import { network } from './deploy/cloudflare.ts';
 import { plainEnvironment, run } from './deploy/commands.ts';
 import { deploy } from './deploy/deploy.ts';
 import { createRepository } from './deploy/repository.ts';
-import { settingNames } from './deploy/settings.ts';
+import { takeEnvironment } from './deploy/settings.ts';
 
 /** Only a clear "no such name" means that the name is free. */
 const resolves = (hostname: string) =>
@@ -17,9 +17,7 @@ const resolves = (hostname: string) =>
     },
   );
 
-const environment = { ...process.env };
-// A program that is started without an environment of its own would get this one.
-for (const name of [...settingNames, 'GITHUB_TOKEN']) delete process.env[name];
+const environment = takeEnvironment(process.env);
 
 const { ok, issue } = await deploy({
   ...network,

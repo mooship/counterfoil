@@ -20,6 +20,7 @@ Three words come up below:
 4. In **Actions** → **CI**, open the latest run on `main` and choose **Re-run all jobs**.
 5. Wait. A new hostname needs a certificate, so the first checks go on for up to 15 minutes.
 6. Open `https://<your hostname>/setup`, and enter the setup token from your password manager. That adds your first passkey.
+7. In **Actions** → **Weekly backup**, choose **Run workflow**. It makes the first [weekly backup](#the-weekly-backup), and shows that they work before you put anything in.
 
 If the first run fails after the app went live, there is no older version to go back to. Put right what it names, then re-run it, or merge a fix. Either is put live without waiting for the issue to be closed.
 
@@ -27,14 +28,14 @@ To change a setting later, change it in GitHub and re-run the latest run on `mai
 
 ## What a run does
 
-1. It stops if work is paused, or if the environment is half filled in.
+1. It stops if work is paused, or if the environment is half filled in. It says how old the newest [weekly backup](#the-weekly-backup) is, and warns if that is 8 days or more.
 2. It asks Cloudflare which commit is live, and compares it with this one. If nothing that matters has changed, it ends here.
 3. If there are migrations, it runs the live version's own tests on the new layout, because that version may have to come back.
 4. It copies your library to your private `counterfoil-backups` storage, reads it back from there, loads it into an empty database and compares every row. It tries the migrations on that copy.
 5. It applies the migrations, and then puts the new version live.
 6. It looks at the site from outside, and whether the app reaches its database. If something is wrong, it brings back the last version that passed these checks, and opens an issue. If all is well, it notes that this version passed.
 
-The values in the `production` environment are given to one step only. That step gives them to no other program but `cf`, Cloudflare's own, except that the build is told whether `WEB_ANALYTICS` is on. It is not a wall, though: the build, the packages it uses and the live version's tests run on the same machine as the same user, so harmful code among them could read the values. What stands before that is what may be merged to `main`.
+The values in the `production` environment are given to one step only. That step gives them to no other program but `cf`, Cloudflare's own, except that the build is told whether `WEB_ANALYTICS` is on. It is not a wall, though: the build, the packages it uses and the live version's tests run on the same machine as the same user, so harmful code among them could read the values. What stands before that is what may be merged to `main`. The weekly backup is given four of these values, also in one step.
 
 ## When a run fails
 
@@ -82,7 +83,7 @@ The change drops something that the live version still uses. This also happens w
 
 ### The backup failed
 
-Your data was only read. If Cloudflare was busy or a daily limit was reached, wait and re-run. The free plan allows 1,000 writes to storage a day. If the run says that the rows are not the same, that is a mistake in the code: open an issue, and merge nothing with a migration until it is fixed.
+Your data was only read. If Cloudflare was busy or a daily limit was reached, wait and re-run. [What it costs](#what-it-costs) lists the limits. If the run says that the rows are not the same, that is a mistake in the code: open an issue, and merge nothing with a migration until it is fixed.
 
 ### The migrations do harm to a copy of the library
 
@@ -131,11 +132,58 @@ The deployment worked. "Could not apply service and environment tags" can also m
 
 GitHub can stop a run for reasons of its own, even just after the new version went live and before it was checked. Re-run it. Nothing says yet that this version passed, so the run checks it first. If it works, the run deploys it again, because the schedule for updates may not have been set. If a newer commit is waiting, that one goes live instead. If it does not, the run brings back the last version that passed, and opens an issue. The next merge does the same, whatever it changes.
 
+## The weekly backup
+
+Every Sunday night a run copies your library to `counterfoil-backups`, without anybody doing anything. It reads the copy back, loads it into an empty database and compares every row. Only then does it remove the oldest, so that the last 12 good ones are kept. It only reads your database.
+
+- **To see them**, open **Actions** → **Weekly backup**. A green run means that there is a new backup.
+- **To make one now**, choose **Run workflow** there. It counts as one of the 12, so 12 in a day would push out all the earlier ones.
+- **To use one**, see [Restore a backup](#restore-a-backup).
+
+A backup holds your library and its history of changes, but no passkeys, sessions or connected apps. What you delete in the app stays in the backups from before that, for about 12 weeks.
+
+A run and a deployment never work at the same time: whichever comes second waits. A backup that fails does not hold deployments back.
+
+### When it fails
+
+An issue called "The weekly backup does not work" is opened. Each further failure adds a comment to it, and it closes by itself when a later run works. The earlier backups are still there. Read the end of the **Back up** job, then start another run.
+
+- **"AGENT_PAUSED is set."** Nothing is backed up while work is [paused](#work-is-paused), either.
+- **The environment is not filled in, incomplete or invalid.** It needs `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `BACKUPS_KV_ID`.
+- **"No migration was ever applied to this database"**, or **"D1_DATABASE_ID is not the database that the live version uses."** Correct `D1_DATABASE_ID`. If you have just changed it, re-run the latest run on `main` first, which points the app at it.
+- **"Nothing is live."** The app is not deployed. Deploy it first.
+- **"Cloudflare refused to …"** Cloudflare's own reason follows. If it is about permissions, compare the API token with the setup issue. If it is about a limit, try again the next day, and see [What it costs](#what-it-costs).
+- **The library kept changing, or Cloudflare could not be reached.** Try again later.
+- **"A part of the backup is not there"**, or **"has changed."** What was read back is not what was written. Try again. If it happens twice, open an issue.
+- **"The backup does not give back the same rows."** That is a mistake in the code, and running it again does not help. Open an issue, and merge nothing with a migration until it is fixed.
+- **"scripts/deploy/backup.ts does not say whether to back up"** a table. That is a mistake in the code too. Open an issue. No weekly backup is made until a merge has named the table there.
+- **The database has migrations that this commit lacks.** This is [the same as for a deployment](#the-database-has-migrations-that-this-commit-lacks).
+
+### When it stops without failing
+
+GitHub switches off the schedule of a public repository after 60 days without activity in it. No run means no failure, so no issue is opened either. You can see it in two ways:
+
+- **Actions** → **Weekly backup** says at the top that the workflow is disabled, and its latest run is old.
+- The next deployment warns: "Days since the newest weekly backup", with the number. The warning is on the page of the run, also if the run is green. This helps only once something is merged again.
+
+To turn it on, choose **Enable workflow** there, then **Run workflow** for a backup now. If you leave the repository alone for months but go on using the app, look there every month or so.
+
+### What it costs
+
+Nothing on the free plan. A library of 5,000 titles, with their viewings and all the changes to them, is some 100,000 rows and 45 to 65 MB as text. That was worked out with invented rows. Compressed, it is about 14 to 23 MB.
+
+| Limit of the free plan                            | What is needed                                                                |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 1 GB of KV storage, for everything in the account | 0.3 to 0.55 GB, for 12 weekly backups, 10 from deployments and one being made |
+| 1,000 writes a day                                | Fewer than 10 for each backup                                                 |
+| 1,000 removals a day                              | Fewer than 10 for each backup                                                 |
+| 5,000,000 database rows read a day                | About 200,000, or 500,000 if the library keeps changing                       |
+
 ## Doing it by hand
 
 You need this only if a run says so, or if your data is wrong. Only you do this: an agent never does.
 
-**Pause first.** On this repository's page in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment starts while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI**, and wait until no run on `main` is in progress before you change anything.
+**Pause first.** On this repository's page in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment or weekly backup starts its work while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI** and **Actions** → **Weekly backup**, and wait until no run on `main` is in progress in either before you change anything.
 
 **Then get the tools**, once for each computer:
 
@@ -180,7 +228,7 @@ The database is then without that migration, and the next deployment would apply
 
 ### Restore a backup
 
-Backups last longer than bookmarks. Every run that has a migration to apply makes one, also if it fails later. The latest five from before a real change to the database are kept, and apart from those the latest five of runs that changed nothing. So failed runs cannot push out the ones you may need. They hold your library, but no passkeys and no connected apps.
+Backups last longer than bookmarks. There are two kinds, and neither removes the other's. The [weekly](#the-weekly-backup) ones have names that begin with `weekly/`, and the last 12 are kept. Those of deployments begin with `backup/`. Every deployment that has a migration to apply makes one, also if it fails later. The latest five from before a real change to the database are kept, and apart from those the latest five of runs that changed nothing. So failed runs cannot push out the ones you may need. They hold your library, but no passkeys and no connected apps.
 
 A backup goes into a new database, so nothing is overwritten.
 
@@ -196,7 +244,7 @@ If an issue about a rollback is open, deal with it first. While it is open the l
    export NEW_DATABASE_ID=<ID of the new database>
    ```
 
-3. List the backups, then restore the one you want. The names begin with the date and time, in UTC.
+3. List the backups, then restore the one you want. After `weekly/` or `backup/`, each name has the date and time in UTC. A weekly one that did not pass its checks is not in the list.
 
    ```sh
    pnpm backup:restore
