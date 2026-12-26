@@ -54,6 +54,5 @@ test('closing a server, whatever is unread', { timeout: 280_000 }, async () => {
       }
     }
   }
-  // Always fails, so that the log shows what was found.
-  expect(stalls).toBe('the experiment has run');
+  expect(stalls).toEqual([]);
 });
