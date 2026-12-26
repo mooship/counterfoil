@@ -335,13 +335,14 @@ export function createD1LibraryImport(d1: D1Database, newId: NewId): LibraryImpo
         d1
           .prepare(`DELETE FROM import_parts WHERE import_id = ?1 AND number > 0 AND ${isMoving}`)
           .bind(id),
-        // That it is done stays for a day, for an app that lost the answer. Nothing of the file does.
+        // That it is done stays for a day from now, for an app that lost the answer. Nothing of
+        // the file does.
         d1
           .prepare(
-            `UPDATE import_parts SET kind = 'done', bytes = 2, content = '{}'
-            WHERE import_id = ? AND number = 0 AND kind = 'moving'`,
+            `UPDATE import_parts SET kind = 'done', bytes = 2, content = '{}', created_at = ?2
+            WHERE import_id = ?1 AND number = 0 AND kind = 'moving'`,
           )
-          .bind(id),
+          .bind(id, now.getTime()),
       ]);
       return claimed?.results.length === 1;
     },

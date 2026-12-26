@@ -40,6 +40,6 @@ export type LibraryImport = {
   move(id: string, now: Date): Promise<boolean>;
   /** Forgets the parts of one import. That it became the library is remembered. */
   forget(id: string): Promise<void>;
-  /** Forgets whatever was begun before a time. */
+  /** Forgets what was begun before a time, and that an import was done before it. */
   forgetOld(before: Date): Promise<void>;
 };
