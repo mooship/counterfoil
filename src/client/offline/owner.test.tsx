@@ -373,8 +373,11 @@ describe('after signing out', () => {
   test('that did not reach the server leaves the library where it is', async () => {
     const server = serve();
     await visit();
-    const { screen } = await open('/settings');
+    const { screen, queryClient } = await open('/settings');
     await expect.element(button(screen, 'Sign out')).toBeVisible();
+    // Or what the page still asks for would say that it could not be reached either.
+    await expect.poll(() => queryClient.getQueryData(['preferences'])).toBeTruthy();
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
     server.isDown = true;
 
     await button(screen, 'Sign out').click();
