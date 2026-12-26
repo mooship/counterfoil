@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -282,6 +283,49 @@ test('a browser that asks for /favicon.ico unprompted is given an icon', async (
 
 test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
   expect(() => build(word, 'pipe')).toThrow('WEB_ANALYTICS must be');
+});
+
+// A trial for #96, which the fix replaces.
+test('trial: a server closes each time', { timeout: 280_000 }, async () => {
+  const alive = () =>
+    Object.entries(Object.groupBy(process.getActiveResourcesInfo(), (name) => name))
+      .map(([name, all]) => `${name}:${all?.length}`)
+      .join(' ');
+  const runtimes = () =>
+    execFileSync('ps', ['-eo', 'pid,ppid,stat,comm'], { encoding: 'utf8' })
+      .split('\n')
+      .filter((line) => line.includes('workerd'))
+      .join('; ');
+  const stalls: string[] = [];
+  const started = performance.now();
+  for (let round = 0; round < 120 && performance.now() - started < 200_000; round += 1) {
+    const idle = alive();
+    const built = await serve(worker, { ...vars, WEB_ANALYTICS: 'off' });
+    for (const path of ['/', '/setup', '/api/missing', '/privacy', '/elsewhere', '/']) {
+      await built.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+    }
+    for (const name of files.keys()) {
+      if (name.endsWith('.js')) await built.fetch(`/${name}`);
+    }
+    const before = alive();
+    const closing = built.close();
+    const outcome = await Promise.race([
+      closing.then(() => 'closed'),
+      new Promise((done) => setTimeout(done, 4000, 'stalled')),
+    ]);
+    if (outcome === 'stalled') {
+      stalls.push(
+        `round ${round} STALLED | idle ${idle} | open ${before} | now ${alive()} | ${runtimes()}`,
+      );
+      const ended = await Promise.race([
+        closing.then(() => 'ended later'),
+        new Promise((done) => setTimeout(done, 20_000, 'never ended')),
+      ]);
+      stalls.push(`${ended} | ${alive()} | ${runtimes()}`);
+      break;
+    }
+  }
+  expect(stalls).toEqual([]);
 });
 
 describe.for([
