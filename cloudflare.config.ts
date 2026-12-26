@@ -23,7 +23,7 @@ export default defineConfig({
     workersDev: false,
     previewUrls: false,
     // The one trigger for all scheduled work, as an account may have only five. Every run does one
-    // small step of whatever is due, or reads one row if nothing is. Six in an hour get through
+    // small step of whatever is due, or reads a few rows if nothing is. Six in an hour get through
     // 2,000 series in three days of the seven. They keep off the full hour, when others start.
     triggers: [triggers.scheduled({ schedule: '3,13,23,33,43,53 * * * *' })],
     assets: {

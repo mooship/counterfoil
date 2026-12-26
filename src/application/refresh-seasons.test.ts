@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import type { Season } from '#domain/season.ts';
+import { MAX_STEPS_PER_SERIES, SERIES_PER_STEP } from './ask-about-series.ts';
 import { createTestLibrary } from './in-memory/use-cases.ts';
 import {
   CatalogueError,
@@ -7,7 +8,7 @@ import {
   type CatalogueProvider,
   type CatalogueTitle,
 } from './ports/catalogue-provider.ts';
-import { MAX_STEPS_PER_SERIES, refreshSeasons, SERIES_PER_STEP } from './refresh-seasons.ts';
+import { refreshSeasons } from './refresh-seasons.ts';
 
 const { signal } = new AbortController();
 const day = 24 * 60;

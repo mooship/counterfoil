@@ -149,6 +149,8 @@ minutes later, beginning with the series it had just asked about. A series that 
 six steps in a row counts as failed, and is asked about again in the next week's run. A record with
 another ID than the one asked for is refused.
 
+The same goes for series that were just added, which come before the weekly refresh.
+
 ### Endpoints
 
 | Request       | Endpoint                                 |
@@ -182,8 +184,8 @@ Each request to TVmaze carries the same User-Agent as above.
 - A season's premiere date before 1900 or more than ten years ahead is taken as unknown, and no more
   than 100 seasons are read.
 - Seasons that TVmaze renumbers or withdraws stay as they were, beside the new ones.
-- Seasons are stored by the weekly run only, so a series that was just linked has none for up to a
-  week, and one whose title has an end year by then never gets any.
+- The seasons of a series that was just added or linked come within about ten minutes, or later if
+  many were added at once. A series that has ended is asked about once, and not again.
 
 ## Two catalogues, one title
 

@@ -3,7 +3,13 @@ import { drizzle } from 'drizzle-orm/d1';
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 import type { NewId } from '#application/ports/new-id.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
-import type { LinkedSeries, RefreshStep, Seasons } from '#application/ports/seasons.ts';
+import {
+  type LinkedSeries,
+  MAX_CHANGES_READ,
+  type RefreshStep,
+  type Seasons,
+  type UnaskedSeries,
+} from '#application/ports/seasons.ts';
 import { aYearBefore, seasonSchema } from '#domain/season.ts';
 import { stubColourSchema } from '#domain/stub-colour.ts';
 import { titleSchema } from '#domain/title.ts';
@@ -110,6 +116,25 @@ function saveSeries({ provider, refreshed, job, now }: RefreshStep, newId: NewId
   ];
 }
 
+/**
+ * What to ask the provider about each title: the first of its links there, and
+ * `season_refreshes` if that link was asked about before. For a query that reads `titles`.
+ */
+const linkAt = (provider: string) => sql`
+  cross join title_external_ids as link on link.provider = ${provider}
+    and link.external_id = (
+      -- With the plus sign it looks through the IDs of the title, and not of the provider.
+      select min(external_id) from title_external_ids
+      where title_id = titles.id and +provider = ${provider}
+    )
+  left join season_refreshes on season_refreshes.title_id = titles.id
+    and season_refreshes.provider = link.provider
+    and season_refreshes.external_id = link.external_id`;
+
+const isFollowed = sql`titles.kind = 'series' and exists (
+  select 1 from stubs where stubs.title_id = titles.id and stubs.status <> 'dropped'
+)`;
+
 export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
   const db = drizzle(d1);
   // Drizzle's own batch cannot bind the values of a statement written as SQL.
@@ -119,24 +144,46 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
     listOngoing({ provider, after, year, askedBefore, limit }) {
       return db.all<LinkedSeries>(sql`
         select titles.id as titleId, link.external_id as externalId
-        from titles
-        cross join title_external_ids as link on link.provider = ${provider}
-          and link.external_id = (
-            -- With the plus sign it looks through the IDs of the title, and not of the provider.
-            select min(external_id) from title_external_ids
-            where title_id = titles.id and +provider = ${provider}
-          )
-        left join season_refreshes on season_refreshes.title_id = titles.id
-          and season_refreshes.provider = link.provider
-          and season_refreshes.external_id = link.external_id
-        where titles.id > ${after ?? ''} and titles.kind = 'series'
-          and exists (
-            select 1 from stubs where stubs.title_id = titles.id and stubs.status <> 'dropped'
-          )
-          and coalesce(titles.end_year > ${year}, 1)
-          and (coalesce(season_refreshes.end_year > ${year}, 1)
-            or season_refreshes.updated_at <= ${askedBefore.getTime()})
+        from titles ${linkAt(provider)}
+        where titles.id > ${after ?? ''} and ${isFollowed}
+          and (season_refreshes.title_id is null or (
+            coalesce(titles.end_year > ${year}, 1)
+            and (coalesce(season_refreshes.end_year > ${year}, 1)
+              or season_refreshes.updated_at <= ${askedBefore.getTime()})
+          ))
         order by titles.id limit ${limit}`);
+    },
+
+    async listUnasked({ provider, after, limit }) {
+      const recent = sql`recent as (
+        select id, entity, entity_id from changes
+        where id > ${after ?? ''} order by id limit ${MAX_CHANGES_READ}
+      )`;
+      const rows = await db.all<UnaskedSeries | { changeId: string | null; titleId: null }>(sql`
+        with ${recent}
+        select null as titleId, null as externalId, max(id) as changeId from recent
+        union all
+        select * from (
+          select titles.id, link.external_id, touched.change_id
+          from (
+            select title_id, max(change_id) as change_id from (
+              select entity_id as title_id, id as change_id from recent where entity = 'title'
+              union all
+              select stubs.title_id, recent.id from recent
+              cross join stubs on stubs.id = recent.entity_id
+              where recent.entity = 'stub'
+            )
+            group by title_id
+          ) as touched
+          cross join titles on titles.id = touched.title_id
+          ${linkAt(provider)}
+          where ${isFollowed} and season_refreshes.title_id is null
+          order by touched.change_id limit ${limit}
+        )`);
+      return {
+        series: rows.flatMap((row) => (row.titleId === null ? [] : [row])),
+        through: rows.find(({ titleId }) => titleId === null)?.changeId ?? null,
+      };
     },
 
     async saveStep(step) {

@@ -167,10 +167,10 @@ describe.each(implementations)('%s', (_name, create) => {
         ({ externalId }) => externalId,
       );
 
-    test('are those on a stub, linked, not dropped and not over', async () => {
+    test('are those on a stub, linked, not dropped, and over only if never asked about', async () => {
       await addSeries('1');
       await addSeries('2', { stub: { status: 'dropped' } });
-      await addSeries('3', { title: { endYear: 2026 } });
+      const over = await addSeries('3', { title: { endYear: 2026 } });
       await addSeries('4', { title: { endYear: 2027 }, stub: { status: 'want' } });
       await addSeries('5', { title: { externalIds: [{ provider: 'imdb', externalId: 'tt5' }] } });
       await addSeries('6', { title: { kind: 'film' } });
@@ -182,7 +182,12 @@ describe.each(implementations)('%s', (_name, create) => {
       const twice = ['9', '8'].map((externalId) => ({ provider, externalId }));
       await addSeries('8', { title: { externalIds: twice } });
 
+      expect(await listOngoing()).toEqual(['1', '3', '4', '8']);
+      await refresh('2020-01-01', answer(over.title));
       expect(await listOngoing()).toEqual(['1', '4', '8']);
+      const relinked = { ...over.title, externalIds: [{ provider, externalId: '3b' }] };
+      await saveAll(storage.library, [{ changes: [make.change('title', over.title, relinked)] }]);
+      expect(await listOngoing()).toEqual(['1', '3b', '4', '8']);
     });
 
     test('come in an order that can be taken up again', async () => {
@@ -226,6 +231,64 @@ describe.each(implementations)('%s', (_name, create) => {
       const relinked = { ...title, externalIds: [{ provider, externalId: '5' }] };
       await saveAll(storage.library, [{ changes: [make.change('title', title, relinked)] }]);
       expect(await listOngoing()).toEqual(['5', '2']);
+    });
+  });
+
+  describe('series that were never asked about', () => {
+    const listUnasked = async (after: string | null = null, limit = 10) => {
+      const found = await storage.seasons.listUnasked({ provider, after, limit });
+      return { ...found, series: found.series.map(({ externalId }) => externalId) };
+    };
+    const lastChange = async () =>
+      (await storage.changeLog.listChanges({}, { limit: 1 })).items[0]?.id;
+
+    test('are found by the changes to them, whether over or not, and not once they were asked', async () => {
+      expect(await listUnasked()).toEqual({ series: [], through: null });
+      const { title } = await addSeries('1');
+      await addSeries('2', { stub: { status: 'dropped' } });
+      await addSeries('3', { title: { endYear: 1999 } });
+      await addSeries('4', { title: { externalIds: [] } });
+      await addSeries('5', { title: { kind: 'film' } });
+      const noStub = make.title({ kind: 'series', externalIds: [{ provider, externalId: '6' }] });
+      await saveAll(storage.library, [make.creation({ title: noStub })]);
+
+      expect(await listUnasked()).toEqual({ series: ['1', '3'], through: await lastChange() });
+      await refresh('2026-01-02', answer(title));
+      expect((await listUnasked()).series).toEqual(['3']);
+
+      const seen = await lastChange();
+      await saveAll(storage.library, [make.creation({ stub: make.stub(noStub) })]);
+      expect((await listUnasked(seen)).series).toEqual(['6']);
+      const relinked = { ...title, externalIds: [{ provider, externalId: '9' }] };
+      await saveAll(storage.library, [{ changes: [make.change('title', title, relinked)] }]);
+      expect((await listUnasked(seen)).series).toEqual(['6', '9']);
+      expect(await listUnasked(await lastChange())).toEqual({ series: [], through: null });
+    });
+
+    test('come once each, by their last change, and can be taken up again', async () => {
+      const added = [await addSeries('1'), await addSeries('2'), await addSeries('3')];
+      const first = added[0];
+      if (!first) throw new Error('There is no series');
+      const { change } = make.edit(first.stub, { rating: 5 });
+      await saveAll(storage.library, [{ changes: [change] }]);
+
+      const { series } = await storage.seasons.listUnasked({ provider, after: null, limit: 2 });
+      expect(series.map(({ externalId }) => externalId)).toEqual(['2', '3']);
+      expect((await listUnasked(series.at(-1)?.changeId)).series).toEqual(['1']);
+    });
+
+    test('are looked for in a part of the changes at a time', async () => {
+      const viewings = Array.from({ length: 600 }, (): [string, object] => ['2026-01-01', {}]);
+      await addSeries('1', { viewings });
+      await addSeries('2');
+
+      const first = await listUnasked();
+      expect(first.series).toEqual(['1']);
+      expect(first.through).not.toBe(await lastChange());
+      expect(await listUnasked(first.through)).toEqual({
+        series: ['2'],
+        through: await lastChange(),
+      });
     });
   });
 

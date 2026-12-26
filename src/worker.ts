@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createApi } from '#api/api.ts';
 import { createScheduledHandler } from '#api/scheduled.ts';
+import { fetchFirstSeasons } from '#application/fetch-first-seasons.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
@@ -122,7 +123,7 @@ const api = createApi({
   newRequestId: () => crypto.randomUUID(),
 });
 
-/** Work that is due once a week, of which one small step is done at a time. */
+/** Work that nobody waits for, of which one small step is done at a time. */
 function createSchedule({ contactUrl }: Configuration) {
   const jobs = createD1JobStore(env.DB);
   const ports = {
@@ -133,15 +134,14 @@ function createSchedule({ contactUrl }: Configuration) {
     newId,
     now: () => new Date(),
   };
+  // Every call has a time limit of its own, and nobody is waiting who could give up.
+  const { signal } = new AbortController();
   return {
     jobs,
     // Those with little to do go first, as the first with work to do is the one that gets to.
     scheduled: [
-      {
-        name: 'season_refresh' as const,
-        // Every call has a time limit of its own, and nobody is waiting who could give up.
-        step: () => refreshSeasons(ports, new AbortController().signal),
-      },
+      { name: 'first_seasons' as const, step: () => fetchFirstSeasons(ports, signal) },
+      { name: 'season_refresh' as const, step: () => refreshSeasons(ports, signal) },
     ],
   };
 }

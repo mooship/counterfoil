@@ -18,7 +18,7 @@ afterAll(async () => {
   await local.close();
 });
 
-test('the trigger refreshes the seasons in the database, from TVmaze and not from the cache', async () => {
+test('the trigger stores the seasons in the database, from TVmaze and not from the cache', async () => {
   const make = createExamples();
   const title = make.title({
     kind: 'series',
@@ -30,8 +30,9 @@ test('the trigger refreshes the seasons in the database, from TVmaze and not fro
   await saveAll(library, [make.creation({ title, stub, viewings: [viewing] })]);
 
   const next = { number: 2, name: '', episodeOrder: 6, premiereDate: '2025-06-01' };
+  const due = { number: 3, name: '', episodeOrder: null, premiereDate: '2027-04-01' };
   const show = { id: 900001, name: 'Lighthouse Lane', genres: [] };
-  const fake = createFakeTvmaze([show], { 900001: [next] });
+  const fake = createFakeTvmaze([show], { 900001: [next, due] });
   const openCache = vi.fn(async () => ({ match: async () => undefined, put: async () => {} }));
   const log = vi.fn();
   vi.stubGlobal('fetch', fake.fetch);
@@ -53,12 +54,19 @@ test('the trigger refreshes the seasons in the database, from TVmaze and not fro
   await worker.scheduled();
 
   expect(log.mock.calls).toEqual([[expect.objectContaining({ route: 'scheduled', status: 200 })]]);
-  expect(await jobs.listRuns()).toMatchObject([{ name: 'season_refresh', done: 1, failed: 0 }]);
+  expect(await jobs.listRuns()).toMatchObject([{ name: 'first_seasons', done: 1, failed: 0 }]);
   const { items } = await seasons.listNew(
     { includeDropped: false, today: '2026-12-28' },
     { limit: 10 },
   );
-  expect(items.map(({ season }) => season.number)).toEqual([2]);
+  expect(items.map(({ season }) => season.number)).toEqual([3, 2]);
+  // One that is only announced has its day too.
+  expect(items[0]?.season).toMatchObject({ premieredOn: '2027-04-01' });
   expect(fake.requests).toHaveLength(1);
+
+  // The weekly run has its turn once nothing is new, and nothing is asked of the same series twice.
+  await worker.scheduled();
+  const runs = await jobs.listRuns();
+  expect(runs).toContainEqual(expect.objectContaining({ name: 'season_refresh', done: 1 }));
   expect(openCache).not.toHaveBeenCalled();
 });

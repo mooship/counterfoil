@@ -7,6 +7,12 @@ import type { Page, PageRequest } from './page.ts';
 
 export type LinkedSeries = { titleId: string; externalId: string };
 
+/** With the last change to it or its stub. */
+export type UnaskedSeries = LinkedSeries & { changeId: string };
+
+/** How many changes `listUnasked` looks through at most. */
+export const MAX_CHANGES_READ = 500;
+
 /** What the catalogue now says of a series. */
 export type RefreshedSeries = LinkedSeries & {
   endYear: number | null;
@@ -30,14 +36,15 @@ type TitleSeason = Season & { isNew: boolean };
 /**
  * The seasons of series. They are what a catalogue says and not what the owner did, so they
  * are in no audit trail, and no undo brings them back: a series that returns gets its
- * seasons again from the next run. Deleting a title deletes them.
+ * seasons again from the next step that asks for new ones. Deleting a title deletes them.
  */
 export type Seasons = {
   /**
    * Series that may get new seasons: with a stub that is not dropped, linked to the
    * provider, and not known to have ended by the close of `year`. What the title says of
-   * that stands, and what the provider said only if it was asked after `askedBefore`. By
-   * title ID, from the one after `after`.
+   * that stands, and what the provider said only if it was asked after `askedBefore`. One
+   * whose link was never asked about is among them, whether it has ended or not. By title
+   * ID, from the one after `after`.
    */
   listOngoing(from: {
     provider: ProviderId;
@@ -46,6 +53,17 @@ export type Seasons = {
     askedBefore: Date;
     limit: number;
   }): Promise<LinkedSeries[]>;
+  /**
+   * Series with a stub that is not dropped and a link to the provider that was never asked
+   * about, among those that the changes after `after` are to, or to their stubs. Each comes
+   * once, by its last change. It looks through a limited number of changes, and `through` is
+   * the last of those, or null if there was none.
+   */
+  listUnasked(from: {
+    provider: ProviderId;
+    after: string | null;
+    limit: number;
+  }): Promise<{ series: UnaskedSeries[]; through: string | null }>;
   /**
    * Saves what a step found together with where the job is, or nothing at all and answers
    * false if another step has been there since. It adds and corrects, and never removes a

@@ -1,7 +1,9 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { SERIES_PER_STEP } from '#application/ask-about-series.ts';
+import { fetchFirstSeasons } from '#application/fetch-first-seasons.ts';
 import type { CatalogueProvider, CatalogueTitle } from '#application/ports/catalogue-provider.ts';
-import { refreshSeasons, SERIES_PER_STEP } from '#application/refresh-seasons.ts';
+import { refreshSeasons } from '#application/refresh-seasons.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { readLibrary } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
@@ -80,6 +82,19 @@ function createCatalogue() {
   return { asked, catalogue };
 }
 
+/** What the reads among the queries cost, by asking them again. */
+async function countRowsRead(ran: ReturnType<typeof watch>['ran']): Promise<number> {
+  let rows = 0;
+  for (const { sql, values } of ran.filter((each) => /^\s*(select|with)/i.test(each.sql))) {
+    const { meta } = await local.d1
+      .prepare(sql)
+      .bind(...values)
+      .run();
+    rows += meta.rows_read;
+  }
+  return rows;
+}
+
 let generators = 0;
 
 /** A Worker with a clock that only moves when told to. */
@@ -98,6 +113,7 @@ function createWorker(d1: D1Database, catalogue: CatalogueProvider) {
     jobs,
     seasons,
     step,
+    firstStep: () => fetchFirstSeasons(ports, signal),
     async runToEnd(): Promise<number> {
       let steps = 0;
       while (await step()) {
@@ -225,17 +241,7 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
   const watched = watch(local.d1);
   const { asked, catalogue } = createCatalogue();
   const worker = createWorker(watched.d1, catalogue);
-  const rowsRead = async () => {
-    let rows = 0;
-    for (const { sql, values } of watched.ran.filter((ran) => /^\s*select/i.test(ran.sql))) {
-      const { meta } = await local.d1
-        .prepare(sql)
-        .bind(...values)
-        .run();
-      rows += meta.rows_read;
-    }
-    return rows;
-  };
+  const rowsRead = () => countRowsRead(watched.ran);
 
   await worker.step();
   expect(watched.ran).toHaveLength(8);
@@ -279,4 +285,27 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
     'SCAN watched',
     'SCAN newest',
   ]);
+}, 60_000);
+
+test('looking for series that were just added costs little in a large library', async () => {
+  await addSeries(2000);
+  const watched = watch(local.d1);
+  const { asked, catalogue } = createCatalogue();
+  const worker = createWorker(watched.d1, catalogue);
+
+  expect(await worker.firstStep()).toBe(true);
+  expect(asked).toHaveLength(SERIES_PER_STEP);
+  expect(watched.ran.length).toBeLessThan(QUERY_LIMIT);
+  // Most of it for the 500 changes that it looks through, and nothing for the rest.
+  expect(await countRowsRead(watched.ran)).toBeLessThan(5000);
+
+  let steps = 1;
+  while (await worker.firstStep()) steps += 1;
+  expect(asked).toHaveLength(2000);
+  expect(steps).toBeLessThanOrEqual(2000 / SERIES_PER_STEP + 1);
+
+  watched.ran.length = 0;
+  expect(await worker.firstStep()).toBe(false);
+  expect(watched.ran).toHaveLength(2);
+  expect(await countRowsRead(watched.ran)).toBeLessThan(10);
 }, 60_000);

@@ -1,11 +1,12 @@
+import { recordIdOf } from '#domain/change.ts';
 import { aYearBefore } from '#domain/season.ts';
 import { externalIdKey } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { Jobs } from '../ports/jobs.ts';
 import type { LibraryEntry } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
-import type { RefreshedSeries, Seasons } from '../ports/seasons.ts';
-import { entriesIn, type InMemoryState, pageOf, type SeasonsOfSeries } from './state.ts';
+import { MAX_CHANGES_READ, type RefreshedSeries, type Seasons } from '../ports/seasons.ts';
+import { byId, entriesIn, type InMemoryState, pageOf, type SeasonsOfSeries } from './state.ts';
 
 /** Reads the state, and replaces it when a step is saved. */
 type Store = { read(): InMemoryState; write(state: InMemoryState): void };
@@ -103,6 +104,19 @@ export function createInMemoryJobs({ read, write }: Store): Jobs {
   };
 }
 
+/** The ID at the provider that is asked about, and what is known of it if it ever was. */
+function linkOf(state: InMemoryState, { title }: LibraryEntry, provider: string) {
+  const [link] = title.externalIds
+    .filter((id) => id.provider === provider)
+    .sort((one, other) => (one.externalId < other.externalId ? -1 : 1));
+  const known = state.seasons.get(title.id);
+  const isSame = link && known && externalIdKey(known.link) === externalIdKey(link);
+  return link && { externalId: link.externalId, known: isSame ? known : undefined };
+}
+
+const isFollowed = ({ title, stub }: LibraryEntry) =>
+  title.kind === 'series' && stub !== null && stub.status !== 'dropped';
+
 export function createInMemorySeasons({ read, write }: Store, newId: NewId): Seasons {
   return {
     async listOngoing({ provider, after, year, askedBefore, limit }) {
@@ -110,22 +124,40 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
       const isOver = (endYear: number | null | undefined) =>
         typeof endYear === 'number' && endYear <= year;
       return entriesIn(state)
-        .filter(
-          ({ title, stub }) =>
-            title.kind === 'series' && stub && stub.status !== 'dropped' && !isOver(title.endYear),
-        )
-        .flatMap(({ title }) => {
-          const [link] = title.externalIds
-            .filter((id) => id.provider === provider)
-            .sort((one, other) => (one.externalId < other.externalId ? -1 : 1));
+        .filter(isFollowed)
+        .flatMap((entry) => {
+          const { title } = entry;
+          const link = linkOf(state, entry, provider);
           if (!link || (after !== null && title.id <= after)) return [];
-          const known = state.seasons.get(title.id);
-          const isSame = known && externalIdKey(known.link) === externalIdKey(link);
-          if (isSame && isOver(known.endYear) && known.updatedAt > askedBefore) return [];
+          const { known } = link;
+          const isResting = isOver(known?.endYear) && known && known.updatedAt > askedBefore;
+          if (known && (isOver(title.endYear) || isResting)) return [];
           return [{ titleId: title.id, externalId: link.externalId }];
         })
         .sort((one, other) => (one.titleId < other.titleId ? -1 : 1))
         .slice(0, limit);
+    },
+
+    async listUnasked({ provider, after, limit }) {
+      const state = read();
+      const changes = state.changes
+        .filter(({ id }) => after === null || id > after)
+        .sort(byId)
+        .slice(0, MAX_CHANGES_READ);
+      const series = entriesIn(state)
+        .filter(isFollowed)
+        .flatMap((entry) => {
+          const { title, stub } = entry;
+          const last = changes.findLast((change) =>
+            [title.id, stub?.id].includes(recordIdOf(change)),
+          );
+          const link = linkOf(state, entry, provider);
+          if (!last || !link || link.known) return [];
+          return [{ titleId: title.id, externalId: link.externalId, changeId: last.id }];
+        })
+        .sort((one, other) => (one.changeId < other.changeId ? -1 : 1))
+        .slice(0, limit);
+      return { series, through: changes.at(-1)?.id ?? null };
     },
 
     async saveStep({ provider, refreshed, job, seen, now }) {
