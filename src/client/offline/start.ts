@@ -20,6 +20,9 @@ async function sendWhatWaits(client: QueryClient): Promise<void> {
   );
 }
 
+/** How often it is looked at whether the sign-in has run out, for an app that is never left. */
+const LOOK_EVERY = 60_000;
+
 let returning: Promise<void> | undefined;
 
 /** Looked at again, which a phone may say in several ways at once. */
@@ -58,6 +61,7 @@ export function useOffline(session: Session | undefined): void {
     };
     const shown = () => document.visibilityState === 'visible' && back();
     const restored = (event: PageTransitionEvent) => event.persisted && back();
+    const looking = setInterval(() => !mayBeIn(ownerNow()) && back(), LOOK_EVERY);
     void sendWhatWaits(client);
     addEventListener('focus', back);
     addEventListener('pageshow', restored);
@@ -67,6 +71,7 @@ export function useOffline(session: Session | undefined): void {
     return () => {
       stopKeeping();
       stopFollowing();
+      clearInterval(looking);
       removeEventListener('focus', back);
       removeEventListener('pageshow', restored);
       removeEventListener('online', back);

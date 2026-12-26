@@ -182,6 +182,95 @@ describe('a browser that cannot be read', () => {
     await expect.poll(queued).toEqual([]);
   });
 
+  /** Another tab, which could reach the device, sent the first change there at `triedAt`. */
+  const sentByAnother = (triedAt: number) =>
+    amend<Held>('changes', HELD, (all) => ({
+      ...(all as Held),
+      queue: (all as Held).queue.map((each, at) => (at === 0 ? { ...each, triedAt } : each)),
+    }));
+
+  test('does not have what another tab sent taken for unsent, once this one was turned away', async () => {
+    const server = serve({ write: () => refusal('internal', 500) });
+    const { queryClient } = await open();
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    await left('log', viewing);
+    await readHeld();
+    const mend = breakDevice();
+    server.write = () => refusal('too_many_attempts', 429);
+    await flush(queryClient);
+    expect(server.sent).toHaveLength(1);
+    mend();
+    const triedAt = Date.now() - 5000;
+    await sentByAnother(triedAt);
+
+    await readHeld();
+
+    expect(await queued()).toMatchObject([{ triedAt }]);
+  });
+
+  test('has what was put right meanwhile keep its key, if another tab had sent it', async () => {
+    const server = serve({ write: () => refusal('internal', 500) });
+    const { queryClient } = await open();
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    const change = await left('log', viewing);
+    await readHeld();
+    const mend = breakDevice();
+    server.isDown = true;
+    const put = { viewings: [{ titleId: id(1), rating: 8 }] };
+    const isDone = await correct(
+      queryClient,
+      change.id,
+      (each) => ({ ...each, body: put }) as typeof each,
+    );
+    expect(isDone).toBe(true);
+    mend();
+    await sentByAnother(Date.now());
+
+    await readHeld();
+
+    // By a new key the server would do both. By the same one it does one, and says so.
+    expect(await queued()).toMatchObject([{ key: change.key, body: put }]);
+  });
+
+  test('has what was queued meanwhile go to its own library, though the sign-in has ended', async () => {
+    const server = serve();
+    await visit();
+    Object.assign(server, { passkey: 'laptop', passkeys: ['phone', 'laptop'] });
+    const { queryClient } = await open();
+    await expect.poll(async () => (await held())?.owner?.passkeyId).toBe('laptop');
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    const mend = breakDevice();
+    server.isDown = true;
+    const change = changeOf('log', lamp, viewing);
+    expect(await submit(queryClient, [change])).toEqual({ state: 'waiting' });
+    mend();
+    // Noted by another tab.
+    await amend<Held>('changes', HELD, (all) => {
+      const { owner } = all as Held;
+      return { ...(all as Held), owner: owner && { ...owner, hasEnded: true } };
+    });
+
+    await readHeld();
+
+    expect(await queued()).toMatchObject([{ id: change.id, library: 'phone' }]);
+  });
+
+  test('has nothing undone at the server that is for another library', async () => {
+    const server = serve({ write: () => refusal('internal', 500) });
+    const { queryClient } = await open();
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    const change = await left('log', viewing, { library: 'other', triedAt: Date.now() });
+    await readHeld();
+    const mend = breakDevice();
+    expect(await undo(queryClient, change.id)).toEqual({ state: 'done', replies: [] });
+    mend();
+
+    await readHeld();
+
+    expect(await queued()).toEqual([]);
+    expect(server.sent).toEqual([]);
+  });
+
   test('does not queue afterwards what a form was told is not', async () => {
     serve();
     const { queryClient } = await open();

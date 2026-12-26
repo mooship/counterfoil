@@ -72,12 +72,15 @@ export async function askOwner(): Promise<Owner | null> {
  * Notes that a sign-in has run out by its own limits, so that it stays so if the clock is put
  * back. Decided by what is there then, as the server may have said otherwise in the meantime.
  */
-export const noteRunOut = () =>
-  amendHeld((held) =>
-    held.owner && !held.owner.hasEnded && held.owner.endsAt <= Date.now()
+export function noteRunOut(): Promise<void> {
+  // The time it is now, as the device may take this down only once the clock is another.
+  const now = Date.now();
+  return amendHeld((held) =>
+    held.owner && !held.owner.hasEnded && held.owner.endsAt <= now
       ? { ...held, owner: { ...held.owner, hasEnded: true } }
       : held,
   );
+}
 
 /** Notes that a sign-in has ended, if it is still the one that is known here. */
 export function noteEnded(): Promise<void> {

@@ -175,7 +175,13 @@ async function sendAll(client: QueryClient): Promise<void> {
     const code = outcome.ok ? '' : outcome.error.code;
     if (stops.has(code)) {
       if (turnedAway.has(code) && isFirst) {
-        await amendHeld((held) => replaced(held, id, (each) => ({ ...each, triedAt: null })));
+        const { triedAt } = change;
+        // Takes back its own mark only, as another tab may have sent it since.
+        await amendHeld((held) =>
+          replaced(held, id, (each) =>
+            each.triedAt === triedAt ? { ...each, triedAt: null } : each,
+          ),
+        );
         tellTabs();
       }
       break;
@@ -259,25 +265,27 @@ export async function submit(
   const ids = changes.map(({ id }) => id);
   const release = attend(ids);
   for (const id of ids) awaited.set(id, undefined);
-  let isQueued = false;
+  /** Whose they are, once they are in the queue. */
+  let library: string | undefined;
   try {
     await amendHeld((held, isLate) => {
-      if (isLate && !isQueued) return held;
+      if (isLate && library === undefined) return held;
       const { owner } = held;
-      const isSame = owner !== null && !owner.hasEnded && owner.passkeyId === from;
-      if (from === undefined || !(isQueued || isSame)) return held;
-      isQueued = true;
-      const library = isSame ? owner.library : from;
+      const isSame = owner !== null && owner.passkeyId === from;
+      if (library === undefined && (!isSame || owner.hasEnded)) return held;
+      // The device may know the passkey by an older one, which the page could not read before.
+      const its = isSame ? owner.library : (library as string);
+      library = its;
       const isThere = (id: string) =>
         held.queue.some((each) => each.id === id) || held.made.some(([each]) => each === id);
       const added = changes
         .filter(({ id }) => !isThere(id))
         // A page may still name what was made while it was open by the change that made it.
         .map((change) => held.made.reduce((now, [id, made]) => knowing(now, id, made), change))
-        .map((change) => ({ ...change, library }));
+        .map((change) => ({ ...change, library: its }));
       return { ...held, queue: [...held.queue, ...added] };
     });
-    if (!isQueued) {
+    if (library === undefined) {
       return { state: 'refused', error: { code: 'not_signed_in', message: '' }, replies: [] };
     }
     tellTabs();
@@ -319,21 +327,26 @@ export async function undo(
   let isOver = false;
   let of = about;
   let writeId = id;
+  let isOurs = false;
+  let back: Change | undefined;
   await amendHeld((held, isLate) => {
     const change = held.queue.find((each) => each.id === id);
     const made = held.made.find(([each]) => each === id)?.[1];
     if (isLate) {
       if (!isOver) return held;
       const isSent = change ? isUnderWay(change) && change.kind !== 'undo' : made?.writeId;
-      if (!isSent) return { ...held, queue: without(held.queue, id) };
+      const rest = without(held.queue, id);
+      const library = change?.library ?? held.owner?.library;
+      if (!isSent || !isOurs || library === undefined) return { ...held, queue: rest };
       // Another tab had sent what was taken back here, so that is undone after it.
-      const back = { ...changeOf('undo', of, { writeId: made?.writeId ?? id }) };
-      const library = held.owner?.library ?? '';
-      return { ...held, queue: [...held.queue, { ...back, library }] };
+      if (back && held.queue.some((each) => each.id === back?.id)) return held;
+      back ??= { ...changeOf('undo', of, { writeId: made?.writeId ?? id }), library };
+      const kept = held.queue.filter((each) => each === change || rest.includes(each));
+      return { ...held, queue: [...kept, back] };
     }
     of = change?.about ?? about;
     writeId = made?.writeId ?? id;
-    const isOurs = change?.library === held.owner?.library;
+    isOurs = !change || change.library === held.owner?.library;
     // An undo is itself let go of, as there is nothing to undo of it.
     const isToGo = change && !(isOurs && isUnderWay(change) && change.kind !== 'undo');
     // It wrote nothing, so there is nothing to take back.
@@ -365,7 +378,11 @@ export async function correct(
       stateOf(now) !== 'unknown';
     if (!isDone) return held;
     return replaced(held, id, (each) =>
-      each.triedAt === null ? { ...change(each), refusal: null } : renewed(change(each), key),
+      // Sent by another tab before this could be done there, it keeps its key, or both would be
+      // done. If the server has it already, it says that the key is taken, and the owner is asked.
+      each.triedAt === null || (isLate && isUnderWay(each))
+        ? { ...change(each), refusal: null }
+        : renewed(change(each), key),
     );
   });
   if (!isDone) return false;

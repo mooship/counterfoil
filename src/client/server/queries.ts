@@ -28,7 +28,7 @@ export const sessionQuery = queryOptions({
     // Handled below, but perhaps only once the device has answered.
     asked.catch(() => {});
     await readHeld();
-    await noteRunOut();
+    if (!mayBeIn(ownerNow())) await noteRunOut();
     const owner = ownerNow();
     if (wasLeaving()) {
       // Closed in the middle of signing out. That is finished now, unless it never got through.
@@ -59,7 +59,7 @@ export const sessionQuery = queryOptions({
     }
     if (await asked) return 'in';
     // What waits here is kept behind the sign-in, which offers to clear it.
-    return owner || queueNow().length > 0 ? 'ended' : 'out';
+    return ownerNow() || queueNow().length > 0 ? 'ended' : 'out';
   },
   // Changed only by signing in, signing out and a refusal, never by asking again.
   staleTime: Number.POSITIVE_INFINITY,

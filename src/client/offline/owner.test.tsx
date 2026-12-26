@@ -246,6 +246,26 @@ describe('a sign-in that must have run out by now', () => {
   });
 });
 
+test('a sign-in that runs out while the app is open hides the library, without a return to it', async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const server = serve({ expiresAt: new Date(now + day).toISOString() });
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now });
+  const { screen } = await open();
+  await shows(screen, 'The Lamp Room');
+  await expect.poll(() => owner()).toBeTruthy();
+  server.isDown = true;
+  await vi.advanceTimersByTimeAsync(60_000);
+  await shows(screen, 'The Lamp Room');
+
+  vi.setSystemTime(now + 2 * day);
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  await expect.element(button(screen, 'Sign in')).toBeVisible();
+  await expect.element(screen.getByText('The Lamp Room')).not.toBeVisible();
+  await expect.poll(async () => (await owner())?.hasEnded).toBe(true);
+});
+
 describe('after signing out', () => {
   test('an answer that was still on its way puts nobody back', async () => {
     const server = serve();
@@ -271,6 +291,9 @@ describe('after signing out', () => {
 
     await expect.poll(() => queryClient.isFetching()).toBe(0);
     expect(await owner()).toBeFalsy();
+    // Signed out, and not a session that ended by itself, behind which something is still held.
+    expect(button(screen, 'Clear this device').elements()).toEqual([]);
+    await shows(screen, 'Sign in with your passkey to open your library.');
   });
 
   test('a message of an earlier sign-in clears nothing of this one', async () => {
