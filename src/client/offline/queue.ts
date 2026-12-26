@@ -91,6 +91,8 @@ export const useIsKept = () => useSyncExternalStore(subscribe, () => state.isKep
 export const useIsLeft = () => useSyncExternalStore(subscribe, () => state.isLeft);
 /** As it was last read, for what is only shown. Whatever is done is decided in `amendHeld`. */
 export const queueNow = () => state.queue;
+/** The same as `useQueue` gives, for what was begun by a press. */
+export const shownNow = () => state.shown;
 export const ownerNow = () => state.held.owner;
 export const timesForgotten = () => forgotten;
 /** Whether closing the page would lose something. */

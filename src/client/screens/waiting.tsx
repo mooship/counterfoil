@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { Detail, Row, Rows } from '../components/rows.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { type Change, isUnderWay, stateOf } from '../offline/change.ts';
 import { saidOf } from '../offline/pending.ts';
-import { queueNow, useQueue } from '../offline/queue.ts';
-import { reliesOn, without } from '../offline/queue-order.ts';
+import { shownNow, useQueue } from '../offline/queue.ts';
+import { sendable, without } from '../offline/queue-order.ts';
 import { correct, flush, takeExisting, undo } from '../offline/send.ts';
 import { changeRefused, wordsFor } from '../offline/words.ts';
 import { m } from '../paraglide/messages.js';
@@ -17,7 +18,7 @@ import { useIsOnline } from '../states/states.tsx';
 import { useLogForm } from './log/use-log-form.tsx';
 import { ConfirmSheet, pageHeading } from './settings/confirm-sheet.tsx';
 import * as settings from './settings/settings.css.ts';
-import { type Side, sameFields, Versions } from './versions.tsx';
+import { type Side, sameFields, Versions, whichViewing } from './versions.tsx';
 
 const kinds = {
   add: m.change_add,
@@ -30,8 +31,6 @@ const kinds = {
   undo: m.change_undo,
 };
 
-const isWaiting = (change: Change) => stateOf(change) === 'waiting';
-
 /** All that has not reached the library, in the order it was done, and what can be done about it. */
 export function WaitingScreen() {
   const queue = useQueue();
@@ -39,20 +38,27 @@ export function WaitingScreen() {
   const isOnline = useIsOnline();
   const form = useLogForm('log');
   const { failure, isPending, attempt } = useAttempt();
+  // What went wrong is said for as long as the same changes wait, and no longer.
+  const [failedWith, setFailedWith] = useState<readonly Change[]>();
+  const canSend = isOnline && sendable(queue).length > 0;
 
   function send() {
     attempt(async () => {
       await flush(client);
-      if (queueNow().some(isWaiting)) {
+      const left = shownNow();
+      if (sendable(left).length > 0) {
+        setFailedWith(left);
         throw new RequestFailed({ message: m.failure_unreachable() });
       }
+      // The button goes, and would take the focus with it.
+      pageHeading()?.focus({ preventScroll: true });
     });
   }
 
   return (
     <div className={settings.screen}>
       {queue.length === 0 ? (
-        <p role="status">{m.waiting_none()}</p>
+        <p>{m.waiting_none()}</p>
       ) : (
         <>
           <p>{m.waiting_intro()}</p>
@@ -71,7 +77,7 @@ export function WaitingScreen() {
           </Rows>
         </>
       )}
-      {isOnline && queue.some(isWaiting) && (
+      {(canSend || isPending) && (
         <div className={settings.actions}>
           <Button pending={isPending} onClick={send}>
             {m.waiting_send()}
@@ -82,7 +88,7 @@ export function WaitingScreen() {
         {isPending && m.waiting_sending()}
       </p>
       <p role="alert" className={settings.failure}>
-        {failure?.message}
+        {failedWith === queue && failure?.message}
       </p>
       {form.failure}
       {form.Form && <form.Form {...form.props} />}
@@ -96,9 +102,7 @@ function wordsOf(change: Change, queue: readonly Change[]): string {
   if (state === 'unknown') return m.waiting_state_unknown();
   if (state === 'expired') return m.waiting_state_expired();
   if (refusal) return refusal.code === 'conflict' ? m.conflict_choose() : wordsFor(refusal);
-  if (queue.some((other) => !isWaiting(other) && reliesOn(change, other.id))) {
-    return m.waiting_state_behind();
-  }
+  if (!sendable(queue).includes(change)) return m.waiting_state_behind();
   return triedAt === null ? m.waiting_state() : m.waiting_state_tried();
 }
 
@@ -124,8 +128,11 @@ function WaitingRow({
   const canCorrect =
     kind === 'log' &&
     !isOther &&
-    !isConflict &&
     (state === 'refused' || (state === 'waiting' && !isUnderWay(change)));
+
+  const describedBy = `name-${id} what-${id}`;
+  // One that is being added has the page of the change that adds it.
+  const hasPage = about.titleId !== '' && !isOther && state !== 'unknown';
 
   /** What is done may take the row away, and the focus with it. */
   const act = (work: () => Promise<unknown>) =>
@@ -139,51 +146,58 @@ function WaitingRow({
       name={name}
       headingLevel={2}
       isTitle
+      headingId={`name-${id}`}
+      to={hasPage ? `/titles/${about.titleId}` : undefined}
       action={
-        <div className={settings.actions}>
-          {canCorrect && (
-            <Button kind="quiet" onClick={onCorrect}>
-              <span aria-hidden="true">{m.change_correct()}</span>
-              <span className={visuallyHidden}>{m.change_correct_label({ name })}</span>
-            </Button>
-          )}
-          {isAgain && !isConflict && (
-            <Button
-              kind="quiet"
-              pending={isPending}
-              onClick={() => act(() => correct(client, id, (each) => each))}
-            >
-              {m.change_again()}
-            </Button>
-          )}
-          {!isConflict && <Remove change={change} queue={queue} label={{ what, name }} />}
-        </div>
+        !isConflict && (
+          <div className={settings.actions}>
+            {refusal?.title && (
+              <Button
+                kind="quiet"
+                describedBy={describedBy}
+                pending={isPending}
+                onClick={() =>
+                  act(async () => refusal.title && (await takeExisting(client, id, refusal.title)))
+                }
+              >
+                {m.use_that_one()}
+              </Button>
+            )}
+            {refusal?.title && refusal.code === 'title_exists' && (
+              <Button
+                kind="quiet"
+                describedBy={describedBy}
+                pending={isPending}
+                onClick={() => act(() => correct(client, id, asDifferent))}
+              >
+                {m.it_is_different()}
+              </Button>
+            )}
+            {canCorrect && (
+              <Button kind="quiet" onClick={onCorrect}>
+                <span aria-hidden="true">{m.change_correct()}</span>
+                <span className={visuallyHidden}>{m.change_correct_label({ name })}</span>
+              </Button>
+            )}
+            {isAgain && (
+              <Button
+                kind="quiet"
+                describedBy={describedBy}
+                pending={isPending}
+                onClick={() => act(() => correct(client, id, (each) => each))}
+              >
+                {m.change_again()}
+              </Button>
+            )}
+            <Remove change={change} queue={queue} label={{ what, name }} />
+          </div>
+        )
       }
     >
-      <Detail>{what}</Detail>
+      <Detail id={`what-${id}`}>{what}</Detail>
       <Detail>{wordsOf(change, queue)}</Detail>
-      {isConflict && <Conflict change={change} act={act} isPending={isPending} />}
-      {refusal?.title && (
-        <div className={settings.actions}>
-          <Button
-            kind="quiet"
-            pending={isPending}
-            onClick={() =>
-              act(async () => refusal.title && (await takeExisting(client, id, refusal.title)))
-            }
-          >
-            {m.use_that_one()}
-          </Button>
-          {refusal.code === 'title_exists' && (
-            <Button
-              kind="quiet"
-              pending={isPending}
-              onClick={() => act(() => correct(client, id, asDifferent))}
-            >
-              {m.it_is_different()}
-            </Button>
-          )}
-        </div>
+      {isConflict && (
+        <Conflict change={change} act={act} isPending={isPending} describedBy={describedBy} />
       )}
       <p role="alert" className={settings.failure}>
         {failure?.message}
@@ -256,10 +270,13 @@ function Conflict({
   change,
   act,
   isPending,
+  describedBy,
 }: {
   change: Change;
   act: (work: () => Promise<unknown>) => void;
   isPending: boolean;
+  /** What says which change the buttons are for. */
+  describedBy: string;
 }) {
   const client = useQueryClient();
   const isOnline = useIsOnline();
@@ -304,7 +321,7 @@ function Conflict({
       <>
         <Detail>{query.error.message}</Detail>
         <div className={settings.actions}>
-          <Button kind="quiet" onClick={() => query.refetch()}>
+          <Button kind="quiet" describedBy={describedBy} onClick={() => query.refetch()}>
             {m.try_again()}
           </Button>
         </div>
@@ -314,15 +331,21 @@ function Conflict({
   if (!isFresh) return <Detail>{isOnline ? m.loading() : m.conflict_offline()}</Detail>;
   return (
     <>
+      {viewing && <Detail>{m.conflict_viewing({ which: whichViewing(viewing) })}</Detail>}
       <Versions mine={mine} theirs={theirs} />
       <div className={settings.actions}>
         {theirs && (
-          <Button kind="quiet" pending={isPending} onClick={keepMine}>
-            {m.keep_mine()}
+          <Button kind="quiet" describedBy={describedBy} pending={isPending} onClick={keepMine}>
+            {kind === 'delete' ? m.delete_anyway() : m.keep_mine()}
           </Button>
         )}
-        <Button kind="quiet" pending={isPending} onClick={() => act(() => undo(client, id))}>
-          {m.keep_library()}
+        <Button
+          kind="quiet"
+          describedBy={describedBy}
+          pending={isPending}
+          onClick={() => act(() => undo(client, id))}
+        >
+          {kind === 'delete' && theirs ? m.keep_viewing() : m.keep_library()}
         </Button>
       </div>
     </>

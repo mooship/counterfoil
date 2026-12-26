@@ -69,6 +69,26 @@ export const settled = (queue: readonly Change[], id: string, made: Made): reado
     return isMoot ? [] : [knowing(change, id, made)];
   });
 
+/**
+ * Those that go by themselves, now or after the ones before them. The others wait for the owner,
+ * or behind a change that does.
+ */
+export function sendable(queue: readonly Change[]): readonly Change[] {
+  const stuck = new Set<string>();
+  return queue.filter((change, at) => {
+    if (stateOf(change) !== 'waiting') return false;
+    const isStuck = queue
+      .slice(0, at)
+      .some((earlier) =>
+        stateOf(earlier) === 'waiting'
+          ? stuck.has(earlier.id) && earlier.about.titleId === change.about.titleId
+          : reliesOn(change, earlier.id),
+      );
+    if (isStuck) stuck.add(change.id);
+    return !isStuck;
+  });
+}
+
 /** The first change that can be sent now, of those that are not to be passed over. */
 export function nextOf(queue: readonly Change[], passed: ReadonlySet<string>): Change | undefined {
   return queue.find((change, at) => {

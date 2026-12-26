@@ -20,8 +20,8 @@ Everything the owner does to the library from the app goes through one queue, on
 - The kept library carries the number of its form, and is dropped when that differs. The queue is never dropped: a change of a form that a build does not know is kept, shown and not sent.
 - Every change, and everything in the kept library, carries whose it is, and nothing is queued unless someone is signed in. If another library is signed in to at the same address, the kept one is dropped and never shown, and the changes can only be removed. The server is asked who is signed in at each start and each return to the app, and before the screens are shown after signing in.
 - Only an answer of the known shape from this server decides a change. Anything else, from a proxy or cut short, leaves it waiting.
-- Not being able to read the device is not the same as finding nothing there. What is done meanwhile is held by the page and done to the device at the next return, one change at a time by its ID. What was decided by then stands: only what was sent is marked as tried. Signing out warns if the device could not say what waits.
-- A kept library is shown without the server only until the sign-in must have run out, by the time that the server last gave for it: 30 days without use, and 90 at most. That it has run out is noted, so putting the clock back does not show it again.
+- Not being able to read the device is not the same as finding nothing there. What is done meanwhile is held by the page and done to the device at the next return, one change at a time by its ID. What was decided by then stands: only what was sent is marked as tried, that mark is taken back only by the page that made it, and what another tab has sent by then keeps its key. Signing out warns if the device could not say what waits.
+- A kept library is shown without the server only until the sign-in must have run out, by the time that the server last gave for it: 30 days without use, and 90 at most. That it has run out is noted, so putting the clock back does not show it again. An app that stays open looks at this every minute.
 
 ## Consequences
 

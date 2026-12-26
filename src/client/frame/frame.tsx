@@ -118,7 +118,7 @@ export function Frame({
       </div>
       <main className={beside ? styles.split : styles.main}>
         <OfflineNotice />
-        <WaitingNotice />
+        <WaitingNotice path={path} />
         {beside && (
           <a
             className={styles.skip}

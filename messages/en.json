@@ -775,6 +775,7 @@
       }
     }
   ],
+  "waiting_sent": "Everything that was waiting has been sent.",
   "waiting_not_kept": "This browser cannot keep them. If you close the app before they are sent, they are lost.",
   "waiting_see": "See what waits",
   "waiting_intro": "These changes are only on this device. They are sent by themselves when the app is open and has a connection.",
@@ -829,6 +830,10 @@
   "version_none": "It is not there any more.",
   "keep_mine": "Keep mine",
   "keep_library": "Keep what is in the library",
+  "delete_anyway": "Delete it anyway",
+  "keep_viewing": "Keep the viewing",
+  "conflict_viewing": "Viewing: {which}",
+  "conflict_viewing_of_season": "{season}, {date}",
   "conflict_choose": "This was changed somewhere else too. Choose which to keep.",
   "conflict_offline": "You can choose once there is a connection.",
   "no_reaction": "No reaction",
@@ -851,6 +856,20 @@
       "match": {
         "countPlural=one": "{shown} change on this device was not sent yet, and would be lost.",
         "countPlural=*": "{shown} changes on this device were not sent yet, and would be lost."
+      }
+    }
+  ],
+  "ended_unsent": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local shown = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} change is only on this device, and not in your library yet.",
+        "countPlural=*": "{shown} changes are only on this device, and not in your library yet."
       }
     }
   ],

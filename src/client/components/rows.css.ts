@@ -60,6 +60,14 @@ export const titleName = style({
   lineHeight: font.leadingDisplay,
 });
 
+/** Looks like the name it is, and is told from one that leads nowhere by its line. */
+export const nameLink = style({
+  display: 'inline-block',
+  paddingBlock: space.xxs,
+  color: 'inherit',
+  '@media': { '(hover: hover)': { selectors: { '&:hover': { color: color.accent } } } },
+});
+
 export const detail = style({ fontSize: text.sm, color: color.muted });
 
 export const link = style([

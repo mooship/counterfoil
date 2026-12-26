@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import type { ReactNode, Ref } from 'react';
 import * as styles from './rows.css.ts';
 
@@ -13,6 +14,10 @@ type RowProps = {
   isTitle?: boolean;
   /** It can take focus, for when what had it in this row is gone, or the row is new. */
   headingRef?: Ref<HTMLHeadingElement>;
+  /** By which a button in the row can say what it is for. */
+  headingId?: string;
+  /** The page of what it names. */
+  to?: string | undefined;
   /** What to say about it. */
   children?: ReactNode;
   /** What to do about it: a button. */
@@ -24,6 +29,8 @@ export function Row({
   headingLevel,
   isTitle = false,
   headingRef,
+  headingId,
+  to,
   children,
   action,
 }: RowProps) {
@@ -33,10 +40,17 @@ export function Row({
       <div className={styles.words}>
         <Heading
           ref={headingRef}
+          id={headingId}
           tabIndex={-1}
           className={isTitle ? styles.titleName : styles.name}
         >
-          {name}
+          {to ? (
+            <Link to={to} className={styles.nameLink}>
+              {name}
+            </Link>
+          ) : (
+            name
+          )}
         </Heading>
         {children}
       </div>
@@ -46,8 +60,12 @@ export function Row({
 }
 
 /** The smaller words of a row. */
-export function Detail({ children }: { children: ReactNode }) {
-  return <p className={styles.detail}>{children}</p>;
+export function Detail({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p id={id} className={styles.detail}>
+      {children}
+    </p>
+  );
 }
 
 /** What is inside a link that is a row: give the link `rowLink` as its class. */

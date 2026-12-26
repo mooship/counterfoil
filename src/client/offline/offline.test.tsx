@@ -267,7 +267,7 @@ test('a conflict shows both versions, and mine is sent over the one that was sho
   });
   const change = await left('edit', edit);
   const { screen } = await open('/waiting');
-  await expect.element(screen.getByText('1 change needs you.')).toBeVisible();
+  await expect.element(screen.getByText(/This was changed somewhere else too/)).toBeVisible();
   await expect.element(screen.getByText('Rated 9 out of 10')).toBeVisible();
   await expect.element(screen.getByText('Rated 6 out of 10')).toBeVisible();
   expect((await axe.run(document.body)).violations).toEqual([]);

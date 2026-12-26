@@ -351,8 +351,8 @@ describe('after signing out', () => {
     expect((await readAll('library')).length).toBeGreaterThan(0);
     clear.mockRestore();
     remove.mockRestore();
-    await button(screen, 'Clear this device').click();
-    await expect.element(button(screen, 'Clear this device')).not.toBeInTheDocument();
+    await button(screen, 'Try again').click();
+    await expect.element(button(screen, 'Try again')).not.toBeInTheDocument();
     expect(await readAll('library')).toEqual([]);
     expect(await held()).toBeUndefined();
   });

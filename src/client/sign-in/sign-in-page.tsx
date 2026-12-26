@@ -72,7 +72,7 @@ export function SignInPage({
                   onClear().catch(() => setIsUnfinished(true));
                 }}
               >
-                {isWarned ? m.clear_device_anyway() : m.clear_device()}
+                {isLeft ? m.try_again() : isWarned ? m.clear_device_anyway() : m.clear_device()}
               </Button>
             )}
             <p role="alert" className={styles.failure}>
@@ -98,6 +98,7 @@ export function SignInPage({
           {m.app_name()}
         </h1>
         <p role="status">{isPending ? m.device_prompt() : prompt}</p>
+        {hasEnded && !isLeft && unsent > 0 && <p>{m.ended_unsent({ count: unsent })}</p>}
       </BlankStub>
     </main>
   );

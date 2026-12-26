@@ -890,6 +890,21 @@ test('a passkey is removed only with a passkey used now', async () => {
   expect(state.passkeys.map(({ id }) => id)).toEqual(['phone']);
 });
 
+test('taking access away says what a device without a connection still shows, and until when', async () => {
+  const limit = /it is back online, or until (its|the) sign-in would have run out by its own clock/;
+  serve();
+  const { screen } = await open('/settings/passkeys');
+  await button(screen, /^Remove the passkey .*Laptop/).click();
+  await expect.element(screen.getByRole('dialog').getByText(limit)).toBeVisible();
+  await screen.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+
+  await button(screen, /^Sign out of the browser that signed in with/).click();
+
+  await expect.element(screen.getByRole('dialog').getByText(limit)).toBeVisible();
+  expect(screen.getByText(/at once/).elements()).toEqual([]);
+});
+
 test('removing a passkey stops if the check was cancelled', async () => {
   const { state } = serve();
   vi.spyOn(navigator.credentials, 'get').mockRejectedValue(

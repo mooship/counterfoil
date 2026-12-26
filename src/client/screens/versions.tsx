@@ -8,16 +8,26 @@ import * as styles from './versions.css.ts';
 /** As much of a viewing, or of the stub, as one side has to say. */
 export type Side = Partial<Omit<ShownViewing, 'id'>> & { status?: Status | undefined };
 
+const seasonOf = (number: number) =>
+  number === 0 ? m.season_specials() : m.season_number({ number: formatNumber(number) });
+
+const dateOf = (watchedOn: string | null | undefined, precision: ShownViewing['datePrecision']) =>
+  precision === 'unknown' ? m.date_unknown() : formatDate(watchedOn ?? '', precision);
+
+/** Which of a title's viewings it is, as the library has it. */
+export function whichViewing({ seasonNumber, watchedOn, datePrecision }: ShownViewing): string {
+  const date = dateOf(watchedOn, datePrecision);
+  return typeof seasonNumber === 'number'
+    ? m.conflict_viewing_of_season({ season: seasonOf(seasonNumber), date })
+    : date;
+}
+
 function linesOf(side: Side): string[] {
   const { status, seasonNumber, watchedOn, datePrecision, rating, reaction, completed } = side;
   return [
     status && statuses[status](),
-    typeof seasonNumber === 'number' &&
-      (seasonNumber === 0
-        ? m.season_specials()
-        : m.season_number({ number: formatNumber(seasonNumber) })),
-    datePrecision &&
-      (datePrecision === 'unknown' ? m.date_unknown() : formatDate(watchedOn ?? '', datePrecision)),
+    typeof seasonNumber === 'number' && seasonOf(seasonNumber),
+    datePrecision && dateOf(watchedOn, datePrecision),
     rating !== undefined &&
       (rating === null ? m.no_rating() : m.rating_label({ rating: formatNumber(rating) })),
     reaction !== undefined && (reaction ? m.quoted({ text: reaction }) : m.no_reaction()),
