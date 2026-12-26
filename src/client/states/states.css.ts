@@ -3,7 +3,7 @@ import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, motion, radius, size, space, text } = tokens;
+const { color, font, motion, radius, size, space, text } = tokens;
 
 export const heading = style(sectionHeading);
 
@@ -42,22 +42,51 @@ const drawing = {
 // Where tickets lie side by side, a list is not so long.
 const narrow = `not all and ${media.wide}`;
 
+/** As high as a blank ticket with three lines on it, which is what most parts have at the least. */
 const part = {
   ...drawing,
   gridTemplateColumns: 'minmax(0, 1fr)',
   maxWidth: size.sheet,
-  '::before': blank,
+  '::before': {
+    ...blank,
+    height: `calc(3 * ${text.md} * ${font.leadingBody} + 2 * ${space.md} + 2 * ${size.border})`,
+  },
 } as const;
+
+/** From the end of the search in the library to the first stub: a gap, the heading and its gap. */
+const toFirstStub = `${space.md} + ${space.xs} + min(${text.xl}, ${size.headline}) * ${font.leadingDisplay} + ${space.sm}`;
 
 /**
  * A part of a page has one. A list of unknown length keeps what is under it off the screen, or
- * that would jump down when the list arrives.
+ * that would jump down when the list arrives. The library has its search first, and its stubs
+ * where they will be.
  */
 export const drawn = styleVariants({
   page: { ...drawing, '::before': blank, '::after': blank },
+  library: {
+    ...drawing,
+    gap: 0,
+    '::before': {
+      ...blank,
+      gridColumn: '1 / -1',
+      maxWidth: size.sheet,
+      height: size.target,
+      borderRadius: radius.control,
+      // The row under the search, which on a wide screen is beside it.
+      marginBottom: `calc(${space.xs} + ${size.target} + 2 * ${size.border} + ${toFirstStub})`,
+    },
+    '::after': blank,
+    '@media': {
+      ...drawing['@media'],
+      [media.wide]: {
+        '::before': { marginBottom: `calc(2 * ${size.border} + ${toFirstStub})` },
+      },
+    },
+  },
   part,
   list: {
     ...part,
+    '::before': blank,
     '::after': blank,
     '@media': { ...part['@media'], [narrow]: { alignContent: 'start', minHeight: size.screen } },
   },

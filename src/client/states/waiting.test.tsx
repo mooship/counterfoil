@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { BlankStub } from '../components/stub.tsx';
 import '../design/global.css.ts';
 import { Waiting } from './states.tsx';
 
@@ -13,7 +14,7 @@ afterEach(async () => {
   await reduceMotion('');
 });
 
-test.for(['page', 'part', 'list'] as const)(
+test.for(['page', 'library', 'part', 'list'] as const)(
   'a %s that waits is drawn, and says so',
   async (drawn) => {
     const screen = await render(<Waiting drawn={drawn} />);
@@ -55,4 +56,44 @@ test('on a phone, a list that waits keeps what is under it off the screen', asyn
   // Tickets lie side by side there, and the list is short.
   await page.viewport(1440, 900);
   expect(heightOf()).toBeLessThan(innerHeight / 2);
+});
+
+test('what is drawn next in the same place goes on, and does not come and go', async () => {
+  const screen = await render(<Waiting key="page" drawn="page" />);
+  const status = () => screen.getByRole('status').element();
+  for (const each of status().getAnimations()) each.finish();
+  const first = status();
+
+  await screen.rerender(<Waiting key="part" drawn="part" />);
+  expect(status()).not.toBe(first);
+  expect(getComputedStyle(status()).opacity).toBe('1');
+
+  // A wait of its own is not seen at first.
+  await screen.rerender(<p>Here</p>);
+  await screen.rerender(<Waiting drawn="part" />);
+  expect(getComputedStyle(status()).opacity).toBe('0');
+});
+
+test('a part takes the room of a blank ticket with three lines on it', async () => {
+  await page.viewport(430, 932);
+  const screen = await render(
+    <>
+      <Waiting drawn="part" />
+      <div data-testid="empty">
+        <BlankStub>
+          One
+          <br />
+          Two
+          <br />
+          Three
+        </BlankStub>
+      </div>
+    </>,
+  );
+  const heightOf = (element: Element) => element.getBoundingClientRect().height;
+
+  expect(heightOf(screen.getByRole('status').element())).toBeCloseTo(
+    heightOf(screen.getByTestId('empty').element()),
+    0,
+  );
 });

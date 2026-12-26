@@ -312,7 +312,7 @@ function Page({
           fallback={
             <>
               {ownHeading && heading}
-              <Waiting drawn="page" />
+              <Waiting drawn={path === '/' ? 'library' : 'page'} />
             </>
           }
         >

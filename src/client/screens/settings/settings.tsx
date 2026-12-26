@@ -98,7 +98,9 @@ export function SettingsScreen() {
             </Button>
           </div>
         ) : (
-          <Waiting />
+          <div className={styles.zonePartToCome}>
+            <Waiting />
+          </div>
         )}
       </section>
       {timeZone.value && <timeZone.value.InstallSteps />}

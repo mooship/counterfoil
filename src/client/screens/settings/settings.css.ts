@@ -23,6 +23,18 @@ export const section = style({
   gap: space.sm,
 });
 
+const line = `${text.md} * ${font.leadingBody}`;
+
+/** Room for the time zone and its button, so that what is under them stays when they come. */
+export const zoneToCome = style({
+  minHeight: `calc(${line} + ${space.sm} + ${size.target})`,
+});
+
+/** And for the three lines above those. */
+export const zonePartToCome = style({
+  minHeight: `calc(4 * ${line} + 2 * ${space.sm} + ${size.target})`,
+});
+
 /** Things as wide as their words. */
 export const actions = style({
   display: 'flex',

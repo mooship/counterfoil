@@ -23,7 +23,7 @@ Components use `tokens` from `src/client/design/tokens.css.ts`, never a raw colo
 | `color`  | `accent` for actions, focus and selection. `line` for control borders and for the dashes where paper tears. `divider` for the quiet line that parts one thing from the next. `category1` to `category6` only for stock |
 | `text`   | `md` is the base, and the smallest size allowed in a form field                                                                                                                                                        |
 | `space`  | Gaps and padding                                                                                                                                                                                                       |
-| `size`   | `target` is the smallest a control may be. `mark` is what shows that an option is chosen. `dash` is the width of a line of dashes                                                                                      |
+| `size`   | `target` is the smallest a control may be. `mark` is what shows that an option is chosen. `stroke` is a drawn line heavier than a border: dashes, an arrow, the line under a title that is pointed at                  |
 | `radius` | `control` is the only rounding. Stubs are square                                                                                                                                                                       |
 | `shadow` | `raised` is for sheets only                                                                                                                                                                                            |
 | `motion` | `fast` for controls, `slow` for the tear and for a sheet that rises, `patience` before saying that something is loading                                                                                                |
@@ -97,7 +97,7 @@ A long list is shown as a grid of stubs or as a list of rows, and the choice is 
 
 ## Sheets
 
-A sheet has its title and its way out above a divider, and a form that scrolls has its button under another, both from side to side, so that what scrolls is cut off at an edge that can be seen. The way out stays beside a title of two lines. A sheet takes `slow` to come up, having all of its height to cover, and `fast` to leave. A blank ticket in one is drawn in `bg`.
+A sheet has its title and its way out above a divider, and a form that scrolls has its button under another, both from side to side on a phone held either way, so that what scrolls is cut off at an edge that can be seen. The way out stays beside a title of two lines. A sheet takes `slow` to come up, having all of its height to cover, and `fast` to leave. A blank ticket in one is drawn in `bg`.
 
 ## The frame
 
@@ -148,7 +148,7 @@ A date says no more than is known. A poster's place keeps the catalogue's propor
 
 ## States
 
-`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. Then a page draws two blank tickets, and a part of one draws one, as high as a stub and quite still. The watchlist takes the height of the screen while it waits, so that what is under it does not jump down. A screen reader is told "Loading.", as it is where a sheet or a line of a page waits and the word is shown. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
+`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. Then a page draws two blank tickets, as high as stubs and quite still. The library draws its search instead of the first, and keeps the room for what is under it, so that its stubs come where a blank was. A part of a page draws one, as high as a blank ticket with three lines on it. A drawing that takes the place of another goes on from it, and does not go away to come back. The watchlist takes the height of the screen while it waits, so that what is under it does not jump down. A screen reader is told "Loading.", as it is where a sheet or a line of a page waits and the word is shown. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
 
 ## Settings
 
