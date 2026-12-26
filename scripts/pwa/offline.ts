@@ -143,6 +143,61 @@ export function testOffline(
       expect(await count('viewings')).toBe(before + 1);
     }, 30_000);
 
+    test('two tabs: what one is sending when it is killed, the other finishes and puts right, once', async () => {
+      const { page, server, context } = await visit();
+      const before = Number(await count('viewings'));
+      const sent: { tab: string; request: string; key: string | undefined }[] = [];
+      const doomed = await context.newPage();
+      const tabs: [string, Page][] = [
+        ['first', page],
+        ['doomed', doomed],
+      ];
+      for (const [tab, each] of tabs) {
+        each.on('request', (request) => {
+          const key = request.headers()['idempotency-key'];
+          const path = new URL(request.url()).pathname;
+          if (key) sent.push({ tab, request: `${request.method()} ${path}`, key });
+        });
+      }
+      await doomed.goto(page.url());
+      await doomed.getByRole('region', { name: 'Viewings' }).waitFor();
+      // Never let through, so the tab is in the middle of it for as long as it lives.
+      await doomed.route('**/api/viewings', () => {});
+      await doomed.getByRole('button', { name: 'Log a viewing' }).click();
+      // A day of its own, or it would be a repeat of another test's.
+      await form(doomed).getByText('Yesterday', { exact: true }).click();
+      await form(doomed).getByRole('button', { name: 'Log viewing' }).click();
+      await expect.poll(() => sent).toHaveLength(1);
+
+      // The other tab was told of it, and cannot alter what may have been sent.
+      await waits(page, '1 change is').waitFor();
+      await page
+        .getByRole('button', { name: /Edit the viewing/ })
+        .last()
+        .click();
+      await pick(page, '3');
+      await form(page).getByRole('button', { name: 'Save changes' }).click();
+      await doomed.close();
+
+      await waits(page, '1 change is').waitFor({ state: 'hidden' });
+      await waits(page, '2 changes are').waitFor({ state: 'hidden' });
+      await page.getByText('Rated 3 out of 10').first().waitFor();
+      const requests = sent.map(({ tab, request }) => `${tab} ${request}`);
+      expect(requests).toEqual([
+        'doomed POST /api/viewings',
+        'first POST /api/viewings',
+        'first PATCH /api/viewings',
+      ]);
+      expect(sent[1]?.key).toBe(sent[0]?.key);
+      expect(await count('viewings')).toBe(before + 1);
+      expect(
+        await server
+          .database()
+          .then((DB) => DB.prepare('SELECT rating FROM viewings').all())
+          .then(({ results }) => results.map((row) => row['rating'])),
+      ).toContain(3);
+    }, 30_000);
+
     test('two devices that change one viewing: both versions are shown, and one is chosen', async () => {
       const { page, server, context } = await visit();
       const other = await (
@@ -208,6 +263,9 @@ export function testOffline(
       const files = Object.values(await cached()).flat();
       expect(files.filter((path) => path.startsWith('/api'))).toEqual([]);
 
+      const other = await context.newPage();
+      await other.goto(`${server.origin}/`);
+      await library(other).waitFor();
       await page.getByRole('link', { name: 'Settings', exact: true }).click();
       await page.getByRole('button', { name: 'Sign out' }).click();
       await form(page)
@@ -216,6 +274,9 @@ export function testOffline(
       await form(page).getByRole('button', { name: 'Sign out anyway' }).click();
 
       await page.getByRole('button', { name: 'Sign in' }).waitFor();
+      await other.getByRole('button', { name: 'Sign in' }).waitFor();
+      expect(await other.getByText(film).count()).toBe(0);
+      await other.close();
       await expect.poll(() => stored(page)).toBe('[]');
       await context.setOffline(true);
       await page.goto(`${server.origin}/`);
