@@ -29,15 +29,16 @@ test('fails when the database does', async () => {
 });
 
 test.for([
-  ['answers', async () => {}],
-  ['fails', () => Promise.reject(new Error('down'))],
-  ['says nothing', () => new Promise<void>(() => {})],
-] as const)('no timer is left running after a database that %s', async ([, ping]) => {
+  ['answers', 0, async () => {}],
+  ['fails', 0, () => Promise.reject(new Error('down'))],
+  ['says nothing', 1500, () => new Promise<void>(() => {})],
+] as const)('no timer is left running after a database that %s', async ([, takes, ping]) => {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
 
   const healthy = checkHealth({ database: { ping }, timer: systemClock });
-  await vi.advanceTimersByTimeAsync(1500);
+  // Not for the others: a timer that was forgotten would run out meanwhile, and not be seen.
+  if (takes > 0) await vi.advanceTimersByTimeAsync(takes);
   await healthy;
 
   expect(vi.getTimerCount()).toBe(0);

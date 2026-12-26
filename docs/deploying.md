@@ -141,6 +141,8 @@ An uptime monitor can ask `https://<hostname>/health` once a minute, with `GET` 
 | 503 `{"status":"unavailable"}`       | The database failed, or did not answer within 1.5 seconds |
 | 503 with `misconfigured` as its code | A setting of the Worker is missing or not valid           |
 
+Let it look for `"status":"ok"` in the answer, and not only for a 200: a mistyped address, such as `/health/`, is answered with the app's own page.
+
 A 200 writes no log line. A 503 writes one, with `database_unavailable` or `misconfigured`.
 
 ## Doing it by hand
