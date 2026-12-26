@@ -27,8 +27,9 @@ const scrolled = {
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   // Room for the ring round a field, which what scrolls would cut off.
-  padding: space.xxs,
-  margin: `calc(-1 * ${space.xxs})`,
+  padding: `calc(2 * ${size.focus})`,
+  // Not as far at the foot, where the edge stays clear of the bar with Save.
+  margin: `calc(-2 * ${size.focus}) calc(-2 * ${size.focus}) calc(-1 * ${space.xxs})`,
   '@container': { [media.cramped]: { minHeight: 'auto', overflowY: 'visible' } },
   '@media': { [media.short]: { minHeight: 'auto', overflowY: 'visible' } },
 } as const;

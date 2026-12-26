@@ -28,8 +28,3 @@ export const notice = style({
 // Or its margin would pass out of the bar of tabs, and show the page between the bar and what is
 // above it.
 globalStyle(`:has(> .${notice})`, { display: 'flow-root' });
-
-// It makes the bar of tabs taller, behind which what has focus must not hide.
-globalStyle(`body:has(.${notice}) main :is(a, button, input, textarea, select, [tabindex])`, {
-  scrollMarginBottom: `calc(${size.target} * 4)`,
-});

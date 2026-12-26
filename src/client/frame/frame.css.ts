@@ -232,10 +232,11 @@ export const above = style([
   },
 ]);
 
-// Keeps what has focus in the page from hiding behind the bar. Not set as padding on the
-// window, which would also scroll the page to reach the bar itself.
+// Keeps what has focus in the page from hiding behind the bar, however tall that has grown
+// (keep-clear.ts). Not set as padding on the window, which would also scroll the page to reach the
+// bar itself.
 globalStyle(`${main} :is(a, button, input, textarea, select, [tabindex])`, {
-  scrollMarginBottom: `calc(${size.target} + ${space.xl})`,
+  scrollMarginBottom: `calc(var(--bar, ${size.target}) + ${space.xl})`,
 });
 
 globalStyle('::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*)', {

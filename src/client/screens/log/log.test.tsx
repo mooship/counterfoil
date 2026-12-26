@@ -1352,3 +1352,22 @@ test('a form that fails to load a second time is got by reloading', async () => 
 
   expect(reloadPage).toHaveBeenCalledOnce();
 });
+
+test('the ring of a field is not cut off by what scrolls', async () => {
+  serve();
+  await open();
+  // The title, which has the focus as the form opens.
+  await expect.poll(() => document.activeElement?.tagName).toBe('INPUT');
+  const field = document.activeElement as HTMLElement;
+  let scrolled = field.parentElement as HTMLElement;
+  while (getComputedStyle(scrolled).overflowY !== 'auto') {
+    scrolled = scrolled.parentElement as HTMLElement;
+  }
+
+  const look = getComputedStyle(field);
+  const reach = Number.parseFloat(look.outlineWidth) + Number.parseFloat(look.outlineOffset);
+  const [inner, outer] = [field, scrolled].map((each) => each.getBoundingClientRect());
+  expect(Number(inner?.left) - Number(outer?.left)).toBeGreaterThanOrEqual(reach);
+  expect(Number(outer?.right) - Number(inner?.right)).toBeGreaterThanOrEqual(reach);
+  expect(Number(inner?.top) - Number(outer?.top)).toBeGreaterThanOrEqual(reach);
+});
