@@ -65,9 +65,14 @@ globalStyle(':focus-visible', {
   outlineOffset: tokens.size.focus,
 });
 
+// What is typed in or chosen from has a border, and its ring takes the place of that: beside it, the
+// two would be read as two outlines.
+const field = ':is(textarea, select, input:not([type="checkbox"], [type="radio"]))';
+globalStyle(`${field}:focus-visible`, { outlineOffset: `calc(-1 * ${tokens.size.border})` });
+
 // No ring after a press (frame/pointer.ts), save on what is typed in or chosen from a list. The
 // second is for choices, which are ringed round their label. The mark on the open title's stub is no ring.
 globalStyle(
-  ':root[data-pointer] :focus-visible:not(textarea, select, input:not([type="checkbox"], [type="radio"]), article [aria-current="page"]), :root[data-pointer] label:has(:focus-visible)',
+  `:root[data-pointer] :focus-visible:not(${field}, article [aria-current="page"]), :root[data-pointer] label:has(:focus-visible)`,
   { outline: 'none', boxShadow: 'none' },
 );

@@ -7,9 +7,12 @@ import { App } from '../app.tsx';
 import { Button } from '../components/button.tsx';
 import { CheckGroup } from '../components/check-group.tsx';
 import { Segmented } from '../components/segmented.tsx';
+import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
 import { ShowMore } from '../components/show-more.tsx';
 import { BlankStub, Stub } from '../components/stub.tsx';
+import { TextArea } from '../components/text-area.tsx';
+import { TextField } from '../components/text-field.tsx';
 import { createAppRouter } from '../frame/routes.tsx';
 import { createQueryClient } from '../server/queries.ts';
 import './global.css.ts';
@@ -263,3 +266,43 @@ test('the end of a list that has no more takes no room', async () => {
 
   expect(screen.getByTestId('part').element().getBoundingClientRect().height).toBe(40);
 });
+
+test.for(['none', 'active'])(
+  'a field in focus has one line round it, with forced colours %s',
+  async (value) => {
+    await cdp().send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'forced-colors', value }],
+    });
+    onTestFinished(async () => {
+      await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+    });
+    const nothing = () => {};
+    const screen = await render(
+      <>
+        <TextField label="Name" name="name" />
+        <TextArea label="Reaction" name="reaction" value="" onValueChange={nothing} />
+        <SelectField
+          label="Season"
+          name="season"
+          options={[{ value: '1', label: 'One' }]}
+          value="1"
+          onValueChange={nothing}
+        />
+      </>,
+    );
+
+    for (const name of ['Name', 'Reaction', 'Season']) {
+      const field = screen.getByLabelText(name).element() as HTMLElement;
+      field.focus();
+      const { outlineStyle, outlineWidth, outlineOffset, borderWidth } = getComputedStyle(field);
+      const [ring, offset, border] = [outlineWidth, outlineOffset, borderWidth].map(
+        Number.parseFloat,
+      ) as [number, number, number];
+
+      expect(outlineStyle).toBe('solid');
+      // From the inner edge of the border, over it and beyond.
+      expect(offset).toBe(-border);
+      expect(ring).toBeGreaterThan(border);
+    }
+  },
+);
