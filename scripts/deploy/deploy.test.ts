@@ -2,7 +2,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
 import { limits } from './limits.ts';
-import { environment, openRehearsal, type Rehearsal, schedules, secrets } from './rehearsal.ts';
+import {
+  changeOneRow,
+  environment,
+  openRehearsal,
+  type Rehearsal,
+  schedules,
+  secrets,
+} from './rehearsal.ts';
 
 const addColumn = 'ALTER TABLE tags ADD note text;';
 const addTable = 'CREATE TABLE changes_seen (id text PRIMARY KEY);';
@@ -189,9 +196,7 @@ describe('nothing in production changes', () => {
   });
 
   test('if the backup differs by one row', async () => {
-    // A row that changes with its hash, as if the reading itself had gone wrong.
-    world.faults.changeStored = (key, value) =>
-      key.endsWith('/manifest') ? value : value.replace('Orchard Street', 'Orchard Lane');
+    world.faults.changeStored = changeOneRow;
     await stoppedBy('A part of the backup has changed');
   });
 

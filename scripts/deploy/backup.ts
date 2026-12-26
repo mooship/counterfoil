@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Query, Row, Storage } from './cloudflare.ts';
 import { Stopped } from './stopped.ts';
@@ -37,17 +38,25 @@ export const leftOut = [
   'title_search_rows',
 ] as const;
 
-const ROWS_PER_PAGE = 200;
+/** Cloudflare takes 1,200 requests in five minutes, and 5,000 titles have some 100,000 rows. */
+const ROWS_PER_PAGE = 1_000;
 const READS = 5;
-/** Below KV's 25 MiB for one value. */
-const PART_BYTES = 20 * 1024 * 1024;
+/** Before compression, so that one value is far below the 25 MiB of KV. */
+const PART_BYTES = 15 * 1024 * 1024;
 /** Well below D1's 2,000,000 bytes for one parameter. */
 const PARAMETER_BYTES = 500_000;
 const KEPT = 5;
-const PREFIX = 'backup/';
+const WEEKLY_KEPT = 12;
+
+/**
+ * The first part of every name. Those of a deployment and those of every week are kept apart,
+ * so that neither ever removes the other's.
+ */
+export type BackupKind = 'backup' | 'weekly';
 
 type Manifest = {
-  format: 1;
+  /** The first form kept its parts as plain text. */
+  format: 1 | 2;
   commit: string;
   takenAt: string;
   bookmark: string;
@@ -61,9 +70,13 @@ type Manifest = {
 type Lines = readonly string[];
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+/** As text, because the storage is read and written as text. */
+const compress = (text: string) => gzipSync(text).toString('base64');
+const decompress = (text: string) => gunzipSync(Buffer.from(text, 'base64')).toString('utf8');
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const manifestKey = (name: string) => `${name}/manifest`;
 const changedKey = (name: string) => `${name}/changed`;
+const checkedKey = (name: string) => `${name}/checked`;
 
 export function queryLocally(d1: D1Database): Query {
   return async (sql, parameters = []) => {
@@ -97,7 +110,8 @@ async function readTable(query: Query, table: string): Promise<string[]> {
       last ? key.map(({ name }) => last?.[name]) : [],
     );
     lines.push(...page.map((row) => JSON.stringify([table, row])));
-    last = page.length === ROWS_PER_PAGE ? page.at(-1) : undefined;
+    // A short page may only be all that the database would give at once. An empty one is the end.
+    last = page.at(-1);
   } while (last);
   return lines;
 }
@@ -113,7 +127,8 @@ async function readOnce(query: Query): Promise<string[]> {
   }
   const lines: string[] = [];
   for (const table of backedUp.filter((name) => present.includes(name))) {
-    lines.push(...(await readTable(query, table)));
+    // One at a time, because a function takes only so many parameters.
+    for (const line of await readTable(query, table)) lines.push(line);
   }
   return lines;
 }
@@ -158,20 +173,20 @@ const countByTable = (lines: Lines): Record<string, number> =>
 export async function writeBackup(
   storage: Storage,
   lines: Lines,
-  about: Pick<Manifest, 'commit' | 'bookmark' | 'migrations'> & { now: Date },
+  about: Pick<Manifest, 'commit' | 'bookmark' | 'migrations'> & { kind: BackupKind; now: Date },
   partBytes = PART_BYTES,
 ): Promise<string> {
-  const { now, ...rest } = about;
+  const { kind, now, ...rest } = about;
   const takenAt = now.toISOString();
-  const name = `${PREFIX}${takenAt.replaceAll(':', '-')}-${about.commit.slice(0, 7)}`;
+  const name = `${kind}/${takenAt.replaceAll(':', '-')}-${about.commit.slice(0, 7)}`;
   const parts: Manifest['parts'] = [];
   for (const piece of inPiecesOf(partBytes, lines)) {
     const key = `${name}/part-${String(parts.length + 1).padStart(4, '0')}`;
-    const text = piece.join('\n');
+    const text = compress(piece.join('\n'));
     await storage.put(key, text);
     parts.push({ key, sha256: sha256(text) });
   }
-  const manifest: Manifest = { format: 1, takenAt, ...rest, tables: countByTable(lines), parts };
+  const manifest: Manifest = { format: 2, takenAt, ...rest, tables: countByTable(lines), parts };
   await storage.put(manifestKey(name), JSON.stringify(manifest));
   return name;
 }
@@ -194,12 +209,15 @@ export async function readBackup(
   };
 
   const manifest = JSON.parse(await read(manifestKey(name))) as Manifest;
-  if (manifest.format !== 1) throw new Stopped('The backup has a form that this code cannot read.');
+  if (![1, 2].includes(manifest.format)) {
+    throw new Stopped('The backup has a form that this code cannot read.');
+  }
   const lines: string[] = [];
   for (const { key, sha256: expected } of manifest.parts) {
     const text = await read(key);
     if (sha256(text) !== expected) throw new Stopped('A part of the backup has changed.');
-    for (const line of text.split('\n')) lines.push(line);
+    const plain = manifest.format === 1 ? text : decompress(text);
+    for (const line of plain.split('\n')) lines.push(line);
   }
   if (JSON.stringify(countByTable(lines)) !== JSON.stringify(manifest.tables)) {
     throw new Stopped('The backup does not hold as many rows as it says.');
@@ -230,12 +248,14 @@ export function differences(one: Lines, other: Lines): string[] {
   return backedUp.filter((table) => textOf(one, table) !== textOf(other, table));
 }
 
-export async function listBackups(storage: Storage): Promise<string[]> {
-  const keys = await storage.list(PREFIX);
-  return keys
+const wholeIn = (keys: readonly string[]): string[] =>
+  keys
     .filter((key) => key.endsWith('/manifest'))
     .map((key) => key.slice(0, -'/manifest'.length))
     .sort();
+
+export async function listBackups(storage: Storage, kind: BackupKind): Promise<string[]> {
+  return wholeIn(await storage.list(`${kind}/`));
 }
 
 /** Says that the database is changed after this backup, so that it holds what may be gone. */
@@ -245,21 +265,54 @@ export const markChanged = (storage: Storage, name: string): Promise<void> =>
 export const unmarkChanged = (storage: Storage, name: string): Promise<void> =>
   storage.remove(changedKey(name));
 
-/**
- * Keeps the latest backups from before a change, and apart from those the latest of runs
- * that changed nothing. However many of them fail, they cannot push out the ones that matter.
- */
-export async function removeOldBackups(storage: Storage): Promise<void> {
-  const keys = await storage.list(PREFIX);
-  const whole = await listBackups(storage);
-  const isChanged = (name: string) => keys.includes(changedKey(name));
-  const kept = [
-    ...whole.filter(isChanged).slice(-KEPT),
-    ...whole.filter((name) => !isChanged(name)).slice(-KEPT),
-  ];
+/** Says that this backup was read back and is right. */
+export const markChecked = (storage: Storage, name: string): Promise<void> =>
+  storage.put(checkedKey(name), 'yes');
+
+/** Removes all but some of one kind, and whatever is left of those that were never finished. */
+async function removeOld(
+  storage: Storage,
+  kind: BackupKind,
+  keep: (whole: readonly string[], keys: readonly string[]) => readonly string[],
+): Promise<void> {
+  const keys = await storage.list(`${kind}/`);
+  const whole = wholeIn(keys);
+  const kept = keep(whole, keys);
   const newest = whole.at(-1) ?? '';
   for (const key of keys) {
     const name = key.slice(0, key.lastIndexOf('/'));
     if (!kept.includes(name) && name < newest) await storage.remove(key);
   }
+}
+
+/**
+ * Keeps the latest backups from before a change, and apart from those the latest of runs
+ * that changed nothing. However many of them fail, they cannot push out the ones that matter.
+ */
+export const removeOldBackups = (storage: Storage): Promise<void> =>
+  removeOld(storage, 'backup', (whole, keys) => {
+    const isChanged = (name: string) => keys.includes(changedKey(name));
+    return [
+      ...whole.filter(isChanged).slice(-KEPT),
+      ...whole.filter((name) => !isChanged(name)).slice(-KEPT),
+    ];
+  });
+
+const checkedOnly = (whole: readonly string[], keys: readonly string[]) =>
+  whole.filter((name) => keys.includes(checkedKey(name)));
+
+/** The weekly ones that are known to be right, the oldest first. */
+export async function listCheckedWeekly(storage: Storage): Promise<string[]> {
+  const keys = await storage.list('weekly/');
+  return checkedOnly(wholeIn(keys), keys);
+}
+
+/** Keeps the latest that are known to be right, which others cannot push out. */
+export const removeOldWeekly = (storage: Storage): Promise<void> =>
+  removeOld(storage, 'weekly', (whole, keys) => checkedOnly(whole, keys).slice(-WEEKLY_KEPT));
+
+/** The day on which the newest weekly backup that is known to be right was taken, in UTC. */
+export async function newestWeekly(storage: Storage): Promise<Date | undefined> {
+  const day = (await listCheckedWeekly(storage)).at(-1)?.slice('weekly/'.length).split('T')[0];
+  return day ? new Date(day) : undefined;
 }
