@@ -1,8 +1,10 @@
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
+import { checkHealth } from '#application/check-health.ts';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import type { LoggedCode } from '#application/error.ts';
+import type { HealthPorts } from '#application/ports/health.ts';
 import type { Images } from '#application/ports/images.ts';
 import type { LibraryCopy } from '#application/ports/library-copy.ts';
 import {
@@ -50,6 +52,7 @@ type Instance = {
   ports: ConnectPorts;
   library: LibraryPorts;
   settings: SettingsPorts;
+  health: HealthPorts;
   /** What the owner's own copies of the library are read from. */
   copy: LibraryCopy;
   /** What the providers' images are read through. */
@@ -83,6 +86,8 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     await next();
     const route = matchedRoutes(context).findLast(({ path }) => !path.endsWith('/*'))?.path;
     const errorCode = context.get('errorCode');
+    // A monitor asks once a minute, which would bury what else the log holds.
+    if (route === '/health' && context.res.status === 200) return;
     log({
       requestId: newRequestId(),
       route: route ?? 'unmatched',
@@ -149,6 +154,13 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.all('/mcp', limitAttempts(allowMcpRequest, 'mcp'), answerApp);
     api.all('/.well-known/oauth-authorization-server', answerApp);
     api.all('/.well-known/oauth-protected-resource/mcp', answerApp);
+
+    // For a monitor, so it needs no session and says nothing of why.
+    api.get('/health', async (context) => {
+      if (await checkHealth(instance.health)) return context.json({ status: 'ok' });
+      context.set('errorCode', 'database_unavailable');
+      return context.json({ status: 'unavailable' }, 503);
+    });
 
     api.get('/manifest.webmanifest', (context) =>
       context.body(JSON.stringify(manifest(instanceName)), 200, {

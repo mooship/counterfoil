@@ -189,6 +189,7 @@ How this is kept true:
 | `/mcp` | MCP handler | OAuth bearer token |
 | `/authorize` | Hono consent page | Session cookie, prompts sign-in |
 | `/token`, `/register`, `/.well-known/*` | OAuth provider | Per OAuth specification |
+| `/health` | Hono | Public, returns status only, after the database has answered |
 | `/healthz` | Hono | Public, returns status only |
 
 Dynamic paths must run the Worker before static assets, so the SPA fallback can never answer an OAuth or MCP request with HTML.
