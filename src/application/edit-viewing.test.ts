@@ -118,6 +118,14 @@ test('saying what is there already writes nothing', async () => {
   expect(same.stub?.version).toBe(stub.version);
 });
 
+test('a date is cleared by null alone', async () => {
+  const { viewing } = await logOne({ watchedOn: '2026-12-01', datePrecision: 'month' });
+
+  const edited = acceptedIn(await library.edit({ viewingId: viewing.id, watchedOn: null }));
+
+  expect(edited.viewing).toMatchObject({ watchedOn: null, datePrecision: 'unknown', rating: 8 });
+});
+
 test('a series viewing keeps a season and a film none', async () => {
   const series = await logOne({ seasonNumber: 1 }, { kind: 'series' });
   expect(codesIn(await library.edit({ viewingId: series.viewing.id, seasonNumber: null }))).toEqual(

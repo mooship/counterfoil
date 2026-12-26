@@ -194,6 +194,16 @@ const examples: Record<string, () => Promise<{ input: object; path: string }>> =
     const seen = { kind: rule.kind, text: rule.text, active: true };
     return { input: { id: rule.id, seen, active: false }, path: '/api/taste-rules' };
   },
+  async edit_viewing() {
+    const title = make.title({ kind: 'series' });
+    const stub = make.stub(title);
+    const viewing = make.viewing(stub, '2025-03-04', { seasonNumber: 1, rating: 4 });
+    await save({ title, stub, viewings: [viewing] });
+    return {
+      input: { viewingId: viewing.id, seen: { id: stub.id, version: 1 }, seasonNumber: 2 },
+      path: `/api/titles/${title.id}`,
+    };
+  },
   async delete_viewing() {
     const title = make.title();
     const stub = make.stub(title);
@@ -233,7 +243,7 @@ test('there is a tool for each in SPEC.md 5.4, as destructive as it says there, 
     isDestructive: answer === 'Yes',
   }));
 
-  expect(rows).toHaveLength(8);
+  expect(rows).toHaveLength(9);
   expect(
     writers.map(({ name, config }) => ({
       name,
@@ -528,6 +538,56 @@ test('set_taste_rule edits only what the caller has seen as it is', async () => 
   expect(stale.text).toMatch(/conflict: .*ask the owner/);
   const added = await call(client, 'set_taste_rule', { ...key(), kind: 'prefer', text: 'rain' });
   expect(codes(added.found)).toEqual(['saved']);
+});
+
+test('edit_viewing changes only what is sent, null clears, and a wrong date or season is refused', async () => {
+  const title = make.title({ kind: 'series' });
+  const stub = make.stub(title);
+  const viewing = make.viewing(stub, '2025-03-04', {
+    ...{ seasonNumber: 1, completed: false, rating: 4, reaction: 'The keeper' },
+  });
+  await save({ title, stub, viewings: [viewing] });
+  const client = await connectAs();
+  let version = 1;
+  const edit = async (fields: object) => {
+    const seen = { id: stub.id, version };
+    const { found } = await call(client, 'edit_viewing', {
+      ...{ ...key(), viewingId: viewing.id, seen },
+      ...fields,
+    });
+    if (codes(found)[0] === 'saved') version += 1;
+    return { codes: codes(found), viewing: found.results[0]?.records[0] };
+  };
+
+  expect(await edit({ rating: 9, completed: true })).toMatchObject({
+    codes: ['saved'],
+    viewing: { rating: 9, completed: true, reaction: 'The keeper', watchedOn: '2025-03-04' },
+  });
+  expect(await edit({ rating: null, reaction: null, watchedOn: null })).toMatchObject({
+    codes: ['saved'],
+    viewing: { rating: null, reaction: null, watchedOn: null, datePrecision: 'unknown' },
+  });
+  expect(await edit({ watchedOn: '2024-06-01', datePrecision: 'month' })).toMatchObject({
+    viewing: { watchedOn: '2024-06', seasonNumber: 1 },
+  });
+  expect((await edit({ seasonNumber: null })).codes).toEqual(['season_needed']);
+  const later = { watchedOn: '2030-01-01', datePrecision: 'day' };
+  expect((await edit(later)).codes).toEqual(['date_in_future']);
+});
+
+test('edit_viewing needs the stub as it was read', async () => {
+  const title = make.title();
+  const stub = make.stub(title);
+  const viewing = make.viewing(stub, null, { rating: 6 });
+  await save({ title, stub, viewings: [viewing] });
+  const client = await connectAs();
+  const edit = (fields: object) =>
+    call(client, 'edit_viewing', { ...key(), viewingId: viewing.id, rating: 2, ...fields });
+
+  expect((await edit({})).text).toContain('Not valid: seen');
+  await call(client, 'update_stubs', { ...key(), stubs: [{ titleId: title.id, tags: ['rain'] }] });
+
+  expect(codes((await edit({ seen: { id: stub.id, version: 1 } })).found)).toEqual(['conflict']);
 });
 
 test('delete_viewing needs the stub as it was read', async () => {
@@ -915,7 +975,7 @@ test('the descriptions say what an assistant may not do', async () => {
   const { tools: listed } = await (await connectAs()).listTools();
   const described = new Map(listed.map((tool) => [tool.name, tool.description ?? '']));
 
-  for (const name of ['log_viewings', 'update_stubs'])
+  for (const name of ['log_viewings', 'update_stubs', 'edit_viewing'])
     expect(described.get(name)).toMatch(/Ratings and reactions come only from the owner/);
   expect(described.get('resolve_suggestions')).toMatch(/only what the owner answered/);
   for (const { name } of writers) {

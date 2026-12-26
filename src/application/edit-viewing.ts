@@ -18,13 +18,11 @@ import { readTimeZone } from './preferences.ts';
 /** The viewing as it is to be. What was not said stays. */
 function corrected(viewing: Viewing, input: EditViewing): Viewing {
   const { seasonNumber, completed, watchedOn, datePrecision, rating, reaction } = input;
-  const date =
-    datePrecision === undefined
-      ? { watchedOn: viewing.watchedOn, datePrecision: viewing.datePrecision }
-      : {
-          watchedOn: knownPartOf({ watchedOn: watchedOn ?? null, datePrecision }),
-          datePrecision,
-        };
+  const isSameDate = watchedOn === undefined && datePrecision === undefined;
+  const said = { watchedOn: watchedOn ?? null, datePrecision: datePrecision ?? 'unknown' } as const;
+  const date = isSameDate
+    ? { watchedOn: viewing.watchedOn, datePrecision: viewing.datePrecision }
+    : { watchedOn: knownPartOf(said), datePrecision: said.datePrecision };
   return {
     ...viewing,
     ...viewingDateSchema.parse(date),

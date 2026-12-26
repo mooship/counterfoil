@@ -2696,7 +2696,7 @@ It is not a viewing history: use search_library or get_stub for what the owner w
       },
       "description": "Records that the owner watched films or seasons, up to 25 in one call, with what they said of each. It takes a titleId: find it with find_title first, and ask the owner if more than one title could be meant.
 Ratings and reactions come only from the owner, in their own words. Leave out what they did not say, a rating, a reaction, a date or a season, and never guess one or work it out from their tone.
-A viewing that is there already is not logged twice, and the answer says so. If its rating or reaction is empty and you send one, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.
+A viewing that is there already is not logged twice, and the answer says so. If its rating or reaction is empty and you send one, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved: edit_viewing replaces it, if the owner wants that. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.
 Then tell the owner what was logged, by the names in the answer.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -6894,6 +6894,720 @@ To add one, send kind and text. To change one, send its id, the rule as you read
         "type": "object",
       },
       "title": "Set a taste rule",
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+      },
+      "description": "Corrects one viewing that is there: its rating, reaction, date, season or whether it was finished. Use it if the owner says that something of it is wrong, or gives a rating or a reaction for it later. For the rating or reaction of the title as a whole, use update_stubs, and for another time that they watched it, log_viewings.
+Read the title with get_stub first, for the viewingId and the stub. A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change.
+Ratings and reactions come only from the owner, in their own words. Never guess one, improve one or fill one in.
+The overall rating of a film follows if it is the same as that of its only viewing. That of a series does not change. The answer has both, so tell the owner if the title's rating changed too.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "description": "Whether they finished it.",
+            "type": "boolean",
+          },
+          "datePrecision": {
+            "description": "Goes with a new date, as how much of it the owner gave. "In March" is a month. "unknown" goes with no date.",
+            "enum": [
+              "day",
+              "month",
+              "year",
+              "unknown",
+            ],
+            "type": "string",
+          },
+          "idempotencyKey": {
+            "description": "A new UUID for each request. Send the same one again only to repeat a request whose answer did not arrive, with everything else unchanged.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 1,
+                "type": "integer",
+              },
+              {
+                "type": "null",
+              },
+            ],
+            "description": "From 1 to 10, only as the owner gave it. For a season, it is of that season.",
+          },
+          "reaction": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string",
+              },
+              {
+                "type": "null",
+              },
+            ],
+            "description": "The owner's own words on this viewing. They replace what is there.",
+          },
+          "seasonNumber": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer",
+              },
+              {
+                "type": "null",
+              },
+            ],
+            "description": "For a series only, which always needs one. Season 0 holds specials.",
+          },
+          "seen": {
+            "additionalProperties": false,
+            "description": "The stub of the title as you last read it.",
+            "properties": {
+              "id": {
+                "description": "The stubId.",
+                "format": "uuid",
+                "type": "string",
+              },
+              "version": {
+                "description": "The version that came with it.",
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "version",
+            ],
+            "type": "object",
+          },
+          "viewingId": {
+            "description": "From get_stub or log_viewings.",
+            "format": "uuid",
+            "type": "string",
+          },
+          "watchedOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string",
+              },
+              {
+                "type": "null",
+              },
+            ],
+            "description": "The day by the calendar where the owner is, never later than today there. For a month or a year alone, any day in it. Null if the date is not known after all.",
+          },
+        },
+        "required": [
+          "viewingId",
+          "seen",
+          "idempotencyKey",
+        ],
+        "type": "object",
+      },
+      "name": "edit_viewing",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "isRepeat": {
+            "description": "Whether this key came before, so that nothing was written now.",
+            "type": "boolean",
+          },
+          "refusals": {
+            "description": "Each code in the results, with what it means and what to do next.",
+            "items": {
+              "properties": {
+                "code": {
+                  "enum": [
+                    "title_not_found",
+                    "viewing_not_found",
+                    "change_not_found",
+                    "season_needed",
+                    "season_not_allowed",
+                    "date_in_future",
+                    "status_needed",
+                    "title_exists",
+                    "dismissed_before",
+                    "seen_before",
+                    "suggestion_not_found",
+                    "already_resolved",
+                    "rule_not_found",
+                    "too_many_rules",
+                    "conflict",
+                    "already_undone",
+                    "newer_change",
+                    "record_not_found",
+                    "catalogue_failed",
+                    "held_by_another",
+                    "already_linked",
+                    "kind_differs",
+                    "imdb_differs",
+                  ],
+                  "type": "string",
+                },
+                "message": {
+                  "type": "string",
+                },
+                "nextStep": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "code",
+                "message",
+                "nextStep",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "results": {
+            "description": "One for each item, in the order sent.",
+            "items": {
+              "properties": {
+                "blockedBy": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "changeId": {
+                          "format": "uuid",
+                          "type": "string",
+                        },
+                        "operation": {
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "changeId",
+                        "operation",
+                      ],
+                      "type": "object",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The newer change that is in the way.",
+                },
+                "code": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "title_not_found",
+                        "viewing_not_found",
+                        "change_not_found",
+                        "season_needed",
+                        "season_not_allowed",
+                        "date_in_future",
+                        "status_needed",
+                        "title_exists",
+                        "dismissed_before",
+                        "seen_before",
+                        "suggestion_not_found",
+                        "already_resolved",
+                        "rule_not_found",
+                        "too_many_rules",
+                        "conflict",
+                        "already_undone",
+                        "newer_change",
+                        "record_not_found",
+                        "catalogue_failed",
+                        "held_by_another",
+                        "already_linked",
+                        "kind_differs",
+                        "imdb_differs",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "Why it was refused, as refusals explains.",
+                },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
+                "notSaved": {
+                  "description": "What was sent but is not so in the library. Tell the owner.",
+                  "items": {
+                    "enum": [
+                      "completed",
+                      "rating",
+                      "reaction",
+                      "resultingStatus",
+                      "reason",
+                      "tvmaze",
+                      "wikidata",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "outcome": {
+                  "description": "Only "saved" wrote anything.",
+                  "enum": [
+                    "saved",
+                    "already_logged",
+                    "unchanged",
+                    "refused",
+                  ],
+                  "type": "string",
+                },
+                "records": {
+                  "description": "As they are after this request. Long texts are cut. An undo may leave none.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "endYear": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "entity": {
+                            "const": "title",
+                            "type": "string",
+                          },
+                          "genres": {
+                            "items": {
+                              "maxLength": 100,
+                              "minLength": 1,
+                              "type": "string",
+                            },
+                            "maxItems": 20,
+                            "type": "array",
+                          },
+                          "kind": {
+                            "enum": [
+                              "film",
+                              "series",
+                            ],
+                            "type": "string",
+                          },
+                          "name": {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string",
+                          },
+                          "originalLanguage": {
+                            "anyOf": [
+                              {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "originalName": {
+                            "anyOf": [
+                              {
+                                "maxLength": 500,
+                                "minLength": 1,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "runtimeMinutes": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "titleId": {
+                            "format": "uuid",
+                            "type": "string",
+                          },
+                          "year": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "titleId",
+                          "kind",
+                          "name",
+                          "year",
+                          "originalName",
+                          "endYear",
+                          "runtimeMinutes",
+                          "originalLanguage",
+                          "genres",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "entity": {
+                            "const": "stub",
+                            "type": "string",
+                          },
+                          "rating": {
+                            "anyOf": [
+                              {
+                                "maximum": 10,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "reaction": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "status": {
+                            "enum": [
+                              "want",
+                              "watching",
+                              "watched",
+                              "paused",
+                              "dropped",
+                            ],
+                            "type": "string",
+                          },
+                          "stubId": {
+                            "type": "string",
+                          },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
+                          "version": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "stubId",
+                          "version",
+                          "status",
+                          "rating",
+                          "reaction",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "completed": {
+                            "type": "boolean",
+                          },
+                          "datePrecision": {
+                            "enum": [
+                              "day",
+                              "month",
+                              "year",
+                              "unknown",
+                            ],
+                            "type": "string",
+                          },
+                          "entity": {
+                            "const": "viewing",
+                            "type": "string",
+                          },
+                          "rating": {
+                            "anyOf": [
+                              {
+                                "maximum": 10,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "reaction": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "seasonNumber": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "viewingId": {
+                            "type": "string",
+                          },
+                          "watchedOn": {
+                            "description": "As much of the date as is known.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "viewingId",
+                          "seasonNumber",
+                          "watchedOn",
+                          "datePrecision",
+                          "completed",
+                          "rating",
+                          "reaction",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "entity": {
+                            "const": "suggestion",
+                            "type": "string",
+                          },
+                          "outcome": {
+                            "enum": [
+                              "open",
+                              "accepted",
+                              "dismissed",
+                              "already_seen",
+                            ],
+                            "type": "string",
+                          },
+                          "outcomeReason": {
+                            "description": "The owner's words.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "reason": {
+                            "description": "Why the assistant suggested it.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "suggestionId": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "suggestionId",
+                          "outcome",
+                          "reason",
+                          "outcomeReason",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "active": {
+                            "type": "boolean",
+                          },
+                          "entity": {
+                            "const": "taste_rule",
+                            "type": "string",
+                          },
+                          "id": {
+                            "type": "string",
+                          },
+                          "kind": {
+                            "enum": [
+                              "avoid",
+                              "prefer",
+                            ],
+                            "type": "string",
+                          },
+                          "text": {
+                            "maxLength": 300,
+                            "minLength": 1,
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "id",
+                          "kind",
+                          "text",
+                          "active",
+                        ],
+                        "type": "object",
+                      },
+                    ],
+                  },
+                  "type": "array",
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "film",
+                            "series",
+                          ],
+                          "type": "string",
+                        },
+                        "name": {
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                        "titleId": {
+                          "format": "uuid",
+                          "type": "string",
+                        },
+                        "year": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                        },
+                      },
+                      "required": [
+                        "titleId",
+                        "kind",
+                        "name",
+                        "year",
+                      ],
+                      "type": "object",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "Check that it is the one that is meant. Null if there is none, or it is not known.",
+                },
+                "wasUndone": {
+                  "description": "Whether this write was undone since. Read the title before writing again.",
+                  "type": "boolean",
+                },
+                "writeId": {
+                  "description": "undo_change takes it.",
+                  "type": [
+                    "string",
+                    "null",
+                  ],
+                },
+              },
+              "required": [
+                "outcome",
+                "code",
+                "title",
+                "records",
+                "formerStatus",
+                "notSaved",
+                "writeId",
+                "wasUndone",
+                "blockedBy",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "isRepeat",
+          "results",
+          "refusals",
+        ],
+        "type": "object",
+      },
+      "title": "Edit a viewing",
     },
     {
       "annotations": {

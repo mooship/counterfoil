@@ -346,12 +346,13 @@ Rules:
 | `record_suggestions` | Save what was suggested and why | No |
 | `resolve_suggestions` | Mark suggestions accepted, dismissed or already seen, with a reason | No |
 | `set_taste_rule` | Add, edit or deactivate a standing preference | Yes |
+| `edit_viewing` | Correct the rating, reaction, date or season of one viewing, or whether it was finished. Omitted fields stay untouched; null clears | Yes |
 | `delete_viewing` | Remove a viewing logged by mistake | Yes |
 | `undo_change` | Reverse a change from `list_changes` if nothing newer depends on it | Yes |
 
 `log_viewings` has one exception to "No": it moves the status of a stub that is there, from `want` or `dropped` to `watched` for example. It never replaces a rating or a reaction, and its answer gives the former status, so that the owner can be told.
 
-An assistant that replaces or clears a rating, a reaction, tags or a place with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict.
+An assistant that replaces or clears a rating, a reaction, tags or a place with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict. `edit_viewing` and `delete_viewing` always need it.
 
 No tool deletes the whole library, exports it in bulk, or changes authentication. Those stay in the app.
 
