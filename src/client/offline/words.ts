@@ -25,5 +25,5 @@ export function wordsFor(refusal: { code: string; message: string }): string {
 }
 
 /** For what waits for an answer. A refusal is thrown in the words of this app. */
-export const refusalOf = (refusal: { code: string; message: string }) =>
+export const changeRefused = (refusal: { code: string; message: string }) =>
   new RequestFailed({ code: refusal.code, message: wordsFor(refusal) });

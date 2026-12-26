@@ -53,6 +53,8 @@ export type Change = {
   [Each in Kind]: {
     /** Raised when what is stored here changes. A build leaves alone what it does not know. */
     form: number;
+    /** Whose it is, put on it as it is queued, so that it can be sent to no other library. */
+    library: string;
     id: string;
     /** The idempotency key: made before the first try, and new only once that was answered. */
     key: string;
@@ -75,7 +77,10 @@ const newId = createUuidV7({
 
 export function changeOf<Each extends Kind>(kind: Each, about: About, body: Bodies[Each]) {
   const id = newId();
-  const made = { form: FORM, id, key: id, madeAt: Date.now(), triedAt: null, refusal: null };
+  const made = {
+    ...{ form: FORM, library: '', id, key: id },
+    ...{ madeAt: Date.now(), triedAt: null, refusal: null },
+  };
   const isNew = kind === 'add' || kind === 'match';
   // TypeScript cannot follow that a kind and its body stay together.
   return {
@@ -86,10 +91,12 @@ export function changeOf<Each extends Kind>(kind: Each, about: About, body: Bodi
   } as Extract<Change, { kind: Each }>;
 }
 
+export const newKey = (): string => newId();
+
 /** To be sent as something new: the last key was used up, or the server may have forgotten it. */
-export const renewed = <Each extends Change>(change: Each): Each => ({
+export const renewed = <Each extends Change>(change: Each, key: string): Each => ({
   ...change,
-  key: newId(),
+  key,
   triedAt: null,
   refusal: null,
 });
@@ -98,19 +105,30 @@ export const renewed = <Each extends Change>(change: Each): Each => ({
  * The server forgets a key after 30 days. It then cannot tell a change that it has from a new
  * one, so one that may have arrived is not sent again unasked. A day less, as clocks differ.
  */
-const KEY_LIFETIME = 29 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+const KEY_LIFETIME = 29 * DAY;
+
+const known: Record<Kind, true> = {
+  ...{ add: true, match: true, log: true, want: true },
+  ...{ edit: true, delete: true, answer: true, undo: true },
+};
 
 /** `waiting` is sent by itself. The others need the owner. */
-export function stateOf({ form, refusal, triedAt }: Change) {
-  if (form !== FORM) return 'unknown';
+export function stateOf({ form, kind, refusal, triedAt }: Change) {
+  if (form !== FORM || !Object.hasOwn(known, kind)) return 'unknown';
   if (refusal) return 'refused';
-  if (triedAt !== null && Date.now() - triedAt > KEY_LIFETIME) return 'expired';
-  return 'waiting';
+  if (triedAt === null) return 'waiting';
+  const age = Date.now() - triedAt;
+  // Tried in the future, the clock was wrong then or is now, and its age is not known.
+  return age > KEY_LIFETIME || age < -DAY ? 'expired' : 'waiting';
 }
 
-/** Whether it is only on this device, so that taking it out of the queue undoes it. */
-export const isOnlyHere = (change: Change) =>
-  change.triedAt === null || stateOf(change) === 'refused';
+/**
+ * Whether it may be with the server, or is just being sent, so that it can no longer be altered
+ * or taken out here, but only followed by another change.
+ */
+export const isUnderWay = (change: Change) =>
+  change.triedAt !== null && stateOf(change) === 'waiting';
 
 /** Whether a change names what the change with this ID is to make. */
 export function reliesOn({ about, body }: Change, id: string): boolean {

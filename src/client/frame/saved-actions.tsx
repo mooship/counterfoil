@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { undo as takeBack } from '../offline/send.ts';
-import { refusalOf } from '../offline/words.ts';
+import { changeRefused } from '../offline/words.ts';
 import { m } from '../paraglide/messages.js';
 import { useAttempt } from '../sign-in/use-attempt.ts';
 import { keepClearOfStrip } from './keep-clear.ts';
@@ -73,7 +73,7 @@ export function SavedActions({
         const answer = await takeBack(client, writeId, about);
         if (answer.state === 'refused') {
           onSaid(message);
-          throw refusalOf(answer.error);
+          throw changeRefused(answer.error);
         }
         if (answer.state === 'waiting') isWaiting = true;
         rest = rest.slice(1);

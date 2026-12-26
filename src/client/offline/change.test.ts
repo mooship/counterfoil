@@ -47,8 +47,8 @@ test('a change has a UUIDv7, which is its key from before it is first sent', () 
   expect(idSchema.safeParse(change.id).success).toBe(true);
   expect(change.key).toBe(change.id);
   expect(change.triedAt).toBeNull();
-  expect(renewed(tried(change))).toMatchObject({ id: change.id, triedAt: null });
-  expect(renewed(change).key).not.toBe(change.key);
+  expect(renewed(tried(change), 'new')).toMatchObject({ id: change.id, triedAt: null });
+  expect(renewed(change, 'new').key).toBe('new');
 });
 
 test('what was made of a title offline is named in what was done to it since', () => {
@@ -165,4 +165,11 @@ test('what a newer build made is left as it is, and not sent', () => {
   expect(stateOf(newer)).toBe('unknown');
   expect(nextOf([newer], none)).toBeUndefined();
   expect(settled([log, newer], log.id, made())).toEqual([newer]);
+});
+
+test('a clock that was wrong does not make a key last for ever', () => {
+  const day = 24 * 60 * 60 * 1000;
+
+  expect(stateOf(tried(logging(), Date.now() + day / 2))).toBe('waiting');
+  expect(stateOf(tried(logging(), Date.now() + 2 * day))).toBe('expired');
 });

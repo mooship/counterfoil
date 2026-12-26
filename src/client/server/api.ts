@@ -19,6 +19,11 @@ export type Answer<Body> =
 /** Every request there is about the library, to be sent through `ask`. */
 export const api = hc<Api>('/api', { fetch: fetchWithSession });
 
+/** These say nothing of whether a write was done, so it may be sent again as the same one. */
+export const undecided: ReadonlySet<string> = new Set([
+  ...['unreachable', 'bad_answer', 'internal', 'misconfigured', 'wrong_origin'],
+]);
+
 const failed = (code: keyof typeof unanswered) =>
   ({ ok: false, error: { code, message: unanswered[code]() } }) as const;
 
@@ -27,7 +32,7 @@ const failed = (code: keyof typeof unanswered) =>
  * is an error, with the records as they are now. If only some of a batch was refused, the
  * code is `not_all_saved`, and `items` says what became of each.
  */
-export async function ask<Reply extends { json(): Promise<unknown> }>(
+export async function ask<Reply extends Pick<Response, 'ok' | 'json'>>(
   request: Promise<Reply>,
 ): Promise<Answer<Awaited<ReturnType<Reply['json']>>>> {
   const response = await request.catch(() => null);
@@ -35,6 +40,11 @@ export async function ask<Reply extends { json(): Promise<unknown> }>(
   // Something in front of the server may answer for it, with a page of its own.
   const body = await response.json().catch(() => null);
   if (typeof body !== 'object' || body === null) return failed('bad_answer');
-  const answer = 'error' in body ? { ok: false, error: body.error } : { ok: true, value: body };
+  // Only its own refusals say what became of the request.
+  const isRefusal = typeof (body as { error?: { code?: unknown } }).error?.code === 'string';
+  if (!isRefusal && (!response.ok || 'error' in body)) return failed('bad_answer');
+  const answer = isRefusal
+    ? { ok: false, error: (body as { error: unknown }).error }
+    : { ok: true, value: body };
   return answer as Answer<Awaited<ReturnType<Reply['json']>>>;
 }

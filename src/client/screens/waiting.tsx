@@ -3,11 +3,11 @@ import { Button } from '../components/button.tsx';
 import { Detail, Row, Rows } from '../components/rows.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { useSheet } from '../frame/use-sheet.ts';
-import { type Change, isOnlyHere, reliesOn, stateOf, without } from '../offline/change.ts';
+import { type Change, isUnderWay, reliesOn, stateOf, without } from '../offline/change.ts';
 import { saidOf } from '../offline/pending.ts';
 import { queueNow, useQueue } from '../offline/queue.ts';
-import { correct, drop, flush, takeExisting, undo } from '../offline/send.ts';
-import { wordsFor } from '../offline/words.ts';
+import { correct, flush, takeExisting, undo } from '../offline/send.ts';
+import { changeRefused, wordsFor } from '../offline/words.ts';
 import { m } from '../paraglide/messages.js';
 import { titleQuery } from '../server/queries.ts';
 import { RequestFailed } from '../sign-in/requests.ts';
@@ -116,12 +116,18 @@ function WaitingRow({
   const name = about.name || m.waiting_unnamed();
   const what = kinds[kind]?.() ?? m.waiting_unnamed();
   const state = stateOf(change);
+  const isOther = refusal?.code === 'other_library';
   const isConflict = refusal?.code === 'conflict' || refusal?.code === 'already_logged';
-  const isAgain =
-    state === 'expired' || (refusal !== null && refusal.code !== 'other_library' && !refusal.title);
+  const isAgain = !isOther && (state === 'expired' || (refusal !== null && !refusal.title));
+
+  const canCorrect =
+    kind === 'log' &&
+    !isOther &&
+    !isConflict &&
+    (state === 'refused' || (state === 'waiting' && !isUnderWay(change)));
 
   /** What is done may take the row away, and the focus with it. */
-  const act = (work: () => Promise<void>) =>
+  const act = (work: () => Promise<unknown>) =>
     attempt(async () => {
       await work();
       pageHeading()?.focus({ preventScroll: true });
@@ -134,7 +140,7 @@ function WaitingRow({
       isTitle
       action={
         <div className={settings.actions}>
-          {kind === 'log' && isOnlyHere(change) && !isConflict && state !== 'unknown' && (
+          {canCorrect && (
             <Button kind="quiet" onClick={onCorrect}>
               <span aria-hidden="true">{m.change_correct()}</span>
               <span className={visuallyHidden}>{m.change_correct_label({ name })}</span>
@@ -201,8 +207,7 @@ function Remove({
   const sheetName = `remove ${change.id}`;
   const sheet = useSheet(sheetName);
   const others = queue.length - without(queue, change.id).length - 1;
-  // What may have arrived is undone after it, but for an undo, which is itself let go of.
-  const mayBeThere = isWaiting(change) && !isOnlyHere(change) && change.kind !== 'undo';
+  const isUndone = isUnderWay(change) && change.kind !== 'undo';
 
   return (
     <>
@@ -216,10 +221,17 @@ function Remove({
         action={m.change_remove()}
         pending={m.waiting_sending()}
         onConfirm={async () => {
-          await (mayBeThere ? undo(client, change.id) : drop(change.id));
+          const answer = await undo(client, change.id);
+          if (answer.state === 'refused') throw changeRefused(answer.error);
         }}
       >
-        <p>{mayBeThere ? m.change_remove_tried() : m.change_remove_what()}</p>
+        <p>
+          {isUndone
+            ? m.change_remove_tried()
+            : stateOf(change) === 'expired'
+              ? m.change_remove_expired()
+              : m.change_remove_what()}
+        </p>
         {others > 0 && <p>{m.change_remove_more({ count: others })}</p>}
       </ConfirmSheet>
     </>
@@ -245,7 +257,7 @@ function Conflict({
   isPending,
 }: {
   change: Change;
-  act: (work: () => Promise<void>) => void;
+  act: (work: () => Promise<unknown>) => void;
   isPending: boolean;
 }) {
   const client = useQueryClient();
@@ -286,6 +298,18 @@ function Conflict({
     );
   }
 
+  if (query.isError && isOnline && !query.isFetching) {
+    return (
+      <>
+        <Detail>{query.error.message}</Detail>
+        <div className={settings.actions}>
+          <Button kind="quiet" onClick={() => query.refetch()}>
+            {m.try_again()}
+          </Button>
+        </div>
+      </>
+    );
+  }
   if (!isFresh) return <Detail>{isOnline ? m.loading() : m.conflict_offline()}</Detail>;
   return (
     <>
@@ -296,7 +320,7 @@ function Conflict({
             {m.keep_mine()}
           </Button>
         )}
-        <Button kind="quiet" pending={isPending} onClick={() => act(() => drop(id))}>
+        <Button kind="quiet" pending={isPending} onClick={() => act(() => undo(client, id))}>
           {m.keep_library()}
         </Button>
       </div>

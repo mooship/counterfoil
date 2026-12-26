@@ -1,5 +1,6 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { clearShelf, readAll, writeAll } from './device.ts';
+import { HELD, type Held } from './queue.ts';
 
 /*
  * What was last loaded of the library, kept on the device to be shown at once the next time.
@@ -14,7 +15,8 @@ export const KEPT_FORM = 1;
 /** Together what is loaded in one go, so that a list and its pages are written once. */
 const WRITE_AFTER = 300;
 
-type Kept = { form: number; key: QueryKey; data: unknown };
+/** `library` says whose it is, as an address can come to have another. */
+type Kept = { form: number; library: string; key: QueryKey; data: unknown };
 
 const lists = new Set([
   ...['["stubs"]', '["stubs","watching"]', '["stubs","want"]', '["stubs","labels"]'],
@@ -29,16 +31,18 @@ const isKept = (key: QueryKey) =>
   lists.has(JSON.stringify(key)) || (key[0] === 'titles' && key.length === 2);
 
 /** Puts what is on the device before the screens. Returns whether there was anything. */
-export async function restoreLibrary(client: QueryClient): Promise<boolean> {
+export async function restoreLibrary(client: QueryClient, library: string): Promise<boolean> {
   const all = await readAll<Kept>('library').catch(() => []);
-  const known = all.filter(({ form, key }) => form === KEPT_FORM && isKept(key));
+  const known = all.filter(
+    (kept) => kept.form === KEPT_FORM && kept.library === library && isKept(kept.key),
+  );
   // As old as can be, so that whatever is looked at is asked for again.
   for (const { key, data } of known) client.setQueryData(key, data, { updatedAt: 0 });
   return known.length > 0;
 }
 
 /** Keeps what is loaded from now on. Returns how to stop, after which nothing more is written. */
-export function keepLibrary(client: QueryClient): () => void {
+export function keepLibrary(client: QueryClient, library: string): () => void {
   const changed = new Set<QueryKey>();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -47,18 +51,19 @@ export function keepLibrary(client: QueryClient): () => void {
     const entries = [...changed].flatMap((key) => {
       const query = client.getQueryState(key);
       if (query?.data === undefined) return [];
-      const kept: Kept = { form: KEPT_FORM, key, data: query.data };
+      const kept: Kept = { form: KEPT_FORM, library, key, data: query.data };
       return [[JSON.stringify(key), kept] as const];
     });
     changed.clear();
+    // Not after another tab has signed out, or in to another library.
+    const isStill = (held: Held | undefined) => held?.owner?.library === library;
     // Without room, or in a browser that keeps nothing, the app goes on as if never kept.
-    writeAll('library', entries).catch(() => {});
+    writeAll('library', entries, { key: HELD, isStill }).catch(() => {});
   }
 
   const stop = client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') return;
-    // Not what came from the device itself.
-    if (event.action.manual || !isKept(event.query.queryKey)) return;
+    if (!isKept(event.query.queryKey)) return;
     changed.add(event.query.queryKey);
     timer ??= setTimeout(write, WRITE_AFTER);
   });

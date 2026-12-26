@@ -13,6 +13,8 @@ import { reloadPage } from './frame/reload.ts';
 import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
 import { useSheet } from './frame/use-sheet.ts';
+import { forgetDevice } from './offline/queue.ts';
+import { signedIn } from './offline/test-setup.ts';
 import { api, ask } from './server/api.ts';
 import { createQueryClient, LoadFailure } from './server/queries.ts';
 
@@ -74,7 +76,7 @@ function serve(server: Server = {}) {
   const state = { session: true, items: [], next: null, ...server };
   const fetch = vi.fn(async (path: string, _init?: RequestInit) => {
     if (path === '/api/sessions') {
-      return state.sessions?.() ?? (state.session ? Response.json({}) : signedOut());
+      return state.sessions?.() ?? (state.session ? signedIn() : signedOut());
     }
     if (path === '/api/auth/sign-in/options') {
       return Response.json({ options: { challenge: 'AAAA' } });
@@ -493,7 +495,7 @@ test('trying again keeps what another tab has loaded, though it could not be ref
 });
 
 test('with no network from the start, says that it is offline', async () => {
-  serve({ sessions: () => Response.json({}) });
+  serve({ sessions: () => signedIn() });
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
 
   const { screen } = await open('/');
@@ -532,7 +534,7 @@ test('signing out tells the other tabs, and leaves nothing behind on the device'
 
   await screen.getByRole('button', { name: 'Sign out' }).click();
 
-  await expect(heard).resolves.toBe('signed-out');
+  await expect(heard).resolves.toEqual({ sessionId: 'here' });
   other.close();
   await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
   expect(localStorage.length).toBe(0);
@@ -546,7 +548,7 @@ test('signed out in another tab, this one drops everything', async () => {
   await expect.element(screen.getByText('Silt')).toBeVisible();
 
   const other = new BroadcastChannel(CHANNEL);
-  other.postMessage('signed-out');
+  other.postMessage({ sessionId: 'here' });
   other.close();
 
   await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
@@ -1312,12 +1314,15 @@ test.for(['light', 'dark'] as const)(
     await expect.element(screen.getByRole('dialog')).toBeVisible();
     expect(await problems()).toEqual([]);
     await screen.unmount();
+    // On another device, where nothing was ever loaded.
+    await forgetDevice();
 
     serve({ library: () => Response.json({ error: { code: 'internal', message: 'No.' } }) });
     const failed = await open('/');
     await expect.element(failed.screen.getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(await problems()).toEqual([]);
     await failed.screen.unmount();
+    await forgetDevice();
 
     serve({ sessions: () => new Response(null, { status: 503 }) });
     const unreachable = await open('/');

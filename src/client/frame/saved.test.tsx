@@ -6,6 +6,7 @@ import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import { Button } from '../components/button.tsx';
 import '../design/global.css.ts';
+import { done, signedIn } from '../offline/test-setup.ts';
 import { createQueryClient } from '../server/queries.ts';
 import { createAppRouter } from './routes.tsx';
 import { SHOWN_FOR, useSaved } from './saved.tsx';
@@ -31,10 +32,10 @@ function Probe() {
 
 type Sent = { path: string; method: string; key: string | null; body: unknown };
 
-function serve(undo: (call: number) => Response | Promise<Response> = () => Response.json({})) {
+function serve(undo: (call: number) => Response | Promise<Response> = () => Response.json(done())) {
   const sent: Sent[] = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/sessions') return signedIn();
     sent.push({
       path,
       method: init?.method ?? 'GET',
@@ -85,9 +86,9 @@ test('undo takes back each write, newest first, with a key of its own', async ()
 
 test('an undo whose answer was lost is sent again as the same one', async () => {
   const sent = serve((call) => {
-    if (call === 1) return Response.json({});
+    if (call === 1) return Response.json(done());
     if (call === 2) throw new TypeError('offline');
-    return Response.json({});
+    return Response.json(done());
   });
   const screen = await open();
   await screen.getByRole('button', { name: 'Change something' }).click();

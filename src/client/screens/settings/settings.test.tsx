@@ -975,7 +975,7 @@ test('ending the session of this browser signs out here, and in its other tabs',
 
   await expect.element(button(screen, 'Sign in')).toBeVisible();
   expect(queryClient.getQueryData(['passkeys'])).toBeUndefined();
-  await expect(heard).resolves.toBe('signed-out');
+  await expect(heard).resolves.toEqual({ sessionId: 'here' });
   other.close();
 });
 

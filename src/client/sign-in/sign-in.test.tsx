@@ -53,7 +53,7 @@ function passkeyAnswer() {
   } as unknown as Credential;
 }
 
-const showSignIn = (onSignedIn = () => {}) => render(<SignInPage onSignedIn={onSignedIn} />);
+const showSignIn = (onSignedIn = async () => {}) => render(<SignInPage onSignedIn={onSignedIn} />);
 
 async function fillInSetup({ token = 'an-invented-token', name = 'My phone' } = {}) {
   const screen = await render(<SetupPage />);

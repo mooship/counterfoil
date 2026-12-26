@@ -9,6 +9,7 @@ import { TextField } from '../components/text-field.tsx';
 import '../design/global.css.ts';
 import { createQueryClient } from '../server/queries.ts';
 import './pointer.ts';
+import { signedIn } from '../offline/test-setup.ts';
 import { createAppRouter } from './routes.tsx';
 
 afterEach(() => {
@@ -18,7 +19,7 @@ afterEach(() => {
 
 async function openSettings() {
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/sessions') return signedIn();
     if (path === '/api/preferences') return Response.json({ timeZone: 'Europe/London' });
     return Response.json({ items: [], next: null });
   });

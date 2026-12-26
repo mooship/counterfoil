@@ -6,7 +6,8 @@ import { RowLinkWords, Rows, rowLink } from '../../components/rows.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { useFetched } from '../../frame/use-fetched.ts';
 import { useSheet } from '../../frame/use-sheet.ts';
-import { useQueue } from '../../offline/queue.ts';
+import { queueNow, readHeld, useIsKept, useQueue } from '../../offline/queue.ts';
+import { unsentWords } from '../../offline/unsent.ts';
 import { m } from '../../paraglide/messages.js';
 import { signOut } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
@@ -35,6 +36,7 @@ export function SettingsScreen() {
   const client = useQueryClient();
   const { failure, isPending, attempt } = useAttempt();
   const unsent = useQueue().length;
+  const isKept = useIsKept();
   const warning = useSheet('unsent');
 
   // Fetched when this page is first shown, and the other pages of Settings with it. The steps
@@ -47,9 +49,13 @@ export function SettingsScreen() {
     setTheme(choice);
   }
 
-  async function leave() {
-    await signOut();
-    await leaveHere(client);
+  const leave = () => leaveHere(client, signOut);
+
+  /** Looks at the device first, as what waits there may not have been read. */
+  async function askToLeave() {
+    const isRead = await readHeld();
+    if (isRead && queueNow().length === 0) return leave();
+    warning.onOpenChange(true);
   }
 
   return (
@@ -109,11 +115,7 @@ export function SettingsScreen() {
         <h2 className={styles.heading}>{m.account_heading()}</h2>
         <p>{m.account_description()}</p>
         <div className={styles.actions}>
-          <Button
-            kind="quiet"
-            pending={isPending}
-            onClick={() => (unsent > 0 ? warning.onOpenChange(true) : attempt(leave))}
-          >
+          <Button kind="quiet" pending={isPending} onClick={() => attempt(askToLeave)}>
             {m.sign_out()}
           </Button>
         </div>
@@ -130,7 +132,7 @@ export function SettingsScreen() {
           pending={m.signing_out()}
           onConfirm={leave}
         >
-          <p>{m.unsent_warning({ count: unsent })}</p>
+          <p>{unsentWords(unsent, isKept)}</p>
         </ConfirmSheet>
       </section>
     </div>

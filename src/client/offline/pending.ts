@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { overallRatingAfterViewing } from '#domain/overall-rating.ts';
 import { statusAfterViewing } from '#domain/viewing-status.ts';
-import { type TitleEntry, titleQuery } from '../server/queries.ts';
-import type { About, Bodies, Change } from './change.ts';
+import { type ListedStub, type TitleEntry, titleQuery } from '../server/queries.ts';
+import { type About, type Bodies, type Change, stateOf } from './change.ts';
 import { useMade, useQueue } from './queue.ts';
 
 export type ShownViewing = TitleEntry['viewings'][number] & {
@@ -50,6 +51,8 @@ export function withPending(entry: TitleEntry, queue: readonly Change[]): ShownE
 
   for (const change of queue) {
     if (change.about.titleId !== titleId || undone.has(change.id)) continue;
+    // What it says, a newer build knows. What another library is to have is not in this one.
+    if (stateOf(change) === 'unknown' || change.refusal?.code === 'other_library') continue;
     // Refused, the library is shown as it is. A viewing that is only here is shown all the same.
     const isRefused = change.refusal !== null;
     if (isRefused && (change.kind !== 'log' || change.refusal?.code === 'already_logged')) continue;
@@ -62,12 +65,17 @@ export function withPending(entry: TitleEntry, queue: readonly Change[]): ShownE
     } as NonNullable<TitleEntry['stub']>;
     if (change.kind === 'want') {
       stub = { ...(stub ?? blank), status: 'want' };
+    } else if (change.kind === 'answer') {
+      if (change.body.suggestions[0]?.outcome === 'accepted') stub ??= blank;
     } else if (change.kind === 'log') {
       const [said] = change.body.viewings;
       if (!said) continue;
       const { completed = true, rating = null, reaction = null, seasonNumber = null } = said;
       const status = statusAfterViewing({ kind, completed });
-      stub = { ...(stub ?? blank), status };
+      // Of a stub in a list, the viewings are not known, but one that is wanted has none.
+      const isFirstViewing = viewings.length === 0 && (stub === null || stub.status === 'want');
+      const overall = { kind, overall: stub?.rating ?? null, viewing: rating, isFirstViewing };
+      stub = { ...(stub ?? blank), status, rating: overallRatingAfterViewing(overall) };
       const { watchedOn = null, datePrecision = 'unknown' } = said;
       const made = { id, stubId: stub.id, createdAt: time, updatedAt: time, isWaiting: true };
       const viewing = { ...made, completed, rating, reaction, seasonNumber };
@@ -75,6 +83,16 @@ export function withPending(entry: TitleEntry, queue: readonly Change[]): ShownE
     } else if (change.kind === 'edit') {
       const { viewingId } = change.body;
       const said = saidOf(change.body);
+      const before = viewings.find((each) => each.id === viewingId);
+      // As the server has it: a film's rating that came from its only viewing goes with that.
+      if (stub && before && kind === 'film') {
+        const isFollowing = viewings.length === 1 && stub.rating === before.rating;
+        stub = {
+          ...stub,
+          ...(isFollowing && said.rating !== undefined && { rating: said.rating }),
+          ...(said.completed && !before.completed && { status: 'watched' as const }),
+        };
+      }
       viewings = viewings.map((each) =>
         each.id === viewingId ? ({ ...each, ...said, isWaiting: true } as ShownViewing) : each,
       );
@@ -84,6 +102,31 @@ export function withPending(entry: TitleEntry, queue: readonly Change[]): ShownE
     }
   }
   return { ...entry, stub, viewings };
+}
+
+/**
+ * Stubs as they will be once what waits has been sent. `fresh` are those that are then new to
+ * the library, or that are not among these.
+ */
+export function withPendingStubs(items: readonly ListedStub[], queue: readonly Change[]) {
+  const abouts = new Map(queue.map(({ about }) => [about.titleId, about]));
+  const listed = items.map((item) => {
+    if (!abouts.delete(item.title.id)) return item;
+    const { title, stub } = item;
+    const base = { ...entryOf({ ...title, titleId: title.id }, stub), title } as TitleEntry;
+    const next = withPending(base, queue).stub;
+    return next === stub || !next ? item : { ...item, stub: next };
+  });
+  const fresh = [...abouts.values()].flatMap((about) => {
+    const { title, stub, viewings } = withPending(entryOf(about), queue);
+    if (!stub) return [];
+    const viewing = viewings.at(-1);
+    return {
+      ...{ title, stub, lastWatchedOn: viewing?.watchedOn ?? null },
+      lastWatchedPrecision: viewing?.datePrecision ?? 'unknown',
+    } as ListedStub;
+  });
+  return { listed, fresh };
 }
 
 /** Whether something that was done to a title has not reached the library. */
@@ -96,7 +139,7 @@ export const useIsPending = (titleId: string) =>
  */
 export function useEntry(id: string, isEnabled = true) {
   const queue = useQueue();
-  const titleId = useMade().get(id)?.titleId ?? id;
+  const titleId = useMade().find(([each]) => each === id)?.[1].titleId ?? id;
   const adding = queue.find((change) => change.id === titleId);
   const query = useQuery({
     ...titleQuery(titleId),

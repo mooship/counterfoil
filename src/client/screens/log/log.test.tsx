@@ -9,6 +9,7 @@ import { App } from '../../app.tsx';
 import '../../design/global.css.ts';
 import { reloadPage } from '../../frame/reload.ts';
 import { createAppRouter } from '../../frame/routes.tsx';
+import { signedIn } from '../../offline/test-setup.ts';
 import { createQueryClient } from '../../server/queries.ts';
 import { loadLogSheet } from './load-log-sheet.ts';
 
@@ -88,6 +89,13 @@ function entry(end: number, name: string, over: Over = {}) {
 
 type Entry = ReturnType<typeof entry>;
 
+/** A viewing as the server gives it once it is logged. */
+const loggedViewing = {
+  ...{ id: id(300), stubId: id(500), seasonNumber: null, completed: true },
+  ...{ watchedOn: '2026-12-20', datePrecision: 'day', rating: null, reaction: null },
+  ...{ createdAt: '2026-12-20T18:30:00.000Z', updatedAt: '2026-12-20T18:30:00.000Z' },
+};
+
 const match = {
   kind: 'film',
   name: 'Saltwater Hours',
@@ -121,7 +129,7 @@ function serve({ entries = [], catalogue, preferences, write }: Server = {}) {
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : {};
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/sessions') return signedIn();
     if (path === '/api/preferences') return preferences?.() ?? Response.json({ timeZone: ZONE });
     if (path === '/api/stubs/search') {
       const words = String(body.text ?? '').toLowerCase();
@@ -172,6 +180,7 @@ function replyTo(
   const stubOf = (titleId: string, status: string) => ({
     entity: 'stub',
     record: {
+      ...entry(1, '').stub,
       ...entries.find(({ title }) => title.id === titleId)?.stub,
       id: id(500),
       titleId,
@@ -194,7 +203,7 @@ function replyTo(
           ok: true,
           ...saved,
           records: [
-            { entity: 'viewing', record: { id: id(300) } },
+            { entity: 'viewing', record: loggedViewing },
             stubOf(viewing?.titleId ?? '', 'watched'),
           ],
         },
@@ -1104,7 +1113,7 @@ function lost() {
             wasUndone: false,
             writeId: id(901),
             records: [
-              { entity: 'viewing', record: { id: id(300) } },
+              { entity: 'viewing', record: loggedViewing },
               { entity: 'stub', record: { ...lamp().stub, status: 'watched', version: 4 } },
             ],
           },

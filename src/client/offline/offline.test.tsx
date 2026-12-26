@@ -1,171 +1,35 @@
-import { onlineManager } from '@tanstack/react-query';
-import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { cleanup, render } from 'vitest-browser-react';
-import { App } from '../app.tsx';
-import '../design/global.css.ts';
-import { createAppRouter } from '../frame/routes.tsx';
-import { createQueryClient, type ListedStub, type TitleEntry } from '../server/queries.ts';
-import { announceSignOut } from '../server/sign-out-channel.ts';
-import { type Bodies, type Change, changeOf, type Kind } from './change.ts';
-import { amend, read, readAll, writeAll } from './device.ts';
+import { cleanup } from 'vitest-browser-react';
+import type { ListedStub, TitleEntry } from '../server/queries.ts';
+import { changeOf } from './change.ts';
+import { readAll, writeAll } from './device.ts';
 import { KEPT_FORM } from './kept-library.ts';
-import type { Owner } from './owner.ts';
-import { amendQueue } from './queue.ts';
-
-const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, '0')}`;
-const at = '2026-12-20T18:30:00.000Z';
-
-function entry(end: number, name: string, version = 3) {
-  const title = { id: id(end), kind: 'film', name, year: 2011, endYear: null, genres: [] };
-  return {
-    title: { ...title, originalName: null, alternativeNames: [], hasImage: false },
-    stub: {
-      ...{ id: id(end + 100), titleId: id(end), status: 'watched', rating: null, reaction: null },
-      ...{ whereWatched: null, colour: null, tags: [], version, createdAt: at, updatedAt: at },
-    },
-    viewings: [
-      {
-        ...{ id: id(end + 200), stubId: id(end + 100), createdAt: at, updatedAt: at },
-        ...{ watchedOn: '2026-12-01', datePrecision: 'day', seasonNumber: null },
-        ...{ completed: true, rating: 6 as number | null, reaction: null },
-      },
-    ],
-    ...{ suggestions: [], seasons: [], credits: [] },
-  };
-}
-type Entry = ReturnType<typeof entry>;
-type Sent = { request: string; key: string | null; body: Record<string, unknown> };
-
-/** A server with one owner, whose passkey is `phone`. */
-function serve(over: Partial<ReturnType<typeof world>> = {}) {
-  const state = { ...world(), ...over };
-  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (state.isDown) throw new TypeError('Failed to fetch');
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) : {};
-    if (path === '/api/sign-out') return new Response(null, { status: 204 });
-    if (!state.passkey) return refusal('not_signed_in', 401);
-    if (path === '/api/sessions') {
-      const session = { id: 'here', isCurrent: true, createdAt: at, lastUsedAt: at };
-      return Response.json({ sessions: [{ ...session, passkeyId: state.passkey }] });
-    }
-    if (path === '/api/passkeys') {
-      const named = (each: string) => ({ id: each, name: each, createdAt: at, lastUsedAt: at });
-      return Response.json({ passkeys: state.passkeys.map(named) });
-    }
-    if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
-    if (path === '/api/stubs/search') {
-      const items = state.entries.map(({ title, stub }) => ({ title, stub, lastWatchedOn: null }));
-      return Response.json({ items, next: null });
-    }
-    if (method === 'GET') {
-      const found = state.entries.find(({ title }) => path === `/api/titles/${title.id}`);
-      return found ? Response.json(found) : refusal('title_not_found', 404);
-    }
-    const key = new Headers(init?.headers).get('Idempotency-Key');
-    const one = { request: `${method} ${path}`, key, body };
-    state.sent.push(one);
-    return (await state.write(one, state.sent.length)) ?? saved(one);
-  });
-  return state;
-}
-
-const world = () => ({
-  isDown: false,
-  passkey: 'phone' as string | null,
-  passkeys: ['phone'],
-  entries: [entry(1, 'The Lamp Room')] as Entry[],
-  sent: [] as Sent[],
-  write: (() => undefined) as (
-    sent: Sent,
-    count: number,
-  ) => Response | Promise<Response> | undefined,
-});
-
-const refusal = (code: string, status = 409, current: object[] = []) =>
-  Response.json({ error: { code, message: 'No.', current } }, { status });
-
-/** As the server answers what it has done. */
-function saved({ request }: Sent) {
-  const records = [
-    { entity: 'title', record: { ...entry(50, 'Made').title } },
-    { entity: 'viewing', record: { id: id(300) } },
-    { entity: 'stub', record: { ...entry(1, '').stub, version: 4 } },
-  ];
-  const reply = { ok: true, outcome: 'saved', notSaved: [], wasUndone: false, writeId: id(900) };
-  const isBatch = /viewings|stubs|suggestions/.test(request) && request !== 'PATCH /api/viewings';
-  return Response.json(isBatch ? { items: [{ ...reply, records }] } : { ...reply, records });
-}
-
-async function open(address = '/') {
-  const history = createMemoryHistory({ initialEntries: [address] });
-  const queryClient = createQueryClient();
-  const screen = await render(
-    <App router={createAppRouter({ history })} queryClient={queryClient} />,
-  );
-  return { screen, history, queryClient };
-}
-type Screen = Awaited<ReturnType<typeof open>>['screen'];
-
-const queued = () => read<Change[]>('changes', 'queue').then((all) => all ?? []);
-function returnToApp(): void {
-  dispatchEvent(new Event('focus'));
-}
-const button = (screen: Screen, name: string | RegExp) =>
-  screen.getByRole('button', { name, exact: typeof name === 'string' });
-
-const lamp = {
-  titleId: id(1),
-  name: 'The Lamp Room',
-  kind: 'film',
-  year: 2011,
-  endYear: null,
-} as const;
-
-/** Puts a change where an earlier visit would have left it. */
-async function left<Each extends Kind>(
-  kind: Each,
-  body: Bodies[Each],
-  over: Partial<Change> = {},
-  about: typeof lamp | (Omit<typeof lamp, 'name'> & { name: string }) = lamp,
-) {
-  const change = { ...changeOf(kind, about, body), ...over } as Change;
-  await amend<Change[]>('changes', 'queue', (all) => [...(all ?? []), change]);
-  return change;
-}
-const viewing = { viewings: [{ titleId: id(1) }] };
-const edit = { viewingId: id(201), seen: { id: id(101), version: 3 }, rating: 9 };
-
-/** Opens the app once, so that the library is on the device, and closes it. */
-async function visit() {
-  const { screen } = await open();
-  await expect.element(screen.getByText('The Lamp Room')).toBeVisible();
-  await expect.poll(async () => (await readAll('library')).length).toBeGreaterThan(0);
-  await expect.poll(() => read<Owner>('changes', 'owner')).toBeDefined();
-  await cleanup();
-}
-
-/** As the browser says it, also to an app that is only then opened. */
-function goOffline() {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-  onlineManager.setOnline(false);
-}
-function comeBack() {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-  dispatchEvent(new Event('online'));
-}
+import { amendHeld, HELD } from './queue.ts';
+import {
+  button,
+  comeBack,
+  edit,
+  entry,
+  goOffline,
+  hearSignOut,
+  id,
+  lamp,
+  left,
+  open,
+  owner,
+  queued,
+  refusal,
+  reset,
+  returnToApp,
+  serve,
+  viewing,
+  visit,
+} from './test-setup.ts';
 
 beforeEach(() => page.viewport(430, 900));
-
-afterEach(async () => {
-  await cleanup();
-  onlineManager.setOnline(true);
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+afterEach(reset);
 
 test('the library is shown at once from the device, and then refreshed', async () => {
   const server = serve();
@@ -206,7 +70,7 @@ test('a title that was opened by its address alone opens again without a connect
   const { screen: first } = await open(`/titles/${id(1)}`);
   await expect.element(first.getByRole('region', { name: 'Viewings' })).toBeVisible();
   await expect.poll(async () => (await readAll('library')).length).toBeGreaterThan(0);
-  await expect.poll(() => read<Owner>('changes', 'owner')).toBeDefined();
+  await expect.poll(() => owner()).toBeTruthy();
   await cleanup();
   server.isDown = true;
 
@@ -225,9 +89,10 @@ test('nothing that was searched for, and no passkey or session, is kept on the d
     .poll(() => queryClient.getQueryCache().findAll({ queryKey: ['stubs', 'search'] }).length)
     .toBeGreaterThan(0);
   await expect.poll(async () => (await readAll('library')).length).toBeGreaterThan(0);
-  // Longer than it waits before it writes.
   await expect.poll(() => queryClient.isFetching()).toBe(0);
-  await new Promise((done) => setTimeout(done, 400));
+  // Loaded after the search, so once it is on the device, all that is to be kept is.
+  queryClient.setQueryData(['stubs', 'labels'], { tags: ['a tag of now'] } as never);
+  await expect.poll(async () => JSON.stringify(await readAll('library'))).toContain('a tag of now');
 
   const kept = (await readAll<{ key: unknown[] }>('library')).map(({ key }) => key[0]);
   expect(new Set(kept)).toEqual(new Set(['stubs']));
@@ -237,8 +102,13 @@ test('nothing that was searched for, and no passkey or session, is kept on the d
 test('a library that an older build kept is not given to a screen, but the queue is still sent', async () => {
   const server = serve();
   await visit();
-  const old = { form: KEPT_FORM - 1, key: ['stubs'], data: { pages: 'of another shape' } };
-  await writeAll('library', [['["stubs"]', old]]);
+  const old = {
+    form: KEPT_FORM - 1,
+    library: 'phone',
+    key: ['stubs'],
+    data: { pages: 'of another shape' },
+  };
+  await writeAll('library', [['["stubs"]', old]], { key: HELD, isStill: () => true });
   const change = await left('log', viewing);
 
   const { screen } = await open();
@@ -270,7 +140,7 @@ test('a session that ended while the app was closed shows nothing the next time'
   const { screen } = await open();
   // What is on the device is seen for no longer than the server takes to say so.
   await expect.element(button(screen, 'Sign in')).toBeVisible();
-  await expect.poll(async () => (await read<Owner>('changes', 'owner'))?.hasEnded).toBe(true);
+  await expect.poll(async () => (await owner())?.hasEnded).toBe(true);
   await cleanup();
   const next = await open();
   await expect.element(button(next.screen, 'Sign in')).toBeVisible();
@@ -357,7 +227,7 @@ test('a title typed offline is found by the form, and can be logged again', asyn
     { ...lamp, name: 'Tide Table' },
     { kind: 'film', name: 'Tide Table' },
   );
-  await amendQueue(() => [title]);
+  await amendHeld((held) => ({ ...held, queue: [{ ...title, library: 'phone' }] }));
   const { screen } = await open('/add');
   const dialog = screen.getByRole('dialog');
   await expect.element(dialog.getByRole('textbox', { name: 'Title' })).toHaveFocus();
@@ -576,7 +446,7 @@ test('signing out warns of what was not sent, and clears the device in every tab
   await expect.element(button(screen, 'Sign in')).toBeVisible();
   await expect.poll(queued).toEqual([]);
   expect(await readAll('library')).toEqual([]);
-  expect(await read('changes', 'owner')).toBeUndefined();
+  expect(await owner()).toBeFalsy();
 });
 
 test('signing out in another tab clears what this one kept', async () => {
@@ -585,7 +455,7 @@ test('signing out in another tab clears what this one kept', async () => {
   await expect.element(screen.getByText('The Lamp Room')).toBeVisible();
   await expect.poll(async () => (await readAll('library')).length).toBeGreaterThan(0);
 
-  announceSignOut();
+  hearSignOut('here');
 
   await expect.element(button(screen, 'Sign in')).toBeVisible();
   await expect.poll(() => readAll('library')).toEqual([]);
@@ -656,7 +526,7 @@ test('while another tab sends, this one does not, and it sends nothing that the 
   expect(server.sent).toEqual([]);
 
   // The other tab is done with the first of them, and is then closed.
-  await amend<Change[]>('changes', 'queue', (all) => (all ?? []).filter((c) => c.id !== first.id));
+  await amendHeld((all) => ({ ...all, queue: all.queue.filter((c) => c.id !== first.id) }));
   resolve();
   await other;
 

@@ -51,14 +51,6 @@ export async function signOut(): Promise<void> {
   }
 }
 
-/** Throws where the server does not say, because that is not the same as nobody being signed in. */
-export async function isSignedIn(): Promise<boolean> {
-  const response = await fetch('/api/sessions');
-  if (response.ok) return true;
-  if (response.status === 401) return false;
-  throw new RequestFailed({ message: m.failure_bad_answer() });
-}
-
 export function explain(error: unknown): Failure {
   if (error instanceof RequestFailed) return error.failure;
   // What a passkey's refusal carries. Its class is not imported, which would bring the whole

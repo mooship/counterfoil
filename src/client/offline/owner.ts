@@ -1,48 +1,75 @@
-import { amend, read } from './device.ts';
+import { m } from '../paraglide/messages.js';
+import { RequestFailed } from '../sign-in/requests.ts';
+import { dropLibrary } from './kept-library.ts';
+import { amendHeld, type Owner, ownerNow, readHeld } from './queue.ts';
+import { REQUEST_PATIENCE, within } from './within.ts';
 
-/** Whose library is on the device: that of the passkey which was last seen to be signed in. */
-export type Owner = {
-  passkeyId: string;
-  /** Whether that session is known to have ended, so that nothing is shown without another. */
-  hasEnded: boolean;
-};
+const badAnswer = () => new RequestFailed({ message: m.failure_bad_answer() });
 
-export const readOwner = () => read<Owner>('changes', 'owner').catch(() => undefined);
-
-const keepOwner = (owner: Owner) => amend('changes', 'owner', () => owner).catch(() => {});
-
-export const noteEnded = () =>
-  amend<Owner | undefined>(
-    'changes',
-    'owner',
-    (owner) => owner && { ...owner, hasEnded: true },
-  ).catch(() => {});
-
-type Sessions = { sessions?: { passkeyId: string; isCurrent: boolean }[] };
-type Passkeys = { passkeys?: { id: string }[] };
-
-async function get<Body>(path: string): Promise<Body> {
-  const response = await fetch(path);
-  if (!response.ok) throw new Error('No answer');
-  return response.json();
+/** Null where nobody is signed in. Throws where the server does not say. */
+async function get(path: string): Promise<Record<string, unknown> | null> {
+  const response = await fetch(path, { signal: within(REQUEST_PATIENCE) }).catch(() => {
+    throw new RequestFailed({ message: m.failure_unreachable() });
+  });
+  if (response.status === 401) return null;
+  const body = response.ok && (await response.json().catch(() => null));
+  if (!body) throw badAnswer();
+  return body;
 }
 
+type Session = { id: string; passkeyId: string; isCurrent: boolean; expiresAt: string };
+
+/** Whether it may still be signed in, as far as can be known without the server. */
+export const mayBeIn = (owner: Owner | null): owner is Owner =>
+  owner !== null && !owner.hasEnded && owner.endsAt > Date.now();
+
 /**
- * Whether the library that is signed in to is the one that is on the device, which one address
- * may stop being, as when an instance is set up again. Another passkey of the same owner is no
- * other library, and the server says whether it is that. Throws if it cannot be asked.
+ * Asks the server who is signed in, and notes it. The library is the one that is on the device
+ * already if its passkey is one of this owner's, which only the server can say: one address may
+ * come to have another library, as when an instance is set up again.
  */
-export async function isSameLibrary(): Promise<boolean> {
-  const { sessions } = await get<Sessions>('/api/sessions');
-  const passkeyId = sessions?.find(({ isCurrent }) => isCurrent)?.passkeyId;
-  const owner = await readOwner();
-  if (passkeyId === undefined || owner?.passkeyId === passkeyId) {
-    if (owner?.hasEnded) await keepOwner({ ...owner, hasEnded: false });
-    return true;
+export async function askOwner(): Promise<Owner | null> {
+  const asked = get('/api/sessions');
+  // Handled below, but perhaps only once the device has answered.
+  asked.catch(() => {});
+  await readHeld();
+  const before = ownerNow();
+  const answer = await asked;
+  if (!answer) return null;
+  const sessions = answer['sessions'] as Session[] | undefined;
+  const session = Array.isArray(sessions) && sessions.find(({ isCurrent }) => isCurrent);
+  if (!session) throw badAnswer();
+  const { id: sessionId, passkeyId } = session;
+  let library = before?.library ?? passkeyId;
+  if (before && before.passkeyId !== passkeyId) {
+    const others = (await get('/api/passkeys'))?.['passkeys'] as { id: string }[] | undefined;
+    if (!Array.isArray(others)) throw badAnswer();
+    if (!others.some(({ id }) => id === before.passkeyId)) library = passkeyId;
   }
-  const isOurs =
-    owner === undefined ||
-    (await get<Passkeys>('/api/passkeys')).passkeys?.some(({ id }) => id === owner.passkeyId);
-  await keepOwner({ passkeyId, hasEnded: false });
-  return isOurs ?? false;
+  const endsAt = Date.parse(session.expiresAt);
+  const owner: Owner = { library, passkeyId, sessionId, endsAt, hasEnded: false };
+
+  let noted: Owner | null = null;
+  await amendHeld((held) => {
+    const isAsRead = held.owner?.passkeyId === before?.passkeyId;
+    // The device could not be read before, and turns out to know this passkey.
+    const isKnown = held.owner?.passkeyId === passkeyId;
+    if (!isAsRead && !isKnown) return held;
+    noted = { ...owner, library: isKnown && held.owner ? held.owner.library : library };
+    return { ...held, owner: noted };
+  });
+  // Another tab has noted someone else in the meantime.
+  if (!noted) return askOwner();
+  if (before && before.library !== ownerNow()?.library) await dropLibrary();
+  return noted;
+}
+
+/** Notes that a sign-in has ended, if it is still the one that is known here. */
+export function noteEnded(): Promise<void> {
+  const ended = ownerNow()?.sessionId;
+  return amendHeld((held) =>
+    held.owner && !held.owner.hasEnded && held.owner.sessionId === ended
+      ? { ...held, owner: { ...held.owner, hasEnded: true } }
+      : held,
+  );
 }

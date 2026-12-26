@@ -8,6 +8,7 @@ import { App } from '../app.tsx';
 import { stock } from '../components/stub.css.ts';
 import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
+import { done, signedIn } from '../offline/test-setup.ts';
 import { createQueryClient } from '../server/queries.ts';
 
 beforeEach(() => page.viewport(430, 932));
@@ -121,7 +122,7 @@ function serve(server: Server = {}) {
   let before = state.suggestions;
   let beforeList = state.watchlist;
   vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
-    if (address === '/api/sessions') return Response.json({});
+    if (address === '/api/sessions') return signedIn();
     const path = address.split('?')[0] ?? '';
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : null;
@@ -147,7 +148,7 @@ function serve(server: Server = {}) {
     if (path === '/api/changes/undo') {
       state.suggestions = before;
       state.watchlist = beforeList;
-      return Response.json({});
+      return Response.json(done());
     }
     before = state.suggestions;
     beforeList = state.watchlist;
@@ -158,7 +159,7 @@ function serve(server: Server = {}) {
       const end = Number(found.title.id.slice(-12));
       state.watchlist = [wanted(end, found.title.name), ...state.watchlist];
     }
-    const stub = outcome === 'accepted' ? [{ entity: 'stub', record: { status: 'want' } }] : [];
+    const stub = outcome === 'accepted' ? [{ entity: 'stub', record: wanted(8, '').stub }] : [];
     return Response.json({ items: [{ outcome: 'saved', writeId: id(900), records: stub }] });
   });
   return { state, sent, asked };
@@ -580,7 +581,7 @@ test('the row leaves at once, and comes back if it is refused', async () => {
 test('an answer that did not arrive waits, and its card stays away', async () => {
   const { state, sent } = serve();
   let isDown = true;
-  state.write = () => (isDown ? failure() : Response.json({}));
+  state.write = () => (isDown ? failure() : Response.json(done()));
   const { screen } = await open();
 
   await press(screen, 'Lantern Bay', 'Add to Up next');

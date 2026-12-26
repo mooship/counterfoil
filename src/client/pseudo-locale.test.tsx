@@ -9,6 +9,7 @@ import { ConsentPage } from './connect/consent-page.tsx';
 import './design/global.css.ts';
 import { createAppRouter } from './frame/routes.tsx';
 import { forgetDevice } from './offline/queue.ts';
+import { signedIn } from './offline/test-setup.ts';
 import { m } from './paraglide/messages.js';
 import { createQueryClient } from './server/queries.ts';
 import { SetupPage } from './sign-in/setup-page.tsx';
@@ -261,7 +262,7 @@ test('longer words fit a small phone when something is wrong', async () => {
   const failure = () => Response.json({ error: { code: 'internal', message: 'No.' } });
 
   vi.stubGlobal('fetch', async (path: string) =>
-    path === '/api/sessions' ? new Response(null, { status: 200 }) : failure(),
+    path === '/api/sessions' ? signedIn() : failure(),
   );
   const failed = await render(
     <App
@@ -273,9 +274,12 @@ test('longer words fit a small phone when something is wrong', async () => {
   // Its words are chosen by the code, so they too come from the messages.
   await fits();
   await failed.unmount();
+  await forgetDevice();
 
   const queryClient = createQueryClient();
-  vi.stubGlobal('fetch', async () => Response.json({ items, next: null }));
+  vi.stubGlobal('fetch', async (path: string) =>
+    path === '/api/sessions' ? signedIn() : Response.json({ items, next: null }),
+  );
   const stale = await render(
     <App router={createAppRouter({ history: createMemoryHistory() })} queryClient={queryClient} />,
   );
@@ -291,6 +295,8 @@ test('longer words fit a small phone when something is wrong', async () => {
   await fits(['Silt', '8']);
   onlineManager.setOnline(true);
   await stale.unmount();
+  // On another device, where nothing was ever loaded.
+  await forgetDevice();
 
   vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
   const unreachable = await render(
@@ -380,7 +386,7 @@ test('longer words fit a small phone on a title and its absence', async () => {
     ],
   };
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/api/sessions') return new Response(null, { status: 200 });
+    if (path === '/api/sessions') return signedIn();
     if (path === '/api/titles/one') return Response.json(entry);
     if (path === '/api/titles/none') {
       return Response.json({ error: { code: 'title_not_found', message: 'No.' } });
@@ -421,7 +427,7 @@ test('longer words fit a small phone on what is up next', async () => {
     '/api/suggestions/open': { title, suggestion: { id: 's', reason: 'Sea' } },
   };
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/api/sessions') return new Response(null, { status: 200 });
+    if (path === '/api/sessions') return signedIn();
     return Response.json({ items: [answers[path.split('?')[0] ?? '']], next: null });
   });
   const history = createMemoryHistory({ initialEntries: ['/up-next'] });

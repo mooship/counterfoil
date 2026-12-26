@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { BlankStub } from '../components/stub.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
+import { unsentWords } from '../offline/unsent.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
 import { signIn } from './passkeys.ts';
@@ -12,11 +13,15 @@ type SignInPageProps = {
   hasEnded?: boolean;
   /** When it has replaced what had focus. */
   takesFocus?: boolean;
-  onSignedIn: () => void;
+  onSignedIn: () => Promise<void>;
   /** Offered where what the owner was using is still held, unseen, behind this page. */
   onClear?: (() => Promise<void>) | undefined;
   /** How many changes would be lost with it. */
   unsent?: number;
+  /** Whether the browser could not say how many. */
+  isUnread?: boolean;
+  /** Whether the browser did not clear what is held, though it was to. */
+  isLeft?: boolean;
 };
 
 const focus = (heading: HTMLElement | null) => heading?.focus();
@@ -27,6 +32,8 @@ export function SignInPage({
   onSignedIn,
   onClear,
   unsent = 0,
+  isUnread = false,
+  isLeft = false,
 }: SignInPageProps) {
   const { failure, isPending, attempt } = useAttempt();
   const [isUnfinished, setIsUnfinished] = useState(false);
@@ -49,7 +56,7 @@ export function SignInPage({
                 attempt(async () => {
                   await signIn();
                   setIsUnfinished(false);
-                  onSignedIn();
+                  await onSignedIn();
                 })
               }
             >
@@ -59,7 +66,8 @@ export function SignInPage({
               <Button
                 kind="quiet"
                 onClick={(event) => {
-                  if (unsent > 0 && !isWarned) return setIsWarned(true);
+                  const isLoss = !isLeft && (unsent > 0 || isUnread);
+                  if (isLoss && !isWarned) return setIsWarned(true);
                   focusPageHeading(event.currentTarget);
                   onClear().catch(() => setIsUnfinished(true));
                 }}
@@ -69,9 +77,11 @@ export function SignInPage({
             )}
             <p role="alert" className={styles.failure}>
               {failure?.message ??
-                (isUnfinished
-                  ? m.clear_unfinished()
-                  : isWarned && m.unsent_warning({ count: unsent }))}
+                (isLeft
+                  ? m.clear_failed()
+                  : isUnfinished
+                    ? m.clear_unfinished()
+                    : isWarned && unsentWords(unsent, !isUnread))}
             </p>
             {/* Not once a session has ended: leaving would lose what is typed behind this page. */}
             {!hasEnded && (

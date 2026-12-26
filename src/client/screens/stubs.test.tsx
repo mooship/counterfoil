@@ -9,6 +9,7 @@ import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { reloadPage } from '../frame/reload.ts';
 import { createAppRouter } from '../frame/routes.tsx';
+import { signedIn } from '../offline/test-setup.ts';
 import { isPrepared, searchStubs } from '../search/search-stubs.ts';
 import { createQueryClient, stubsQuery } from '../server/queries.ts';
 import { loadFilterSheet } from './load-filter-sheet.ts';
@@ -109,7 +110,7 @@ function serve(server: Server = {}) {
   const state = { items: library, size: 50, ...server };
   const searches: Search[] = [];
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/sessions') return signedIn();
     if (path === '/api/sign-out') return new Response(null, { status: 204 });
     if (path === '/api/stubs/labels') {
       return Response.json({

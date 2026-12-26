@@ -3,32 +3,54 @@ import {
   keepPreviousData,
   onlineManager,
   QueryClient,
+  type QueryKey,
   queryOptions,
+  skipToken,
+  useQuery,
 } from '@tanstack/react-query';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { restoreLibrary } from '../offline/kept-library.ts';
-import { readOwner } from '../offline/owner.ts';
-import { forgetDevice } from '../offline/queue.ts';
-import { isSignedIn } from '../sign-in/requests.ts';
+import { askOwner, mayBeIn } from '../offline/owner.ts';
+import { forgetDevice, type Owner, ownerNow, queueNow, readHeld } from '../offline/queue.ts';
 import { type Answer, api, ask } from './api.ts';
-import { clearDevice } from './device.ts';
+import { clearDevice, noteLeaving, wasLeaving } from './device.ts';
 import { messageFor } from './refusals.ts';
 
 /** `out` until someone signs in, and `ended` when the server stops knowing who did. */
 export type Session = 'in' | 'out' | 'ended';
 
+const SESSION = ['session'] as const;
+
 export const sessionQuery = queryOptions({
-  queryKey: ['session'],
-  queryFn: async ({ client, queryKey }): Promise<Session> => {
-    const asked = isSignedIn();
+  queryKey: SESSION,
+  queryFn: async ({ client }): Promise<Session> => {
+    const asked = checkSession(client);
     // Handled below, but perhaps only once the device has answered.
     asked.catch(() => {});
-    const owner = await readOwner();
-    // The library was left open here, and is shown without waiting for the server.
-    if (owner && !owner.hasEnded && (await restoreLibrary(client))) {
+    await readHeld();
+    const owner = ownerNow();
+    if (wasLeaving()) {
+      // Closed in the middle of signing out. That is finished now, unless it never got through.
+      if ((await asked) === null) {
+        await leaveSession(client).catch(() => {});
+        return 'out';
+      }
+      noteLeaving(false);
+    } else if (mayBeIn(owner) && (await restoreLibrary(client, owner.library))) {
+      if (ownerNow()?.library !== owner.library) {
+        // The server was faster, and has said that it is another one now.
+        client.removeQueries({ predicate: isLibrarys });
+        return (await asked) ? 'in' : 'ended';
+      }
+      // The library was left open here, and is shown without waiting for the server.
+      client.setQueryData(shownLibrary, owner.library);
+      let hasEnded = false;
       asked.then(
-        (isIn) =>
-          !isIn && client.setQueryData<Session>(queryKey, (now) => (now === 'in' ? 'ended' : now)),
+        (now) => {
+          hasEnded = now === null;
+          // Once this has been answered, or it would be put back by that.
+          setTimeout(() => hasEnded && endSession(client));
+        },
         // No answer says nothing about the session.
         () => {},
       );
@@ -36,7 +58,7 @@ export const sessionQuery = queryOptions({
     }
     if (await asked) return 'in';
     // What waits here is kept behind the sign-in, which offers to clear it.
-    return owner ? 'ended' : 'out';
+    return owner || queueNow().length > 0 ? 'ended' : 'out';
   },
   // Changed only by signing in, signing out and a refusal, never by asking again.
   staleTime: Number.POSITIVE_INFINITY,
@@ -46,15 +68,62 @@ export const sessionQuery = queryOptions({
   refetchOnReconnect: true,
 });
 
+/** Whose library the screens show, which is none until that is known. */
+const shownLibrary = [...SESSION, 'library'] as const;
+export const useShownLibrary = () =>
+  useQuery<string>({ queryKey: shownLibrary, queryFn: skipToken }).data;
+
+export function endSession(client: QueryClient): void {
+  client.setQueryData<Session>(SESSION, (now) => (now === 'in' ? 'ended' : now));
+}
+
+const isLibrarys = ({ queryKey }: { queryKey: QueryKey }) => queryKey[0] !== SESSION[0];
+
+let checking: Promise<Owner | null> | undefined;
+
+/**
+ * Asks the server who is signed in, and shows nothing of a library that is not theirs from then
+ * on. Null if that is nobody. Rejects if the server cannot say.
+ */
+export function checkSession(client: QueryClient): Promise<Owner | null> {
+  const asked: Promise<Owner | null> = askOwner().then((owner) => {
+    // Overtaken by a later one, as by that which follows a sign-in.
+    if (checking !== asked) return checking ?? null;
+    if (owner === null) {
+      endSession(client);
+      return null;
+    }
+    const shown = client.getQueryData(shownLibrary);
+    if (shown !== undefined && shown !== owner.library) {
+      client.removeQueries({ predicate: isLibrarys });
+    }
+    client.setQueryData(shownLibrary, owner.library);
+    return owner;
+  });
+  checking = asked;
+  asked.catch(() => {
+    if (checking === asked) checking = undefined;
+  });
+  return asked;
+}
+
+/** The last answer there was, so that not everything that is sent asks again. */
+export const checkedSession = (client: QueryClient) => checking ?? checkSession(client);
+
 /**
  * Signed out, and nothing of the library or of the owner's choices left behind. What can be seen
- * goes at once, and what is on the device by the time that this is done.
+ * goes at once, and what is on the device by the time that this is done. `sessionId` is the
+ * sign-in that ended, if it was not simply whichever there is. Rejects if something was left.
  */
-export function leaveSession(client: QueryClient): Promise<void> {
-  client.setQueryData(sessionQuery.queryKey, 'out');
-  client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== sessionQuery.queryKey[0] });
+export async function leaveSession(client: QueryClient, sessionId?: string): Promise<void> {
+  checking = undefined;
+  client.setQueryData(SESSION, 'out');
+  client.removeQueries({ predicate: isLibrarys });
+  client.removeQueries({ queryKey: shownLibrary });
   clearDevice();
-  return forgetDevice();
+  noteLeaving(true);
+  await forgetDevice(sessionId);
+  noteLeaving(false);
 }
 
 /** Forgets the failures, so that they are asked for again. What did load is kept. */

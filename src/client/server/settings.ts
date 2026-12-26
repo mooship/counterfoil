@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, queryOptions, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
-import { api, ask } from './api.ts';
+import { api, ask, undecided } from './api.ts';
 import { answered } from './queries.ts';
 import { refreshLibrary } from './write.ts';
 
@@ -62,19 +62,16 @@ export const changesQuery = infiniteQueryOptions({
   getNextPageParam: ({ next }) => next,
 });
 
-/** These say nothing of whether the write was done, so it may be sent again as the same one. */
-const undecided = new Set<string>(['unreachable', 'bad_answer', 'internal']);
-
 /**
  * For what is done only with a connection, such as a taste rule. What is done to the library
- * itself goes through the queue. Sends a write with a key, so that one whose answer was lost is not done twice when the owner
- * tries again. Once the server has decided, done or refused, the library is read again.
+ * itself goes through the queue. Sends a write with a key, so that one whose answer was lost is
+ * not done twice when the owner tries again. Once the server has decided, done or refused, the library is read again.
  */
 export function useWrite() {
   const client = useQueryClient();
   const last = useRef<{ request: string; key: string }>(null);
 
-  return async function write<Reply extends { json(): Promise<unknown> }>(
+  return async function write<Reply extends Pick<Response, 'ok' | 'json'>>(
     request: object,
     send: (header: { 'Idempotency-Key': string }) => Promise<Reply>,
   ) {

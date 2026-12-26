@@ -6,6 +6,7 @@ import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { createAppRouter, type Page } from '../frame/routes.tsx';
+import { signedIn } from '../offline/test-setup.ts';
 import { createQueryClient } from '../server/queries.ts';
 import { TitleScreen } from './title.tsx';
 
@@ -136,7 +137,7 @@ const listedFrom = ({ title, stub }: Entry) => ({
 
 function serve(entries: readonly Entry[], answer?: () => Response | Promise<Response>) {
   const fetch = vi.fn(async (path: string) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/sessions') return signedIn();
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') {
       return Response.json({ items: entries.map(listedFrom), next: null });

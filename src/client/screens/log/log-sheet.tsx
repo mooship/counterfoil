@@ -4,22 +4,24 @@ import { todayIn } from '#domain/day.ts';
 import type { Status } from '#domain/status.ts';
 import type { StubColour } from '#domain/stub-colour.ts';
 import { stubColourFor } from '#domain/stub-colour.ts';
+import { statusAfterViewing } from '#domain/viewing-status.ts';
 import { Button } from '../../components/button.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSaved } from '../../frame/page-context.ts';
 import { formatNumber } from '../../i18n/locale.ts';
-import { type Change, changeOf, isOnlyHere } from '../../offline/change.ts';
+import { type Change, changeOf } from '../../offline/change.ts';
 import { entryOf, type ShownEntry, useEntry, withPending } from '../../offline/pending.ts';
 import { queueNow } from '../../offline/queue.ts';
 import {
   correct as correctWaiting,
   submit as send,
+  signedInAs,
   stubIn,
   titleIn,
   undo,
 } from '../../offline/send.ts';
-import { refusalOf } from '../../offline/words.ts';
+import { changeRefused } from '../../offline/words.ts';
 import { m } from '../../paraglide/messages.js';
 import { type ListedStub, stubsQuery, titleQuery } from '../../server/queries.ts';
 import { preferencesQuery } from '../../server/settings.ts';
@@ -303,29 +305,24 @@ function Form({
     setInitial(next);
   }
 
-  /** A viewing that is still on this device alone is put right there, and not corrected after. */
-  const waiting = () =>
-    request.mode === 'edit'
-      ? queueNow().find(({ id, kind }) => id === request.viewingId && kind === 'log')
-      : undefined;
-
   async function refuse(error: { code: string; message: string }): Promise<never> {
     if (error.code === 'conflict') await reread();
-    throw refusalOf(error);
+    throw changeRefused(error);
   }
 
   async function correct(title: Chosen, viewingId: string) {
+    const from = signedInAs();
     const changes = changesTo(initial, values, await timeZone());
     if (Object.keys(changes).length === 0 || !seen) return guard.leave();
     const about = aboutOf(title);
     const { name } = about;
-    const unsent = waiting();
-    if (unsent && isOnlyHere(unsent)) {
-      await correctWaiting(client, unsent.id, (change) => {
-        if (change.kind !== 'log') return change;
-        const viewings = change.body.viewings.map((item) => ({ ...item, ...changes }));
-        return { ...change, body: { viewings } };
-      });
+    // One that is still on this device alone is put right there, and not corrected after.
+    const isPutRight = await correctWaiting(client, viewingId, (change) => {
+      if (change.kind !== 'log') return change;
+      const viewings = change.body.viewings.map((item) => ({ ...item, ...changes }));
+      return { ...change, body: { viewings } };
+    });
+    if (isPutRight) {
       say({ message: m.said_edited({ name }), writeIds: [] });
       return guard.leave();
     }
@@ -334,7 +331,7 @@ function Form({
       seen: { id: seen.id, version: seen.version },
       ...changes,
     });
-    const answer = await send(client, [change]);
+    const answer = await send(client, [change], from);
     if (answer.state === 'refused') return refuse(answer.error);
     const stub = answer.state === 'done' ? stubIn(answer.replies[0] ?? {}) : entry?.stub;
     const rating = stub?.rating ?? null;
@@ -381,6 +378,7 @@ function Form({
 
   async function save(title: Chosen, different: boolean) {
     if (request.mode === 'edit') return correct(title, request.viewingId);
+    const from = signedInAs();
     const about = aboutOf(title);
     const { name } = about;
     const adding = title.source === 'library' ? undefined : addingOf(title, different);
@@ -394,10 +392,12 @@ function Form({
           viewings: [{ titleId: id, ...(await viewingToLog(title)) }],
         });
 
-    const answer = await send(client, adding ? [adding, change] : [change]);
+    const answer = await send(client, adding ? [adding, change] : [change], from);
     const what = isWanted ? 'wanted' : 'logged';
     if (answer.state === 'waiting') {
-      const status = isWanted ? 'want' : kindOf(title) === 'film' ? 'watched' : 'watching';
+      const status = isWanted
+        ? 'want'
+        : statusAfterViewing({ kind: kindOf(title), completed: true });
       return finish(
         { what, titleId: id, status, rating: values.rating },
         isWanted ? m.waiting_wanted({ name }) : m.waiting_logged({ name }),
@@ -418,7 +418,7 @@ function Form({
         const isDifferent = answer.error.code === 'title_exists';
         if (there) setClash({ titleId: there.id, isDifferent });
       }
-      throw refusalOf(answer.error);
+      throw changeRefused(answer.error);
     }
     const [reply] = replies;
     if (!reply) throw new Error('A change has one reply');
@@ -468,9 +468,9 @@ function Form({
         viewingId: request.viewingId,
         seen: { id: seen.id, version: seen.version },
       });
-      const unsent = waiting();
-      const isHere = unsent !== undefined && isOnlyHere(unsent);
-      const answer = await (isHere ? undo(client, unsent.id) : send(client, [change]));
+      // One that waits is taken back, as nothing is in the library yet to be deleted.
+      const isHere = queueNow().some(({ id }) => id === request.viewingId);
+      const answer = await (isHere ? undo(client, request.viewingId) : send(client, [change]));
       if (answer.state === 'refused') return refuse(answer.error);
       const isWaiting = answer.state === 'waiting';
       const undoes = isWaiting ? change.id : answer.replies[0]?.writeId;

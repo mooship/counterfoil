@@ -4,7 +4,7 @@ import '../design/global.css.ts';
 import { SignInPage } from '../sign-in/sign-in-page.tsx';
 
 test('the sign-in page links to the privacy page', async () => {
-  const screen = await render(<SignInPage onSignedIn={() => {}} />);
+  const screen = await render(<SignInPage onSignedIn={async () => {}} />);
 
   await expect
     .element(screen.getByRole('link', { name: 'Privacy' }))
@@ -12,7 +12,7 @@ test('the sign-in page links to the privacy page', async () => {
 });
 
 test('not once a session has ended, as leaving would lose what was typed', async () => {
-  const screen = await render(<SignInPage hasEnded onSignedIn={() => {}} />);
+  const screen = await render(<SignInPage hasEnded onSignedIn={async () => {}} />);
 
   await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   expect(screen.getByRole('link').elements()).toEqual([]);

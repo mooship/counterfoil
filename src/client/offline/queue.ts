@@ -1,25 +1,55 @@
 import { useSyncExternalStore } from 'react';
-import type { Change, Made } from './change.ts';
-import { amend, clearShelves, read } from './device.ts';
+import { type Change, type Made, stateOf } from './change.ts';
+import { amend, clearAll, read, removeDatabase } from './device.ts';
 
 /*
- * The changes that the server has not answered yet, in the order they were made. They are one
- * record on the device, so that whatever is done to them is done whole, and seen by every tab.
+ * Whose library is on the device, and the changes that its server has not answered yet, in the
+ * order they were made. They are one record, so that whatever is done to them is done whole,
+ * and is decided by what every tab has done until then.
  */
 
+export type Owner = {
+  /** The passkey that the library was first opened with here, which stands for the library. */
+  library: string;
+  /** The passkey and the sign-in that the server last knew this browser by. */
+  passkeyId: string;
+  sessionId: string;
+  /** When that sign-in runs out if it is not used, as the server last said. */
+  endsAt: number;
+  /** Whether it is known to have ended, so that nothing is shown without another. */
+  hasEnded: boolean;
+};
+
+export type Held = {
+  owner: Owner | null;
+  queue: readonly Change[];
+  /** What was made of those that are done, for what still names them by the change. */
+  made: readonly (readonly [string, Made])[];
+};
+
+/** Where it is kept, on the shelf `changes`. */
+export const HELD = 'held';
 const CHANNEL = 'counterfoil-changes';
+/** As many as a page that was left open can be expected to name. */
+const MADE_KEPT = 100;
+
+const nothing: Held = { owner: null, queue: [], made: [] };
 
 type State = {
+  held: Held;
+  /** What waits, as the screens are to know it. */
   queue: readonly Change[];
   /** Those of them that no form is waiting for, which are what the screens show. */
   shown: readonly Change[];
-  /** What was made of those that are done, for a page that still names them by the change. */
-  made: ReadonlyMap<string, Made>;
-  /** Whether the browser holds on to them once the page is closed. */
+  /** Whether the browser holds on to them, and could say what it has. */
   isKept: boolean;
+  /** Whether signing out left something behind that the browser would not let go of. */
+  isLeft: boolean;
 };
 
-let state: State = { queue: [], shown: [], made: new Map(), isKept: true };
+let state: State = { held: nothing, queue: [], shown: [], isKept: true, isLeft: false };
+/** What was done while the device could not be reached, to be done there once it can. */
+let missed: ((held: Held) => Held)[] = [];
 /** Changes that a form is sending just now, and says for itself what becomes of. */
 const attended = new Set<string>();
 const listeners = new Set<() => void>();
@@ -27,10 +57,18 @@ const listeners = new Set<() => void>();
 const isSame = (one: readonly Change[], other: readonly Change[]) =>
   JSON.stringify(one) === JSON.stringify(other);
 
-function set(next: Partial<State>) {
-  const { queue } = { ...state, ...next };
+/** What was made for another library is never sent to this one, and can only be let go of. */
+const seenBy = (owner: Owner | null) => (change: Change) =>
+  change.library === owner?.library || stateOf(change) === 'unknown'
+    ? change
+    : { ...change, refusal: { code: 'other_library', message: '' } };
+
+function set(next: Partial<Omit<State, 'queue' | 'shown'>>) {
+  const { held } = { ...state, ...next };
+  const all = held.queue.map(seenBy(held.owner));
+  const queue = isSame(all, state.queue) ? state.queue : all;
   const shown = queue.filter(({ id }) => !attended.has(id));
-  state = { ...state, ...next, shown: isSame(shown, state.shown) ? state.shown : shown };
+  state = { ...state, ...next, queue, shown: isSame(shown, state.shown) ? state.shown : shown };
   for (const listener of listeners) listener();
 }
 
@@ -40,16 +78,14 @@ function subscribe(listener: () => void) {
 }
 
 export const useQueue = () => useSyncExternalStore(subscribe, () => state.shown);
-export const useMade = () => useSyncExternalStore(subscribe, () => state.made);
+export const useMade = () => useSyncExternalStore(subscribe, () => state.held.made);
 export const useIsKept = () => useSyncExternalStore(subscribe, () => state.isKept);
-export const madeNow = () => state.made;
-/** As it was last read, for what cannot wait. */
+export const useIsLeft = () => useSyncExternalStore(subscribe, () => state.isLeft);
+/** As it was last read, for what is only shown. Whatever is done is decided in `amendHeld`. */
 export const queueNow = () => state.queue;
-export const isKeptNow = () => state.isKept;
-
-export function noteMade(news: Iterable<readonly [string, Made]>): void {
-  set({ made: new Map([...state.made, ...news]) });
-}
+export const ownerNow = () => state.held.owner;
+/** Whether closing the page would lose something. */
+export const isAtRisk = () => !state.isKept && (state.queue.length > 0 || missed.length > 0);
 
 /** Leaves these to a form, until what this returns is called. */
 export function attend(ids: readonly string[]): () => void {
@@ -60,57 +96,106 @@ export function attend(ids: readonly string[]): () => void {
   };
 }
 
-export async function readQueue(): Promise<readonly Change[]> {
-  if (state.isKept) {
-    try {
-      set({ queue: (await read<readonly Change[]>('changes', 'queue')) ?? [] });
-    } catch {
-      set({ isKept: false });
-    }
-  }
-  return state.queue;
+let last: Promise<unknown> = Promise.resolve();
+
+/** One after the other, so that what is shown is never older than what was done. */
+function inTurn<Value>(work: () => Promise<Value>): Promise<Value> {
+  const done = last.then(work);
+  last = done.catch(() => {});
+  return done;
 }
 
 /**
- * The only way to change what waits. `change` is given all of it, as it is at that moment. Where
- * the browser cannot keep it, it is held in this page alone, and the owner is told so.
+ * The only way to change what is held. `change` is given all of it, as it is at that moment, and
+ * what it decides is what counts. It may be asked twice, and has to bear being done twice: where
+ * the browser cannot keep it, it is done to this page alone, and to the device once that answers.
  */
-export async function amendQueue(
-  change: (queue: readonly Change[]) => readonly Change[],
-): Promise<void> {
-  if (state.isKept) {
-    try {
-      set({
-        queue: await amend<readonly Change[]>('changes', 'queue', (all) => change(all ?? [])),
-      });
-      return;
-    } catch {
-      set({ isKept: false });
+export function amendHeld(change: (held: Held) => Held): Promise<void> {
+  return inTurn(async () => {
+    if (state.isKept) {
+      try {
+        set({ held: await amend<Held>('changes', HELD, (held) => change(held ?? nothing)) });
+        return;
+      } catch {
+        // Said below.
+      }
     }
-  }
-  set({ queue: change(state.queue) });
+    missed.push(change);
+    set({ held: change(state.held), isKept: false });
+  });
 }
 
-/** Tells the other tabs that the queue is another, and what was made of what was sent. */
-export function tellTabs(news: readonly (readonly [string, Made])[] = []): void {
-  const channel = new BroadcastChannel(CHANNEL);
-  channel.postMessage(news);
-  channel.close();
+/**
+ * Reads what is on the device, and first does there what could not be done before. Returns
+ * whether it could be read, as not being able to say what waits is not the same as nothing.
+ */
+export function readHeld(): Promise<boolean> {
+  return inTurn(async () => {
+    const late = missed;
+    try {
+      const held =
+        late.length === 0
+          ? await read<Held>('changes', HELD)
+          : await amend<Held>('changes', HELD, (all) =>
+              late.reduce((now, change) => change(now), all ?? nothing),
+            );
+      missed = [];
+      set({ held: held ?? nothing, isKept: true });
+      return true;
+    } catch {
+      set({ isKept: false });
+      return false;
+    }
+  });
+}
+
+/** Notes what a change became, by which it can still be named. */
+export const noting = (held: Held, id: string, made: Made): Held['made'] => [
+  ...held.made.filter(([each]) => each !== id).slice(1 - MADE_KEPT),
+  [id, made],
+];
+
+let channel: BroadcastChannel | undefined;
+
+/** Tells the other tabs that what is held is another, and whether the library is too. */
+export function tellTabs(hasSent = false): void {
+  // By the channel that listens where there is one, as that does not hear itself.
+  const speaking = channel ?? new BroadcastChannel(CHANNEL);
+  speaking.postMessage(hasSent);
+  if (speaking !== channel) speaking.close();
 }
 
 /** Follows what other tabs do. `onSent` is told when one of them has changed the library. */
 export function followTabs(onSent: () => void): () => void {
-  const channel = new BroadcastChannel(CHANNEL);
-  channel.onmessage = ({ data }: MessageEvent<[string, Made][]>) => {
-    noteMade(data);
-    void readQueue();
-    if (data.length > 0) onSent();
+  const listening = new BroadcastChannel(CHANNEL);
+  channel = listening;
+  listening.onmessage = ({ data }: MessageEvent<boolean>) => {
+    void readHeld();
+    if (data) onSent();
   };
-  return () => channel.close();
+  return () => {
+    listening.close();
+    if (channel === listening) channel = undefined;
+  };
 }
 
-/** Signed out: nothing is left on the device, or here. Whether it keeps anything is tried anew. */
-export async function forgetDevice(): Promise<void> {
-  set({ queue: [], made: new Map(), isKept: true });
-  await clearShelves();
+/**
+ * Signed out: nothing is left on the device, or here. Leaves alone what a sign-in after the one
+ * that ended has put there. Rejects, and says so on the screen, if the browser did not let go.
+ */
+export async function forgetDevice(sessionId?: string): Promise<void> {
+  missed = [];
+  set({ held: nothing });
+  await inTurn(async () => {
+    try {
+      await clearAll<Held>(
+        HELD,
+        (held) => !held?.owner || sessionId === undefined || held.owner.sessionId === sessionId,
+      ).catch(removeDatabase);
+      set({ held: nothing, isKept: true, isLeft: false });
+    } catch (error) {
+      set({ isLeft: true });
+      throw error;
+    }
+  });
 }

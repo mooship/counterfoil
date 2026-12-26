@@ -1,11 +1,12 @@
 import { useQueryClient, useSuspenseQueries } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Detail, Row, Rows } from '../../components/rows.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { formatDateTime, formatDay, formatWhen } from '../../i18n/locale.ts';
-import { useQueue } from '../../offline/queue.ts';
+import { readHeld, useIsKept, useQueue } from '../../offline/queue.ts';
+import { unsentWords } from '../../offline/unsent.ts';
 import { m } from '../../paraglide/messages.js';
 import { passkeysQuery, sessionsQuery } from '../../server/settings.ts';
 import { endSession, removePasskey } from '../../sign-in/owner-requests.ts';
@@ -35,19 +36,16 @@ export function PasskeysScreen() {
   }
 
   async function remove({ id, name }: Passkey) {
+    // Its sessions go with it.
+    if (id === here?.passkeyId) return leaveHere(client, () => removePasskey(id));
     await removePasskey(id);
-    // Its sessions went with it.
-    if (id === here?.passkeyId) return leaveHere(client);
     setNews(m.passkey_is_removed({ passkey: quoted(name) }));
     refresh();
   }
 
   async function end({ id, isCurrent }: Session) {
-    if (isCurrent) {
-      // The same as ending it by its ID, and the cookie goes too.
-      await signOut();
-      return leaveHere(client);
-    }
+    // The same as ending it by its ID, and the cookie goes too.
+    if (isCurrent) return leaveHere(client, signOut);
     await endSession(id);
     setNews(m.session_is_ended());
     refresh();
@@ -211,7 +209,7 @@ function SessionRow({
         onConfirm={onEnd}
       >
         <p>{m.session_end_what()}</p>
-        {isCurrent && <Unsent />}
+        {isCurrent ? <Unsent /> : <p>{m.session_end_offline()}</p>}
       </ConfirmSheet>
     </Row>
   );
@@ -219,11 +217,13 @@ function SessionRow({
 
 /** What signing out here would lose. */
 function Unsent() {
-  const count = useQueue().length;
+  const words = unsentWords(useQueue().length, useIsKept());
+  // The device is looked at again, as what waits there may not have been read.
+  useEffect(() => void readHeld(), []);
   return (
-    count > 0 && (
+    words && (
       <p>
-        <strong>{m.unsent_warning({ count })}</strong>
+        <strong>{words}</strong>
       </p>
     )
   );

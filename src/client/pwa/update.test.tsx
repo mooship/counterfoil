@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
+import { signedIn } from '../offline/test-setup.ts';
 import { createQueryClient } from '../server/queries.ts';
 import { register, start } from './register.ts';
 
@@ -54,7 +55,7 @@ function Library() {
 }
 
 async function openApp() {
-  vi.stubGlobal('fetch', async () => Response.json({}));
+  vi.stubGlobal('fetch', async () => signedIn());
   const screen = await render(
     <App
       router={createAppRouter({
@@ -120,7 +121,7 @@ test('offers the update on a page that is never idle', async () => {
 // The case in which a new version matters most, as it may be what puts the screen right.
 test('a first screen that throws still offers the update', async () => {
   vi.stubEnv('PROD', true);
-  vi.stubGlobal('fetch', async () => Response.json({}));
+  vi.stubGlobal('fetch', async () => signedIn());
   // React reports what an error boundary catches.
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
