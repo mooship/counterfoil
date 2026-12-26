@@ -86,7 +86,7 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
         heading: 'How long it is kept',
         paragraphs: [
           'The library and its history stay until the owner removes them, including words since edited or deleted. Sign-ins end after 30 unused days, or 90 days at most. Passkeys stay until removed, and used setup codes for good.',
-          'An app’s connection ends after 30 unused days. Its details are cleared at the next sign-in, and other traces last up to 90 days. Catalogue answers and posters last up to 30 days, logs up to 7. Cloudflare can restore deleted data for up to 30 days. The history keeps the name and ID of an app that changed something.',
+          'An app’s connection ends after 30 unused days. Its details are cleared at the next sign-in, and other traces last up to 90 days. Catalogue answers and posters last up to 30 days, logs up to 7. Cloudflare can restore deleted data for up to 30 days. Weekly backups keep what was deleted for about 12 weeks. The history keeps the name and ID of an app that changed something.',
         ],
       },
       {

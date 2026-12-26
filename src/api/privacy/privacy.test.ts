@@ -131,6 +131,7 @@ test.for([
   ['logs', 'Each request is logged'],
   ['counting visits', 'Cloudflare Web Analytics is'],
   ['how long', 'Cloudflare can restore deleted data'],
+  ['backups', 'Weekly backups keep what was deleted for about 12 weeks.'],
   ['apps that changed something', 'The history keeps the name and ID of an app'],
   ['copies', 'The copy of the library also holds the history of changes'],
   [
