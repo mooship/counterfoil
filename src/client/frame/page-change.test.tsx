@@ -339,6 +339,22 @@ test('what lies over a moving ticket is drawn as it was, where it was there befo
   expect(old.bottom).toBe('0px');
 });
 
+test('the tab that a page is opened from keeps its mark for the picture of the bar', async () => {
+  const { screen } = await open();
+  await expect.element(stub(screen, 6)).toBeVisible();
+  const list = bar(screen).getByRole('link', { name: 'Stubs' });
+  const start = document.startViewTransition.bind(document);
+  const marks: (string | null)[] = [];
+  vi.spyOn(document, 'startViewTransition').mockImplementation((change) => {
+    marks.push(list.element().getAttribute('aria-current'));
+    return start(change);
+  });
+
+  (stub(screen, 6).element() as HTMLElement).click();
+
+  await expect.poll(() => marks).toEqual(['true']);
+});
+
 // Such as what was last saved, on a wide screen, or what is said when the server is not reached.
 test('what lies over a moving ticket on one side only is drawn if it comes, and not if it goes', async () => {
   const still = (name: string) => {
