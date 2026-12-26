@@ -14,8 +14,7 @@ import { focusPageHeading } from '../frame/focus-heading.ts';
 import { useFetched } from '../frame/use-fetched.ts';
 import { useSettled } from '../frame/use-settled.ts';
 import { useSheet } from '../frame/use-sheet.ts';
-import { withPendingStubs } from '../offline/pending.ts';
-import { useQueue } from '../offline/queue.ts';
+import { usePendingStubs } from '../offline/pending.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
 import {
@@ -66,9 +65,9 @@ const loadSheet = async () => (await loadFilterSheet()).FilterSheet;
  */
 function useFound(text: string, filters: Filters) {
   const library = useSuspenseInfiniteQuery(stubsQuery);
-  const queue = useQueue();
+  const withPending = usePendingStubs();
   const asIfDone = (items: readonly ListedStub[]) => {
-    const { listed, fresh } = withPendingStubs(items, queue);
+    const { listed, fresh } = withPending(items);
     return [...fresh, ...listed];
   };
   const loaded = asIfDone(itemsOf(library.data, ({ stub }) => stub.id));
@@ -89,7 +88,7 @@ function useFound(text: string, filters: Filters) {
   const isAsked = JSON.stringify(asked) === JSON.stringify(shown);
   const found = itemsOf(search.data, ({ stub }) => stub.id);
   // The server cannot find what it was not sent. What it found by words stays found by them.
-  const { listed: fromServer } = withPendingStubs(found, queue);
+  const { listed: fromServer } = withPending(found);
   const { text: _, ...attributes } = shown;
   const changed = fromServer.filter((item, at) => item !== found[at]);
   const fitting = new Set(searchStubs(changed, attributes));
@@ -97,7 +96,7 @@ function useFound(text: string, filters: Filters) {
   const answer =
     needsServer(shown) && isAsked && search.data && !search.isPlaceholderData
       ? [
-          ...searchStubs(withPendingStubs([], queue).fresh, shown),
+          ...searchStubs(withPending([]).fresh, shown),
           ...fromServer.filter((item) => !isGone(item)),
         ]
       : undefined;

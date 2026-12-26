@@ -2,8 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ShowMore } from '../components/show-more.tsx';
 import { BlankStub } from '../components/stub.tsx';
-import { withPendingStubs } from '../offline/pending.ts';
-import { useQueue } from '../offline/queue.ts';
+import { usePendingStubs } from '../offline/pending.ts';
 import { m } from '../paraglide/messages.js';
 import { itemsOf, type ListedStub } from '../server/queries.ts';
 import { newSeasonsQuery, suggestionsQuery, watchlistQuery } from '../server/up-next-queries.ts';
@@ -19,7 +18,7 @@ const FIRST_SHOWN = 6;
 
 function Watchlist({ list }: { list: List<ListedStub> }) {
   const kept = itemsOf(list.data, ({ stub }) => stub.id);
-  const { listed, fresh } = withPendingStubs(kept, useQueue());
+  const { listed, fresh } = usePendingStubs()(kept);
   // As if it were done, what was logged is watched by now, and no longer up next.
   const items = [...fresh, ...listed].filter(({ stub }) => stub.status === 'want');
   const [isAll, setAll] = useState(false);

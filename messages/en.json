@@ -1,12 +1,15 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+
   "app_name": "Counterfoil",
   "page_title": "{page} · Counterfoil",
+
   "tabs_label": "Sections",
   "tab_stubs": "Stubs",
   "tab_up_next": "Up next",
   "tab_add": "Add",
   "tab_settings": "Settings",
+
   "waiting_session": "Checking whether you are signed in.",
   "loading": "Loading.",
   "try_again": "Try again",
@@ -20,6 +23,7 @@
   "stale_notice": "This could not be refreshed, so it may be out of date.",
   "missing_title": "There is no page here",
   "missing_back": "Go to your stubs",
+
   "sign_in": "Sign in",
   "sign_in_prompt": "Sign in with your passkey to open your library.",
   "sign_in_again": "Your session has ended. Sign in again to carry on where you were.",
@@ -28,6 +32,7 @@
   "privacy": "Privacy",
   "privacy_detail": "What is kept, where, and who can see it",
   "signing_out": "Signing out.",
+
   "setup_title": "Set up Counterfoil",
   "setup_intro": "Add the first passkey for this instance, or a new one after losing the others.",
   "setup_token_label": "Setup token",
@@ -54,6 +59,7 @@
   "setup_done": "Setup is now closed. Use the passkey to sign in.",
   "setup_to_sign_in": "Go to sign in",
   "setup_recover": "How to recover access",
+
   "failure_unreachable": "The server could not be reached. Check your connection, then try again.",
   "failure_bad_answer": "The server is not answering as it should. Try again in a few minutes.",
   "failure_no_passkey_support": "This browser cannot use passkeys. Update it, or open this page in another browser.",
@@ -61,6 +67,7 @@
   "failure_already_registered": "This device already has a passkey for this site. Sign in with it instead.",
   "failure_no_passkey_used": "No passkey was used. Try again when you are ready.",
   "failure_unknown": "Something went wrong. Please try again.",
+
   "refused_invalid_input": "The request is not valid.",
   "refused_wrong_origin": "The request did not come from this app.",
   "refused_not_signed_in": "Sign in to continue.",
@@ -78,11 +85,13 @@
   "refused_too_large": "The request is too large.",
   "refused_misconfigured": "This instance is not configured correctly. Its owner can check the configuration.",
   "refused_internal": "Something went wrong on the server.",
+
   "unreachable_title": "The server cannot be reached",
   "unreachable": "Check your connection, then try again.",
   "clear_device": "Clear this device",
   "clear_failed": "You are signed out, but this browser did not clear its copy of your library. Try again, or delete the data of this site in the browser’s settings.",
   "clear_unfinished": "This device is cleared, but the server could not be reached, so it may still be signed in. When you have a connection, sign in and then sign out.",
+
   "consent_title": "Connect an app to {instance}",
   "consent_sign_in_first": "An app asks to use your library. Sign in to see which one.",
   "consent_answered_title": "You have already answered this",
@@ -107,6 +116,7 @@
   "consent_connect": "Connect with passkey",
   "consent_decline": "Do not connect",
   "consent_telling": "Telling the app.",
+
   "kind_film": "Film",
   "kind_film_year": "Film, {year}",
   "kind_series": "Series",
@@ -119,6 +129,7 @@
   "status_dropped": "Dropped",
   "rating_label": "Rated {rating} out of 10",
   "rating_out_of": "/10",
+
   "stubs_count": [
     {
       "declarations": [
@@ -230,11 +241,13 @@
   "chip_rating_most": "Rated {rating} or less",
   "chip_genre": "Genre: {name}",
   "chip_tag": "Tag: {name}",
+
   "empty_title": "Your library is empty",
   "empty_add_heading": "Add something",
   "empty_add": "Log a film or a series that you have watched, or keep one for later.",
   "empty_connect_heading": "Connect Claude",
   "empty_connect": "Claude can search your library at this address.",
+
   "new_seasons_heading": "New seasons",
   "new_seasons_none": "No new seasons just now. One that comes after what you have watched will be listed here.",
   "watchlist_heading": "Watchlist",
@@ -259,6 +272,7 @@
   "load_done_seasons": "All new seasons are shown",
   "load_more_suggestions": "Load more suggestions",
   "load_done_suggestions": "All suggestions are shown",
+
   "add_heading": "Add a title",
   "log_viewing_of_title": "Log a viewing",
   "edit_viewing": "Edit",
@@ -340,6 +354,7 @@
   "refused_held_by_another": "Your library has this title already.",
   "refused_record_not_found": "The catalogue no longer has this. You can add it by hand.",
   "refused_catalogue_failed": "The catalogue did not answer, so nothing was saved. Try again, or add it by hand.",
+
   "saved_label": "Last change",
   "undo": "Undo",
   "undoing": "Undoing.",
@@ -348,6 +363,7 @@
   "refused_change_not_found": "This change is not there any more.",
   "refused_already_undone": "This was undone already, so nothing was changed.",
   "refused_newer_change": "Nothing was undone, because something newer depends on it.",
+
   "back_to": "Back to {page}",
   "show_earlier": "Show more",
   "taste_rules_title": "Taste rules",
@@ -639,12 +655,14 @@
   "about_font_licence": "Licence of the typeface: {licence}",
   "refused_rule_not_found": "This rule is not there any more, so nothing was saved.",
   "refused_too_many_rules": "No more than 50 rules can be on at once. Turn one off first.",
+
   "theme_label": "Theme",
   "theme_system": "Automatic",
   "theme_light": "Light",
   "theme_dark": "Dark",
   "account_heading": "Account",
   "account_description": "Signing out clears what this app holds on this device.",
+
   "title_page": "Title",
   "back": "Back",
   "close_title": "Close",
@@ -694,6 +712,7 @@
   "sources_heading": "Sources",
   "sources_manual": "Typed in by you.",
   "source_changed": "Text from this source may have been shortened or changed.",
+
   "reload_unsaved": "Reloading will lose what you have not saved.",
   "update_ready": "Update ready",
   "update_action": "Update",

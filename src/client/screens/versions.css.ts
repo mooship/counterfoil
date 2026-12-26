@@ -8,7 +8,7 @@ export const versions = style({
   gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${size.tab} * 1.5)), 1fr))`,
   gap: space.xs,
   width: '100%',
-  margin: 0,
+  margin: `${space.xs} 0`,
 });
 
 export const version = style({

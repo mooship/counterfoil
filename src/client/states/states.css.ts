@@ -135,8 +135,8 @@ export const notice = style({
 /** Takes no room until there is something to say. */
 export const unsaid = style({ position: 'absolute' });
 
-export const stale = style({
-  ...stuck,
+/** Something that is so for now, and what can be done about it. */
+const box = {
   borderWidth: size.border,
   borderStyle: 'solid',
   borderColor: color.line,
@@ -146,4 +146,9 @@ export const stale = style({
   justifyContent: 'space-between',
   gap: space.sm,
   ...boxed,
-});
+} as const;
+
+export const stale = style({ ...stuck, ...box });
+
+/** It stands above the page, and scrolls away with it. */
+export const unsent = style(box);

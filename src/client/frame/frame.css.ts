@@ -2,6 +2,7 @@ import { globalStyle, style } from '@vanilla-extract/css';
 import { pageHeading } from '../design/headings.ts';
 import { hover, media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
+import { unsent } from '../states/states.css.ts';
 import { tabEdge } from './tab-edge.ts';
 
 const { color, font, motion, radius, shadow, size, space, text } = tokens;
@@ -162,20 +163,6 @@ export const split = style([
   },
 ]);
 
-/** What is said above every page about the changes that are still to be sent. */
-export const notice = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: `0 ${space.md}`,
-  padding: `${space.xxs} ${space.sm}`,
-  borderRadius: radius.control,
-  border: `${size.border} solid ${color.line}`,
-  backgroundColor: color.surface,
-  fontSize: text.sm,
-});
-
 const stacked = {
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
@@ -185,8 +172,8 @@ const stacked = {
 
 export const page = style(stacked);
 
-globalStyle(`${split} > [role="status"], ${split} > ${notice}`, { gridColumn: '1 / -1' });
-globalStyle(`${split} > [role="status"]:not(:empty), ${split} > ${notice}`, {
+globalStyle(`${split} > [role="status"], ${split} > ${unsent}`, { gridColumn: '1 / -1' });
+globalStyle(`${split} > [role="status"]:not(:empty), ${split} > ${unsent}`, {
   marginBottom: space.md,
 });
 globalStyle(`${split} > ${page}`, { gridRow: 3, gridColumn: 1, paddingBottom: space.xl });

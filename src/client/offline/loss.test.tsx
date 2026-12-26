@@ -10,6 +10,7 @@ import { correct, flush, submit, undo } from './send.ts';
 import {
   at,
   button,
+  edit,
   entry,
   hearFromTab,
   held,
@@ -483,4 +484,22 @@ test('up next leaves out what was logged offline, and has what was wanted', asyn
 
   await expect.element(screen.getByRole('link', { name: 'Tide' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'The Lamp Room' }).elements()).toEqual([]);
+});
+
+test('a corrected rating is the same on the list as on the title that was opened', async () => {
+  const rated = entry(1, 'The Lamp Room');
+  Object.assign(rated.stub, { rating: 6 });
+  const server = serve({ entries: [rated] });
+  const { screen: first } = await open(`/titles/${id(1)}`);
+  await expect.element(first.getByRole('region', { name: 'Viewings' })).toBeVisible();
+  await expect.poll(async () => JSON.stringify(await readAll('library'))).toContain('viewings');
+  await cleanup();
+  await visit();
+  await left('edit', edit);
+  server.isDown = true;
+
+  const { screen } = await open();
+
+  await expect.element(screen.getByText('Watched, change not sent yet')).toBeVisible();
+  await expect.element(screen.getByText('Rated 9 out of 10')).toBeInTheDocument();
 });

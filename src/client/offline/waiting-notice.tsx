@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
-import * as styles from '../frame/frame.css.ts';
+import { button } from '../components/button.css.ts';
 import { m } from '../paraglide/messages.js';
+import * as styles from '../states/states.css.ts';
 import { stateOf } from './change.ts';
 import { useIsKept, useQueue } from './queue.ts';
 
@@ -15,13 +16,13 @@ export function WaitingNotice() {
   const to: string = '/waiting';
 
   return (
-    <div className={styles.notice}>
+    <div className={styles.unsent}>
       <div role="status">
         {waiting > 0 && <p>{m.waiting_count({ count: waiting })}</p>}
         {others > 0 && <p>{m.waiting_need_you({ count: others })}</p>}
         {!isKept && <p>{m.waiting_not_kept()}</p>}
       </div>
-      <Link to={to} className={styles.link}>
+      <Link to={to} className={button({ kind: 'quiet' })}>
         {m.waiting_see()}
       </Link>
     </div>

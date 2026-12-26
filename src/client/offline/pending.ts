@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { overallRatingAfterViewing } from '#domain/overall-rating.ts';
 import { statusAfterViewing } from '#domain/viewing-status.ts';
 import { type ListedStub, type TitleEntry, titleQuery } from '../server/queries.ts';
@@ -106,14 +106,23 @@ export function withPending(entry: TitleEntry, queue: readonly Change[]): ShownE
 
 /**
  * Stubs as they will be once what waits has been sent. `fresh` are those that are then new to
- * the library, or that are not among these.
+ * the library, or that are not among these. `viewingsOf` says what is known here of a title's
+ * viewings, which a list does not have, and which a film's rating can go by.
  */
-export function withPendingStubs(items: readonly ListedStub[], queue: readonly Change[]) {
+function withPendingStubs(
+  items: readonly ListedStub[],
+  queue: readonly Change[],
+  viewingsOf: (titleId: string) => TitleEntry['viewings'],
+) {
   const abouts = new Map(queue.map(({ about }) => [about.titleId, about]));
   const listed = items.map((item) => {
     if (!abouts.delete(item.title.id)) return item;
     const { title, stub } = item;
-    const base = { ...entryOf({ ...title, titleId: title.id }, stub), title } as TitleEntry;
+    const base = {
+      ...entryOf({ ...title, titleId: title.id }, stub),
+      title,
+      viewings: viewingsOf(title.id),
+    } as TitleEntry;
     const next = withPending(base, queue).stub;
     return next === stub || !next ? item : { ...item, stub: next };
   });
@@ -127,6 +136,18 @@ export function withPendingStubs(items: readonly ListedStub[], queue: readonly C
     } as ListedStub;
   });
   return { listed, fresh };
+}
+
+/** For a list, to be given the stubs that it has loaded. */
+export function usePendingStubs() {
+  const client = useQueryClient();
+  const queue = useQueue();
+  return (items: readonly ListedStub[]) =>
+    withPendingStubs(
+      items,
+      queue,
+      (titleId) => client.getQueryData(titleQuery(titleId).queryKey)?.viewings ?? [],
+    );
 }
 
 /** Whether something that was done to a title has not reached the library. */
