@@ -1,20 +1,16 @@
 import { style } from '@vanilla-extract/css';
+import { sectionHeading } from '../design/headings.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, radius, size, space, text } = tokens;
+
+export const wayHeading = style(sectionHeading);
 
 export const empty = style({ display: 'grid', gap: space.lg, maxWidth: size.sheet });
 
 export const lead = style({ color: color.muted, fontSize: text.md, fontWeight: font.weightBody });
 
 export const way = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
-
-export const wayHeading = style({
-  fontSize: `min(${text.xl}, ${size.headline})`,
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
-});
 
 export const address = style({
   maxWidth: '100%',

@@ -1,8 +1,10 @@
 import { globalStyle, style } from '@vanilla-extract/css';
+import { box, option } from '../../components/check-group.css.ts';
+import { room } from '../../components/sheet.css.ts';
 import { media } from '../../design/media.ts';
 import { tokens } from '../../design/tokens.css.ts';
 
-const { color, font, radius, size, space, text } = tokens;
+const { color, font, size, space, text } = tokens;
 
 const stacked = {
   display: 'grid',
@@ -14,7 +16,8 @@ const stacked = {
 export const form = style({
   display: 'flex',
   flexDirection: 'column',
-  gap: space.md,
+  // Up to the line under the title of the sheet.
+  marginTop: `calc(-1 * ${space.md})`,
   minHeight: 0,
   '@container': { [media.cramped]: { minHeight: 'auto' } },
   '@media': { [media.short]: { minHeight: 'auto' } },
@@ -27,8 +30,11 @@ const scrolled = {
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   // Room for the ring round a field, which what scrolls would cut off.
-  padding: space.xxs,
-  margin: `calc(-1 * ${space.xxs})`,
+  paddingInline: `calc(2 * ${size.focus})`,
+  marginInline: `calc(-2 * ${size.focus})`,
+  paddingBlock: space.md,
+  // What is scrolled to stops short of the lines above and below.
+  scrollPaddingBlock: space.md,
   '@container': { [media.cramped]: { minHeight: 'auto', overflowY: 'visible' } },
   '@media': { [media.short]: { minHeight: 'auto', overflowY: 'visible' } },
 } as const;
@@ -81,7 +87,6 @@ export const match = style({
   borderColor: color.line,
   overflowWrap: 'anywhere',
   cursor: 'pointer',
-  touchAction: 'manipulation',
 });
 
 export const matchName = style({
@@ -127,21 +132,15 @@ globalStyle(`${date} [role="radiogroup"]`, {
 /** Lighter than a button, being the way back and not the way on. */
 export const change = style({
   minHeight: size.target,
+  marginBlock: `calc(-1 * ${space.xs})`,
   padding: 0,
+  textAlign: 'start',
   color: color.accent,
   fontWeight: font.weightStrong,
   textDecoration: 'underline',
   background: 'transparent',
   border: 0,
   cursor: 'pointer',
-});
-
-export const check = style({
-  display: 'flex',
-  alignItems: 'center',
-  gap: space.sm,
-  minHeight: size.target,
-  fontWeight: font.weightStrong,
 });
 
 const nothing = { selectors: { '&:empty': { position: 'absolute' } } } as const;
@@ -151,19 +150,35 @@ export const news = style([nothing, { fontWeight: font.weightStrong }]);
 export const failure = style([nothing, { color: color.danger, fontWeight: font.weightStrong }]);
 
 /** At the bottom of the sheet, under a thumb, however long the form is. */
-export const foot = style([stacked, { flexShrink: 0, gap: space.xs }]);
+export const foot = style([
+  stacked,
+  {
+    flexShrink: 0,
+    gap: space.xs,
+    marginInline: `calc(-1 * ${room.left}) calc(-1 * ${room.right})`,
+    paddingTop: space.md,
+    paddingInline: `${room.left} ${room.right}`,
+    borderTop: `${size.border} solid ${color.divider}`,
+  },
+]);
 
 export const unfoot = style({ display: 'contents' });
+
+// With no bar under it, what is found goes on to the end of the sheet.
+globalStyle(`${searching}:has(+ ${unfoot})`, {
+  height: `calc(${size.search} + ${room.end})`,
+  marginBottom: `calc(-1 * ${room.end})`,
+  paddingBottom: room.end,
+});
 
 export const question = style({
   display: 'grid',
   gap: space.sm,
-  padding: space.sm,
-  borderWidth: size.border,
-  borderStyle: 'solid',
-  borderColor: color.line,
-  borderRadius: radius.control,
   fontWeight: font.weightStrong,
 });
 
 export const choices = style({ display: 'flex', flexWrap: 'wrap', gap: space.xs });
+
+/** One box to tick, as those in a group are. */
+export const check = style([option, { justifySelf: 'start' }]);
+export const checkBox = style([box]);

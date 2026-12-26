@@ -10,17 +10,19 @@ export function UnreachablePage({
   title,
   message,
   takesFocus = false,
+  action = m.try_again(),
   onRetry,
 }: {
   title: string;
   message: string;
   /** When it has replaced what had focus. */
   takesFocus?: boolean;
+  action?: string;
   onRetry: () => void;
 }) {
   return (
     <main className={styles.door} data-page>
-      <BlankStub below={<Button onClick={onRetry}>{m.try_again()}</Button>}>
+      <BlankStub below={<Button onClick={onRetry}>{action}</Button>}>
         <h1 className={styles.heading} tabIndex={-1} ref={takesFocus ? focus : undefined}>
           {title}
         </h1>

@@ -3,10 +3,11 @@ import type { PrivacyWording } from './wording.ts';
 
 /*
  * The page as plain HTML, readable with no script. It takes from the built app the tags that load
- * the styles and the font, so that it looks like the rest. `html` escapes every value.
+ * the styles, the font
+ * and the icons, so that it looks like the rest. `html` escapes every value.
  */
 
-const STYLES = /<link\b[^>]*\brel="(?:stylesheet|preload)"[^>]*>/g;
+const LINKS = /<link\b[^>]*\brel="(?:stylesheet|preload|icon|apple-touch-icon)"[^>]*>/g;
 
 function decoded(text: string): string {
   try {
@@ -30,7 +31,7 @@ export async function renderPrivacyPage(
   const { title, heading, intro, contact, sections, back } = wording;
   const address = new URL(contactUrl).href;
   // Written by the build, not by anyone who could choose what is in them.
-  const styles = (appPage.match(STYLES) ?? []).join('');
+  const links = (appPage.match(LINKS) ?? []).join('');
   const paragraphs = (texts: readonly string[]) => texts.map((text) => html`<p>${text}</p>`);
   return String(
     await html`<!doctype html>
@@ -41,7 +42,7 @@ export async function renderPrivacyPage(
 <title>${title}</title>
 <!-- Puts a chosen light or dark look on the page, which reads the same without it. -->
 <script src="/theme.js"></script>
-${raw(styles)}
+${raw(links)}
 </head>
 <body>
 <main data-privacy>

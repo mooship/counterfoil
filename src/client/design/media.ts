@@ -17,3 +17,9 @@ export const media = {
   forcedColors: '(forced-colors: active)',
   reducedMotion: '(prefers-reduced-motion: reduce)',
 } as const;
+
+/**
+ * A pointer that can rest on something, which a finger cannot. By itself, because all of
+ * `media` goes to the browser, and only styles ask for this.
+ */
+export const hover = '(hover: hover)';

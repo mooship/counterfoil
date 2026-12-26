@@ -6,17 +6,20 @@ import {
   type RefObject,
   Suspense,
   useDeferredValue,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   ViewTransition,
 } from 'react';
+import { button } from '../components/button.css.ts';
 import { BlankStub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
 import * as styles from './frame.css.ts';
+import { measureBar } from './keep-clear.ts';
 import {
   ListTabContext,
   PageFrameContext,
@@ -24,11 +27,14 @@ import {
   SavedContext,
   ShownPathContext,
 } from './page-context.ts';
+import { onArrival } from './pointer.ts';
 import { reloadPage } from './reload.ts';
 import type { Page as OtherPage } from './routes.tsx';
 import { SavedMessage } from './saved.tsx';
 import type { Tab } from './tabs.ts';
+import { mayReload } from './use-fetched.ts';
 import { useHasPanes } from './use-has-panes.ts';
+import { whenIdle } from './when-idle.ts';
 
 /** One for each path, as a hidden page is not drawn again until React has time to spare. */
 const headingId = (path: string) => `heading:${path}`;
@@ -77,8 +83,10 @@ export function Frame({
       {/* What is at the foot of a phone, before the page so that it is soon got to. */}
       <div className={styles.foot}>
         <SavedMessage saved={saved} onDone={() => setSaved(null)} />
-        <nav className={styles.nav} aria-label={m.tabs_label()}>
+        <nav ref={measureBar} className={styles.nav} aria-label={m.tabs_label()}>
           <p className={styles.wordmark}>{m.app_name()}</p>
+          {/* Filled by the service worker's code, which is fetched later. */}
+          <div id="update" role="status" />
           <ul className={styles.tabs}>
             {tabs.map((each) => (
               <li key={each.path}>
@@ -149,7 +157,7 @@ export function Frame({
                 ) : (
                   <div className={styles.ticket}>
                     <BlankStub>
-                      <Link to="/" className={styles.link}>
+                      <Link to="/" className={button({ kind: 'primary' })}>
                         {m.missing_back()}
                       </Link>
                     </BlankStub>
@@ -210,7 +218,7 @@ function useArrival(
     entranceRef.current = false;
     const target = led ?? document.getElementById(headingId(path));
     awaitedRef.current = target ? null : path;
-    target?.focus({ preventScroll: true });
+    target?.focus(onArrival);
     // A list beside a title gets its columns back when that closes, which can carry the stub
     // out of sight. A phone's list was not laid out anew, and stays where it was.
     if (hasPanes) led?.scrollIntoView({ block: 'nearest' });
@@ -248,7 +256,7 @@ function Page({
     if (!heading || !awaitedRef) return;
     if (awaitedRef.current === path) {
       awaitedRef.current = null;
-      heading.focus({ preventScroll: true });
+      heading.focus(onArrival);
     }
     return () => {
       if (document.activeElement === heading) awaitedRef.current = path;
@@ -295,6 +303,8 @@ function Page({
             ) : (
               <Fault />
             )}
+            {/* A new version may be what puts the screen right. */}
+            <WorkerStart />
           </>
         )}
       >
@@ -302,11 +312,12 @@ function Page({
           fallback={
             <>
               {ownHeading && heading}
-              <Waiting />
+              <Waiting drawn={path === '/' ? 'library' : 'page'} />
             </>
           }
         >
           <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
+          <WorkerStart />
         </Suspense>
       </CatchBoundary>
     </Element>
@@ -326,7 +337,24 @@ function Fault() {
     <Problem
       message={wasOffline ? m.online_again() : m.problem_screen()}
       action={m.reload()}
-      onAction={reloadPage}
+      onAction={() => {
+        if (mayReload()) reloadPage();
+      }}
     />
   );
+}
+
+/** Only a build has a worker. Outside the component, as the compiler takes no `import()` there. */
+function startWorker() {
+  if (!import.meta.env.PROD) return;
+  import('../pwa/register.ts').then((worker) => worker.start()).catch(() => {});
+}
+
+/**
+ * Registers the worker once the screen beside it has something to show, or has failed, and the
+ * browser has nothing else to do. While it is awaited React runs no effect here. Installing fetches the whole app.
+ */
+function WorkerStart() {
+  useEffect(() => whenIdle(startWorker), []);
+  return null;
 }

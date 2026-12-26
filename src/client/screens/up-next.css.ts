@@ -1,4 +1,5 @@
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
+import { ringInside } from '../design/ring-inside.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, size, space, text } = tokens;
@@ -7,8 +8,6 @@ export const screen = style({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
   gap: space.xl,
-  // Told apart from the name of the screen, which the first section follows at once.
-  paddingTop: space.xs,
 });
 
 export const part = style({
@@ -41,6 +40,9 @@ export const card = style({
   selectors: { '&[hidden]': { display: 'none' } },
 });
 
+// The ticket's link is joined to the counterfoil, as is its mark while its title is open.
+globalStyle(`${card} a:is(:focus-visible, [aria-current])`, ringInside);
+
 const counterfoil = {
   paddingInline: space.md,
   backgroundColor: color.surface,
@@ -56,9 +58,9 @@ export const why = style({
   alignContent: 'start',
   gap: space.xxs,
   paddingBlock: space.sm,
-  borderTopWidth: size.focus,
+  borderTopWidth: size.stroke,
   borderTopStyle: 'dashed',
-  borderTopColor: color.bg,
+  borderTopColor: color.line,
 });
 
 export const label = style({ color: color.muted, fontSize: text.sm });

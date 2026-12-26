@@ -8,7 +8,9 @@ import type { BuiltServer } from '../built-worker.ts';
  * It is left when the test ends, so start the server first: what starts last ends first.
  */
 export async function openPage(browser: Browser, server: BuiltServer, origin: string) {
-  const page = await (await browser.newContext()).newPage();
+  // A worker's own requests would not come by way of the interception below, and would fail.
+  // The installed app has tests of its own, at a real address.
+  const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
   const addresses: string[] = [];
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(error.message));

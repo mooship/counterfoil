@@ -10,7 +10,9 @@ export const chips = style({
   columnGap: space.xs,
   // With large text a chip fills its target, and would touch the one below.
   rowGap: space.xxs,
-  margin: 0,
+  // As close to what is around it as the chips look, and not as the targets round them are.
+  marginBlock: `calc(-1 * ${space.xs})`,
+  marginInline: 0,
   padding: 0,
   listStyle: 'none',
 });
@@ -30,7 +32,6 @@ const pressable = {
   overflowWrap: 'anywhere',
   textAlign: 'start',
   cursor: 'pointer',
-  touchAction: 'manipulation',
 } as const;
 
 /** As big as a finger needs, around something smaller to look at. */
@@ -65,7 +66,9 @@ export const cross = style({
 
 export const clear = style({
   ...pressable,
-  borderColor: 'transparent',
+  // In line with the chips when it wraps.
+  paddingInline: 0,
+  borderWidth: 0,
   backgroundColor: 'transparent',
   color: color.accent,
   textDecoration: 'underline',

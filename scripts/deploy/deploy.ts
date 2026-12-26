@@ -5,8 +5,9 @@ import { removeOldBackups } from './backup.ts';
 import { createCf } from './cf.ts';
 import { siteProblems, waitForSite } from './check-site.ts';
 import { createCloudflare } from './cloudflare.ts';
-import { appliedMigrations, backUp, migrateProduction } from './database.ts';
+import { appliedMigrations, backUp, migrateProduction, requireKnown } from './database.ts';
 import { checkUnfinished, giveUp, goLive } from './going-live.ts';
+import { reasonFor, workInPublic } from './in-public.ts';
 import { failureIssue, isIssueClosed, listed, short } from './issue.ts';
 import { type Job, type Outcome, requireTime, type World } from './job.ts';
 import { limits } from './limits.ts';
@@ -15,9 +16,9 @@ import { type LiveVersion, readLiveVersion } from './live-version.ts';
 import { checkBuild } from './output.ts';
 import { isSameCode, readPassed, recordPassed } from './passed.ts';
 import { decide } from './plan.ts';
-import { createRedactor } from './redact.ts';
-import { privateValues, readSettings, settingsFingerprint } from './settings.ts';
+import { readSettings, requireReady, settingsFingerprint } from './settings.ts';
 import { Stopped } from './stopped.ts';
+import { sayHowOldWeeklyIs } from './weekly.ts';
 
 async function whatToDo(job: Job, { live, rolledBack, isUnfinished = false }: Serving) {
   const { world, settings, cloudflare, commit, worker, migrations } = job;
@@ -63,10 +64,7 @@ async function whatToDo(job: Job, { live, rolledBack, isUnfinished = false }: Se
   });
 
   // An older commit knows nothing of newer migrations, and has nothing to do anyway.
-  const unknown = applied.filter((name) => !migrations.has(name));
-  if (unknown.length > 0 && relation !== 'older') {
-    throw new Stopped(`The database has migrations that this commit lacks: ${unknown.join(', ')}.`);
-  }
+  if (relation !== 'older') requireKnown(migrations, applied);
   return { ...decision, applied, pending, hostnameIsOurs };
 }
 
@@ -183,41 +181,26 @@ async function work(job: Job): Promise<Outcome> {
   return outcome.ok || outcome.issue ? outcome : given;
 }
 
-const reasonFor = (error: unknown) =>
-  `Stopped. ${error instanceof Error ? error.message : 'Something threw no error.'}`;
-
-/** Puts the checked-out commit live, or says why not. Everything that is printed is public. */
-export async function deploy(world: World): Promise<Outcome> {
-  const { environment, repository, print } = world;
-  const redact = createRedactor([...privateValues(environment), environment['GITHUB_TOKEN'] ?? '']);
-  const say = (line: string) => print(redact(line));
-  // Cut only once it is redacted, or the end of a value would be left over.
-  const quote = (output: string) => redact(output).slice(-3_000);
+/** Puts the checked-out commit live, or says why not. */
+export function deploy(world: World): Promise<Outcome> {
+  const { environment, repository } = world;
   const startedAt = world.now().getTime();
-  try {
-    // Whatever else somebody wrote there, they did not mean that work goes on.
-    if (!['', 'false'].includes(environment['AGENT_PAUSED']?.trim() ?? '')) {
-      throw new Stopped('AGENT_PAUSED is set. Run this again once the owner has resumed work.');
-    }
+  return workInPublic(world, async ({ say, quote }) => {
     const result = readSettings(environment);
     if (result.state === 'absent') {
       say('The production environment is not filled in yet, so there is nowhere to deploy to.');
       return { ok: true };
     }
-    if (result.state !== 'ready') {
-      throw new Stopped(
-        `The production environment is ${result.state}. Look at: ${result.names.join(', ')}.`,
-      );
-    }
-
-    const { settings } = result;
+    const settings = requireReady(result);
     const { folder } = repository;
     const account = {
       accountId: settings.CLOUDFLARE_ACCOUNT_ID,
       token: settings.CLOUDFLARE_API_TOKEN,
     };
     const cloudflare = createCloudflare(account, world);
-    return await work({
+    const storage = cloudflare.storage(settings.BACKUPS_KV_ID);
+    await sayHowOldWeeklyIs(storage, world.now(), say);
+    return work({
       world,
       settings,
       say,
@@ -226,7 +209,7 @@ export async function deploy(world: World): Promise<Outcome> {
       worker: configuration.worker.name,
       commit: repository.head(),
       cloudflare,
-      storage: cloudflare.storage(settings.BACKUPS_KV_ID),
+      storage,
       cf: createCf({
         repository: folder,
         account,
@@ -235,8 +218,5 @@ export async function deploy(world: World): Promise<Outcome> {
       }),
       migrations: readMigrations(join(folder, 'migrations')),
     });
-  } catch (error) {
-    say(reasonFor(error));
-    return { ok: false };
-  }
+  });
 }

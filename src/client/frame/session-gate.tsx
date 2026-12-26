@@ -81,7 +81,8 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
             title={m.problem_title()}
             message={m.sign_in_failed()}
             takesFocus={hasBeenIn}
-            onRetry={signInPage.prepare}
+            action={signInPage.retryLabel}
+            onRetry={signInPage.retry}
           />
         ) : (
           <main className={page.page}>
