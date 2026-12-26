@@ -132,7 +132,12 @@ test.for([
   ['counting visits', 'Cloudflare Web Analytics is'],
   ['how long', 'Cloudflare can restore deleted data'],
   ['apps that changed something', 'The history keeps the name and ID of an app'],
-  ['copies and deleting', 'There is no button for this yet'],
+  ['copies', 'The copy of the library also holds the history of changes'],
+  [
+    'what a copy leaves out',
+    'Neither copy holds passkeys, sign-ins or anything that lets an app connect.',
+  ],
+  ['deleting', 'There is no button to delete everything yet.'],
 ])('says something of %s', async ([, words]) => {
   for (const webAnalytics of [true, false]) {
     expect(await textOf(exampleApi({ webAnalytics }))).toContain(words);

@@ -89,11 +89,10 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
           'An app’s connection ends after 30 unused days. Its details are cleared at the next sign-in, and other traces last up to 90 days. Catalogue answers and posters last up to 30 days, logs up to 7. Cloudflare can restore deleted data for up to 30 days. The history keeps the name and ID of an app that changed something.',
         ],
       },
-      // #26 replaces this section with how to export and delete everything.
       {
         heading: 'Copy or delete',
         paragraphs: [
-          'There is no button for this yet. The owner can read or delete what is stored through their Cloudflare account. To have something about you removed, ask them.',
+          'The owner can save a copy of the library, or of the viewings, from Settings, after using a passkey. The copy of the library also holds the history of changes, including words since edited or deleted, and the names and IDs of apps that made them. Neither copy holds passkeys, sign-ins or anything that lets an app connect. Neither is encrypted. A saved copy is outside this instance, so what happens to it is up to the owner, and deleting something here does not remove it from the copy. There is no button to delete everything yet. The owner can do that through their Cloudflare account. To have something about you removed, ask them.',
         ],
       },
     ],
