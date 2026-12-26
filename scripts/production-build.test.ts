@@ -284,6 +284,18 @@ test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
   expect(() => build(word, 'pipe')).toThrow('WEB_ANALYTICS must be');
 });
 
+// Or closing can wait for ever, depending on how much of it had arrived.
+test('a server that closes gives up an answer that nobody read', async () => {
+  const closing = await serve(worker, vars);
+  await (await closing.fetch('/privacy')).text();
+  const unread = await closing.fetch('/privacy');
+  expect(unread.bodyUsed).toBe(false);
+
+  await closing.close();
+
+  expect(unread.bodyUsed).toBe(true);
+});
+
 describe.for([
   ['off', securityHeaders['Content-Security-Policy']],
   [
