@@ -31,7 +31,7 @@ export const errorMessages = {
 export type ErrorCode = keyof typeof errorMessages;
 
 /** Why a request was refused. None of these says anything of what was asked. */
-export type LoggedCode = ErrorCode | RefusalCode;
+export type LoggedCode = ErrorCode | RefusalCode | 'database_unavailable';
 
 /** What an assistant can do about a request that was refused as a whole. `refusals` has those of one item. */
 export const nextSteps = {
