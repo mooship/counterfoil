@@ -148,6 +148,7 @@ function PasskeyRow({
           onConfirm={onRemove}
         >
           <p>{m.passkey_remove_what()}</p>
+          <p>{m.passkey_remove_offline()}</p>
           {isHere && (
             <p>
               <strong>{m.passkey_remove_here()}</strong>

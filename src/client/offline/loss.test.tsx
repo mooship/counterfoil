@@ -5,7 +5,8 @@ import { cleanup } from 'vitest-browser-react';
 import { leaveSession } from '../server/queries.ts';
 import { amend, readAll } from './device.ts';
 import { changeOf } from './make-change.ts';
-import { HELD, type Held } from './queue.ts';
+import { noteEnded } from './owner.ts';
+import { HELD, type Held, readHeld } from './queue.ts';
 import { correct, flush, submit, undo } from './send.ts';
 import {
   at,
@@ -128,6 +129,77 @@ describe('a browser that cannot be read', () => {
 
     await expect.poll(() => server.sent.map(({ key }) => key)).toEqual([change.key]);
     await expect.poll(queued).toEqual([]);
+  });
+
+  test('has the change that was sent marked as tried once it answers, and no other', async () => {
+    const server = serve();
+    const { queryClient } = await open();
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    // Of another tab, which this page has not heard of.
+    const unseen = await left('log', viewing);
+    const mend = breakDevice();
+    server.write = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const sent = changeOf('log', lamp, viewing);
+    expect(await submit(queryClient, [sent])).toEqual({ state: 'waiting' });
+    expect(server.sent.map(({ key }) => key)).toEqual([sent.key]);
+    mend();
+
+    expect(await readHeld()).toBe(true);
+
+    expect(await queued()).toMatchObject([
+      { id: unseen.id, triedAt: null },
+      { id: sent.id, triedAt: expect.any(Number) },
+    ]);
+    // The server may have it, so it is not enough to let go of it here.
+    server.write = () => undefined;
+    await undo(queryClient, sent.id);
+    expect(server.sent.map(({ request }) => request)).toContain('POST /api/changes/undo');
+    expect(await queued()).toEqual([]);
+  });
+
+  test('has what was undone meanwhile undone at the server, if another tab had sent it', async () => {
+    const server = serve({ write: () => refusal('internal', 500) });
+    const { queryClient } = await open();
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    const change = await left('log', viewing);
+    await readHeld();
+    const mend = breakDevice();
+    expect(await undo(queryClient, change.id)).toEqual({ state: 'done', replies: [] });
+    mend();
+    await amend<Held>('changes', HELD, (all) => ({
+      ...(all as Held),
+      queue: (all as Held).queue.map((each) => ({ ...each, triedAt: Date.now() })),
+    }));
+    server.write = () => undefined;
+
+    returnToApp();
+
+    await expect
+      .poll(() => server.sent.map(({ request }) => request))
+      .toEqual(['POST /api/viewings', 'POST /api/changes/undo']);
+    await expect.poll(queued).toEqual([]);
+  });
+
+  test('does not queue afterwards what a form was told is not', async () => {
+    serve();
+    const { queryClient } = await open();
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    const mend = breakDevice();
+    await noteEnded();
+    const change = changeOf('log', lamp, viewing);
+    expect(await submit(queryClient, [change], 'phone')).toMatchObject({ state: 'refused' });
+    mend();
+    // Signed in again by another tab.
+    await amend<Held>('changes', HELD, (all) => {
+      const { owner } = all as Held;
+      return { ...(all as Held), owner: owner && { ...owner, sessionId: 'later' } };
+    });
+
+    await readHeld();
+
+    expect(await queued()).toEqual([]);
   });
 
   test('does not bring back what was removed meanwhile', async () => {

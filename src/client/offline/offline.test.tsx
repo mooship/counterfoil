@@ -414,7 +414,7 @@ test('changes to one library are never sent to another at the same address', asy
   await expect.element(screen.getByText('Silt')).toBeVisible();
   await expect.element(screen.getByText('The Lamp Room')).not.toBeInTheDocument();
   await screen.getByRole('link', { name: 'See what waits' }).click();
-  await expect.element(screen.getByText(/made for another library/)).toBeVisible();
+  await expect.element(screen.getByText(/if another library was used here/)).toBeVisible();
   expect(button(screen, 'Send again').elements()).toEqual([]);
   expect(server.sent).toEqual([]);
 });

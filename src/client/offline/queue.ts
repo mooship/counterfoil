@@ -35,6 +35,12 @@ const MADE_KEPT = 100;
 
 const nothing: Held = { owner: null, queue: [], made: [] };
 
+/**
+ * Is given all that is held, and returns it as it is to be. `isLate` where it was done to this page
+ * before, as the device could not be reached. What it decided then has been acted on, and stands.
+ */
+type Amendment = (held: Held, isLate: boolean) => Held;
+
 type State = {
   held: Held;
   /** What waits, as the screens are to know it. */
@@ -49,7 +55,9 @@ type State = {
 
 let state: State = { held: nothing, queue: [], shown: [], isKept: true, isLeft: false };
 /** What was done while the device could not be reached, to be done there once it can. */
-let missed: ((held: Held) => Held)[] = [];
+let missed: Amendment[] = [];
+/** Counts the times that all was forgotten, for what was begun before one to know of it. */
+let forgotten = 0;
 /** Changes that a form is sending just now, and says for itself what becomes of. */
 const attended = new Set<string>();
 const listeners = new Set<() => void>();
@@ -57,7 +65,7 @@ const listeners = new Set<() => void>();
 const isSame = (one: readonly Change[], other: readonly Change[]) =>
   JSON.stringify(one) === JSON.stringify(other);
 
-/** What was made for another library is never sent to this one, and can only be let go of. */
+/** What is not known to be for this library is never sent to it, and can only be let go of. */
 const seenBy = (owner: Owner | null) => (change: Change) =>
   change.library === owner?.library || stateOf(change) === 'unknown'
     ? change
@@ -84,6 +92,7 @@ export const useIsLeft = () => useSyncExternalStore(subscribe, () => state.isLef
 /** As it was last read, for what is only shown. Whatever is done is decided in `amendHeld`. */
 export const queueNow = () => state.queue;
 export const ownerNow = () => state.held.owner;
+export const timesForgotten = () => forgotten;
 /** Whether closing the page would lose something. */
 export const isAtRisk = () => !state.isKept && (state.queue.length > 0 || missed.length > 0);
 
@@ -110,18 +119,18 @@ function inTurn<Value>(work: () => Promise<Value>): Promise<Value> {
  * what it decides is what counts. It may be asked twice, and has to bear being done twice: where
  * the browser cannot keep it, it is done to this page alone, and to the device once that answers.
  */
-export function amendHeld(change: (held: Held) => Held): Promise<void> {
+export function amendHeld(change: Amendment): Promise<void> {
   return inTurn(async () => {
     if (state.isKept) {
       try {
-        set({ held: await amend<Held>('changes', HELD, (held) => change(held ?? nothing)) });
+        set({ held: await amend<Held>('changes', HELD, (held) => change(held ?? nothing, false)) });
         return;
       } catch {
         // Said below.
       }
     }
     missed.push(change);
-    set({ held: change(state.held), isKept: false });
+    set({ held: change(state.held, false), isKept: false });
   });
 }
 
@@ -137,7 +146,7 @@ export function readHeld(): Promise<boolean> {
         late.length === 0
           ? await read<Held>('changes', HELD)
           : await amend<Held>('changes', HELD, (all) =>
-              late.reduce((now, change) => change(now), all ?? nothing),
+              late.reduce((now, change) => change(now, true), all ?? nothing),
             );
       missed = [];
       set({ held: held ?? nothing, isKept: true });
@@ -185,6 +194,7 @@ export function followTabs(onSent: () => void): () => void {
  */
 export async function forgetDevice(sessionId?: string): Promise<void> {
   missed = [];
+  forgotten += 1;
   set({ held: nothing });
   await inTurn(async () => {
     try {

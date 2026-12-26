@@ -1,7 +1,7 @@
 import { m } from '../paraglide/messages.js';
 import { RequestFailed } from '../sign-in/requests.ts';
 import { dropLibrary } from './kept-library.ts';
-import { amendHeld, type Owner, ownerNow, readHeld } from './queue.ts';
+import { amendHeld, type Owner, ownerNow, readHeld, timesForgotten } from './queue.ts';
 import { REQUEST_PATIENCE, within } from './within.ts';
 
 const badAnswer = () => new RequestFailed({ message: m.failure_bad_answer() });
@@ -29,6 +29,7 @@ export const mayBeIn = (owner: Owner | null): owner is Owner =>
  * come to have another library, as when an instance is set up again.
  */
 export async function askOwner(): Promise<Owner | null> {
+  const times = timesForgotten();
   const asked = get('/api/sessions');
   // Handled below, but perhaps only once the device has answered.
   asked.catch(() => {});
@@ -51,6 +52,8 @@ export async function askOwner(): Promise<Owner | null> {
 
   let noted: Owner | null = null;
   await amendHeld((held) => {
+    // Signed out while the server was asked, so its answer is about what is over.
+    if (times !== timesForgotten()) return held;
     const isAsRead = held.owner?.passkeyId === before?.passkeyId;
     // The device could not be read before, and turns out to know this passkey.
     const isKnown = held.owner?.passkeyId === passkeyId;
@@ -58,11 +61,23 @@ export async function askOwner(): Promise<Owner | null> {
     noted = { ...owner, library: isKnown && held.owner ? held.owner.library : library };
     return { ...held, owner: noted };
   });
+  if (times !== timesForgotten()) return null;
   // Another tab has noted someone else in the meantime.
   if (!noted) return askOwner();
   if (before && before.library !== ownerNow()?.library) await dropLibrary();
   return noted;
 }
+
+/**
+ * Notes that a sign-in has run out by its own limits, so that it stays so if the clock is put
+ * back. Decided by what is there then, as the server may have said otherwise in the meantime.
+ */
+export const noteRunOut = () =>
+  amendHeld((held) =>
+    held.owner && !held.owner.hasEnded && held.owner.endsAt <= Date.now()
+      ? { ...held, owner: { ...held.owner, hasEnded: true } }
+      : held,
+  );
 
 /** Notes that a sign-in has ended, if it is still the one that is known here. */
 export function noteEnded(): Promise<void> {

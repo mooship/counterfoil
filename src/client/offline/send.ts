@@ -109,6 +109,10 @@ const replaced = (held: Held, id: string, change: (change: Change) => Change): H
   queue: held.queue.map((each) => (each.id === id ? change(each) : each)),
 });
 
+const tried =
+  ({ triedAt }: Change) =>
+  (change: Change): Change => ({ ...change, triedAt: change.triedAt ?? triedAt });
+
 /**
  * Chooses what is sent next, and marks it as tried in the same step. Only what this returns is
  * sent, so nothing that was taken back or altered in the meantime is, and nothing of another
@@ -116,7 +120,9 @@ const replaced = (held: Held, id: string, change: (change: Change) => Change): H
  */
 async function take(library: string, passed: ReadonlySet<string>) {
   let taken: { change: Change; isFirst: boolean } | undefined;
-  await amendHeld((held) => {
+  await amendHeld((held, isLate) => {
+    // Only what was sent may count as tried, though the device may have others before it.
+    if (isLate) return taken ? replaced(held, taken.change.id, tried(taken.change)) : held;
     taken = undefined;
     if (held.owner?.library !== library || held.owner.hasEnded) return held;
     const change = nextOf(
@@ -125,9 +131,9 @@ async function take(library: string, passed: ReadonlySet<string>) {
     );
     if (!change) return held;
     // The first time counts, as that is when the server may have begun to know the key.
-    const triedAt = change.triedAt ?? Date.now();
-    taken = { change: { ...change, triedAt }, isFirst: change.triedAt === null };
-    return replaced(held, change.id, (each) => ({ ...each, triedAt }));
+    const first = { ...change, triedAt: change.triedAt ?? Date.now() };
+    taken = { change: first, isFirst: change.triedAt === null };
+    return replaced(held, change.id, tried(first));
   });
   return taken;
 }
@@ -255,7 +261,8 @@ export async function submit(
   for (const id of ids) awaited.set(id, undefined);
   let isQueued = false;
   try {
-    await amendHeld((held) => {
+    await amendHeld((held, isLate) => {
+      if (isLate && !isQueued) return held;
       const { owner } = held;
       const isSame = owner !== null && !owner.hasEnded && owner.passkeyId === from;
       if (from === undefined || !(isQueued || isSame)) return held;
@@ -312,9 +319,18 @@ export async function undo(
   let isOver = false;
   let of = about;
   let writeId = id;
-  await amendHeld((held) => {
+  await amendHeld((held, isLate) => {
     const change = held.queue.find((each) => each.id === id);
     const made = held.made.find(([each]) => each === id)?.[1];
+    if (isLate) {
+      if (!isOver) return held;
+      const isSent = change ? isUnderWay(change) && change.kind !== 'undo' : made?.writeId;
+      if (!isSent) return { ...held, queue: without(held.queue, id) };
+      // Another tab had sent what was taken back here, so that is undone after it.
+      const back = { ...changeOf('undo', of, { writeId: made?.writeId ?? id }) };
+      const library = held.owner?.library ?? '';
+      return { ...held, queue: [...held.queue, { ...back, library }] };
+    }
     of = change?.about ?? about;
     writeId = made?.writeId ?? id;
     const isOurs = change?.library === held.owner?.library;
@@ -340,7 +356,8 @@ export async function correct(
 ): Promise<boolean> {
   const key = newKey();
   let isDone = false;
-  await amendHeld((held) => {
+  await amendHeld((held, isLate) => {
+    if (isLate && !isDone) return held;
     const now = held.queue.find((each) => each.id === id);
     isDone =
       now !== undefined &&

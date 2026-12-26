@@ -66,7 +66,7 @@ describe('a change goes to nobody but its owner', () => {
     returnToApp();
     await screen.getByRole('link', { name: 'See what waits' }).click();
 
-    await shows(screen, /made for another library/);
+    await shows(screen, /if another library was used here/);
     expect(button(screen, /^Change the viewing/).elements()).toEqual([]);
     expect(button(screen, 'Send again').elements()).toEqual([]);
     expect(server.sent).toEqual([]);
@@ -79,6 +79,20 @@ describe('a change goes to nobody but its owner', () => {
     const { screen } = await open();
 
     await shows(screen, '1 change needs you.');
+    expect(server.sent).toEqual([]);
+  });
+
+  test('not where its passkey was removed, which is not called another library', async () => {
+    const server = serve();
+    await visit();
+    await left('log', viewing);
+    Object.assign(server, { passkey: 'laptop', passkeys: ['laptop'] });
+
+    const { screen } = await open('/waiting');
+
+    await shows(screen, /cannot tell whether this was made for the library you are signed in to/);
+    await shows(screen, /passkey you used then has been removed/);
+    expect(button(screen, /^Remove/).elements()).toHaveLength(1);
     expect(server.sent).toEqual([]);
   });
 
@@ -195,6 +209,28 @@ describe('a sign-in that must have run out by now', () => {
     expect(screen.getByText('The Lamp Room').elements()).toEqual([]);
   });
 
+  test('stays so if the clock is put back afterwards', async () => {
+    const server = serve();
+    await visit();
+    const now = Date.now();
+    server.isDown = true;
+    vi.useFakeTimers({ toFake: ['Date'], now: now + 31 * 24 * 60 * 60 * 1000 });
+    const first = await open();
+    await expect.element(button(first.screen, 'Try again')).toBeVisible();
+    await cleanup();
+    vi.setSystemTime(now);
+
+    const { screen } = await open();
+
+    await expect.element(button(screen, 'Try again')).toBeVisible();
+    expect(screen.getByText('The Lamp Room').elements()).toEqual([]);
+    // The server has the last word on it.
+    server.isDown = false;
+    await button(screen, 'Try again').click();
+    await shows(screen, 'The Lamp Room');
+    expect((await owner())?.hasEnded).toBe(false);
+  });
+
   test('hides what is open on return, and keeps what waits', async () => {
     const server = serve({ expiresAt: past });
     const { screen } = await open();
@@ -211,6 +247,32 @@ describe('a sign-in that must have run out by now', () => {
 });
 
 describe('after signing out', () => {
+  test('an answer that was still on its way puts nobody back', async () => {
+    const server = serve();
+    const answer = globalThis.fetch;
+    const answered = Promise.withResolvers<void>();
+    const asked = vi.fn();
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      const response = await answer(path, init);
+      if (path === '/api/sessions') {
+        asked();
+        await answered.promise;
+      }
+      return response;
+    });
+    const { screen, queryClient } = await open();
+    await expect.poll(() => asked).toHaveBeenCalled();
+    server.passkey = null;
+    hearSignOut('here');
+    await expect.element(button(screen, 'Sign in')).toBeVisible();
+    await expect.poll(() => localStorage.length).toBe(0);
+
+    answered.resolve();
+
+    await expect.poll(() => queryClient.isFetching()).toBe(0);
+    expect(await owner()).toBeFalsy();
+  });
+
   test('a message of an earlier sign-in clears nothing of this one', async () => {
     serve({ write: () => refusal('internal', 500) });
     const { screen } = await open();

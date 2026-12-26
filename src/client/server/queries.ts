@@ -10,7 +10,7 @@ import {
 } from '@tanstack/react-query';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import { restoreLibrary } from '../offline/kept-library.ts';
-import { askOwner, mayBeIn } from '../offline/owner.ts';
+import { askOwner, mayBeIn, noteRunOut } from '../offline/owner.ts';
 import { forgetDevice, type Owner, ownerNow, queueNow, readHeld } from '../offline/queue.ts';
 import { type Answer, api, ask } from './api.ts';
 import { clearDevice, noteLeaving, wasLeaving } from './device.ts';
@@ -28,6 +28,7 @@ export const sessionQuery = queryOptions({
     // Handled below, but perhaps only once the device has answered.
     asked.catch(() => {});
     await readHeld();
+    await noteRunOut();
     const owner = ownerNow();
     if (wasLeaving()) {
       // Closed in the middle of signing out. That is finished now, unless it never got through.
