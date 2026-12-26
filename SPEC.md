@@ -457,7 +457,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A setup token works once, and stays used even if its passkey is deleted.
 - Sessions use a random token stored only as a hash. The cookie is `__Host-`, `Secure`, `HttpOnly` and `SameSite=Lax`. `Strict` would drop it when Claude sends the owner to `/authorize`.
 - Sessions last 30 days, renewed on use, 90 days at most. Settings lists and revokes them.
-- Adding or deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. Deleting a passkey also ends its sessions, and the last passkey cannot be deleted.
+- Adding or deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. An export needs more than one request, so its check gives a ticket that is good for ten minutes, for that session and that kind of file. Deleting a passkey also ends its sessions and the exports it allowed, and the last passkey cannot be deleted.
 - On `http://localhost` only, the cookie is called `session` and is not `Secure`, because Safari refuses a `__Host-` cookie there.
 
 ### 7.2 OAuth for MCP
@@ -776,7 +776,8 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 
 ### 15.4 Backup, export and deletion
 
-- Export everything as versioned JSON, or viewings as CSV. CSV cells beginning with formula characters are escaped.
+- Export everything as versioned JSON, or viewings as CSV ([docs/export-format.md](docs/export-format.md)). CSV cells beginning with formula characters are escaped.
+- A file is fetched in parts, because a large library takes more CPU time than one request has. If anything was written between the first part and the last, the export starts again.
 - JSON can be imported into another instance after validation and a dry-run summary.
 - D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. So a scheduled GitHub workflow backs the library up every week, with the code, the storage and the checks of a deployment's own backup (17.2). It keeps the last 12 that passed those checks. They are in a private KV namespace that the Worker cannot reach. KV needs no billing details, and R2 may.
 - The weekly backup only reads the database, and never runs beside a deployment. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.

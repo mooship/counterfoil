@@ -4,6 +4,7 @@ import { matchedRoutes } from 'hono/route';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import type { LoggedCode } from '#application/error.ts';
 import type { Images } from '#application/ports/images.ts';
+import type { LibraryCopy } from '#application/ports/library-copy.ts';
 import {
   limitAttempts,
   refuseOtherSites,
@@ -17,6 +18,7 @@ import { connectedAppRoutes } from './connect/app-routes.ts';
 import { consentRoutes } from './connect/consent-routes.ts';
 import { sendOAuthFailure } from './connect/oauth-failure.ts';
 import { type LoadPage, sendProblem } from './connect/page.ts';
+import { exportRoutes } from './export/routes.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
 import { imageRoutes } from './image/routes.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
@@ -48,6 +50,8 @@ type Instance = {
   ports: ConnectPorts;
   library: LibraryPorts;
   settings: SettingsPorts;
+  /** What the owner's own copies of the library are read from. */
+  copy: LibraryCopy;
   /** What the providers' images are read through. */
   images: Images;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
@@ -117,7 +121,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
   if (instance) {
     const { instanceName, publicOrigin, ports, library, settings, oauth, loadPage } = instance;
-    const { allowAttempt, allowMcpRequest, images, contactUrl, webAnalytics } = instance;
+    const { allowAttempt, allowMcpRequest, copy, images, contactUrl, webAnalytics } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
     api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
@@ -130,6 +134,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.route('/api', connectedAppRoutes(ports));
     api.route('/api', ownerRoutes(ports, cookie));
     api.route('/api', settingsRoutes(settings));
+    api.route('/api', exportRoutes(ports, { copy, ...settings }));
     api.route('/api', libraryRoutes(library));
     api.route('/api/image', imageRoutes({ library: library.library, images }));
 

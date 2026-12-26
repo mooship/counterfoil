@@ -9,6 +9,7 @@ import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
+import { libraryExportSchema } from '#domain/library-export.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
@@ -769,6 +770,65 @@ describe('in a browser', () => {
     await save();
     await viewings.nth(1).waitFor();
     expect(await viewings.count()).toBe(2);
+  }, 30_000);
+
+  test('the owner takes a copy of the library away, after a passkey check for each file', async () => {
+    const exportServer = await serve(worker, vars);
+    onTestFinished(() => exportServer.close());
+    const { page, addresses, problems } = await openPage(browser, exportServer, vars.PUBLIC_ORIGIN);
+    await addVirtualAuthenticator(page);
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('link', { name: 'Settings' }).waitFor();
+    const database = await exportServer.database();
+    const { add, log } = createUseCases({
+      ...createD1Storage(database),
+      newId: createUuidV7({
+        now: Date.now,
+        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      }),
+      now: () => new Date(),
+      hash: sha256,
+      configuredTimeZone: 'UTC',
+    });
+    const name = '=Invented “Lantern”';
+    await add({ kind: 'film', name, year: 1998, isDifferent: true });
+    const titleId = await database.prepare('SELECT id FROM titles').first<string>('id');
+    // More than one part takes, in letters that take two bytes each.
+    const reaction = 'é'.repeat(4_000);
+    const days = Array.from({ length: 20 }, (_, index) => `1999-01-${index + 10}`);
+    await log(days.map((watchedOn) => ({ titleId, watchedOn, datePrecision: 'day', reaction })));
+
+    async function take(action: string, saving: string) {
+      await page.getByRole('button', { name: action }).click();
+      const save = page.getByRole('button', { name: saving });
+      const saved = page.waitForEvent('download');
+      await save.click();
+      const download = await saved;
+      const name = download.suggestedFilename();
+      return { name, text: readFileSync(await download.path(), 'utf8') };
+    }
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/export`);
+    const library = await take('Export everything', 'Save library file');
+    await page.reload();
+    const viewings = await take('Export viewings', 'Save viewings file');
+
+    expect(library.name).toMatch(/^counterfoil-library-\d{4}-\d\d-\d\d\.json$/);
+    const copy = libraryExportSchema.parse(JSON.parse(library.text));
+    expect(copy.titles.map((title) => title.name)).toEqual([name]);
+    expect(copy.viewings).toMatchObject(days.map((watchedOn) => ({ watchedOn, reaction })));
+    expect(addresses.filter((address) => address.endsWith('/part')).length).toBeGreaterThan(2);
+    expect(viewings.name).toMatch(/^counterfoil-viewings-.*\.csv$/);
+    expect(viewings.text).toMatch(/^\uFEFF"Title",/);
+    expect(viewings.text).toContain(`\r\n"'${name}","film",1998,,"1999-01-10","day","yes",`);
+    expect(addresses.join()).not.toMatch(/Invented|ticket/);
+    expect(await page.evaluate('caches.keys()')).toEqual([]);
+    expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
+    await expect
+      .poll(() => JSON.stringify(exportServer.getLogs()))
+      .toMatch(/"?\/api\/export\/part/);
+    expect(JSON.stringify(exportServer.getLogs())).not.toMatch(/Invented|counterfoil-/);
   }, 30_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
