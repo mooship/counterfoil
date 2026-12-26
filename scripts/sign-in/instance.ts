@@ -7,8 +7,10 @@ import type { CallingApp } from '#application/ports/connected-apps.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
+import { systemClock } from '#infrastructure/catalogue/system-clock.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
+import { createD1DatabaseProbe } from '#infrastructure/d1/database-probe.ts';
 import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
 import { createD1PreferenceStore } from '#infrastructure/d1/preference-store.ts';
@@ -112,6 +114,7 @@ export function createInstance(
       publicOrigin: origin,
       library,
       settings: { ...library, jobs: createD1JobStore(d1) },
+      health: { database: createD1DatabaseProbe(d1), timer: systemClock },
       images: createInMemoryImages(),
       oauth,
       loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),

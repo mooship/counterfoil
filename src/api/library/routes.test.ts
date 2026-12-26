@@ -4,6 +4,7 @@ import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { acceptedIn, createTestLibrary, owner } from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
+import type { HealthPorts } from '#application/ports/health.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
 import type { Change } from '#domain/change.ts';
 import type { Title } from '#domain/title.ts';
@@ -92,6 +93,7 @@ function createExample() {
         },
       },
       settings: { ...owned.ports, jobs: owned.jobs },
+      health: {} as HealthPorts,
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
       ports: {
         secrets: { hash: async (token: string) => token },
@@ -197,6 +199,7 @@ const aboutTheInstance = ['GET /api/preferences', 'GET /api/about'];
 const testedElsewhere = /^\/api\/(auth|passkeys|sessions|sign-out|connected-apps|image)(\/|$)/;
 /** What anyone may ask for. A route that is not here must be under /api, and so private. */
 const publicRoutes = [
+  'GET /health',
   'GET /healthz',
   'GET /manifest.webmanifest',
   'ALL /authorize',

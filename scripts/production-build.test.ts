@@ -220,7 +220,7 @@ test.for(['/', '/titles/example'])('%s is answered with the app', async (path) =
   expect(await response.text()).toContain('<div id="root">');
 });
 
-test.for(['/', '/titles/example', '/healthz', '/api/missing'])(
+test.for(['/', '/titles/example', '/health', '/healthz', '/api/missing'])(
   '%s has every security header',
   async (path) => {
     const { headers } = await server.fetch(path);
@@ -396,6 +396,35 @@ test('the health check says nothing but its status', async () => {
   expect(await response.json()).toEqual({ status: 'ok' });
 });
 
+// As a browser asks for a page, which is what would be answered if the Worker did not run first.
+test.for(['GET', 'HEAD'])(
+  '%s /health is answered by the Worker, not with the app',
+  async (method) => {
+    server.clearLogs();
+
+    const response = await server.fetch('/health', {
+      method,
+      headers: { 'Sec-Fetch-Mode': 'navigate' },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toMatch(/^application\/json/);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(await response.text()).toBe(method === 'HEAD' ? '' : '{"status":"ok"}');
+    // A later request has its line, by which time one for this would be here too.
+    await server.fetch('/api/missing');
+    await expect.poll(() => JSON.stringify(server.getLogs())).toContain('unmatched');
+    expect(JSON.stringify(server.getLogs())).not.toContain('/health');
+  },
+);
+
+test('the health check takes no other method', async () => {
+  const response = await server.fetch('/health', { method: 'POST' });
+
+  expect(response.status).toBe(404);
+});
+
 test('the Worker logs what it did and nothing about the request', async () => {
   server.clearLogs();
 
@@ -415,7 +444,7 @@ test('an invalid configuration refuses every request to the Worker without revea
     PUBLIC_ORIGIN: 'private-value',
   });
 
-  for (const path of ['/healthz', '/api/missing', '/mcp']) {
+  for (const path of ['/health', '/healthz', '/api/missing', '/mcp']) {
     const response = await misconfigured.fetch(path);
     expect(response.status).toBe(503);
     expect(await response.text()).not.toMatch(/private-value|PUBLIC_ORIGIN/);
