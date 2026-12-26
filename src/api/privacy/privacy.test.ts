@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
+import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import type { HealthPorts } from '#application/ports/health.ts';
 import { createApi } from '../api.ts';
@@ -45,6 +46,7 @@ function exampleApi({
       // The privacy page asks for none of these.
       settings: {} as SettingsPorts,
       health: {} as HealthPorts,
+      copy: createInMemoryCopy().copy,
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => APP_PAGE,
@@ -134,7 +136,12 @@ test.for([
   ['how long', 'Cloudflare can restore deleted data'],
   ['backups', 'Weekly backups keep what was deleted for about 12 weeks.'],
   ['apps that changed something', 'The history keeps the name and ID of an app'],
-  ['copies and deleting', 'There is no button for this yet'],
+  ['copies', 'The copy of the library also holds the history of changes'],
+  [
+    'what a copy leaves out',
+    'Neither copy holds passkeys, sign-ins or anything that lets an app connect.',
+  ],
+  ['deleting', 'There is no button to delete everything yet.'],
 ])('says something of %s', async ([, words]) => {
   for (const webAnalytics of [true, false]) {
     expect(await textOf(exampleApi({ webAnalytics }))).toContain(words);

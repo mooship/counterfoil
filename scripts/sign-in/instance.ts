@@ -13,6 +13,7 @@ import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-stor
 import { createD1DatabaseProbe } from '#infrastructure/d1/database-probe.ts';
 import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1LibraryCopy } from '#infrastructure/d1/library-copy.ts';
 import { createD1PreferenceStore } from '#infrastructure/d1/preference-store.ts';
 import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
@@ -115,6 +116,7 @@ export function createInstance(
       library,
       settings: { ...library, jobs: createD1JobStore(d1) },
       health: { database: createD1DatabaseProbe(d1), timer: systemClock },
+      copy: createD1LibraryCopy(d1),
       images: createInMemoryImages(),
       oauth,
       loadPage: options.loadPage ?? (async () => '<!doctype html><div id="root"></div>'),

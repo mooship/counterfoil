@@ -82,16 +82,26 @@ export async function serve(worker: BuildOutputWorker, values: Record<string, st
   const database = async () => (await runtime.getD1Database('DB')) as unknown as D1Database;
   await migrate(await database(), readMigrations('migrations'));
   const root = await runtime.ready;
+  const answers: Awaited<ReturnType<typeof runtime.dispatchFetch>>[] = [];
   return {
     /** For a test that has to put something in the library itself. */
     database,
-    fetch: (path: string, init?: Parameters<typeof runtime.dispatchFetch>[1]) =>
-      runtime.dispatchFetch(new URL(path, root), init),
+    fetch: async (path: string, init?: Parameters<typeof runtime.dispatchFetch>[1]) => {
+      const answer = await runtime.dispatchFetch(new URL(path, root), init);
+      answers.push(answer);
+      return answer;
+    },
     getLogs: () => logs,
     clearLogs: () => {
       logs = [];
     },
-    close: () => runtime.dispose(),
+    close: async () => {
+      // Miniflare waits for every answer to arrive in full. One that nobody read may have stopped
+      // halfway, and on Linux Node does not notice there that the server has gone (#96).
+      const unread = answers.filter(({ body, bodyUsed }) => body && !bodyUsed && !body.locked);
+      await Promise.all(unread.map(({ body }) => body?.cancel()));
+      await runtime.dispose();
+    },
   };
 }
 

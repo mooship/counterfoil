@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
+import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
 import type { HealthPorts } from '#application/ports/health.ts';
@@ -52,6 +53,7 @@ function setUp() {
       },
       settings: { ...owned.ports, jobs: owned.jobs },
       health: {} as HealthPorts,
+      copy: createInMemoryCopy().copy,
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',

@@ -1,6 +1,6 @@
 import type { PasskeyProof } from '#domain/passkey.ts';
 import type { ChallengeReason, ConfirmedAction } from '../ports/challenges.ts';
-import type { Session } from '../ports/sign-in-store.ts';
+import type { Passkey, Session } from '../ports/sign-in-store.ts';
 import { newChallenge } from './challenge.ts';
 import { checkPasskey } from './check-passkey.ts';
 import type { SignInPorts } from './ports.ts';
@@ -27,15 +27,19 @@ export async function askOwnerToConfirm(
 
 /**
  * The fresh passkey check of SPEC.md 7.1. Whatever a borrowed session must not be
- * able to do calls this first, and stops if it returns false.
+ * able to do calls this first, and stops if it returns no passkey.
  */
-export async function isConfirmedByOwner(
+export const confirmingPasskey = (
   ports: SignInPorts,
   session: Session,
   action: ConfirmedAction,
   proof: PasskeyProof,
   about?: string,
+): Promise<Passkey | undefined> => checkPasskey(ports, proof, reasonFor(session, action, about));
+
+/** The same, where it does not matter which passkey it was. */
+export async function isConfirmedByOwner(
+  ...asked: Parameters<typeof confirmingPasskey>
 ): Promise<boolean> {
-  const passkey = await checkPasskey(ports, proof, reasonFor(session, action, about));
-  return passkey !== undefined;
+  return (await confirmingPasskey(...asked)) !== undefined;
 }
