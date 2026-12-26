@@ -828,8 +828,9 @@ describe('in a browser', () => {
     const importServer = await serve(worker, vars);
     onTestFinished(() => importServer.close());
     const other = await openAsOwner(importServer);
-    await other.page.goto(`${vars.PUBLIC_ORIGIN}/settings/import`);
+    // Listened for before the page is there, as the browser has to be told to.
     const choosing = other.page.waitForEvent('filechooser');
+    await other.page.goto(`${vars.PUBLIC_ORIGIN}/settings/import`);
     await other.page.getByRole('button', { name: 'Choose file' }).click();
     const file = { name: library.name, mimeType: 'application/json' };
     await (await choosing).setFiles({ ...file, buffer: Buffer.from(library.text) });

@@ -133,7 +133,7 @@ function serve(over: Partial<ReturnType<typeof library>> = {}) {
 
   const reads: Record<string, () => object> = {
     '/api/preferences': () => ({ timeZone: state.timeZone }),
-    '/api/import': () => ({ isLibraryEmpty: true, isWaiting: true }),
+    '/api/import': () => ({ isLibraryEmpty: true, waiting: 'left-behind', finished: null }),
     '/api/passkeys': () => ({ passkeys: state.passkeys }),
     '/api/sessions': () => ({ sessions: state.sessions }),
     '/api/connected-apps': () => ({ connectedApps: state.apps }),

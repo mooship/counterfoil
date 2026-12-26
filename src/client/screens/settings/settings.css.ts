@@ -134,3 +134,6 @@ export const count = style({
   columnGap: space.md,
   fontVariantNumeric: 'tabular-nums',
 });
+
+/** A heading that the page scrolls to, with the line before it still in sight. */
+export const arrival = style([heading, { scrollMarginTop: size.target }]);

@@ -26,8 +26,11 @@ const refuse = (status: number, code: string) =>
   Response.json({ error: { code, message: 'No.' } }, { status });
 const lost = () => Promise.reject(new TypeError('Failed to fetch'));
 
+type State = { isLibraryEmpty: boolean; waiting: string | null; finished: string | null };
+
 /** A server with an empty library, which can be told to answer some requests otherwise. */
-function serve(state = { isLibraryEmpty: true, isWaiting: false }) {
+function serve(over: Partial<State> = {}) {
+  const state: State = { isLibraryEmpty: true, waiting: null, finished: null, ...over };
   const sent: { route: string; body: Body }[] = [];
   /** The next answers of a route, before it is itself again. */
   const instead: Record<string, ((body: Body) => Answer | undefined)[]> = {};
@@ -40,7 +43,7 @@ function serve(state = { isLibraryEmpty: true, isWaiting: false }) {
   const routes: Record<string, (body: Body) => Answer> = {
     'GET /api/import': () => Response.json(state),
     'POST /api/import': ({ counts }) => {
-      state.isWaiting = true;
+      state.waiting = 'an-import';
       summary.counts = counts as object;
       return Response.json({ id: 'an-import' });
     },
@@ -48,11 +51,11 @@ function serve(state = { isLibraryEmpty: true, isWaiting: false }) {
     'POST /api/import/check': () => Response.json(summary),
     'POST /api/import/options': () => Response.json({ options: { challenge: 'AAAA' } }),
     'POST /api/import/finish': () => {
-      Object.assign(state, { isLibraryEmpty: false, isWaiting: false });
+      Object.assign(state, done);
       return new Response(null, { status: 204 });
     },
-    'DELETE /api/import': () => {
-      state.isWaiting = false;
+    'DELETE /api/import': ({ id }) => {
+      if (state.waiting === id) state.waiting = null;
       return new Response(null, { status: 204 });
     },
   };
@@ -66,6 +69,8 @@ function serve(state = { isLibraryEmpty: true, isWaiting: false }) {
   const asked = () => sent.map(({ route }) => route).filter((route) => /\/api\/import/.test(route));
   return { state, summary, sent, asked, instead };
 }
+
+const done: State = { isLibraryEmpty: false, waiting: null, finished: 'an-import' };
 
 // Everything here is invented.
 const whole = {
@@ -95,6 +100,8 @@ async function open() {
 /** As the browser does once a file has been picked in its own dialogue. */
 async function choose(content: unknown) {
   await expect.element(page.getByRole('button', { name: /^Choose/ })).toBeVisible();
+  // Where it is once the browser's dialogue has closed.
+  (page.getByRole('button', { name: /^Choose/ }).element() as HTMLElement).focus();
   const input = document.querySelector<HTMLInputElement>('input[type=file]');
   const picked = new DataTransfer();
   picked.items.add(fileOf(content));
@@ -170,7 +177,7 @@ test('that a file takes more than a day of writes is said before the import', as
 });
 
 test('a library with something in it takes no file, and the page says why', async () => {
-  serve({ isLibraryEmpty: false, isWaiting: false });
+  serve({ isLibraryEmpty: false });
   await open();
 
   await expect
@@ -216,7 +223,7 @@ test('a file that does not fit together is refused, and another can be chosen', 
   await choose(whole);
   await expect.element(alert('nothing was imported')).toBeVisible();
   expect(button('Import library').elements()).toEqual([]);
-  expect(state.isWaiting).toBe(false);
+  expect(state.waiting).toBeNull();
 
   await choose(whole);
   await expect.element(checked()).toBeVisible();
@@ -261,7 +268,7 @@ test('an import whose answer was lost is not taken for a failure', async () => {
   usePasskey();
   instead['POST /api/import/finish'] = [
     () => {
-      Object.assign(state, { isLibraryEmpty: false, isWaiting: false });
+      Object.assign(state, done);
       return lost();
     },
   ];
@@ -273,19 +280,209 @@ test('an import whose answer was lost is not taken for a failure', async () => {
   await expect.element(page.getByText('Done.', { exact: false })).toBeVisible();
 });
 
-test('an import that did not get through can be tried again', async () => {
+const unclear = 'may or may not have been imported';
+
+test('an import that did not get through is not called one, and can be tried again', async () => {
   const { instead } = serve();
-  usePasskey();
+  const passkey = usePasskey();
   instead['POST /api/import/finish'] = [lost];
   await open();
   await choose(whole);
 
   await button('Import library').click();
-  await expect.element(alert('could not be reached')).toBeVisible();
+  await expect.element(alert(unclear)).toBeVisible();
 
   await button('Import library').click();
   await expect.element(page.getByText('Done.', { exact: false })).toBeVisible();
+  expect(passkey).toHaveBeenCalledTimes(2);
 });
+
+test('while that is not known, nothing on the page says that nothing was imported', async () => {
+  const { instead, state } = serve();
+  usePasskey();
+  instead['POST /api/import/finish'] = [
+    () => {
+      instead['GET /api/import'] = [lost];
+      Object.assign(state, done);
+      return lost();
+    },
+  ];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+  expect(page.getByText(/Nothing (has been|was) imported/).elements()).toEqual([]);
+
+  await button('Cancel').click();
+
+  await expect
+    .element(page.getByText('There is something in your library', { exact: false }))
+    .toBeVisible();
+  expect(page.getByText(/Nothing (has been|was) imported/).elements()).toEqual([]);
+});
+
+test('pressing again tells that it was imported after all, without the passkey', async () => {
+  const { instead, state } = serve();
+  const passkey = usePasskey();
+  instead['POST /api/import/finish'] = [
+    () => {
+      // Nothing gets through for a while.
+      instead['GET /api/import'] = [lost, lost];
+      Object.assign(state, done);
+      return lost();
+    },
+  ];
+  await open();
+  await choose(whole);
+
+  for (let press = 0; press < 2; press += 1) {
+    await button('Import library').click();
+    await expect.element(alert(unclear)).toBeVisible();
+    await expect.element(button('Import library')).not.toHaveAttribute('aria-disabled');
+  }
+  await button('Import library').click();
+
+  await expect.element(page.getByText('Done.', { exact: false })).toBeVisible();
+  expect(passkey).toHaveBeenCalledOnce();
+});
+
+test('a library that another import filled is not taken for this one', async () => {
+  const { instead, state } = serve();
+  usePasskey();
+  instead['POST /api/import/finish'] = [
+    () => {
+      Object.assign(state, { ...done, finished: 'another' });
+      return lost();
+    },
+    () => refuse(409, 'library_not_empty'),
+  ];
+  await open();
+  await choose(whole);
+
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+  await button('Import library').click();
+
+  await expect.element(alert('so nothing was imported')).toBeVisible();
+  expect(page.getByText('Done.', { exact: false }).elements()).toEqual([]);
+  await expect.element(page.getByRole('heading', { level: 1, name: 'Import' })).toHaveFocus();
+  // Said once.
+  expect(
+    page.getByText('There is something in your library', { exact: false }).elements(),
+  ).toHaveLength(1);
+});
+
+test('a connection that is lost for good while checking says that nothing was imported', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const { sent, instead } = serve();
+  instead['POST /api/import/part'] = [lost, lost, lost, lost];
+  await open();
+  await choose(whole);
+  const parts = () => sent.filter(({ route }) => route.endsWith('/part')).length;
+  // Past the longest wait, each time that there is one.
+  while (parts() < 4) {
+    await new Promise(requestAnimationFrame);
+    vi.advanceTimersByTime(4_000);
+  }
+
+  await expect.element(alert('Nothing was imported. Choose the file again.')).toBeVisible();
+});
+
+test.for([
+  ['the import is gone', 'POST /api/import/finish', 'import_gone'],
+  ['the file is refused while it is checked', 'POST /api/import/check', 'import_damaged'],
+] as const)('focus goes to the choice of a file when %s', async ([, route, code]) => {
+  const { instead, asked } = serve();
+  usePasskey();
+  let give = (_: Response) => {};
+  instead[route] = [
+    () =>
+      new Promise<Response>((resolve) => {
+        give = resolve;
+      }),
+  ];
+  await open();
+  await choose(whole);
+  const pressed = route.endsWith('/check') ? button('Cancel') : button('Import library');
+  await expect.element(pressed).toBeVisible();
+  if (route.endsWith('/check')) (pressed.element() as HTMLElement).focus();
+  else await pressed.click();
+  await expect.poll(asked).toContain(route);
+
+  give(refuse(400, code));
+
+  await expect.element(alert()).toBeVisible();
+  await expect.element(button('Choose file')).toHaveFocus();
+});
+
+test('the summary has the focus once a file is checked, but takes it from nothing else', async () => {
+  // Shorter than what the page then holds.
+  await page.viewport(430, 500);
+  const { instead } = serve();
+  await open();
+  await choose(whole);
+  const heading = page.getByRole('heading', { name: 'What is in the file' });
+  await expect.element(heading).toHaveFocus();
+  expect(heading.element().getBoundingClientRect().top).toBeLessThan(200);
+
+  let give = (_: undefined) => {};
+  const slow = new Promise<undefined>((resolve) => {
+    give = resolve;
+  });
+  instead['POST /api/import/part'] = [() => slow.then(() => new Response(null, { status: 204 }))];
+  await choose(whole);
+  await expect.element(page.getByText('Checking the file.', { exact: false })).toBeVisible();
+  const elsewhere = page.getByRole('navigation').getByRole('link', { name: 'Settings' });
+  (elsewhere.element() as HTMLElement).focus();
+  give(undefined);
+  await expect.element(checked()).toBeVisible();
+  await expect.element(elsewhere).toHaveFocus();
+});
+
+test.for([
+  [320, 640, '100%'],
+  [430, 932, '100%'],
+  [430, 932, '200%'],
+  [320, 640, '200%'],
+  [932, 430, '100%'],
+  [932, 430, '200%'],
+] as const)(
+  'the button stays in sight at %i by %i with text at %s',
+  async ([width, height, text]) => {
+    await page.viewport(width, height);
+    document.documentElement.style.fontSize = text;
+    const { summary } = serve();
+    summary.isOverDailyWrites = true;
+    let refusePasskey = (_: unknown) => {};
+    usePasskey().mockReturnValue(
+      new Promise((_, reject) => {
+        refusePasskey = reject;
+      }),
+    );
+    await open();
+    await choose(whole);
+    await expect.element(checked()).toBeInTheDocument();
+    await document.fonts.ready;
+    const importing = button('Import library');
+    const bar = page.getByRole('navigation').element();
+    const isClear = () => {
+      const box = importing.element().getBoundingClientRect();
+      const beside = bar.getBoundingClientRect();
+      const isBeside = beside.height > window.innerHeight / 2;
+      return box.top >= 0 && box.bottom <= (isBeside ? window.innerHeight : beside.top);
+    };
+
+    await importing.click();
+    await expect.element(page.getByText('Follow the prompt from your device.')).toBeInTheDocument();
+    await expect.element(importing).toHaveFocus();
+    await expect.poll(isClear).toBe(true);
+
+    refusePasskey(new DOMException('No', 'NotAllowedError'));
+    await expect.element(alert('No passkey was used')).toBeInTheDocument();
+    await expect.element(importing).toHaveFocus();
+    await expect.poll(isClear).toBe(true);
+  },
+);
 
 test('a library that got something meanwhile is left alone, and the file forgotten', async () => {
   const { instead, state } = serve();
@@ -302,7 +499,7 @@ test('a library that got something meanwhile is left alone, and the file forgott
   await button('Import library').click();
 
   await expect.element(alert('so nothing was imported')).toBeVisible();
-  await expect.poll(() => state.isWaiting).toBe(false);
+  await expect.poll(() => state.waiting).toBeNull();
   expect(button('Import library').elements()).toEqual([]);
   expect(page.getByText('Done.', { exact: false }).elements()).toEqual([]);
 });
@@ -314,8 +511,9 @@ test('Cancel forgets a file that was checked', async () => {
 
   await button('Cancel').click();
 
-  await expect.element(page.getByRole('heading', { level: 1, name: 'Import' })).toHaveFocus();
-  await expect.poll(() => state.isWaiting).toBe(false);
+  await expect.element(button('Choose file')).toHaveFocus();
+  await expect.element(page.getByText('Cancelled. Nothing was imported.')).toBeVisible();
+  await expect.poll(() => state.waiting).toBeNull();
   expect(checked().elements()).toEqual([]);
   await expect.element(button('Choose file')).toBeVisible();
 });
@@ -354,16 +552,77 @@ test('leaving the page forgets the file', async () => {
   expect(asked().at(-1)).toBe('DELETE /api/import');
 });
 
+/** Until this is let go, nothing more is answered on the route. */
+function holdBack(instead: ReturnType<typeof serve>['instead'], route: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  instead[route] = [() => held.then(() => new Response(null, { status: 204 }))];
+  return () => release();
+}
+
+test('leaving while the file is checked sends no more of it, and then has it forgotten', async () => {
+  const { asked, instead, sent } = serve();
+  const release = holdBack(instead, 'POST /api/import/part');
+  const { unmount } = await open();
+  await choose(whole);
+  await expect.poll(() => asked().at(-1)).toBe('POST /api/import/part');
+
+  await unmount();
+  expect(asked()).not.toContain('DELETE /api/import');
+  release();
+
+  await expect.poll(() => asked().at(-1)).toBe('DELETE /api/import');
+  expect(sent.at(-1)?.body).toEqual({ id: 'an-import' });
+  expect(asked().filter((route) => route.endsWith('/part'))).toHaveLength(1);
+});
+
+test('leaving while it is imported does not take the file away', async () => {
+  const { asked, instead } = serve();
+  usePasskey();
+  const release = holdBack(instead, 'POST /api/import/finish');
+  const { unmount } = await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.poll(() => asked().at(-1)).toBe('POST /api/import/finish');
+
+  await unmount();
+  release();
+  await new Promise(requestAnimationFrame);
+
+  expect(asked()).not.toContain('DELETE /api/import');
+});
+
+test('leaving while the passkey is asked for has the file forgotten once it is refused', async () => {
+  const { asked } = serve();
+  let refusePasskey = (_: unknown) => {};
+  const passkey = usePasskey().mockReturnValue(
+    new Promise((_, reject) => {
+      refusePasskey = reject;
+    }),
+  );
+  const { unmount } = await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.poll(() => passkey.mock.calls.length).toBe(1);
+
+  await unmount();
+  refusePasskey(new DOMException('No', 'NotAllowedError'));
+
+  await expect.poll(() => asked().at(-1)).toBe('DELETE /api/import');
+});
+
 test('a file that was left behind is named, and can be deleted', async () => {
-  const { state } = serve({ isLibraryEmpty: true, isWaiting: true });
+  const { state } = serve({ waiting: 'left-behind' });
   await open();
   const name = 'An import was not finished';
   await expect.element(page.getByRole('heading', { name })).toBeVisible();
 
-  await button('Delete it now').click();
+  await button('Delete the server’s copy').click();
 
   await expect.poll(() => page.getByRole('heading', { name }).elements()).toEqual([]);
-  expect(state.isWaiting).toBe(false);
+  expect(state.waiting).toBeNull();
   await expect.element(page.getByRole('heading', { level: 1, name: 'Import' })).toHaveFocus();
 });
 

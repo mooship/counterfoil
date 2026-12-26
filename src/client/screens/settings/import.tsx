@@ -2,6 +2,7 @@ import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import type { ImportSummary } from '#api/client-type.ts';
+import { exportLists } from '#domain/export-file.ts';
 import { Breakable } from '../../components/breakable.tsx';
 import { Button } from '../../components/button.tsx';
 import { formatDateTime, formatNumber, languageTag } from '../../i18n/locale.ts';
@@ -17,8 +18,10 @@ import {
   checkFile,
   finishImport,
   forgetImport,
+  ImportUnclear,
   type Progress,
 } from './import-file.ts';
+import { useKeptFocus } from './kept-focus.ts';
 import * as styles from './settings.css.ts';
 import { spoken } from './time-zones.ts';
 
@@ -51,48 +54,70 @@ function Import({ onDone }: { onDone: () => void }) {
   const [progress, setProgress] = useState<Progress>();
   const [checked, setChecked] = useState<CheckedFile>();
   const [isProved, setIsProved] = useState(false);
+  const [isCancelled, setIsCancelled] = useState(false);
+  /** Whether the file was imported after all is not known, so nothing here may deny it. */
+  const [isUnclear, setIsUnclear] = useState(false);
   const checking = useAttempt();
   const importing = useAttempt();
   const leaving = useRef<AbortController>(null);
-  const isKept = useRef(false);
+  /** What the server keeps for this page, and has to be told to forget. */
+  const kept = useRef<string>(null);
+  const isGone = useRef(false);
+  const failure = checking.failure ?? importing.failure;
+  const importNews = importing.isPending
+    ? isProved
+      ? m.import_importing()
+      : m.device_prompt()
+    : undefined;
+  const choice = useRef<HTMLDivElement>(null);
+  const focusKeeper = useKeptFocus(choice, failure?.message ?? importNews);
 
-  /** Not waited for, and if it fails the server forgets the file by itself in a day. */
-  function forget() {
-    isKept.current = false;
-    return forgetImport().then(
-      () => refetch(),
-      () => {},
-    );
+  /** If this fails, the server forgets the file by itself in a day. */
+  async function forget() {
+    const id = kept.current;
+    kept.current = null;
+    // It is not one that was left behind, which the page would offer to delete.
+    client.setQueryData(importStateQuery.queryKey, (known) => known && { ...known, waiting: null });
+    if (id) await forgetImport(id).catch(() => {});
+    if (!isGone.current) await refetch();
   }
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    isGone.current = false;
+    return () => {
+      isGone.current = true;
       leaving.current?.abort();
-      if (!isKept.current) return;
-      forgetImport().catch(() => {});
       // The page may be hidden and not gone, while nobody is signed in.
-      isKept.current = false;
       setChecked(undefined);
-    },
-    [],
-  );
+      const id = kept.current;
+      // While parts are on their way, `check` sees to it once the last has arrived.
+      if (!id || leaving.current) return;
+      kept.current = null;
+      forgetImport(id).catch(() => {});
+    };
+  }, []);
 
   function check(file: File) {
     const controller = new AbortController();
     leaving.current = controller;
-    isKept.current = false;
     setChecked(undefined);
     setProgress(undefined);
+    setIsCancelled(false);
+    setIsUnclear(false);
     importing.clear();
     checking.attempt(async () => {
+      const { signal } = controller;
+      const onKept = (id: string) => {
+        kept.current = id;
+      };
       try {
-        const good = await checkFile(file, setProgress, controller.signal);
-        isKept.current = true;
-        setChecked(good);
+        setChecked(await checkFile(file, { onProgress: setProgress, onKept, signal }));
+        leaving.current = null;
       } catch (error) {
+        leaving.current = null;
         // Only now, when nothing is on its way that could come after it.
         await forget();
-        if (!controller.signal.aborted) throw error;
+        if (!signal.aborted) throw error;
       }
     });
   }
@@ -101,20 +126,23 @@ function Import({ onDone }: { onDone: () => void }) {
     setIsProved(false);
     importing.attempt(async () => {
       // Leaving the page now must not take the file away from under the server.
-      isKept.current = false;
+      kept.current = null;
       try {
-        await finishImport(id, () => setIsProved(true));
+        const onProved = () => setIsProved(true);
+        await finishImport(id, { isUnclear, onProved });
       } catch (error) {
-        isKept.current = true;
-        if (error instanceof RequestFailed && final.has(error.failure.code ?? '')) {
-          setChecked(undefined);
-          await forget();
-        }
+        const isLost = error instanceof ImportUnclear;
+        // Any other failure of a later try came after the server had said that it was not done.
+        setIsUnclear(isLost);
+        kept.current = id;
+        const isFinal = error instanceof RequestFailed && final.has(error.failure.code ?? '');
+        if (isFinal) setChecked(undefined);
+        if (isFinal || (isGone.current && !isLost)) await forget();
         throw error;
       }
       onDone();
       // The buttons are gone, and the page begins with the news.
-      pageHeading()?.focus();
+      if (!isGone.current) pageHeading()?.focus();
       refreshLibrary(client);
     });
   }
@@ -122,33 +150,42 @@ function Import({ onDone }: { onDone: () => void }) {
   function cancel() {
     leaving.current?.abort();
     setChecked(undefined);
+    setIsCancelled(!isUnclear);
     importing.clear();
-    if (isKept.current) forget();
-    pageHeading()?.focus();
+    // While parts are on their way, `check` sees to it once the last has arrived.
+    if (!leaving.current) forget();
   }
 
   const isBusy = checking.isPending || importing.isPending;
   const isIdle = !(isBusy || checked);
+  // One of the two says it.
+  const isRefusedAsFull = failure?.code === 'library_not_empty';
 
   return (
-    <>
+    <div className={styles.screen} {...focusKeeper}>
       <StaleNotice isStale={isRefetchError} onRetry={() => refetch()} />
       {isIdle && !now.isLibraryEmpty ? (
-        <p>{m.import_not_empty()}</p>
+        !isRefusedAsFull && <p>{m.import_not_empty()}</p>
       ) : (
         <div className={styles.section}>
-          <p>{m.import_intro()}</p>
-          <p>{m.import_empty_means()}</p>
+          {!checked && <p>{m.import_intro()}</p>}
+          {!checked && <p>{m.import_empty_means()}</p>}
           <p>{m.import_own_file()}</p>
         </div>
       )}
-      {isIdle && now.isWaiting && <Unfinished onForget={forgetImport} onForgotten={refetch} />}
+      {isIdle && now.waiting && <Unfinished id={now.waiting} onForgotten={refetch} />}
       <section className={styles.section}>
         {(now.isLibraryEmpty || !isIdle) && (
-          <ChooseFile isOther={checked !== undefined} pending={isBusy} onChoose={check} />
+          <div ref={choice} className={styles.actions}>
+            <ChooseFile isOther={checked !== undefined} pending={isBusy} onChoose={check} />
+          </div>
         )}
         <p role="status" className={styles.status}>
-          {checking.isPending ? m.import_checking() : checked && m.import_checked()}
+          {isCancelled
+            ? m.import_cancelled()
+            : checking.isPending
+              ? m.import_checking()
+              : checked && !isUnclear && m.import_checked()}
         </p>
         {/* On its own, as what is above would be read out again with it. */}
         <p role="status" className={styles.news}>
@@ -161,10 +198,10 @@ function Import({ onDone }: { onDone: () => void }) {
         {checked && <FileSummary {...checked} />}
         {/* By the buttons, as what is in the file can fill a small screen. */}
         <p role="status" className={styles.news}>
-          {importing.isPending && (isProved ? m.import_importing() : m.device_prompt())}
+          {importNews}
         </p>
-        <FailureNotice>{(checking.failure ?? importing.failure)?.message}</FailureNotice>
-        {!isIdle && (
+        <FailureNotice>{failure?.message}</FailureNotice>
+        {!isIdle && !isCancelled && (
           <div className={styles.actions}>
             {checked && (
               <Button pending={importing.isPending} onClick={() => finish(checked.id)}>
@@ -177,7 +214,7 @@ function Import({ onDone }: { onDone: () => void }) {
           </div>
         )}
       </section>
-    </>
+    </div>
   );
 }
 
@@ -197,7 +234,7 @@ function ChooseFile({
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className={styles.actions}>
+    <>
       <Button
         kind={isOther ? 'quiet' : 'primary'}
         pending={pending}
@@ -217,7 +254,7 @@ function ChooseFile({
           if (file) onChoose(file);
         }}
       />
-    </div>
+    </>
   );
 }
 
@@ -232,16 +269,27 @@ const names = {
 
 function FileSummary({ name, summary }: CheckedFile) {
   const { counts, exportedAt, timeZone, isOverDailyWrites } = summary;
-  const lists = Object.keys(names) as (keyof typeof names)[];
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Before the button that imports it, which could otherwise be met without what is said here.
+  useEffect(() => {
+    const { current: arrival } = heading;
+    const from = document.activeElement;
+    // Whoever has gone on elsewhere is left there.
+    if (from !== document.body && !arrival?.parentElement?.contains(from)) return;
+    arrival?.focus({ preventScroll: true });
+    arrival?.scrollIntoView({ block: 'start' });
+  }, []);
   return (
     <>
-      <h2 className={styles.heading}>{m.import_summary_heading()}</h2>
+      <h2 ref={heading} tabIndex={-1} className={styles.arrival}>
+        {m.import_summary_heading()}
+      </h2>
       <p className={styles.current}>
         <Breakable>{name}</Breakable>
       </p>
       <p>{m.import_exported_at({ time: formatDateTime(new Date(exportedAt)) })}</p>
       <dl className={styles.counts}>
-        {lists.map((list) => (
+        {exportLists.map((list) => (
           <div key={list} className={styles.count}>
             <dt>{names[list]()}</dt>
             <dd>{formatNumber(counts[list])}</dd>
@@ -263,13 +311,7 @@ function FileSummary({ name, summary }: CheckedFile) {
   );
 }
 
-function Unfinished({
-  onForget,
-  onForgotten,
-}: {
-  onForget: () => Promise<unknown>;
-  onForgotten: () => void;
-}) {
+function Unfinished({ id, onForgotten }: { id: string; onForgotten: () => void }) {
   const { failure, isPending, attempt } = useAttempt();
   return (
     <section className={styles.section}>
@@ -281,7 +323,7 @@ function Unfinished({
           pending={isPending}
           onClick={() =>
             attempt(async () => {
-              await onForget();
+              await forgetImport(id);
               // This section goes, and its button with it.
               pageHeading()?.focus();
               onForgotten();
