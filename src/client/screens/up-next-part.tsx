@@ -18,6 +18,7 @@ export function Part<Item>({
   done,
   children,
   foot,
+  waiting = 'part',
 }: {
   heading: string;
   headingRef?: Ref<HTMLHeadingElement>;
@@ -28,6 +29,8 @@ export function Part<Item>({
   children: ReactNode;
   /** In place of what loads the next page as the end comes near. */
   foot?: ReactNode;
+  /** What is drawn until then. */
+  waiting?: 'part' | 'list';
 }) {
   const id = useId();
 
@@ -53,7 +56,7 @@ export function Part<Item>({
           </Button>
         </div>
       ) : (
-        <Waiting />
+        <Waiting drawn={waiting} />
       )}
       {foot ?? (
         <LoadMore
