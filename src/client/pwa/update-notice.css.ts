@@ -1,8 +1,9 @@
 import { globalStyle, style } from '@vanilla-extract/css';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
+import { tabEdge } from '../frame/tab-edge.ts';
 
-const { color, font, radius, size, space, text } = tokens;
+const { font, space, text } = tokens;
 
 export const notice = style({
   display: 'flex',
@@ -10,21 +11,18 @@ export const notice = style({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: space.xs,
-  margin: space.xs,
-  paddingBlock: space.xxs,
-  paddingInline: `${space.sm} ${space.xxs}`,
-  borderRadius: radius.control,
-  borderWidth: size.border,
-  borderStyle: 'solid',
-  borderColor: color.line,
+  // In line with the page above, less the room that the bar leaves beside its tabs.
+  paddingBlockStart: space.xs,
+  paddingInline: tabEdge,
   fontSize: text.sm,
   fontWeight: font.weightStrong,
   // Under one another in the rail, with the button as wide as the tabs.
   '@media': {
-    [media.wide]: { flexDirection: 'column', alignItems: 'stretch', paddingBlockEnd: space.xxs },
+    [media.wide]: { flexDirection: 'column', alignItems: 'stretch', paddingBlockStart: 0 },
   },
 });
 
-// Or its margin would pass out of the bar of tabs, and show the page between the bar and what is
-// above it.
-globalStyle(`:has(> .${notice})`, { display: 'flow-root' });
+// In line with the names of the tabs under it.
+globalStyle(`${notice} > p`, {
+  '@media': { [media.wide]: { paddingInline: space.sm } },
+});

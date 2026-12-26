@@ -1,10 +1,13 @@
 import { style } from '@vanilla-extract/css';
 import { news } from '../../components/show-more.css.ts';
+import { sectionHeading } from '../../design/headings.ts';
 import { tokens } from '../../design/tokens.css.ts';
 
 export { answer, failure, news, status } from '../../components/show-more.css.ts';
 
 const { color, font, radius, size, space, text } = tokens;
+
+export const heading = style(sectionHeading);
 
 /** Parts of a page, well apart, and no wider than reads well. */
 export const screen = style({
@@ -20,6 +23,18 @@ export const section = style({
   gap: space.sm,
 });
 
+const line = `${text.md} * ${font.leadingBody}`;
+
+/** Room for the time zone and its button, so that what is under them stays when they come. */
+export const zoneToCome = style({
+  minHeight: `calc(${line} + ${space.sm} + ${size.target})`,
+});
+
+/** And for the three lines above those. */
+export const zonePartToCome = style({
+  minHeight: `calc(4 * ${line} + 2 * ${space.sm} + ${size.target})`,
+});
+
 /** Things as wide as their words. */
 export const actions = style({
   display: 'flex',
@@ -27,12 +42,6 @@ export const actions = style({
   gap: space.sm,
   // For the name of a time zone, which can be longer than a small phone is wide.
   overflowWrap: 'anywhere',
-});
-
-/** Larger than the names in the rows under it, and wider than those of titles. */
-export const heading = style({
-  fontSize: `min(${text.lg}, ${size.headline})`,
-  fontWeight: font.weightStrong,
 });
 
 export const quiet = style({ color: color.muted });
@@ -51,9 +60,10 @@ export const standingLink = style([
 
 export const steps = style({
   display: 'grid',
-  gap: space.md,
+  gap: space.sm,
   margin: 0,
-  paddingInlineStart: space.lg,
+  // Room for the numbers, which grow with the text.
+  paddingInlineStart: `calc(${text.md} * 1.5)`,
 });
 
 export const address = style({
@@ -96,7 +106,13 @@ export const more = style({
 export const blocked = style({ display: 'grid', gap: space.xs });
 
 /** Links that stand side by side where there is room. */
-export const links = style({ display: 'flex', flexWrap: 'wrap', columnGap: space.md });
+export const links = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  columnGap: space.md,
+  // As close to what is around them as their words look, and not as what can be pressed is.
+  marginBlock: `calc(-1 * ${space.xs})`,
+});
 
 export const current = style({ fontWeight: font.weightStrong, overflowWrap: 'anywhere' });
 

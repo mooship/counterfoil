@@ -24,6 +24,8 @@ const controlRule = {
     '&[aria-invalid]': { borderColor: color.danger },
     // The browser's own is too faint in the dark.
     '&::placeholder': { color: color.muted, opacity: 1 },
+    // An iPhone puts a date in the middle.
+    '&::-webkit-date-and-time-value': { textAlign: 'start' },
   },
 } as const;
 

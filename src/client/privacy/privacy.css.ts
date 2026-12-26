@@ -1,17 +1,13 @@
 import { globalStyle } from '@vanilla-extract/css';
+import { masthead, sectionHeading } from '../design/headings.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 /*
  * The look of /privacy, which the Worker writes as plain HTML. It cannot know the names
  * that a build gives to classes, so the styles go by the one attribute on the page.
  */
-const { color, font, size, space, text } = tokens;
+const { color, size, space } = tokens;
 const page = '[data-privacy]';
-const display = {
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
-};
 
 globalStyle(page, {
   display: 'grid',
@@ -25,19 +21,15 @@ globalStyle(page, {
   overflowWrap: 'anywhere',
 });
 
-globalStyle(`${page} h1`, { ...display, fontSize: `min(${text.xxxl}, ${size.masthead})` });
+globalStyle(`${page} h1`, masthead);
 
-globalStyle(`${page} h2`, {
-  ...display,
-  fontSize: `min(${text.xl}, ${size.headline})`,
-  marginBottom: space.sm,
-});
+globalStyle(`${page} h2`, sectionHeading);
 
 globalStyle(`${page} section`, {
   display: 'grid',
   gap: space.sm,
   // Parted as the parts of a title's page are.
-  borderTop: `${size.border} dashed ${color.line}`,
+  borderTop: `${size.stroke} dashed ${color.line}`,
   paddingTop: space.lg,
   marginTop: space.xs,
 });
