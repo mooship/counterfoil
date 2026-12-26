@@ -788,9 +788,9 @@ describe('in a browser', () => {
     const days = Array.from({ length: 20 }, (_, index) => `1999-01-${index + 10}`);
     await log(days.map((watchedOn) => ({ titleId, watchedOn, datePrecision: 'day', reaction })));
 
-    async function take(action: string) {
+    async function take(action: string, saving: string) {
       await page.getByRole('button', { name: action }).click();
-      const save = page.getByRole('button', { name: 'Save file' });
+      const save = page.getByRole('button', { name: saving });
       const saved = page.waitForEvent('download');
       await save.click();
       const download = await saved;
@@ -798,9 +798,9 @@ describe('in a browser', () => {
       return { name, text: readFileSync(await download.path(), 'utf8') };
     }
     await page.goto(`${vars.PUBLIC_ORIGIN}/settings/export`);
-    const library = await take('Export everything');
+    const library = await take('Export everything', 'Save library file');
     await page.reload();
-    const viewings = await take('Export viewings');
+    const viewings = await take('Export viewings', 'Save viewings file');
 
     expect(library.name).toMatch(/^counterfoil-library-\d{4}-\d\d-\d\d\.json$/);
     const copy = libraryExportSchema.parse(JSON.parse(library.text));

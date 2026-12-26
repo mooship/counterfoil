@@ -1,5 +1,5 @@
 import axe from 'axe-core';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import '../../design/global.css.ts';
@@ -16,7 +16,7 @@ const proof = {
 } as unknown as Credential;
 
 type Refusal = { status: number; code?: string };
-type Part = { text: string; next?: object } | Refusal | 'unreachable' | 'cut off';
+type Part = { text: string; next?: object } | Refusal | 'unreachable' | 'cut off' | 'slow';
 
 const changed: Refusal = { status: 409, code: 'library_changed' };
 
@@ -29,6 +29,7 @@ function serve(parts: Part[]) {
     if (path === '/api/export') return Response.json({ ticket: 'a-ticket', fileName });
     const part = parts.shift();
     if (!part || part === 'unreachable') throw new TypeError('Failed to fetch');
+    if (part === 'slow') return new Promise<Response>(() => {});
     if (part === 'cut off') {
       const body = new ReadableStream({ pull: (stream) => stream.error(new TypeError('Lost')) });
       return new Response(body);
@@ -92,9 +93,9 @@ test('a passkey opens the file, which comes in parts and is saved whole', async 
   await render(<ExportScreen />);
 
   await press('Export everything');
-  await expect.element(page.getByText(`Ready: ${fileName}, 1 kB.`)).toBeVisible();
+  await expect.element(page.getByText(ready(fileName, '1 kB'))).toBeVisible();
   expect(files).toEqual([]);
-  await press('Save file');
+  await press('Save library file');
 
   expect(asked).toHaveBeenCalledOnce();
   expect(sent.map(({ path }) => path)).toEqual([
@@ -122,7 +123,7 @@ test('viewings are asked for by their own name', async () => {
   await render(<ExportScreen />);
 
   await press('Export viewings');
-  await expect.element(page.getByRole('button', { name: 'Save file' })).toBeVisible();
+  await expect.element(page.getByRole('button', { name: 'Save viewings file' })).toBeVisible();
 
   expect(sent.map(({ body }) => body['kind'])).toEqual(['viewings', 'viewings', 'viewings']);
 });
@@ -135,7 +136,7 @@ test('a library that changes meanwhile is read again from the start, without ano
   await render(<ExportScreen />);
 
   await press('Export everything');
-  await press('Save file');
+  await press('Save library file');
 
   expect(asked).toHaveBeenCalledOnce();
   expect(sent.at(-1)?.body).not.toHaveProperty('from');
@@ -153,7 +154,7 @@ test('a library that never stops changing gives no file, and says so', async () 
     .element(page.getByText('The library kept changing while it was copied.', { exact: false }))
     .toBeVisible();
   expect(partsAsked(sent)).toBe(3);
-  expect(page.getByRole('button', { name: 'Save file' }).elements()).toEqual([]);
+  expect(page.getByRole('button', { name: 'Save library file' }).elements()).toEqual([]);
 });
 
 const partsAsked = (sent: { path: string }[]) =>
@@ -172,6 +173,114 @@ async function endWaits(sent: { path: string }[], requests: number[]) {
   }
 }
 
+/** What a screen reader is told, each time that it is told something. */
+function listen() {
+  const said: string[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const { target } of records) {
+      const region = (target instanceof Element ? target : target.parentElement)?.closest(
+        '[role=status]',
+      );
+      const text = region?.textContent;
+      if (text && said.at(-1) !== text) said.push(text);
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  onTestFinished(() => observer.disconnect());
+  return said;
+}
+
+const making =
+  'Making the file. A large library can take a minute. ' +
+  'Stay on this page until you have saved the file.';
+const ready = (name: string, size: string) =>
+  `Ready: ${name}, ${size}. Stay on this page until you have saved the file.`;
+
+test('how much has been read is shown, and not read out at each part', async () => {
+  const next = { mark: 'a mark', section: 1, after: 'a row' };
+  serve([{ text: 'x'.repeat(700_000), next }, { text: 'x'.repeat(500_000), next }, 'slow']);
+  usePasskey();
+  await render(<ExportScreen />);
+  const said = listen();
+
+  await press('Export everything');
+
+  const amount = page.getByText('1.2 MB so far');
+  await expect.element(amount).toBeVisible();
+  expect(amount.element().closest('[role=status], [role=alert], [aria-live]')).toBeNull();
+  expect(said).toEqual(['Follow the prompt from your device.', making]);
+});
+
+test('a lost connection is said once while a part is asked for again', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const next = { mark: 'a mark', section: 1, after: 'a row' };
+  const sent = serve([{ text: 'one', next }, 'unreachable', 'unreachable', { text: 'two' }]);
+  usePasskey();
+  await render(<ExportScreen />);
+  const said = listen();
+
+  await press('Export everything');
+  await endWaits(sent, [2, 3]);
+  await expect.element(page.getByRole('button', { name: 'Save library file' })).toBeVisible();
+
+  expect(said.filter((text) => text === 'Connection lost. Trying again.')).toHaveLength(1);
+  expect(page.getByText('Connection lost', { exact: false }).elements()).toEqual([]);
+  expect(page.getByText('so far', { exact: false }).elements()).toEqual([]);
+});
+
+test('starting again because the library changed is said, and the amount starts again too', async () => {
+  const next = { mark: 'a mark', section: 1, after: 'a row' };
+  serve([{ text: 'x'.repeat(700_000), next }, changed, { text: 'x', next }, 'slow']);
+  usePasskey();
+  await render(<ExportScreen />);
+
+  await press('Export everything');
+
+  await expect
+    .element(page.getByRole('status').filter({ hasText: 'The library changed' }))
+    .toHaveTextContent('The library changed, so the copy is starting again.');
+  await expect.element(page.getByText('1 kB so far')).toBeVisible();
+});
+
+test('a file that is ready is kept until a new check has passed', async () => {
+  serve([{ text: 'old' }, 'slow']);
+  const asked = usePasskey();
+  await render(<ExportScreen />);
+  await press('Export everything');
+  const save = page.getByRole('button', { name: 'Save library file' });
+  await expect.element(save).toBeVisible();
+
+  asked.mockRejectedValueOnce(new DOMException('No', 'NotAllowedError'));
+  await press('Export everything');
+  await expect.element(page.getByText('No passkey was used', { exact: false })).toBeVisible();
+  await expect.element(save).toBeVisible();
+  await expect.element(page.getByText(ready(fileName, '1 kB'))).toBeVisible();
+
+  await press('Export everything');
+  await expect.element(page.getByText(making)).toBeVisible();
+  expect(save.elements()).toEqual([]);
+});
+
+test('one file can be saved while the other is still being made', async () => {
+  serve(['slow', { text: '"Title"' }]);
+  usePasskey();
+  const files = watchDownloads();
+  await render(<ExportScreen />);
+  await press('Export everything');
+  await expect.element(page.getByText(making)).toBeVisible();
+
+  await press('Export viewings');
+  await press('Save viewings file');
+
+  await expect
+    .element(page.getByRole('button', { name: 'Export viewings' }))
+    .not.toHaveAttribute('aria-disabled');
+  await expect
+    .element(page.getByRole('button', { name: 'Export everything' }))
+    .toHaveAttribute('aria-disabled');
+  expect(files).toHaveLength(1);
+});
+
 test('a part that fails on the way is asked for again, and the others are kept', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const next = { mark: 'a mark', section: 1, after: 'a row' };
@@ -189,7 +298,7 @@ test('a part that fails on the way is asked for again, and the others are kept',
 
   await press('Export everything');
   await endWaits(sent, [2, 3, 4, 6]);
-  await press('Save file');
+  await press('Save library file');
 
   expect(asked).toHaveBeenCalledOnce();
   expect(sent.slice(3).map(({ body }) => body['from'])).toEqual(Array(6).fill(next));
@@ -223,7 +332,7 @@ test.for([
   const alerts = page.getByRole('alert').filter({ hasText: message || /./ });
   await expect.element(alerts).toBeVisible();
   expect(partsAsked(sent)).toBe(1);
-  expect(page.getByRole('button', { name: 'Save file' }).elements()).toEqual([]);
+  expect(page.getByRole('button', { name: 'Save library file' }).elements()).toEqual([]);
 });
 
 test('without the passkey nothing is asked for, and it can be tried again', async () => {
@@ -239,7 +348,7 @@ test('without the passkey nothing is asked for, and it can be tried again', asyn
 
   asked.mockResolvedValue(proof);
   await press('Export everything');
-  await expect.element(page.getByRole('button', { name: 'Save file' })).toBeVisible();
+  await expect.element(page.getByRole('button', { name: 'Save library file' })).toBeVisible();
   expect(page.getByText('No passkey was used', { exact: false }).elements()).toEqual([]);
 });
 
@@ -277,7 +386,7 @@ test('an app on the Home Screen of an iPhone gives the file to the share sheet',
   await render(<ExportScreen />);
 
   await press('Export everything');
-  await press('Save file');
+  await press('Save library file');
 
   expect(share).toHaveBeenCalledOnce();
   const [shared] = share.mock.calls[0]?.[0].files ?? [];
@@ -293,9 +402,9 @@ test('closing the share sheet is no failure, and any other end is said', async (
   openFromHomeScreen(share);
   await render(<ExportScreen />);
   await press('Export everything');
-  await press('Save file');
+  await press('Save library file');
   await expect
-    .element(page.getByRole('button', { name: 'Save file' }))
+    .element(page.getByRole('button', { name: 'Save library file' }))
     .not.toHaveAttribute('aria-disabled');
   const alerts = () =>
     page
@@ -306,9 +415,9 @@ test('closing the share sheet is no failure, and any other end is said', async (
   expect(alerts()).toBe('');
 
   share.mockRejectedValueOnce(new DOMException('No', 'NotAllowedError'));
-  await press('Save file');
+  await press('Save library file');
 
-  await expect.poll(alerts).not.toBe('');
+  await expect.poll(alerts).toBe('The file could not be saved. Press “Save library file” again.');
 });
 
 test('a file that cannot be shared is downloaded there too', async () => {
@@ -320,7 +429,7 @@ test('a file that cannot be shared is downloaded there too', async () => {
   await render(<ExportScreen />);
 
   await press('Export everything');
-  await press('Save file');
+  await press('Save library file');
 
   expect(share).not.toHaveBeenCalled();
   expect(files.map(({ name }) => name)).toEqual([fileName]);

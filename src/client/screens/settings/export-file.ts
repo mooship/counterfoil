@@ -12,6 +12,9 @@ const types: Record<ExportKind, string> = { library: 'application/json', viewing
 /** The library may change while it is read, and is then read again from the start. */
 const READINGS = 3;
 
+/** How far an export has got. The bytes are those of this reading, which begins with none. */
+export type Progress = { bytes: number; notice: 'retrying' | 'restarted' | null };
+
 /** How long to wait before each new try at a part. The ticket is good for ten minutes. */
 const WAITS_MS = [1_000, 2_000, 4_000];
 
@@ -19,7 +22,7 @@ const WAITS_MS = [1_000, 2_000, 4_000];
  * One part. A large library has many, on a phone that may lose its connection for a moment, so
  * one that fails is asked for again. Not what the server refuses, as it would do so again.
  */
-async function readPart(body: object, signal: AbortSignal) {
+async function readPart(body: object, signal: AbortSignal, onRetry: () => void) {
   for (let tries = 0; ; tries += 1) {
     signal.throwIfAborted();
     try {
@@ -31,6 +34,7 @@ async function readPart(body: object, signal: AbortSignal) {
     } catch (error) {
       const wait = WAITS_MS[tries];
       if (!(error instanceof RequestFailed && error.mayPass) || wait === undefined) throw error;
+      onRetry();
       await new Promise((done) => setTimeout(done, wait));
     }
   }
@@ -40,22 +44,32 @@ async function readPart(body: object, signal: AbortSignal) {
  * The parts of the file, one after another as the server made them. As bytes and not as text,
  * which would lose the mark that tells a spreadsheet that it is UTF-8.
  */
-async function readParts(kind: ExportKind, ticket: string, signal: AbortSignal): Promise<Blob[]> {
+async function readParts(
+  { kind, ticket, isAgain }: { kind: ExportKind; ticket: string; isAgain: boolean },
+  onProgress: (progress: Progress) => void,
+  signal: AbortSignal,
+): Promise<Blob[]> {
   const parts: Blob[] = [];
+  let bytes = 0;
+  const report = (isRetrying: boolean) =>
+    onProgress({ bytes, notice: isRetrying ? 'retrying' : isAgain ? 'restarted' : null });
+  report(false);
   let next: string | null = null;
   do {
     const from: object = next === null ? {} : { from: JSON.parse(next) };
-    const part = await readPart({ kind, ticket, ...from }, signal);
+    const part = await readPart({ kind, ticket, ...from }, signal, () => report(true));
     parts.push(part.bytes);
+    bytes += part.bytes.size;
+    report(false);
     next = part.next;
   } while (next !== null);
   return parts;
 }
 
-/** Asks for a passkey, and then fetches the file. `onConfirmed` is called between the two. */
+/** Asks for a passkey, and then fetches the file. No progress is told before the check has passed. */
 export async function fetchExport(
   kind: ExportKind,
-  onConfirmed: () => void,
+  onProgress: (progress: Progress) => void,
   signal: AbortSignal,
 ): Promise<File> {
   const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>('/api/export/options', {
@@ -64,10 +78,9 @@ export async function fetchExport(
   const proof = await startAuthentication({ optionsJSON });
   const started = await send('POST', '/api/export', { kind, proof });
   const { ticket, fileName } = (await started.json()) as { ticket: string; fileName: string };
-  onConfirmed();
   for (let reading = 1; ; reading += 1) {
     try {
-      const parts = await readParts(kind, ticket, signal);
+      const parts = await readParts({ kind, ticket, isAgain: reading > 1 }, onProgress, signal);
       return new File(parts, fileName, { type: types[kind] });
     } catch (error) {
       const hasChanged = error instanceof RequestFailed && error.failure.code === 'library_changed';
