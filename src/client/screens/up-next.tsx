@@ -31,6 +31,7 @@ function Watchlist({ list }: { list: List<ListedStub> }) {
     <Part
       heading={m.watchlist_heading()}
       list={list}
+      waiting="list"
       foot={
         <ShowMore
           place={place}

@@ -482,6 +482,27 @@ test('a title that the library has by name is offered, or added as a different o
   expect(sent[1]?.body).toMatchObject({ name: 'Tide Table', isDifferent: true });
 });
 
+test('the question on closing stands clear of what was found', async () => {
+  await page.viewport(430, 700);
+  serve({
+    entries: Array.from({ length: 12 }, (_, place) => entry(place + 1, `Lamp ${place + 1}`)),
+  });
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  await userEvent.keyboard('Lamp');
+  await expect.element(dialog.getByRole('button', { name: /^Lamp/ }).first()).toBeInTheDocument();
+
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const question = dialog.getByText('Close without saving what you typed?');
+  await expect.element(question).toBeVisible();
+  const found = dialog.getByRole('textbox', { name: 'Title' }).element().closest('form')
+    ?.firstElementChild as Element;
+  const { top } = question.element().getBoundingClientRect();
+  expect(found.scrollHeight).toBeGreaterThan(found.clientHeight);
+  expect(found.getBoundingClientRect().bottom).toBeLessThanOrEqual(top);
+});
+
 test('closing with something typed asks once, in the sheet, and Back does the same', async () => {
   await phone();
   serve();

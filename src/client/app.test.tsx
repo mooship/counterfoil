@@ -438,6 +438,41 @@ test('says that it is loading under the heading, with the tabs in place', async 
   await expect.element(tabLink(screen, 'Add')).toBeVisible();
 });
 
+test.for([
+  [430, 932],
+  [1440, 900],
+] as const)('at %i by %i the library is drawn where its stubs will be', async ([width, height]) => {
+  await page.viewport(width, height);
+  let answer = () => {};
+  const items = [listed(1, 'Silt', { status: 'watching' }), listed(2, 'Kite')];
+  const held = new Promise<void>((done) => {
+    answer = done;
+  });
+  serve({ library: () => held.then(() => Response.json({ items, next: null })) });
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  const waiting = screen.getByText('Loading.').element().parentElement as Element;
+  const blank = Number.parseFloat(getComputedStyle(waiting, '::after').height);
+  const drawnAt = waiting.getBoundingClientRect().bottom - blank;
+  expect(blank).toBeGreaterThan(100);
+
+  answer();
+
+  await expect.element(screen.getByRole('article').first()).toBeVisible();
+  const { top } = screen.getByRole('article').first().element().getBoundingClientRect();
+  expect(Math.abs(top - drawnAt)).toBeLessThan(2);
+});
+
+test('a page of a tab is drawn as blank tickets while its code comes', async () => {
+  serve();
+  const Never = lazy(() => new Promise<never>(() => {}));
+  const { screen } = await open('/up-next', withScreen('/up-next', Never));
+
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  const waiting = screen.getByText('Loading.').element().parentElement as Element;
+  expect(waiting.getBoundingClientRect().height).toBeGreaterThan(100);
+});
+
 test('a screen that fails says why, keeps the tabs, and tries again', async () => {
   const { state } = serve({ items: [listed(1, 'Silt')] });
   state.library = () =>

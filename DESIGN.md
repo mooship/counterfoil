@@ -18,15 +18,15 @@ Avoid poster grids, film-reel and clapperboard clichés, gradients, glass effect
 
 Components use `tokens` from `src/client/design/tokens.css.ts`, never a raw colour, size or duration. `scripts/raw-values.test.ts` rejects those outside theme files.
 
-| Group    | Use                                                                                                              |
-| -------- | ---------------------------------------------------------------------------------------------------------------- |
-| `color`  | `accent` for actions, focus and selection. `line` for control borders. `category1` to `category6` only for stock |
-| `text`   | `md` is the base, and the smallest size allowed in a form field                                                  |
-| `space`  | Gaps and padding                                                                                                 |
-| `size`   | `target` is the smallest a control may be. `mark` is what shows that an option is chosen                         |
-| `radius` | `control` is the only rounding. Stubs are square                                                                 |
-| `shadow` | `raised` is for sheets only                                                                                      |
-| `motion` | `fast` for controls, `slow` for the tear, `patience` before saying that something is loading                     |
+| Group    | Use                                                                                                                                                                                                                    |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `color`  | `accent` for actions, focus and selection. `line` for control borders and for the dashes where paper tears. `divider` for the quiet line that parts one thing from the next. `category1` to `category6` only for stock |
+| `text`   | `md` is the base, and the smallest size allowed in a form field                                                                                                                                                        |
+| `space`  | Gaps and padding                                                                                                                                                                                                       |
+| `size`   | `target` is the smallest a control may be. `mark` is what shows that an option is chosen. `stroke` is a drawn line heavier than a border: dashes, an arrow, the line under a title that is pointed at                  |
+| `radius` | `control` is the only rounding. Stubs are square                                                                                                                                                                       |
+| `shadow` | `raised` is for sheets only                                                                                                                                                                                            |
+| `motion` | `fast` for controls, `slow` for the tear and for a sheet that rises, `patience` before saying that something is loading                                                                                                |
 
 Name a token for its role. The test: could a completely different theme fill in this name without it becoming a lie?
 
@@ -36,6 +36,7 @@ Only these pairings are allowed, and `contrast.test.ts` measures each one in eve
 - `bg` on `ink`, for the current tab
 - `onAccent` on `accent`, `onDanger` on `danger`, `onCategory` on any category
 - `line` on `bg` or `surface`, for borders and never for text
+- `divider` on `bg` or `surface`, only where nothing is lost if it is not seen
 
 ## Themes
 
@@ -64,6 +65,18 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 - Text comes in as props, already translated.
 - `stubColourFor` in the domain picks a title's stock. It never changes between visits.
 
+## Headings and gaps
+
+There are three headings, all in the condensed face, in `src/client/design/headings.ts`: `masthead` for a page that stands alone, `pageHeading` for the name of a screen and `sectionHeading` for everything under it. A new screen takes these and makes none of its own.
+
+What belongs together is closer than what does not: `sm` from a heading to what it names, `md` between things alike, `xl` between sections, `lg` under the name of a screen. A link whose target is taller than its words gives back the difference with a negative margin, so that the gaps look even.
+
+No word is left alone on the last line of a paragraph, where the browser knows how to avoid it.
+
+## Pressing
+
+Everything that can be pressed fades a little while it is, by one rule in `global.css.ts`, and iOS's own grey box is off. A stub fades as a whole, though what is pressed is the link over it. What is busy does not answer. A long press on a control selects no words. A mouse underlines the title that it rests on, and darkens the border of a quiet button.
+
 ## Tickets
 
 A torn stub keeps a pale trace of its own colour where its end was, so that a column of stubs stays straight and still reads as torn. It has no words, and forced colours leave it out.
@@ -82,11 +95,15 @@ Filters open in a sheet, apply as they are chosen, and stay on the screen as chi
 
 A long list is shown as a grid of stubs or as a list of rows, and the choice is remembered on the device. `content-visibility: auto` spares what is far off the screen, and the next page loads as the end comes near, with a button that does the same.
 
+## Sheets
+
+A sheet has its title and its way out above a divider, and a form that scrolls has its button under another, both from side to side on a phone held either way, so that what scrolls is cut off at an edge that can be seen. The way out stays beside a title of two lines. A sheet takes `slow` to come up, having all of its height to cover, and `fast` to leave. A blank ticket in one is drawn in `bg`.
+
 ## The frame
 
 Every screen goes into `src/client/frame/`, which gives it its heading, its place among the four tabs and its states. A screen does not draw its own `h1`, unless its page asks to, as a title's does, where the name is printed on the ticket.
 
-- The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is filled with `ink` and lettered in `bg`, so that it cannot be taken for the focus ring, which is drawn clear of the fill. Content stops growing at `size.content`.
+- The tabs are a bar at the bottom of a phone and a rail at the side from 900px. The current one is filled with `ink` and lettered in `bg`, so that it cannot be taken for the focus ring, which is drawn clear of the fill. On a phone the first tab's fill starts where the page does, and a divider parts the bar from what scrolls under it. The bar gives back part of an iPhone's bottom inset, which would look like a hole under the tabs. Content stops growing at `size.content`.
 - The code of a tab is fetched when it is reached for, by pointer or focus on its link, or opened. Nothing is fetched ahead by the clock, so that the first screen carries only its own.
 - A tab that has been opened stays alive while hidden, and keeps its place. Hidden, it stops polling and listening.
 - A new page takes focus on its heading, which is also how its name is read out.
@@ -103,7 +120,7 @@ Built for an iPhone first. The icon is a stub with its perforation: two bars for
 
 The bar above the app takes the theme's `bg`, also when a theme is chosen over the system's. A sheet stands on the on-screen keyboard. The page does not bounce past its ends.
 
-"Update ready" is said at the foot of a phone, above the tabs, and under the name in the rail. It takes nothing over, and nothing is reloaded until it is pressed. With words typed and not saved, pressing it asks first. Settings says in four steps how to install, and says nothing once installed.
+"Update ready" is said at the foot of a phone, above the tabs, and under the name in the rail. It is a line in the bar and no box of its own. It takes nothing over, and nothing is reloaded until it is pressed. With words typed and not saved, pressing it asks first. Settings says in four steps how to install, and says nothing once installed.
 
 | Home screen icon                                                            | Update ready                                                                     | Install steps                                                                           |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -131,7 +148,7 @@ A date says no more than is known. A poster's place keeps the catalogue's propor
 
 ## States
 
-`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
+`src/client/states/` has them. Loading says nothing for a moment, so that a quick answer does not flash. Then a page draws two blank tickets, as high as stubs and quite still. The library draws its search instead of the first, and keeps the room for what is under it, so that its stubs come where a blank was. A part of a page draws one, as high as a blank ticket with three lines on it. A drawing that takes the place of another goes on from it, and does not go away to come back. The watchlist takes the height of the screen while it waits, so that what is under it does not jump down. A screen reader is told "Loading.", as it is where a sheet or a line of a page waits and the word is shown. An error offers one way out and leaves the tabs. Offline is said at the top of the screen, however far down the page is. What could not be refreshed stays, marked as out of date in the same place. A server that cannot be reached is not the same as being signed out, and has a ticket of its own. An empty screen says what will be there.
 
 What is not sent yet is shown as if it were done, and says "not sent yet" in words beside it, never by colour alone. One line above every screen counts what waits and leads to its page. That page lists each change with why it waits. One that was refused offers what puts it right, then letting go of it. Where both the owner and somebody else changed the same thing, both versions are shown side by side, under "Yours" and "In your library now", and neither is chosen in advance.
 

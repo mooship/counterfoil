@@ -748,7 +748,12 @@ test.for([
 
     // A phone's list was out of sight, and a wide screen's is as it stands.
     const before = way === 'Back' ? left : window.scrollY;
-    await screen.getByRole('link', { name: way }).click();
+    // By key: a click would miss while the pages cross-fade, and be tried again with the list
+    // scrolled to another place each time.
+    (screen.getByRole('link', { name: way }).element() as HTMLElement).focus({
+      preventScroll: true,
+    });
+    await userEvent.keyboard('{Enter}');
 
     await expect.element(screen.getByRole('link', { name: 'Title 20' })).toHaveFocus();
     // Where it was, or at the end of a list that has grown shorter on getting wider again.

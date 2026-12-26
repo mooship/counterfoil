@@ -1,7 +1,8 @@
 import { recipe } from '@vanilla-extract/recipes';
+import { hover } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, motion, radius, size, space } = tokens;
+const { color, font, radius, size, space } = tokens;
 
 export const button = recipe({
   base: {
@@ -18,12 +19,6 @@ export const button = recipe({
     // A link may look like a button too.
     textDecoration: 'none',
     cursor: 'pointer',
-    touchAction: 'manipulation',
-    transitionProperty: 'opacity',
-    transitionDuration: motion.fast,
-    selectors: {
-      '&:active': { opacity: 0.8 },
-    },
   },
   variants: {
     kind: {
@@ -32,7 +27,13 @@ export const button = recipe({
         borderColor: color.accent,
         color: color.onAccent,
       },
-      quiet: { backgroundColor: 'transparent', borderColor: color.line, color: color.ink },
+      quiet: {
+        // As a field is, beside which it often stands.
+        backgroundColor: color.surface,
+        borderColor: color.line,
+        color: color.ink,
+        '@media': { [hover]: { selectors: { '&:hover': { borderColor: color.ink } } } },
+      },
       danger: {
         backgroundColor: color.danger,
         borderColor: color.danger,

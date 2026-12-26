@@ -1,6 +1,6 @@
 import { globalStyle, style } from '@vanilla-extract/css';
 import { recipe } from '@vanilla-extract/recipes';
-import { media } from '../design/media.ts';
+import { hover, media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, motion, size, space, text } = tokens;
@@ -35,7 +35,6 @@ export const cover = style({
   position: 'absolute',
   inset: 0,
   zIndex: 2,
-  touchAction: 'manipulation',
   // Scrolled into sight, it keeps its ring clear of the edge.
   scrollMarginBlock: space.xs,
   selectors: {
@@ -50,6 +49,18 @@ export const cover = style({
     [media.forcedColors]: {
       selectors: { '&[aria-current="page"]:not(:focus-visible)': { outlineStyle: 'dashed' } },
     },
+  },
+});
+
+// The link is clear, so what it lies over shows that it is pressed or pointed at.
+globalStyle(`article:has(> ${cover})`, {
+  transitionProperty: 'opacity',
+  transitionDuration: motion.fast,
+});
+globalStyle(`article:has(> ${cover}:active)`, { opacity: 0.6 });
+globalStyle(`article:has(> ${cover}:hover) :is(h1, h2, h3)`, {
+  '@media': {
+    [hover]: { textDecoration: 'underline', textDecorationThickness: size.stroke },
   },
 });
 
@@ -92,7 +103,7 @@ export const blankFace = style([
   face,
   {
     ...notched('100% 0', '100% 100%', 'height'),
-    borderRightWidth: size.focus,
+    borderRightWidth: size.stroke,
     borderRightStyle: 'dashed',
     borderRightColor: color.line,
   },
@@ -107,7 +118,7 @@ export const uprightFace = style([
     display: 'grid',
     gap: space.md,
     paddingBlock: space.xl,
-    borderBottomWidth: size.focus,
+    borderBottomWidth: size.stroke,
     borderBottomStyle: 'dashed',
     borderBottomColor: color.line,
   },
@@ -199,7 +210,6 @@ export const title = recipe({
     fontWeight: font.weightDisplay,
     fontStretch: font.stretchDisplay,
     lineHeight: font.leadingDisplay,
-    textWrap: 'balance',
   },
   variants: {
     size: { short: {}, medium: {}, long: {} },

@@ -283,6 +283,17 @@ test('new seasons keep their heading while they are asked for', async () => {
   await expect.element(region(screen, 'New seasons').getByText('Loading.')).toBeInTheDocument();
 });
 
+test('on a phone the watchlist that is asked for keeps suggestions off the screen', async () => {
+  await page.viewport(430, 932);
+  serve({ hold: 'watchlist' });
+
+  const { screen } = await open();
+
+  await expect.element(region(screen, 'Watchlist').getByText('Loading.')).toBeInTheDocument();
+  const { top } = region(screen, 'Suggested by Claude').element().getBoundingClientRect();
+  expect(top).toBeGreaterThan(window.innerHeight);
+});
+
 test('the watchlist is what is waiting, and no other part of the library', async () => {
   const { asked } = serve();
 

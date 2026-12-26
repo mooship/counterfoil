@@ -1,9 +1,14 @@
 import { style } from '@vanilla-extract/css';
 import { recipe } from '@vanilla-extract/recipes';
+import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
 const { color, font, size, space, text } = tokens;
+
+export const heading = style(sectionHeading);
+
+export const missingHeading = style(sectionHeading);
 
 export const link = style({
   display: 'inline-flex',
@@ -13,9 +18,6 @@ export const link = style({
   color: color.accent,
   fontWeight: font.weightStrong,
 });
-
-/** Closer to the edge and to the ticket than a gap would have it. */
-export const back = style([link, { justifySelf: 'start', marginBlock: `calc(-1 * ${space.xs})` }]);
 
 /** Under the ticket of a pane, so that the ticket starts on the line of the list's heading. */
 export const close = style([link, { justifySelf: 'end', marginBlock: `calc(-1 * ${space.xs})` }]);
@@ -110,7 +112,8 @@ export const tags = style({
 });
 
 export const tag = style({
-  paddingInline: space.xs,
+  paddingBlock: space.xxs,
+  paddingInline: space.sm,
   borderWidth: size.border,
   borderStyle: 'solid',
   borderColor: color.line,
@@ -121,19 +124,12 @@ export const tag = style({
 export const section = style({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
-  gap: space.xs,
+  gap: space.sm,
   paddingTop: space.md,
-  borderTopWidth: size.focus,
+  borderTopWidth: size.stroke,
   borderTopStyle: 'dashed',
   borderTopColor: color.line,
   overflowWrap: 'anywhere',
-});
-
-export const heading = style({
-  fontSize: `min(${text.xl}, ${size.headline})`,
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
 });
 
 export const rows = style({ margin: 0, padding: 0, listStyle: 'none' });
@@ -149,8 +145,9 @@ export const row = style({
     '& + &': {
       borderTopWidth: size.border,
       borderTopStyle: 'solid',
-      borderTopColor: color.line,
+      borderTopColor: color.divider,
     },
+    '&:first-child': { paddingTop: 0 },
     '&:last-child': { paddingBottom: 0 },
   },
 });
@@ -212,13 +209,6 @@ export const sources = style({
 export const links = style({ display: 'flex', flexWrap: 'wrap', columnGap: space.lg });
 
 export const missing = style({ display: 'grid', justifyItems: 'start', gap: space.sm });
-
-export const missingHeading = style({
-  fontSize: `min(${text.xl}, ${size.headline})`,
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
-});
 
 /** At the end of the viewing's own line, or on the next where that is too narrow. */
 export const correct = style({ marginInlineStart: 'auto' });

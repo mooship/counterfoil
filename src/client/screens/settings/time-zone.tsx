@@ -26,7 +26,11 @@ export function TimeZone({ onReplaced }: { onReplaced: () => void }) {
     <>
       <p>{m.time_zone_description()}</p>
       {data && <Chosen zone={nameToday(data.timeZone)} onReplaced={onReplaced} />}
-      {!data && !isError && <Waiting />}
+      {!data && !isError && (
+        <div className={styles.zoneToCome}>
+          <Waiting />
+        </div>
+      )}
       {!data && isError && (
         <div className={styles.answer}>
           <p role="alert">{error.message}</p>

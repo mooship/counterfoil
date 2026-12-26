@@ -189,6 +189,7 @@ export function ViewingFields({
         <label className={styles.check}>
           <input
             type="checkbox"
+            className={styles.checkBox}
             checked={values.finished}
             onChange={(event) => set({ finished: event.currentTarget.checked })}
           />
