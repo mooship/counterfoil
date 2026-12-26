@@ -31,8 +31,8 @@ Decide first who builds it, and on which model, by "Subagents" in `AGENTS.md`. A
 1. Run `pnpm check`.
 2. Use the `verify` skill to exercise each acceptance criterion for real.
 3. Open the pull request with `Closes #n` and the table from `verify`.
-4. Run `code-reviewer`. Add `ui-reviewer` for anything visible, and `security-reviewer` for auth, OAuth, MCP writes, migrations, deletion or deployment. Give them the issue, spec sections and commit range.
-5. Fix or answer each finding on the pull request.
+4. Run `code-reviewer`. Add `ui-reviewer` for anything visible, and `security-reviewer` for auth, OAuth, MCP writes, migrations, deletion or deployment. Give them the issue, spec sections and commit range, and choose their models by "Subagents" in `AGENTS.md`.
+5. Fix or answer each finding on the pull request, as "Subagents" says. Run `pnpm check` once more before merging if anything changed.
 
 ## Merge
 
