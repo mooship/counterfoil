@@ -1,6 +1,7 @@
 import { todayIn } from '#domain/day.ts';
 import type { LogViewings } from '#domain/log-viewings.ts';
-import { overallRatingAfterViewing, type Rating } from '#domain/rating.ts';
+import { overallRatingAfterViewing } from '#domain/overall-rating.ts';
+import type { Rating } from '#domain/rating.ts';
 import type { Stub } from '#domain/stub.ts';
 import { findRepeat, seasonFitsKind, type Viewing } from '#domain/viewing.ts';
 import { knownPartOf, viewingDateSchema } from '#domain/viewing-date.ts';

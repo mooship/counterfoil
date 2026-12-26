@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { overallRatingAfterViewing, ratingSchema } from './rating.ts';
+import { overallRatingAfterViewing } from './overall-rating.ts';
+import { ratingSchema } from './rating.ts';
 
 test.for([1, 7, 10, null])('accepts %s', (rating) => {
   expect(ratingSchema.safeParse(rating).success).toBe(true);
