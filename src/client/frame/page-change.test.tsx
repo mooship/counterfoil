@@ -14,6 +14,7 @@ import { createAppRouter } from './routes.tsx';
 import { tabs } from './tabs.ts';
 
 const CLOCK = 59;
+const realFetch = window.fetch.bind(window);
 
 beforeEach(async () => {
   await page.viewport(430, 932);
@@ -143,6 +144,33 @@ async function painted({ x, y, width, height }: DOMRect) {
   return data;
 }
 
+/** Where two pictures differ and by how much, so that a failure says more than that they do. */
+async function difference(one: string, other: string) {
+  if (one === other) return null;
+  const [a, b] = await Promise.all(
+    [one, other].map(async (data) => {
+      const image = await createImageBitmap(
+        await (await realFetch(`data:image/png;base64,${data}`)).blob(),
+      );
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      context?.drawImage(image, 0, 0);
+      return context?.getImageData(0, 0, image.width, image.height) as ImageData;
+    }),
+  );
+  const found = { size: [a?.width, a?.height], pixels: 0, most: 0, rows: [] as number[] };
+  for (let at = 0; a && b && at < a.data.length; at += 4) {
+    const most = Math.max(
+      ...[0, 1, 2].map((part) => Math.abs((a.data[at + part] ?? 0) - (b.data[at + part] ?? 0))),
+    );
+    if (most === 0) continue;
+    found.pixels += 1;
+    found.most = Math.max(found.most, most);
+    const row = Math.floor(at / 4 / a.width);
+    if (found.rows.at(-1) !== row) found.rows.push(row);
+  }
+  return found;
+}
+
 /** Where the group of the ticket is, as the browser has it now. */
 function ticketNow(end: number) {
   const group = getComputedStyle(
@@ -269,7 +297,7 @@ test.for([
   (stub(screen, 6).element() as HTMLElement).click();
   await expect.poll(() => held.length).toBe(1);
   expect(isCut()).toBe(true);
-  expect((await painted(place)) === still).toBe(true);
+  expect(await difference(await painted(place), still)).toBeNull();
   await letGo(held);
 
   vi.mocked(document.startViewTransition).mockRestore();
@@ -277,7 +305,7 @@ test.for([
   history.back();
   await expect.poll(() => held.length).toBe(1);
   expect(isCut()).toBe(true);
-  expect((await painted(place)) === still).toBe(true);
+  expect(await difference(await painted(place), still)).toBeNull();
 });
 
 test('a ticket that moves stays under what was saved, on a wide screen', async () => {
@@ -303,7 +331,7 @@ test('a ticket that moves stays under what was saved, on a wide screen', async (
   await expect.poll(() => held.length).toBe(1);
   const now = ticketNow(Number(ticket.querySelector('h2')?.textContent?.split(' ')[1]));
   expect(now.top < place.top && now.bottom > place.top && now.right > place.left).toBe(true);
-  expect((await painted(place)) === still).toBe(true);
+  expect(await difference(await painted(place), still)).toBeNull();
 });
 
 /** Which of the two pictures of a part of the page is drawn, as the browser has it now. */
