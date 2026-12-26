@@ -201,7 +201,15 @@ test('at 200% on a phone, the row that the keyboard is on stays clear of the tab
   const bar = screen.getByRole('navigation').element();
   (link.element() as HTMLElement).focus();
 
-  for (const name of [/^Activity/, /^Claude and/, /^Passkeys/, /^Export/, /^About/, /^Privacy/]) {
+  for (const name of [
+    /^Activity/,
+    /^Claude and/,
+    /^Passkeys/,
+    /^Export/,
+    /^Import/,
+    /^About/,
+    /^Privacy/,
+  ]) {
     await userEvent.tab();
     const row = screen.getByRole('link', { name }).element();
     expect(document.activeElement).toBe(row);

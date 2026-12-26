@@ -329,6 +329,15 @@ const leftOut: Rows = {
     expires_at: 5569,
     created_at: 5570,
   },
+  // A file on its way in, which is a library that nobody has agreed to yet.
+  import_parts: {
+    import_id: 'secret 23',
+    number: 5578,
+    kind: 'secret 24',
+    bytes: 5579,
+    created_at: 5580,
+    content: '"secret 25"',
+  },
   scheduled_jobs: {
     name: 'secret 19',
     step_id: 'secret 20',

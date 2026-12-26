@@ -133,6 +133,7 @@ function serve(over: Partial<ReturnType<typeof library>> = {}) {
 
   const reads: Record<string, () => object> = {
     '/api/preferences': () => ({ timeZone: state.timeZone }),
+    '/api/import': () => ({ isLibraryEmpty: true, waiting: 'left-behind', finished: null }),
     '/api/passkeys': () => ({ passkeys: state.passkeys }),
     '/api/sessions': () => ({ sessions: state.sessions }),
     '/api/connected-apps': () => ({ connectedApps: state.apps }),
@@ -267,6 +268,7 @@ const sections = [
   ['Claude and other apps', '/settings/apps'],
   ['Passkeys and sessions', '/settings/passkeys'],
   ['Export', '/settings/export'],
+  ['Import', '/settings/import'],
   ['About', '/settings/about'],
 ] as const;
 

@@ -44,3 +44,6 @@ export const zoneHere = () => nameToday(new Intl.DateTimeFormat().resolvedOption
 /** All that this browser knows, and the ones in use, which it may not list. */
 export const zonesWith = (...others: string[]) =>
   [...new Set(['UTC', ...others, ...Intl.supportedValuesOf('timeZone')].map(nameToday))].sort();
+
+/** As a person would write it. The names themselves are the same in every language. */
+export const spoken = (zone: string) => zone.replaceAll('_', ' ');

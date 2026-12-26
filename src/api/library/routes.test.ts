@@ -3,6 +3,7 @@ import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
+import { createClosedImport } from '#application/in-memory/library-import.ts';
 import { acceptedIn, createTestLibrary, owner } from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
 import type { HealthPorts } from '#application/ports/health.ts';
@@ -96,6 +97,7 @@ function createExample() {
       settings: { ...owned.ports, jobs: owned.jobs },
       health: {} as HealthPorts,
       copy: createInMemoryCopy().copy,
+      imports: createClosedImport(),
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
       ports: {
         secrets: { hash: async (token: string) => token },
@@ -199,7 +201,7 @@ const reads = [...lists, 'GET /api/stubs/labels', 'GET /api/titles/:id'];
 const aboutTheInstance = ['GET /api/preferences', 'GET /api/about'];
 /** Tested with signing in, connecting apps and images: scripts/sign-in, scripts/connect, ../image. */
 const testedElsewhere =
-  /^\/api\/(export|auth|passkeys|sessions|sign-out|connected-apps|image)(\/|$)/;
+  /^\/api\/(export|import|auth|passkeys|sessions|sign-out|connected-apps|image)(\/|$)/;
 /** What anyone may ask for. A route that is not here must be under /api, and so private. */
 const publicRoutes = [
   'GET /health',

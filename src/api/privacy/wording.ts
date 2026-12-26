@@ -55,6 +55,7 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
         heading: 'What is stored',
         paragraphs: [
           'The library, and a history of every change, with which app made it, so it can be undone. Passkey names and public keys, never a fingerprint or face. Scrambled sign-in and setup codes. Details of connected apps. Cloudflare stores this in the owner’s account. This page cannot say in which country.',
+          'If you import a library file, a copy of it is kept beside your library while it is checked. It is deleted when the import is done or cancelled, and otherwise after about a day. After an import, only its ID and the time it was done are kept, also for about a day. Cloudflare’s own recovery copies of the database may hold the file for longer.',
         ],
       },
       {

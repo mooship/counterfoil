@@ -272,6 +272,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `preferences` | `time_zone`: one row at most, for what the owner chose in Settings for the whole instance. Null leaves it to the environment |
 | `passkeys`, `sessions`, `used_challenges`, `used_setup_tokens`, `setup_reopenings` | See section 7 |
 | `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash`, `connected_at`, `last_used_at`, `expires_at` |
+| `import_parts` | `import_id`, `number`, `kind`, `bytes`, `content` (JSON), `created_at`: a file on its way in, until it is the library or is forgotten. Of an import that is done, its ID and the time it was done stay for a day. In no export or backup |
 | `recent_registrations` | One row that counts the apps that registered in the last hour |
 
 Rules:
@@ -430,7 +431,7 @@ interface CatalogueProvider {
 
 A weekly scheduled job refreshes series in the library that have not ended, skipping dropped ones. It works through them in small batches, within the provider's rate limit and the platform's per-run limits, and resumes where it stopped. A failed refresh never removes known data, and neither does an answer that gives fewer seasons, or less about them, than before. New seasons appear in Up next and through `list_new_seasons`; there are no push notifications in v1.
 
-- One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads one row. A run of 2,000 series takes about three days.
+- One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads one row. Each run also forgets an import that was left unfinished for a day. A run of 2,000 series takes about three days.
 - A step is written down before it starts. After one that got nowhere, because it was cut short or because the provider was down or busy, the next asks about that one series again. After six such steps in a row the series is passed over until the next run, so an outage of a day costs some twenty series, and one bad series costs an hour.
 - The run stores when it started and finished, how many series were refreshed and how many failed, and a code if a step broke off or a series was passed over. It stores no names.
 - A season is **new** if its number is above the highest season that the owner has watched, and it premiered, or will, after the day that the owner first watched that highest season. Watching an older season again, or a special, changes nothing. Specials (season 0) are never listed, and a series of which only specials were watched has no new seasons.
@@ -458,7 +459,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A setup token works once, and stays used even if its passkey is deleted.
 - Sessions use a random token stored only as a hash. The cookie is `__Host-`, `Secure`, `HttpOnly` and `SameSite=Lax`. `Strict` would drop it when Claude sends the owner to `/authorize`.
 - Sessions last 30 days, renewed on use, 90 days at most. Settings lists and revokes them.
-- Adding or deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. An export needs more than one request, so its check gives a ticket that is good for ten minutes, for that session and that kind of file. Deleting a passkey also ends its sessions and the exports it allowed, and the last passkey cannot be deleted.
+- Adding or deleting a passkey, exporting everything, importing or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. An export needs more than one request, so its check gives a ticket that is good for ten minutes, for that session and that kind of file. The check for an import is for that one file. Deleting a passkey also ends its sessions and the exports it allowed, and the last passkey cannot be deleted.
 - On `http://localhost` only, the cookie is called `session` and is not `Secure`, because Safari refuses a `__Host-` cookie there.
 
 ### 7.2 OAuth for MCP
@@ -572,7 +573,7 @@ The watchlist, a "New seasons" section for series the owner has watched, and a "
 
 ### 9.6 Settings
 
-Theme, time zone, taste rules, connected apps with setup steps, passkeys and sessions, activity with undo, export, sources and credits, privacy, version, delete everything.
+Theme, time zone, taste rules, connected apps with setup steps, passkeys and sessions, activity with undo, export, import, sources and credits, privacy, version, delete everything.
 
 ### 9.7 States and words
 
@@ -670,7 +671,7 @@ Measured on a mid-range phone profile, and enforced in CI where stable.
 | Accessibility | axe with Playwright | Every screen in both themes |
 | Catalogue contracts | Scheduled job | Live provider response shapes; never blocks a pull request |
 
-Critical journeys: first passkey, sign in, log a film, log a season, correct a mistake, undo an assistant write, search offline, log offline then sync, connect an MCP client, revoke it, export.
+Critical journeys: first passkey, sign in, log a film, log a season, correct a mistake, undo an assistant write, search offline, log offline then sync, connect an MCP client, revoke it, export, import into an empty instance.
 
 Property-based tests with fast-check cover date precision, undo and search escaping.
 
@@ -779,7 +780,7 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 
 - Export everything as versioned JSON, or viewings as CSV ([docs/export-format.md](docs/export-format.md)). CSV cells beginning with formula characters are escaped.
 - A file is fetched in parts, because a large library takes more CPU time than one request has. If anything was written between the first part and the last, the export starts again.
-- JSON can be imported into another instance after validation and a dry-run summary.
+- JSON can be imported into another instance after validation and a dry-run summary. Only an empty library takes a file: one with no titles, taste rules or changes. The parts of the file wait in a table of their own, and one transaction makes them the library or changes nothing. An import reads every older version of the file.
 - D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. So a scheduled GitHub workflow backs the library up every week, with the code, the storage and the checks of a deployment's own backup (17.2). It keeps the last 12 that passed those checks. They are in a private KV namespace that the Worker cannot reach. KV needs no billing details, and R2 may.
 - The weekly backup only reads the database, and never runs beside a deployment. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.
 - Settings shows the last successful backup and warns after 14 days without one. This is not built yet. The Worker cannot read the backups, so it has to be told of them in some other way.

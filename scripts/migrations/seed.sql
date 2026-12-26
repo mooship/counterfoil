@@ -44,3 +44,4 @@ INSERT INTO recent_registrations (id, count, created_at, updated_at) VALUES ('re
 INSERT INTO scheduled_jobs (name, step_id, started_at, finished_at, position, steps_begun, done, failed, error_code, created_at, updated_at) VALUES
 	('season_refresh', 'step-1', 1, 4, 'title-series', 1, 2, 1, 'internal', 1, 4);
 INSERT INTO preferences (id, time_zone, created_at, updated_at) VALUES ('owner', 'Europe/Helsinki', 1, 2);
+INSERT INTO import_parts (import_id, number, kind, bytes, created_at, content) VALUES ('import-1', 0, 'open', 2, 3, '{}'), ('import-1', 1, 'tasteRules', 2, 4, '[]');
