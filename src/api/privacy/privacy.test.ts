@@ -3,6 +3,7 @@ import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
+import { createClosedImport } from '#application/in-memory/library-import.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import { createApi } from '../api.ts';
 import { securityHeaders } from '../security-headers.ts';
@@ -45,6 +46,7 @@ function exampleApi({
       // The privacy page asks for none of these.
       settings: {} as SettingsPorts,
       copy: createInMemoryCopy().copy,
+      imports: createClosedImport(),
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => APP_PAGE,

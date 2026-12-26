@@ -5,6 +5,7 @@ import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
+import { createClosedImport } from '#application/in-memory/library-import.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import { nameSetSchema } from '#domain/record.ts';
 import { createApi, type LogEntry } from './api.ts';
@@ -38,6 +39,7 @@ function exampleApi() {
       },
       settings: { ...ports, jobs },
       copy: createInMemoryCopy().copy,
+      imports: createClosedImport(),
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',

@@ -3,6 +3,7 @@ import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
+import { createClosedImport } from '#application/in-memory/library-import.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
 import { createApi, type LogEntry } from '../api.ts';
 
@@ -42,6 +43,7 @@ async function setUp(stored: Parameters<typeof createInMemoryImages>[0] = { [add
       },
       settings: { ...owned.ports, jobs: owned.jobs },
       copy: createInMemoryCopy().copy,
+      imports: createClosedImport(),
       images: createInMemoryImages(stored),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',
