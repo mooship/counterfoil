@@ -1,9 +1,8 @@
 import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { ViewTransition as Carried, startTransition, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
@@ -336,126 +335,29 @@ test('a sheet that opens while a ticket moves is not under it', async () => {
   expect(errors).not.toHaveBeenCalled();
 });
 
-const turn = new EventTarget();
-function Two({ mounted }: { mounted: boolean }) {
-  const [there, setThere] = useState(false);
-  const [sheet, setSheet] = useState(false);
-  useEffect(() => {
-    const go = () => flushSync(() => setSheet(true));
-    turn.addEventListener('sheet', go);
-    return () => turn.removeEventListener('sheet', go);
-  }, []);
-  const own = sheet && (
-    <Sheet open onOpenChange={() => {}} title="S" closeLabel="Close">
-      <p>In it</p>
-    </Sheet>
-  );
-  useEffect(() => {
-    const go = () => startTransition(() => setThere(true));
-    turn.addEventListener('go', go);
-    return () => turn.removeEventListener('go', go);
-  }, []);
-  return there ? (
-    <main>
-      <div style={{ height: 300 }} />
-      <Carried name="stub-x" share="ticket" default="none">
-        <div style={{ height: 100, background: 'pink' }}>There</div>
-      </Carried>
-      {own}
-      {mounted && (
-        <Sheet open onOpenChange={() => {}} title="S" closeLabel="Close">
-          <p>In it</p>
-        </Sheet>
-      )}
-    </main>
-  ) : (
-    <Carried name="stub-x" share="ticket" default="none">
-      <div style={{ height: 100, background: 'pink' }}>Here</div>
-      {own}
-    </Carried>
-  );
-}
-test.for([
-  'with the page',
-  'other root',
-  'other root early',
-  'early',
-  'early microtask',
-  'after update',
-  'control',
-])('PROBE2 %s', async (when) => {
-  const out: unknown[] = [when];
-  const failed = (event: ErrorEvent) => {
-    event.preventDefault();
-    out.push('ERROR ' + event.message.slice(0, 60));
-  };
-  addEventListener('error', failed);
-  const original = ViewTransition.prototype.skipTransition;
-  vi.spyOn(ViewTransition.prototype, 'skipTransition').mockImplementation(function (
-    this: ViewTransition,
-  ) {
-    out.push(
-      'skip by ' + (new Error().stack?.includes('settleTickets') ? 'sheet' : 'react or test'),
-    );
-    return original.call(this);
-  });
-  const start = document.startViewTransition.bind(document);
-  const screen = await render(<Two mounted={when === 'with the page'} />);
+test('a sheet that opens before the change of screen is ready lets it be ready, and ends it', async () => {
+  // The screen is not yet the new one, as it is while React is still at it.
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const transition = document.startViewTransition(() => promise);
   const place = document.body.appendChild(document.createElement('div'));
   const root = createRoot(place);
-  vi.spyOn(document, 'startViewTransition').mockImplementation((options) => {
-    const { update, ...rest } = options as StartViewTransitionOptions;
-    out.push('start');
-    const t = start({
-      ...rest,
-      update: async () => {
-        await update?.();
-        out.push('updated, sheets ' + document.querySelectorAll('[role=dialog]').length);
-        if (when === 'after update') {
-          turn.dispatchEvent(new Event('sheet'));
-          out.push('mounted ' + document.querySelectorAll('[role=dialog]').length);
-        }
-        if (when === 'other root') {
-          flushSync(() =>
-            root.render(
-              <Sheet open onOpenChange={() => {}} title="S" closeLabel="Close">
-                <p>In it</p>
-              </Sheet>,
-            ),
-          );
-          out.push('mounted ' + document.querySelectorAll('[role=dialog]').length);
-        }
-      },
-    });
-    const early = () => {
-      turn.dispatchEvent(new Event('sheet'));
-      out.push('early mounted ' + document.querySelectorAll('[role=dialog]').length);
-    };
-    if (when === 'control') queueMicrotask(() => t.skipTransition());
-    if (when === 'early') setTimeout(early);
-    if (when === 'early microtask') queueMicrotask(early);
-    if (when === 'other root early')
-      queueMicrotask(() =>
-        flushSync(() =>
-          root.render(
-            <Sheet open onOpenChange={() => {}} title="S" closeLabel="Close">
-              <p>In it</p>
-            </Sheet>,
-          ),
-        ),
-      );
-    t.ready.then(
-      () => out.push('ready, sheets ' + document.querySelectorAll('[role=dialog]').length),
-      () => out.push('ready rejected'),
-    );
-    t.finished.then(() => out.push('finished'));
-    return t;
+  onTestFinished(() => {
+    root.unmount();
+    place.remove();
   });
-  turn.dispatchEvent(new Event('go'));
-  await new Promise((r) => setTimeout(r, 1200));
-  out.push(screen.getByRole('dialog').elements().length);
-  removeEventListener('error', failed);
-  root.unmount();
-  place.remove();
-  throw new Error('PROBE>' + JSON.stringify(out));
+  flushSync(() =>
+    root.render(
+      <Sheet open onOpenChange={() => {}} title="Invented" closeLabel="Close">
+        <p>In the sheet</p>
+      </Sheet>,
+    ),
+  );
+  resolve();
+
+  // Skipped before this, it is refused, which React reports as an error.
+  await expect(transition.ready).resolves.toBeUndefined();
+
+  expect(moving()).toEqual([]);
+  const sheet = page.getByRole('dialog').element();
+  await expect.poll(() => sheet.contains(onTopOf(sheet))).toBe(true);
 });

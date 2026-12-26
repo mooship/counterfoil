@@ -40,9 +40,19 @@ function aboveKeyboard(sheet: HTMLElement | null) {
   };
 }
 
-/** A ticket still moving to its page is painted over all that has come since, and so is let go. */
+/**
+ * A ticket still moving to its page is painted over all that has come since, and so is let go.
+ * Not before it is ready: React takes that for a failure and reports it. Nothing of the new
+ * screen is painted until then, so the page is not seen over the sheet in the meantime.
+ */
 function settleTickets(sheet: HTMLElement | null) {
-  if (sheet) document.activeViewTransition?.skipTransition();
+  if (!sheet) return;
+  const transition = document.activeViewTransition;
+  transition?.ready.then(
+    () => transition.skipTransition(),
+    // Given up already, and so nothing is moving.
+    () => {},
+  );
 }
 
 /** Rises from the bottom on a phone, and opens in the middle of a wider screen. */
