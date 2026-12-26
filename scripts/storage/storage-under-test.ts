@@ -61,7 +61,7 @@ export async function openD1Storage() {
           'season_refreshes',
           'titles',
         ],
-        ...['changes', 'idempotency_keys', 'scheduled_jobs', 'preferences'],
+        ...['changes', 'idempotency_keys', 'scheduled_jobs', 'preferences', 'import_parts'],
       ];
       await d1.batch(
         [

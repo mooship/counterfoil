@@ -33,6 +33,8 @@ export const leftOut = [
   'idempotency_keys',
   // How far the last run of a job got. The next one begins again.
   'scheduled_jobs',
+  // A file on its way in, which is no part of the library until it is all there.
+  'import_parts',
   // The database makes these again by itself as titles are put back.
   'title_search_rows',
 ] as const;

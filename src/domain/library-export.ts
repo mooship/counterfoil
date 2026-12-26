@@ -41,27 +41,39 @@ const seasonsFromSchema = writtenSchema.extend({
   endYear: z.int().nullable(),
 });
 
-const fileSchema = z.object({
+/** What the file says of itself, before its lists. */
+export const exportAboutSchema = z.strictObject({
   format: z.literal(EXPORT_FORMAT),
   version: z.literal(EXPORT_VERSION),
   exportedAt: timestampSchema,
   preferences: preferencesSchema.nullable(),
-  titles: z.array(
-    titleSchema.extend({
-      seasons: z.array(seasonSchema.extend(writtenSchema.shape)),
-      seasonsFrom: seasonsFromSchema.nullable(),
-    }),
+});
+
+export type ExportAbout = z.infer<typeof exportAboutSchema>;
+
+/** What each list is made of. */
+export const exportRecordSchemas = {
+  titles: titleSchema.extend({
+    seasons: z.array(seasonSchema.extend(writtenSchema.shape)),
+    seasonsFrom: seasonsFromSchema.nullable(),
+  }),
+  stubs: stubSchema,
+  viewings: viewingRecordSchema,
+  suggestions: suggestionSchema,
+  tasteRules: tasteRuleSchema,
+  changes: changeSchema.and(
+    z.object({ writeId: idSchema.nullable(), undoneAt: timestampSchema.nullable() }),
   ),
-  stubs: z.array(stubSchema),
-  viewings: z.array(viewingRecordSchema),
-  suggestions: z.array(suggestionSchema),
-  tasteRules: z.array(tasteRuleSchema),
-  changes: z.array(
-    changeSchema.and(
-      z.object({ writeId: idSchema.nullable(), undoneAt: timestampSchema.nullable() }),
-    ),
-  ),
-} satisfies Record<ExportList, z.ZodType> & Record<string, z.ZodType>);
+} satisfies Record<ExportList, z.ZodType>;
+
+const fileSchema = exportAboutSchema.extend({
+  titles: z.array(exportRecordSchemas.titles),
+  stubs: z.array(exportRecordSchemas.stubs),
+  viewings: z.array(exportRecordSchemas.viewings),
+  suggestions: z.array(exportRecordSchemas.suggestions),
+  tasteRules: z.array(exportRecordSchemas.tasteRules),
+  changes: z.array(exportRecordSchemas.changes),
+} satisfies Record<ExportList, z.ZodType>);
 
 /**
  * The file that an export makes, which is what an import has to read. The records are those
