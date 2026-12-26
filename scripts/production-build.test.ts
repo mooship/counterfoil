@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { subscribe } from 'node:diagnostics_channel';
 import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -286,58 +288,94 @@ test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
 });
 
 // A trial for #96, which the fix replaces.
-test('trial: a server closes each time', { timeout: 280_000 }, async () => {
-  const alive = () =>
-    Object.entries(Object.groupBy(process.getActiveResourcesInfo(), (name) => name))
-      .map(([name, all]) => `${name}:${all?.length}`)
-      .join(' ');
-  const runtimes = () =>
-    execFileSync('ps', ['-eo', 'pid,ppid,stat,comm'], { encoding: 'utf8' })
-      .split('\n')
-      .filter((line) => line.includes('workerd'))
-      .join('; ');
-  const stalls: string[] = [];
-  const started = performance.now();
-  for (let round = 0; round < 120 && performance.now() - started < 200_000; round += 1) {
-    const idle = alive();
-    const built = await serve(worker, { ...vars, WEB_ANALYTICS: 'off' });
-    for (const path of ['/', '/setup', '/api/missing', '/privacy', '/elsewhere', '/']) {
-      await built.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
-    }
-    for (const name of files.keys()) {
-      if (name.endsWith('.js')) await built.fetch(`/${name}`);
-    }
-    const before = alive();
-    const closing = built.close();
-    const outcome = await Promise.race([
-      closing.then(() => 'closed'),
-      new Promise((done) => setTimeout(done, 4000, 'stalled')),
-    ]);
-    if (outcome === 'stalled') {
-      stalls.push(
-        `round ${round} STALLED | idle ${idle} | open ${before} | now ${alive()} | ${runtimes()}`,
-      );
-      const ended = await Promise.race([
-        closing.then(() => 'ended later'),
-        new Promise((done) => setTimeout(done, 20_000, 'never ended')),
-      ]);
-      stalls.push(`${ended} | ${alive()} | ${runtimes()}`);
-      break;
-    }
+const pending = new Map<object, string>();
+const steps: string[] = [];
+const at = () => Math.round(performance.now());
+for (const [channel, note] of [
+  ['undici:request:create', 'asked'],
+  ['undici:client:sendHeaders', 'sent'],
+  ['undici:request:headers', 'answered'],
+  ['undici:request:trailers', 'whole'],
+  ['undici:request:error', 'failed'],
+] as const) {
+  subscribe(channel, (message) => {
+    const { request, error } = message as {
+      request: { method: string; path: string };
+      error?: Error;
+    };
+    const what = `${note} ${request.method} ${request.path}${error ? ` (${error.message})` : ''} at ${at()}`;
+    steps.push(what);
+    if (note === 'whole' || note === 'failed') pending.delete(request);
+    else pending.set(request, what);
+  });
+}
+async function closeOrSay(built: BuiltServer) {
+  const began = at();
+  const closing = built.close();
+  const outcome = await Promise.race([
+    closing.then(() => 'closed'),
+    new Promise((done) => setTimeout(done, 4000, 'stalled')),
+  ]);
+  if (outcome === 'closed') {
+    pending.clear();
+    steps.length = 0;
+    return;
   }
-  expect(stalls).toEqual([]);
-});
-
-describe.for([
-  ['off', securityHeaders['Content-Security-Policy']],
-  [
-    'on',
-    securityHeaders['Content-Security-Policy'].replace(
-      "script-src 'self'",
-      "script-src 'self' https://static.cloudflareinsights.com",
+  const handles = (
+    process as unknown as { _getActiveHandles: () => Record<string, unknown>[] }
+  )._getActiveHandles();
+  const open = handles.map((handle) =>
+    [
+      handle.constructor.name,
+      ...[
+        'remotePort',
+        'destroyed',
+        'connecting',
+        'readableLength',
+        'bytesRead',
+        'pid',
+        'spawnfile',
+        'threadId',
+      ]
+        .filter((key) => handle[key] !== undefined)
+        .map((key) => `${key}=${handle[key]}`),
+      ...(handle instanceof Socket ? [`paused=${handle.isPaused()}`] : []),
+    ].join(' '),
+  );
+  const runtimes = execFileSync('ps', ['-eo', 'pid,ppid,stat,comm'], { encoding: 'utf8' })
+    .split('\n')
+    .filter((line) => line.includes('workerd'));
+  throw new Error(
+    JSON.stringify(
+      {
+        STALLED: began,
+        pending: [...pending.values()],
+        last: steps.slice(-12),
+        resources: process.getActiveResourcesInfo().join(' '),
+        open,
+        runtimes,
+      },
+      null,
+      1,
     ),
-  ],
-] as const)('built and run with analytics %s', ([setting, screenPolicy]) => {
+  );
+}
+
+describe.for(
+  Array.from({ length: 30 }).flatMap(
+    () =>
+      [
+        ['off', securityHeaders['Content-Security-Policy']],
+        [
+          'on',
+          securityHeaders['Content-Security-Policy'].replace(
+            "script-src 'self'",
+            "script-src 'self' https://static.cloudflareinsights.com",
+          ),
+        ],
+      ] as const,
+  ),
+)('built and run with analytics %s', ([setting, screenPolicy]) => {
   let built: BuiltServer;
 
   beforeAll(async () => {
@@ -345,7 +383,7 @@ describe.for([
     built = await serve(made, { ...vars, WEB_ANALYTICS: setting });
   }, 30_000);
 
-  afterAll(() => built.close());
+  afterAll(() => closeOrSay(built));
 
   const ask = (path: string) => built.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
   // Two policies would arrive joined by a comma, and both would hold.
