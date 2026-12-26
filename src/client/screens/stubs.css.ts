@@ -1,8 +1,11 @@
 import { style, styleVariants } from '@vanilla-extract/css';
+import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, size, space, text } = tokens;
+const { color, size, space, text } = tokens;
+
+export const heading = style(sectionHeading);
 
 /** On a phone the search has a line, and the rest the next. Where there is room, one holds all. */
 export const tools = style({
@@ -43,13 +46,12 @@ export const notice = style({
   gap: space.sm,
 });
 
-export const section = style({ display: 'grid', gap: space.sm });
-
-export const heading = style({
-  fontSize: `min(${text.xl}, ${size.headline})`,
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
+/** Further from each other than the stubs in them are. */
+export const section = style({
+  display: 'grid',
+  gap: space.sm,
+  marginBlockStart: space.xs,
+  selectors: { '& + &': { marginBlockStart: space.md } },
 });
 
 const bare = { display: 'grid', margin: 0, padding: 0, listStyle: 'none' } as const;

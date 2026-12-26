@@ -12,6 +12,7 @@ import {
   useState,
   ViewTransition,
 } from 'react';
+import { button } from '../components/button.css.ts';
 import { BlankStub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { m } from '../paraglide/messages.js';
@@ -156,7 +157,7 @@ export function Frame({
                 ) : (
                   <div className={styles.ticket}>
                     <BlankStub>
-                      <Link to="/" className={styles.link}>
+                      <Link to="/" className={button({ kind: 'primary' })}>
                         {m.missing_back()}
                       </Link>
                     </BlankStub>
@@ -311,7 +312,7 @@ function Page({
           fallback={
             <>
               {ownHeading && heading}
-              <Waiting />
+              <Waiting drawn={path === '/' ? 'library' : 'page'} />
             </>
           }
         >

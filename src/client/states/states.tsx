@@ -2,6 +2,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { type ReactNode, useRef, useSyncExternalStore } from 'react';
 import { Button } from '../components/button.tsx';
 import { BlankStub } from '../components/stub.tsx';
+import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './states.css.ts';
@@ -14,11 +15,35 @@ export function useIsOnline(): boolean {
   );
 }
 
-/** What stands where a screen will be. Offline it would wait for ever, so it says that instead. */
-export function Waiting() {
+/** How far the last one had come, for one that takes its place at once. */
+let carried = 0;
+
+/**
+ * A page that arrives may have parts that wait in turn. What is drawn for them goes on from what
+ * was drawn for the page, and does not go away to come back.
+ */
+function carryOn(status: HTMLElement | null) {
+  const appearing = status?.getAnimations()[0];
+  if (!appearing) return;
+  if (carried > 0) appearing.currentTime = carried;
+  return () => {
+    carried = Number(appearing.currentTime);
+    // React puts the next in place in the same go. Anything later is a wait of its own.
+    queueMicrotask(() => {
+      carried = 0;
+    });
+  };
+}
+
+/**
+ * What stands where a screen will be, or with `drawn` where a page or a part of one will: blank
+ * tickets, and the words for whoever cannot see them. Offline it would wait for ever, so it says
+ * that instead.
+ */
+export function Waiting({ drawn }: { drawn?: keyof typeof styles.drawn }) {
   return useIsOnline() ? (
-    <p role="status" className={styles.waiting}>
-      {m.loading()}
+    <p ref={carryOn} role="status" className={drawn ? styles.drawn[drawn] : styles.waiting}>
+      <span className={drawn && visuallyHidden}>{m.loading()}</span>
     </p>
   ) : (
     <p role="status" className={styles.quiet}>

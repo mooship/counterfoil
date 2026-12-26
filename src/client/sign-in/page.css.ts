@@ -1,7 +1,12 @@
 import { keyframes, style } from '@vanilla-extract/css';
+import { masthead, pageHeading } from '../design/headings.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, motion, size, space, text } = tokens;
+const { color, font, motion, size, space } = tokens;
+
+export const heading = style(pageHeading);
+
+export const wordmark = style(masthead);
 
 const appear = keyframes({ from: { opacity: 0 } });
 
@@ -18,13 +23,6 @@ export const page = style({
   overflowWrap: 'anywhere',
 });
 
-export const heading = style({
-  fontSize: `min(${text.xxl}, ${size.masthead})`,
-  fontWeight: font.weightDisplay,
-  fontStretch: font.stretchDisplay,
-  lineHeight: font.leadingDisplay,
-});
-
 /** A ticket in the middle of the screen. */
 export const door = style({
   display: 'grid',
@@ -39,8 +37,6 @@ export const door = style({
   paddingBottom: `max(${space.md}, env(safe-area-inset-bottom))`,
   overflowWrap: 'anywhere',
 });
-
-export const wordmark = style([heading, { fontSize: `min(${text.xxxl}, ${size.masthead})` }]);
 
 /** Unseen at first, so that a quick answer does not make it flash. */
 export const waiting = style({
@@ -61,7 +57,12 @@ export const form = style({
 /** Buttons and links are as wide as their words. */
 export const actions = style({ display: 'grid', justifyItems: 'start', gap: space.xs });
 
-export const failure = style({ color: color.danger, fontWeight: font.weightStrong });
+/** Takes no room until there is something to say. */
+export const failure = style({
+  color: color.danger,
+  fontWeight: font.weightStrong,
+  selectors: { '&:empty': { position: 'absolute' } },
+});
 
 export const link = style({
   display: 'inline-flex',
