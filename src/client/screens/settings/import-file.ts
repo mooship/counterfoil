@@ -139,6 +139,10 @@ export class ImportUnclear extends RequestFailed {
   }
 }
 
+/** The server was reached and says itself that it failed, as at the daily limit of the free plan. */
+const hasFailed = (error: unknown) =>
+  error instanceof RequestFailed && error.failure.code === 'internal';
+
 /**
  * Asks for a passkey, and has the file become the library. After a try that ended unclear, the
  * server is first asked what became of that.
@@ -155,6 +159,8 @@ export async function finishImport(
   }
   const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>('/api/import/options', {
     id,
+  }).catch((error) => {
+    throw hasFailed(error) ? refusal(m.import_failed()) : error;
   });
   const proof = await startAuthentication({ optionsJSON });
   onProved();
@@ -162,6 +168,20 @@ export async function finishImport(
     await send('POST', '/api/import/finish', { id, proof });
   } catch (error) {
     if (!(error instanceof RequestFailed && error.mayPass)) throw error;
-    if (!(await isFinished(id).catch(() => false))) throw new ImportUnclear();
+    const isDone = await isFinished(id).catch(() => undefined);
+    if (isDone) return;
+    // Without the server's own word that it failed, it may still be at it.
+    throw isDone === false && hasFailed(error) ? refusal(m.import_failed()) : new ImportUnclear();
+  }
+}
+
+/** Gives up an import that ended unclear, and tells whether it had been done after all. */
+export async function cancelUnclear(id: string): Promise<'imported' | 'cancelled'> {
+  try {
+    // First, so that a request still on its way finds nothing to import.
+    await forgetImport(id);
+    return (await isFinished(id)) ? 'imported' : 'cancelled';
+  } catch {
+    throw new ImportUnclear();
   }
 }

@@ -15,6 +15,7 @@ import { pageHeading } from './confirm-sheet.tsx';
 import { FailureNotice } from './failure-notice.tsx';
 import {
   type CheckedFile,
+  cancelUnclear,
   checkFile,
   finishImport,
   forgetImport,
@@ -26,20 +27,20 @@ import * as styles from './settings.css.ts';
 import { spoken } from './time-zones.ts';
 
 export function ImportScreen() {
-  const [isDone, setIsDone] = useState(false);
+  const [news, setNews] = useState<string>();
   return (
     <div className={styles.screen}>
       <p role="status" className={styles.news}>
-        {isDone && m.import_done()}
+        {news}
       </p>
-      {isDone ? (
+      {news ? (
         <p>
           <Link to="/" className={styles.standingLink}>
             {m.import_see()}
           </Link>
         </p>
       ) : (
-        <Import onDone={() => setIsDone(true)} />
+        <Import onDone={setNews} />
       )}
     </div>
   );
@@ -48,12 +49,13 @@ export function ImportScreen() {
 /** With these the file is of no more use, and has to be chosen again if at all. */
 const final = new Set(['import_gone', 'library_not_empty']);
 
-function Import({ onDone }: { onDone: () => void }) {
+function Import({ onDone }: { onDone: (news: string) => void }) {
   const client = useQueryClient();
   const { data: now, isRefetchError, refetch } = useSuspenseQuery(importStateQuery);
   const [progress, setProgress] = useState<Progress>();
   const [checked, setChecked] = useState<CheckedFile>();
-  const [isProved, setIsProved] = useState(false);
+  /** What is said beside the buttons while an import is under way. */
+  const [step, setStep] = useState<string>();
   const [isCancelled, setIsCancelled] = useState(false);
   /** Whether the file was imported after all is not known, so nothing here may deny it. */
   const [isUnclear, setIsUnclear] = useState(false);
@@ -64,13 +66,10 @@ function Import({ onDone }: { onDone: () => void }) {
   const kept = useRef<string>(null);
   const isGone = useRef(false);
   const failure = checking.failure ?? importing.failure;
-  const importNews = importing.isPending
-    ? isProved
-      ? m.import_importing()
-      : m.device_prompt()
-    : undefined;
+  const importNews = importing.isPending ? step : undefined;
+  const retryNews = checking.isPending && progress?.isRetrying ? m.export_retrying() : undefined;
   const choice = useRef<HTMLDivElement>(null);
-  const focusKeeper = useKeptFocus(choice, failure?.message ?? importNews);
+  const focusKeeper = useKeptFocus(choice, failure?.message ?? importNews ?? retryNews);
 
   /** If this fails, the server forgets the file by itself in a day. */
   async function forget() {
@@ -122,13 +121,20 @@ function Import({ onDone }: { onDone: () => void }) {
     });
   }
 
+  function arrive(news: string) {
+    onDone(news);
+    // The buttons are gone, and the page begins with the news.
+    if (!isGone.current) pageHeading()?.focus();
+    refreshLibrary(client);
+  }
+
   function finish(id: string) {
-    setIsProved(false);
+    setStep(m.device_prompt());
     importing.attempt(async () => {
       // Leaving the page now must not take the file away from under the server.
       kept.current = null;
       try {
-        const onProved = () => setIsProved(true);
+        const onProved = () => setStep(m.import_importing());
         await finishImport(id, { isUnclear, onProved });
       } catch (error) {
         const isLost = error instanceof ImportUnclear;
@@ -140,17 +146,35 @@ function Import({ onDone }: { onDone: () => void }) {
         if (isFinal || (isGone.current && !isLost)) await forget();
         throw error;
       }
-      onDone();
-      // The buttons are gone, and the page begins with the news.
-      if (!isGone.current) pageHeading()?.focus();
-      refreshLibrary(client);
+      arrive(m.import_done());
+    });
+  }
+
+  /** The buttons stay until the server has said what became of the file. */
+  function cancelOnceKnown(id: string) {
+    setStep(undefined);
+    importing.attempt(async () => {
+      const outcome = await cancelUnclear(id);
+      kept.current = null;
+      if (outcome === 'imported') {
+        arrive(m.import_done_before_cancel());
+        return;
+      }
+      setIsUnclear(false);
+      setChecked(undefined);
+      setIsCancelled(true);
+      await forget();
     });
   }
 
   function cancel() {
+    if (isUnclear && checked) {
+      cancelOnceKnown(checked.id);
+      return;
+    }
     leaving.current?.abort();
     setChecked(undefined);
-    setIsCancelled(!isUnclear);
+    setIsCancelled(true);
     importing.clear();
     // While parts are on their way, `check` sees to it once the last has arrived.
     if (!leaving.current) forget();
@@ -189,7 +213,7 @@ function Import({ onDone }: { onDone: () => void }) {
         </p>
         {/* On its own, as what is above would be read out again with it. */}
         <p role="status" className={styles.news}>
-          {checking.isPending && progress?.isRetrying && m.export_retrying()}
+          {retryNews}
         </p>
         {/* In no live region, or it would be read out at each part. */}
         {checking.isPending && progress && (
@@ -303,9 +327,13 @@ function FileSummary({ name, summary }: CheckedFile) {
         </p>
       )}
       {isOverDailyWrites && (
-        <p>
-          <strong>{m.import_over_daily()}</strong>
-        </p>
+        <>
+          <p>
+            <strong>{m.import_over_daily()}</strong>
+          </p>
+          <p>{m.import_over_daily_try()}</p>
+          <p>{m.import_over_daily_refused()}</p>
+        </>
       )}
     </>
   );

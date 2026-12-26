@@ -175,6 +175,9 @@ test('that a file takes more than a day of writes is said before the import', as
 
   await expect.element(page.getByText('until midnight UTC', { exact: false })).toBeVisible();
   await expect.element(page.getByText('needs a paid plan', { exact: false })).toBeVisible();
+  // Only what it is about stands out, as all of it in bold is hard to read.
+  const strong = [...document.querySelectorAll('strong')].map(({ textContent }) => textContent);
+  expect(strong).toEqual([expect.stringMatching(/^This file needs more than [^.]*\.$/)]);
 });
 
 test('a library with something in it takes no file, and the page says why', async () => {
@@ -337,6 +340,37 @@ test('Cancel says that nothing was imported once the server has said so', async 
 
   await expect.element(page.getByText('Cancelled. Nothing was imported.')).toBeVisible();
   expect(state.waiting).toBeNull();
+});
+
+test('Cancel says nothing of what it could not find out, and can be pressed again', async () => {
+  const { instead } = serve();
+  usePasskey();
+  instead['POST /api/import/finish'] = [lost];
+  instead['DELETE /api/import'] = [lost];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+
+  await button('Cancel').click();
+  await expect.element(button('Cancel')).not.toHaveAttribute('aria-disabled');
+  await expect.element(alert(unclear)).toBeVisible();
+  expect(page.getByText(/Nothing (has been|was) imported/).elements()).toEqual([]);
+
+  await button('Cancel').click();
+  await expect.element(page.getByText('Cancelled. Nothing was imported.')).toBeVisible();
+});
+
+test('an answer from something in front of the server leaves it open', async () => {
+  const { instead } = serve();
+  usePasskey();
+  instead['POST /api/import/finish'] = [() => new Response('<h1>Timeout</h1>', { status: 524 })];
+  await open();
+  await choose(whole);
+
+  await button('Import library').click();
+
+  await expect.element(alert(unclear)).toBeVisible();
 });
 
 test.for([
