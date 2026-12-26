@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   cleanBuildOutputDir,
   getWorkerAssetsDir,
@@ -23,11 +24,13 @@ import { git, readMigrations } from '../migrations/history.ts';
 import { applySql } from '../migrations/library.ts';
 import { type Run, run as runProgram } from './commands.ts';
 import { deploy } from './deploy.ts';
+import type { World } from './job.ts';
 import { messageFor } from './live-version.ts';
 import type { WorkerConfig } from './output.ts';
 import { createRepository } from './repository.ts';
-import { type Settings, settingsFingerprint } from './settings.ts';
+import { backupSettingNames, type Settings, settingsFingerprint } from './settings.ts';
 import { type Binding, createStandIn, Refusal, type Upload } from './stand-in.ts';
+import { backUpWeekly } from './weekly.ts';
 
 /** Invented, with the form of real ones. */
 export const secrets = {
@@ -79,6 +82,13 @@ async function writeBuild(
   writeFileSync(getWorkerConfigPath(folder), JSON.stringify({ ...worker, env, manifest }));
 }
 
+/** A fault of the storage: a title in the backup is no longer what was written. */
+export function changeOneRow(key: string, value: string): string {
+  if (!key.includes('/part-')) return value;
+  const text = gunzipSync(Buffer.from(value, 'base64')).toString();
+  return gzipSync(text.replace('Orchard Street', 'Orchard Lane')).toString('base64');
+}
+
 /** The scheduled work that the configuration asks for. */
 export const schedules = configuration.worker.triggers.map(({ schedule }) => ({ cron: schedule }));
 
@@ -98,12 +108,13 @@ function asUploaded([name, { type, id, value }]: [string, WorkerConfig['env'][st
  */
 export function openRehearsal({ d1, migrate }: LocalDatabase) {
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-rehearsal-'));
+  const resources = [secrets.D1_DATABASE_ID, secrets.OAUTH_KV_ID, secrets.BACKUPS_KV_ID];
   const cloudflare = createStandIn({
     d1,
     token: secrets.CLOUDFLARE_API_TOKEN,
     worker: configuration.worker.name,
     origin: secrets.PUBLIC_ORIGIN,
-    resources: [secrets.D1_DATABASE_ID, secrets.OAUTH_KV_ID, secrets.BACKUPS_KV_ID],
+    resources,
   });
   const { kv, versions, deployed, events, site, query } = cloudflare;
   const issues: { title: string; state: 'open' | 'closed' }[] = [];
@@ -271,6 +282,27 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     return git(folder, 'rev-parse', 'HEAD').trim();
   }
 
+  /** What a run is given when it starts, a minute after whatever came before. */
+  function worldNow(changes: Record<string, string | undefined> = {}): World {
+    pass(60_000);
+    return {
+      environment: { ...environment, ...changes },
+      plainEnvironment: { PATH: '/bin' },
+      repository: createRepository(folder),
+      fetch: fetch as typeof globalThis.fetch,
+      run,
+      wait: async (milliseconds) => {
+        pass(milliseconds);
+        const happens = later;
+        later = () => {};
+        happens();
+      },
+      now: () => new Date(time),
+      resolves: async () => site.resolves,
+      print: (line) => printed.push(line),
+    };
+  }
+
   git(folder, 'init', '--quiet', '--initial-branch=main');
   cpSync('migrations', join(folder, 'migrations'), { recursive: true });
   commit({
@@ -296,6 +328,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     async useRealCf(): Promise<void> {
       listening = await cloudflare.listen();
     },
+    /** One more in the account, with the same rows. */
+    addDatabase: (id: string) => resources.push(id),
     site,
     faults,
     fetch: fetch as typeof globalThis.fetch,
@@ -321,7 +355,8 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       const annotations = { 'workers/message': messageFor({ commit, settings }) };
       const token = { name: 'SETUP_TOKEN', type: 'secret_text', text: secrets.SETUP_TOKEN };
       const headers = { config: { _headers: readFileSync('public/_headers', 'utf8') } };
-      const upload = { bindings: [token], annotations, assets: headers };
+      const database = { name: 'DB', type: 'd1', database_id: secrets.D1_DATABASE_ID };
+      const upload = { bindings: [token, database], annotations, assets: headers };
       const { id: versionId, number } = cloudflare.addVersion(upload, page(commit));
       deployed.unshift(number);
       kv.set('passed', JSON.stringify({ commit, settings, versionId, number }));
@@ -330,24 +365,12 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
       return commit;
     },
     now: () => time,
-    deploy: (changes: Record<string, string | undefined> = {}) => {
-      pass(60_000);
-      return deploy({
-        environment: { ...environment, ...changes },
-        plainEnvironment: { PATH: '/bin' },
-        repository: createRepository(folder),
-        fetch: fetch as typeof globalThis.fetch,
-        run,
-        wait: async (milliseconds) => {
-          pass(milliseconds);
-          const happens = later;
-          later = () => {};
-          happens();
-        },
-        now: () => new Date(time),
-        resolves: async () => site.resolves,
-        print: (line) => printed.push(line),
-      });
+    pass,
+    deploy: (changes: Record<string, string | undefined> = {}) => deploy(worldNow(changes)),
+    /** Given no more than the workflow gives it. */
+    backUpWeekly: (changes: Record<string, string | undefined> = {}) => {
+      const given = Object.fromEntries(backupSettingNames.map((name) => [name, secrets[name]]));
+      return backUpWeekly({ ...worldNow(), environment: { ...given, ...changes } });
     },
     close() {
       listening?.close();
