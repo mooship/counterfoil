@@ -272,7 +272,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `preferences` | `time_zone`: one row at most, for what the owner chose in Settings for the whole instance. Null leaves it to the environment |
 | `passkeys`, `sessions`, `used_challenges`, `used_setup_tokens`, `setup_reopenings` | See section 7 |
 | `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash`, `connected_at`, `last_used_at`, `expires_at` |
-| `import_parts` | `import_id`, `number`, `kind`, `bytes`, `content` (JSON), `created_at`: a file on its way in, until it is the library or is forgotten. In no export or backup |
+| `import_parts` | `import_id`, `number`, `kind`, `bytes`, `content` (JSON), `created_at`: a file on its way in, until it is the library or is forgotten. Of an import that is done, its ID stays for a day. In no export or backup |
 | `recent_registrations` | One row that counts the apps that registered in the last hour |
 
 Rules:

@@ -49,9 +49,13 @@ Settings can import the JSON file, into an empty library only: one with no title
 1. The app takes the file apart and sends it in parts of about 45,000 characters. The server reads each record by the same rules as the library's own, which also put accents and spaces right, and keeps it in a table beside the library.
 2. When all parts are there, SQLite looks at the file as a whole: whether every list has as many records as the file had, whether each record that another points to is there, and whether anything is in there twice that can be there once. Anything wrong, and the file is refused and forgotten. Nothing is mended or left out. Changes may point to records that have since been deleted.
 3. The app shows what is in the file. Nothing is in the library yet.
-4. After a passkey check for that very file, one transaction moves everything into the library and deletes the copy beside it. It first looks again whether the library is empty. So the library has all of the file or nothing of it.
+4. After a passkey check for that very file, one transaction moves everything into the library and deletes the copy beside it. It first looks again whether the library is empty. So the library has all of the file or nothing of it. A file whose check did not end, or found something wrong, cannot get this far.
 
-A file that is not imported is forgotten when its page is left or cancelled, when another takes its place, and at the latest about a day after it was begun. It may take 2,000 parts and 100 MB.
+A file that is not imported is forgotten when its page is left or cancelled, when another takes its place, and at the latest about a day after it was begun. If the tab is closed or reloaded, the server is not told: its copy then stays until that day is over, or until the page of the import, which names it, is opened and told to delete it. A file may have 100 MB.
+
+Once a file is imported, its ID is remembered for about a day and nothing else of it. An app that lost the answer can so find out that it was done.
+
+A record has a limit for everything in it, above what the app itself can have stored: 2,000 seasons to a series, a stub version of 1,000,000,000, and 5,120 characters for the ID of a connected app. Two open suggestions of one title are allowed, as two requests at the same moment can leave them.
 
 Records keep their IDs, times and order. New IDs are given only to what the file has no ID for: seasons, genres and tags. A change that was imported can be undone like any other.
 
