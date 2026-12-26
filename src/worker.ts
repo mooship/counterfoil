@@ -15,6 +15,7 @@ import { createWikidataCatalogue } from '#infrastructure/catalogue/wikidata.ts';
 import { type Configuration, readConfiguration } from '#infrastructure/configuration.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
+import { createD1DatabaseProbe } from '#infrastructure/d1/database-probe.ts';
 import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
 import { createD1LibraryCopy } from '#infrastructure/d1/library-copy.ts';
@@ -106,6 +107,7 @@ function createInstance(configuration: Configuration) {
     },
     library,
     settings: { ...library, jobs: createD1JobStore(env.DB) },
+    health: { database: createD1DatabaseProbe(env.DB), timer: systemClock },
     copy: createD1LibraryCopy(env.DB),
     imports: createD1LibraryImport(env.DB, newId),
     images: createImageSource({

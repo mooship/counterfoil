@@ -179,6 +179,20 @@ Nothing on the free plan. A library of 5,000 titles, with their viewings and all
 | 1,000 removals a day                              | Fewer than 10 for each backup                                                 |
 | 5,000,000 database rows read a day                | About 200,000, or 500,000 if the library keeps changing                       |
 
+## Watching it
+
+An uptime monitor can ask `https://<hostname>/health` once a minute, with `GET` or `HEAD` and no sign-in.
+
+| Answer                               | Means                                                     |
+| ------------------------------------ | --------------------------------------------------------- |
+| 200 `{"status":"ok"}`                | The Worker runs, and its database answers                 |
+| 503 `{"status":"unavailable"}`       | The database failed, or did not answer within 1.5 seconds |
+| 503 with `misconfigured` as its code | A setting of the Worker is missing or not valid           |
+
+Let it look for `"status":"ok"` in the answer, and not only for a 200: a mistyped address, such as `/health/`, is answered with the app's own page.
+
+A 200 writes no log line. A 503 writes one, with `database_unavailable` or `misconfigured`.
+
 ## Doing it by hand
 
 You need this only if a run says so, or if your data is wrong. Only you do this: an agent never does.

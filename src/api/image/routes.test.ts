@@ -5,6 +5,7 @@ import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
 import { createClosedImport } from '#application/in-memory/library-import.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
+import type { HealthPorts } from '#application/ports/health.ts';
 import { createApi, type LogEntry } from '../api.ts';
 
 const address = 'https://images.example/lantern.jpg';
@@ -42,6 +43,7 @@ async function setUp(stored: Parameters<typeof createInMemoryImages>[0] = { [add
         },
       },
       settings: { ...owned.ports, jobs: owned.jobs },
+      health: {} as HealthPorts,
       copy: createInMemoryCopy().copy,
       imports: createClosedImport(),
       images: createInMemoryImages(stored),

@@ -7,45 +7,53 @@ import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
 import { createClosedImport } from '#application/in-memory/library-import.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
+import type { HealthPorts } from '#application/ports/health.ts';
 import { nameSetSchema } from '#domain/record.ts';
 import { createApi, type LogEntry } from './api.ts';
 import { readJsonBody } from './json-body.ts';
 
 const signedIn = { Origin: 'https://stubs.example', Cookie: '__Host-session=example' };
 
-function exampleApi() {
+function exampleApi({
+  ping = async () => {},
+  timer = { sleep: () => new Promise<void>(() => {}) },
+  configured = true,
+}: Partial<HealthPorts['database'] & { timer: HealthPorts['timer']; configured: boolean }> = {}) {
   const logs: LogEntry[] = [];
   let time = 1000;
   const { ports, jobs, seasons } = createTestLibrary();
   const api = createApi({
-    instance: {
-      instanceName: 'Stubs',
-      contactUrl: 'https://stubs.example/contact',
-      webAnalytics: false,
-      publicOrigin: 'https://stubs.example',
-      // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
-      ports: {
-        secrets: { hash: async (token: string) => token },
-        store: { findSession: async () => ({ id: 'session-1', updatedAt: new Date(0) }) },
-        now: () => new Date(0),
-      } as unknown as ConnectPorts,
-      library: {
-        ...ports,
-        seasons,
-        catalogues: {
-          wikidata: createInMemoryCatalogue([]),
-          tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
-        },
-      },
-      settings: { ...ports, jobs },
-      copy: createInMemoryCopy().copy,
-      imports: createClosedImport(),
-      images: createInMemoryImages(),
-      oauth: { answer: async () => new Response(null) },
-      loadPage: async () => '',
-      allowAttempt: async () => true,
-      allowMcpRequest: async () => true,
-    },
+    instance: configured
+      ? {
+          health: { database: { ping }, timer },
+          instanceName: 'Stubs',
+          contactUrl: 'https://stubs.example/contact',
+          webAnalytics: false,
+          publicOrigin: 'https://stubs.example',
+          // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
+          ports: {
+            secrets: { hash: async (token: string) => token },
+            store: { findSession: async () => ({ id: 'session-1', updatedAt: new Date(0) }) },
+            now: () => new Date(0),
+          } as unknown as ConnectPorts,
+          library: {
+            ...ports,
+            seasons,
+            catalogues: {
+              wikidata: createInMemoryCatalogue([]),
+              tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
+            },
+          },
+          settings: { ...ports, jobs },
+          copy: createInMemoryCopy().copy,
+          imports: createClosedImport(),
+          images: createInMemoryImages(),
+          oauth: { answer: async () => new Response(null) },
+          loadPage: async () => '',
+          allowAttempt: async () => true,
+          allowMcpRequest: async () => true,
+        }
+      : undefined,
     log: (entry) => logs.push(entry),
     now: () => {
       time += 5;
@@ -200,4 +208,61 @@ test('the content policy allows one Trusted Types policy, by name', async () => 
   expect(headers.get('Content-Security-Policy')).toContain(
     "require-trusted-types-for 'script'; trusted-types service-worker",
   );
+});
+
+test.for(['GET', 'HEAD'])('%s /health says only that all is well, to anyone', async (method) => {
+  const { api, logs } = exampleApi();
+
+  const response = await api.request('/health', { method });
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toMatch(/^application\/json/);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(response.headers.get('Set-Cookie')).toBeNull();
+  expect(await response.text()).toBe(method === 'HEAD' ? '' : '{"status":"ok"}');
+  // Asked once a minute, so success is not worth a line.
+  expect(logs).toEqual([]);
+});
+
+test.for(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])(
+  '%s /health is not answered with 200',
+  async (method) => {
+    const { api } = exampleApi();
+
+    const response = await api.request('/health', { method });
+
+    expect(response.status).toBe(404);
+  },
+);
+
+test.for([
+  ['fails', { ping: () => Promise.reject(new Error('private details')) }],
+  ['takes too long', { ping: () => new Promise<void>(() => {}), timer: { sleep: async () => {} } }],
+] as const)('/health when the database %s', async ([, database]) => {
+  const { api, logs } = exampleApi(database);
+
+  const response = await api.request('/health');
+
+  expect(response.status).toBe(503);
+  expect(response.headers.get('Content-Type')).toMatch(/^application\/json/);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(await response.text()).toBe('{"status":"unavailable"}');
+  expect(logs).toEqual([
+    {
+      requestId: 'request-1',
+      route: '/health',
+      status: 503,
+      durationMs: 5,
+      errorCode: 'database_unavailable',
+    },
+  ]);
+});
+
+test('/health of an instance with wrong settings is refused, and logged', async () => {
+  const { api, logs } = exampleApi({ configured: false });
+
+  const response = await api.request('/health');
+
+  expect(response.status).toBe(503);
+  expect(logs).toMatchObject([{ status: 503, errorCode: 'misconfigured' }]);
 });
