@@ -17,7 +17,7 @@ const KEY_NOTE =
   'A new UUID for each request. Send the same one again only to repeat a request whose answer did not arrive, with everything else unchanged.';
 
 const [acceptedSchema, refusedSchema] = itemReplySchema.options;
-const { outcome, notSaved, formerStatus } = acceptedSchema.shape;
+const { outcome, filled, notSaved, formerStatus } = acceptedSchema.shape;
 
 const resultSchema = z.object({
   outcome: z.enum([...outcome.options, 'refused']).describe('Only "saved" wrote anything.'),
@@ -32,6 +32,10 @@ const resultSchema = z.object({
   formerStatus: formerStatus
     .unwrap()
     .describe('The status that this request replaced, if it did. Tell the owner.'),
+  filled: filled
+    .unwrap()
+    .optional()
+    .describe('What was empty in a viewing that was there already, and is filled now.'),
   notSaved: notSaved.describe('What was sent but is not so in the library. Tell the owner.'),
   writeId: z.string().nullable().describe('undo_change takes it.'),
   wasUndone: z
@@ -94,12 +98,18 @@ function resultOf(reply: ItemReply, ref: TitleRef | null, length: number): Resul
     const records = shown(reply.current);
     return { outcome: 'refused', code, title, records, ...nothing, wasUndone: false, blockedBy };
   }
-  const { outcome, formerStatus, notSaved, writeId, wasUndone } = reply;
+  const { outcome, formerStatus, filled, notSaved, writeId, wasUndone } = reply;
   const records = {
     records: shown(reply.records),
     ...(reply.removed.length > 0 && { removed: shown(reply.removed) }),
   };
-  const became = { formerStatus, notSaved, writeId, wasUndone };
+  const became = {
+    formerStatus,
+    ...(filled.length > 0 && { filled }),
+    notSaved,
+    writeId,
+    wasUndone,
+  };
   return { outcome, code: null, title, ...records, ...became, blockedBy: null };
 }
 
@@ -174,6 +184,11 @@ function headingOf({ isRepeat, results, refusals }: Structured): string {
     ...loggedBeforeIn(results),
     ...(results.some(({ formerStatus }) => formerStatus !== null)
       ? ['formerStatus is the status that this request replaced: tell the owner.']
+      : []),
+    ...(results.some(({ filled }) => filled !== undefined)
+      ? [
+          'Where filled names something, the viewing was there already. That was empty and is saved in it now, and no viewing was added: tell the owner.',
+        ]
       : []),
     ...(results.some(({ removed }) => removed !== undefined)
       ? ['What removed lists is no longer in the library: tell the owner.']

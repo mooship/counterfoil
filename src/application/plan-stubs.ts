@@ -29,6 +29,7 @@ type Step =
       isStale?: false;
       viewingId?: string;
       isRepeat?: boolean;
+      filled?: Accepted['filled'];
       notSaved?: (viewing: Viewing, stub: Stub) => Accepted['notSaved'];
     };
 
@@ -113,6 +114,13 @@ export async function planStubs<Item extends { titleId: string }>(
     const outcome = step.isRepeat ? 'already_logged' : saved;
     const former = step.draft.entry.stub?.status ?? null;
     const formerStatus = outcome === 'saved' && former !== stub.status ? former : null;
-    return { reply: accept(outcome, [...records, stubRecord], { notSaved, formerStatus }), write };
+    return {
+      reply: accept(outcome, [...records, stubRecord], {
+        filled: step.filled ?? [],
+        notSaved,
+        formerStatus,
+      }),
+      write,
+    };
   });
 }

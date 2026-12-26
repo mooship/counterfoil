@@ -42,6 +42,8 @@ const acceptedSchema = z.object({
   removed: z.array(libraryRecordSchema).default([]),
   /** The status that the request replaced with another, as logging a viewing does unasked. */
   formerStatus: statusSchema.nullable().default(null),
+  /** What it filled in of a viewing that was there already. Kept replies from before have none. */
+  filled: z.array(z.enum(['rating', 'reaction'])).default([]),
   /**
    * What the item said that is not so in the library, now that the whole request is done. A
    * catalogue is named if its record could not be read, so that nothing came from it.

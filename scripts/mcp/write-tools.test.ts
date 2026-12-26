@@ -93,6 +93,7 @@ type Result = {
   records: Shown[];
   removed: Shown[];
   formerStatus: string | null;
+  filled: string[];
   notSaved: string[];
   writeId: string | null;
   wasUndone: boolean;
@@ -773,6 +774,12 @@ test('the answer says what was there already and what was not saved', async () =
     /Logged before.*: 1\..*one viewing of a title or season on one day/,
   );
   expect(sameDay.heading).not.toContain('with isRewatch');
+
+  const filled = await log({ reaction: 'Slow', rating: 5, ...day });
+  expect(filled.lines).toMatchObject([
+    { outcome: 'saved', filled: ['reaction'], notSaved: ['rating'] },
+  ]);
+  expect(filled.heading).toMatch(/there already.*filled|filled.*there already/);
 
   await log({});
   const undated = await log({});

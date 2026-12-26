@@ -2696,7 +2696,7 @@ It is not a viewing history: use search_library or get_stub for what the owner w
       },
       "description": "Records that the owner watched films or seasons, up to 25 in one call, with what they said of each. It takes a titleId: find it with find_title first, and ask the owner if more than one title could be meant.
 Ratings and reactions come only from the owner, in their own words. Leave out what they did not say, a rating, a reaction, a date or a season, and never guess one or work it out from their tone.
-A viewing that is there already is not logged twice, and the answer says so. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus. No rating or reaction that is there is replaced.
+A viewing that is there already is not logged twice, and the answer says so. If its rating or reaction is empty and you send one, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.
 Then tell the owner what was logged, by the names in the answer.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2940,6 +2940,17 @@ Then tell the owner what was logged, by the names in the answer.",
                     },
                   ],
                   "description": "Why it was refused, as refusals explains.",
+                },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "formerStatus": {
                   "anyOf": [
@@ -3658,6 +3669,17 @@ Ratings and reactions come only from the owner, in their own words. Never guess 
                     },
                   ],
                   "description": "Why it was refused, as refusals explains.",
+                },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "formerStatus": {
                   "anyOf": [
@@ -4419,6 +4441,17 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
                 "formerStatus": {
                   "anyOf": [
                     {
@@ -5060,6 +5093,17 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                     },
                   ],
                   "description": "Why it was refused, as refusals explains.",
+                },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "formerStatus": {
                   "anyOf": [
@@ -5705,6 +5749,17 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                     },
                   ],
                   "description": "Why it was refused, as refusals explains.",
+                },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "formerStatus": {
                   "anyOf": [
@@ -6367,6 +6422,17 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
                 "formerStatus": {
                   "anyOf": [
                     {
@@ -7004,6 +7070,17 @@ To take back what you have just logged, use undo_change with its writeId, which 
                   ],
                   "description": "Why it was refused, as refusals explains.",
                 },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
                 "formerStatus": {
                   "anyOf": [
                     {
@@ -7620,6 +7697,17 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                     },
                   ],
                   "description": "Why it was refused, as refusals explains.",
+                },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
                 },
                 "formerStatus": {
                   "anyOf": [

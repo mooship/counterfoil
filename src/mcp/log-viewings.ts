@@ -8,7 +8,7 @@ export const logViewingsTool = defineWriteTool({
   description: [
     'Records that the owner watched films or seasons, up to 25 in one call, with what they said of each. It takes a titleId: find it with find_title first, and ask the owner if more than one title could be meant.',
     'Ratings and reactions come only from the owner, in their own words. Leave out what they did not say, a rating, a reaction, a date or a season, and never guess one or work it out from their tone.',
-    'A viewing that is there already is not logged twice, and the answer says so. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus. No rating or reaction that is there is replaced.',
+    'A viewing that is there already is not logged twice, and the answer says so. If its rating or reaction is empty and you send one, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.',
     'Then tell the owner what was logged, by the names in the answer.',
   ].join('\n'),
   input: logViewingsSchema.extend(keyField),
