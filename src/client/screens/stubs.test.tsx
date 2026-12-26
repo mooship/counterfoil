@@ -210,12 +210,13 @@ test('typing narrows the list at once, and the answer completes it', async () =>
   expect(screen.getByRole('heading', { name: 'Watching now' }).elements()).toEqual([]);
 });
 
-test('the server is asked once typing pauses, for what only it can search', async () => {
+test('the server is asked for what only it can search', async () => {
   const { searches } = serve();
   const { screen } = await open();
   await expect.element(screen.getByText('Silt')).toBeVisible();
 
-  await userEvent.type(searchBox(screen), 'harbour');
+  // At once. Letter by letter, a slow computer pauses between two, and is right to ask.
+  await searchBox(screen).fill('harbour');
 
   await expect.poll(names).toEqual(['Silt']);
   expect(asked(searches)).toEqual([{ text: 'harbour' }]);
@@ -817,7 +818,7 @@ test('nothing is asked until typing pauses, and what is shown is for what is typ
   await frame();
   expect(asked(searches)).toHaveLength(1);
   vi.advanceTimersByTime(1);
-  await expect.poll(() => asked(searches)).toHaveLength(2);
+  while (asked(searches).length < 2) await frame();
 });
 
 test('the answer to other words, kept while the next is asked, is not shown as theirs', async () => {

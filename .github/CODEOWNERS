@@ -13,3 +13,4 @@ CLAUDE.md @mooship
 /scripts/deploy-production.ts @mooship
 /scripts/local-d1.ts @mooship
 /scripts/restore-backup.ts @mooship
+/scripts/weekly-backup.ts @mooship

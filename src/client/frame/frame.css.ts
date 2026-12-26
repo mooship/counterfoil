@@ -250,10 +250,10 @@ export const above = style({
   },
 });
 
-// Keeps what has focus in the page from hiding behind the bar, however tall that has grown
+// Keeps what has focus in the page, and what went wrong, from hiding behind the bar, however tall that has grown
 // (keep-clear.ts). Not set as padding on the window, which would also scroll the page to reach the
 // bar itself.
-globalStyle(`${main} :is(a, button, input, textarea, select, [tabindex])`, {
+globalStyle(`${main} :is(a, button, input, textarea, select, [tabindex], [role="alert"])`, {
   scrollMarginBottom: `calc(var(--bar, ${size.target}) + ${space.xl})`,
 });
 

@@ -220,6 +220,7 @@ test('longer words fit a small phone on every screen', async () => {
     ['/settings/activity', [spokenTime, 'Silt']],
     ['/settings/apps', ['\u2068“Example assistant”\u2069', `${location.origin}/mcp`]],
     ['/settings/passkeys', ['Phone']],
+    ['/settings/export', []],
     ['/settings/about', ['TVmaze', 'www.tvmaze.com']],
   ] as const) {
     screen = await open(address);
