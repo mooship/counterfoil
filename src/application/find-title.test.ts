@@ -89,6 +89,48 @@ test('a catalogue match that the library has is given its ID, and is not listed 
   ]);
 });
 
+test('gives the records of a title that lacks its Wikidata one, to be added to it', async () => {
+  const owned = createTestLibrary();
+  const imdb = { provider: 'imdb', externalId: 'tt9900004' };
+  const show = { ...film('900001', 'Lantern Bay'), source: 'tvmaze', externalIds: [] };
+  const ports = {
+    ...owned.ports,
+    catalogues: {
+      wikidata: createInMemoryCatalogue([
+        {
+          ...film('Q900004', 'Lantern Bay'),
+          externalIds: [{ provider: 'wikidata', externalId: 'Q900004' }, imdb],
+        },
+      ]),
+      tvmaze: createInMemoryCatalogue(
+        [{ ...show, externalIds: [{ provider: 'tvmaze', externalId: '900001' }, imdb] }],
+        { id: 'tvmaze' },
+      ),
+    },
+  };
+  const { id } = await owned.addTitle({ name: 'Lantern Bay', year: 1987 });
+  const find = () => findTitle(ports, { text: 'Lantern Bay' }, signal);
+  await linkTitle(ports, { titleId: id, provider: 'tvmaze', externalId: '900001' }, owner, signal);
+
+  expect((await find()).candidates).toMatchObject([
+    {
+      titleId: id,
+      records: [
+        { provider: 'wikidata', externalId: 'Q900004' },
+        { provider: 'tvmaze', externalId: '900001' },
+      ],
+    },
+  ]);
+
+  await linkTitle(
+    ports,
+    { titleId: id, provider: 'wikidata', externalId: 'Q900004' },
+    owner,
+    signal,
+  );
+  expect((await find()).candidates).toMatchObject([{ titleId: id, records: [] }]);
+});
+
 test('leaves out what matches only by a reaction, and what is of the other kind', async () => {
   const { find, addTitle, update } = await library();
   const { id } = await addTitle({ name: 'Paper Boats' });

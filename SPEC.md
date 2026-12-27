@@ -420,6 +420,7 @@ interface CatalogueProvider {
 ```
 
 - Results from several providers merge on shared external IDs such as IMDb's, never on name alone.
+- A title saved without its Wikidata record, as when Wikidata did not answer, gets it when the same match is added again. That is only if the record and the title share an external ID, are of one kind, have no IMDb IDs that disagree and no ID that another title holds. It fills what is empty and adds the record's names and IDs, adds no second title, leaves the stub and viewings alone, and one undo takes it back. `find_title` gives the records of such a match beside its `titleId`.
 - Each call has a timeout, a response-size limit, schema validation and backoff that respects `Retry-After`.
 - Workers share outbound IP addresses, so expect rate limiting that is not our fault. Cache searches for a day and titles for 30 days.
 - If a provider fails, the library still works and the UI says which source is unavailable.

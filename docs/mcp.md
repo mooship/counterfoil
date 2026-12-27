@@ -29,6 +29,8 @@ Each write needs an `idempotencyKey`. It belongs to the app's client ID and last
 
 `resolve_suggestions` does not take `replace`, which the owner's app has. It would overwrite what the owner said, and the tool says that it is not destructive. An answer is changed by undoing the earlier one first.
 
+`add_title` also fills in the Wikidata record of a title that was saved without it, when it is sent the records of the same match and the two share an external ID. `find_title` gives those records beside the `titleId` (SPEC.md 6.3).
+
 ## The CPU time of a full batch
 
 Workers Free allows 10 ms of CPU time for a request. This is how long the Worker's own JavaScript ran, in the built Worker under `workerd`, with D1 on the same computer (Apple M4, 25 December 2026). Each is the median of 29 requests, after a first one that is slower.
