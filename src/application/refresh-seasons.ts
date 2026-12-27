@@ -29,8 +29,9 @@ export async function refreshSeasons(
     limit,
   });
   const isPassedOver = step.stepsBegun > MAX_STEPS_PER_SERIES && series.length > 0;
-  const { refreshed, passed } = isPassedOver
-    ? { refreshed: [], passed: series }
+  // One that is over and passed over here is not asked about for ever.
+  const { refreshed, unanswered, passed } = isPassedOver
+    ? { refreshed: [], unanswered: series, passed: series }
     : await askInTurn(series, catalogue, signal);
 
   const job = completeStep(
@@ -47,6 +48,7 @@ export async function refreshSeasons(
   await seasons.saveStep({
     provider: catalogue.id,
     refreshed,
+    unanswered,
     job,
     seen: step.stepId,
     now: now(),

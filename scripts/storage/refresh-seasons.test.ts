@@ -2,12 +2,15 @@ import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { SERIES_PER_STEP } from '#application/ask-about-series.ts';
 import { fetchFirstSeasons } from '#application/fetch-first-seasons.ts';
+import { forgetOldImport } from '#application/import/forget-old.ts';
 import type { CatalogueProvider, CatalogueTitle } from '#application/ports/catalogue-provider.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
+import { runNextJob } from '#application/run-next-job.ts';
+import { createD1LibraryImport } from '#infrastructure/d1/library-import.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { readLibrary } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
-import { createD1Storage, openD1Storage } from './storage-under-test.ts';
+import { createD1Storage, createTestIds, openD1Storage } from './storage-under-test.ts';
 import { watch } from './watched-d1.ts';
 
 const QUERY_LIMIT = 50;
@@ -286,6 +289,43 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
     'SCAN newest',
   ]);
 }, 60_000);
+
+test('one whole run of the trigger takes 13 queries at most', async () => {
+  await addSeries(SERIES_PER_STEP);
+  const watched = watch(local.d1);
+  const { catalogue } = createCatalogue();
+  // One is not there, which takes a statement of its own.
+  const missingOne: CatalogueProvider = {
+    ...catalogue,
+    getTitle: async (externalId, abort) =>
+      externalId === '0' ? null : catalogue.getTitle(externalId, abort),
+  };
+  const newId = createTestIds();
+  const now = () => new Date(Date.UTC(2026, 11, 28));
+  const { jobs, seasons } = createD1Storage(watched.d1);
+  const ports = { jobs, seasons, newId, now, catalogue: missingOne };
+  // The series are new, so each has its seasons already by the time there is nothing to add.
+  while (await fetchFirstSeasons(ports, signal));
+  // A change that is about no series, so the first job reads it and moves past it.
+  const make = createExamples();
+  const added = make.change('title', null, make.title());
+  // After all the others, whichever generator made those.
+  const last = '01ffffff-ffff-7fff-bfff-ffffffffffff';
+  await createD1Storage(local.d1).library.save([{ changes: [{ ...added, id: last }] }]);
+  const imports = createD1LibraryImport(watched.d1, newId);
+  watched.ran.length = 0;
+
+  await forgetOldImport({ imports, now });
+  await runNextJob(
+    [
+      { name: 'first_seasons', step: () => fetchFirstSeasons(ports, signal) },
+      { name: 'season_refresh', step: () => refreshSeasons(ports, signal) },
+    ],
+    { jobs, now },
+  );
+
+  expect(watched.ran).toHaveLength(13);
+});
 
 test('looking for series that were just added costs little in a large library', async () => {
   await addSeries(2000);

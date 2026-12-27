@@ -82,11 +82,15 @@ async function runToEnd(): Promise<number> {
 }
 
 /** Series that the owner has watched one season of, called 1, 2 and so on. */
-async function addSeries(count: number): Promise<string[]> {
+async function addSeries(count: number, endYear: number | null = null): Promise<string[]> {
   const ids: string[] = [];
   for (let place = 1; place <= count; place += 1) {
     const title = await library.addTitle({ kind: 'series', name: `Series ${place}` });
-    const after = { ...title, externalIds: [{ provider: 'tvmaze', externalId: `${place}` }] };
+    const after = {
+      ...title,
+      endYear,
+      externalIds: [{ provider: 'tvmaze', externalId: `${place}` }],
+    };
     await library.ports.library.save([
       {
         changes: [
@@ -266,6 +270,48 @@ describe('what cannot be refreshed', () => {
     behaviours.clear();
     await runToEnd();
     expect(await lastRun()).toMatchObject({ done: 10, failed: 20 });
+  });
+});
+
+describe('a series that is over, and that was never answered for', () => {
+  const overMonths = async () => {
+    for (let weeks = 0; weeks < 14; weeks += 1) {
+      await runToEnd();
+      library.wait(week);
+    }
+  };
+
+  test.each(['gone', 'bad_response'] as const)(
+    'is asked about once if it is %s',
+    async (answer) => {
+      await addSeries(1, 2025);
+      behaviours.set('1', answer);
+
+      await overMonths();
+
+      expect(asked).toEqual(['1']);
+    },
+  );
+
+  test('is not asked about for ever if the provider fails for it every time', async () => {
+    await addSeries(1, 2025);
+    behaviours.set('1', 'unavailable');
+
+    await overMonths();
+
+    expect(asked).toHaveLength(MAX_STEPS_PER_SERIES);
+  });
+
+  test('is asked about again after a fault that passes', async () => {
+    await addSeries(1, 2025);
+    behaviours.set('1', 'timed_out');
+    await step();
+    behaviours.set('1', [season(2, '2027-01-01')]);
+    library.wait(10);
+
+    await runToEnd();
+
+    expect(await newSeasons()).toEqual(['Series 1: 2']);
   });
 });
 

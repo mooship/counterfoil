@@ -33,8 +33,9 @@ export async function fetchFirstSeasons(
   // After a step that got nowhere, one at a time, and in the end passed over without asking.
   const series = step.stepsBegun === 1 ? found.series : found.series.slice(0, 1);
   const isPassedOver = step.stepsBegun > MAX_STEPS_PER_SERIES;
-  const { refreshed, passed } = isPassedOver
-    ? { refreshed: [], passed: series }
+  // What is passed over here is left to the weekly run.
+  const { refreshed, unanswered, passed } = isPassedOver
+    ? { refreshed: [], unanswered: [], passed: series }
     : await askInTurn(series, catalogue, signal);
   const isLast = passed.length === found.series.length && passed.length < SERIES_PER_STEP;
   const job = completeStep(
@@ -48,7 +49,7 @@ export async function fetchFirstSeasons(
     },
     ports,
   );
-  const made = { provider: catalogue.id, refreshed, job, seen: step.stepId, now: now() };
-  await seasons.saveStep(made);
+  const answers = { provider: catalogue.id, refreshed, unanswered };
+  await seasons.saveStep({ ...answers, job, seen: step.stepId, now: now() });
   return true;
 }

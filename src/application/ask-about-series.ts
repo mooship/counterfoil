@@ -22,6 +22,7 @@ export async function askInTurn<Series extends LinkedSeries>(
   signal: AbortSignal,
 ) {
   const refreshed: RefreshedSeries[] = [];
+  const unanswered: LinkedSeries[] = [];
   let passed = 0;
   for (const { titleId, externalId } of series) {
     const answer = await askCatalogue(() => catalogue.getTitle(externalId, signal));
@@ -30,7 +31,7 @@ export async function askInTurn<Series extends LinkedSeries>(
     if (answer.ok && answer.value) {
       const { endYear, seasons } = answer.value;
       refreshed.push({ titleId, externalId, endYear, seasons });
-    }
+    } else unanswered.push({ titleId, externalId });
   }
-  return { refreshed, passed: series.slice(0, passed) };
+  return { refreshed, unanswered, passed: series.slice(0, passed) };
 }

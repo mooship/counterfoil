@@ -753,6 +753,100 @@ describe.each(implementations)('%s', (_name, create) => {
     });
   });
 
+  describe('a series that was asked about and not answered for', () => {
+    const viewings: [string, object][] = [['2025-06-01', {}]];
+
+    async function unanswered(day: string, title: Title) {
+      steps += 1;
+      const { titleId, externalId } = answer(title);
+      await storage.seasons.saveStep({
+        provider,
+        refreshed: [],
+        unanswered: [{ titleId, externalId }],
+        seen: `step ${steps - 1}`,
+        job: state({ stepId: `step ${steps}` }),
+        now: at(day),
+      });
+    }
+    const ongoing = async (askedBefore = '2025-10-01') =>
+      (
+        await storage.seasons.listOngoing({
+          provider,
+          after: null,
+          year: 2026,
+          askedBefore: at(askedBefore),
+          limit: 10,
+        })
+      ).map(({ externalId }) => externalId);
+
+    test('is left alone if it is over, and asked about again if not', async () => {
+      const over = await addSeries('1', { title: { endYear: 2025 }, viewings });
+      const running = await addSeries('2', { viewings });
+
+      await unanswered('2026-01-02', over.title);
+      await unanswered('2026-01-02', running.title);
+
+      expect(await ongoing()).toEqual(['2']);
+    });
+
+    test('keeps what is known of it, and rests again if the catalogue said it was over', async () => {
+      const { title } = await addSeries('1', { viewings });
+      const known = season(2, { premieredOn: '2026-01-01' });
+      await refresh('2025-07-01', { ...answer(title, known), endYear: 2025 });
+
+      await unanswered('2026-01-02', title);
+
+      expect(await ongoing()).toEqual([]);
+      expect(await listNew()).toEqual([['Series 1', 2]]);
+      expect(await ongoing('2026-01-03')).toEqual(['1']);
+    });
+
+    test('takes its first answer as the first, whenever that comes', async () => {
+      const { title } = await addSeries('1', { viewings });
+      await unanswered('2026-01-02', title);
+
+      await refresh('2026-01-09', answer(title, season(2)));
+      // It was there when the seasons were first had, so nothing says that it is new.
+      expect(await listNew()).toEqual([]);
+      await refresh('2026-01-16', answer(title, season(2), season(3)));
+      expect(await listNew()).toEqual([['Series 1', 3]]);
+    });
+
+    test('loses the seasons of another record that it was linked to before', async () => {
+      const { title } = await addSeries('1', { title: { endYear: 2025 }, viewings });
+      await refresh('2026-01-02', answer(title, season(2)));
+      const relinked = { ...title, externalIds: [{ provider, externalId: '9' }] };
+      await saveAll(storage.library, [{ changes: [make.change('title', title, relinked)] }]);
+
+      await unanswered('2026-01-03', relinked);
+
+      expect(await ongoing()).toEqual([]);
+      expect(await storage.seasons.findSeasons(title.id, today)).toEqual([]);
+    });
+  });
+
+  test('undoing an undo records a series as seen on the day of that undo', async () => {
+    const { title } = await addSeries('1', { stub: { status: 'want' } });
+    await refresh('2025-01-02', answer(title, season(1, { premieredOn: '2025-06-01' })));
+    let now = at('2025-02-01');
+    const app = createUseCases({
+      ...storage,
+      newId: createTestIds(),
+      now: () => now,
+      hash: async (text) => text,
+      configuredTimeZone: 'UTC',
+    });
+    const seen = acceptedIn(await app.update([{ titleId: title.id, status: 'watching' }]));
+    expect(await listNew()).toEqual([['Series 1', 1]]);
+
+    now = at('2025-07-01');
+    const undone = acceptedIn(await app.undoWrite(seen.writeId));
+    acceptedIn(await app.undoWrite(undone.writeId));
+
+    // The season was out by then.
+    expect(await listNew()).toEqual([]);
+  });
+
   test('deleting a title deletes its seasons and no others, and a title that returns has none', async () => {
     const viewings: [string, object][] = [['2025-06-01', {}]];
     const { title: kept } = await addSeries('2', { viewings });

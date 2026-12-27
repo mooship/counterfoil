@@ -7,7 +7,13 @@ import type { Viewing } from '#domain/viewing.ts';
 import type { Jobs } from '../ports/jobs.ts';
 import type { LibraryEntry } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
-import { MAX_CHANGES_READ, type RefreshedSeries, type Seasons } from '../ports/seasons.ts';
+import {
+  type LinkedSeries,
+  MAX_CHANGES_READ,
+  NEVER_ANSWERED,
+  type RefreshedSeries,
+  type Seasons,
+} from '../ports/seasons.ts';
 import { byId, entriesIn, type InMemoryState, pageOf, type SeasonsOfSeries } from './state.ts';
 
 /** Reads the state, and replaces it when a step is saved. */
@@ -59,11 +65,24 @@ function merged(
   }
   return {
     link,
-    createdAt: kept?.createdAt ?? now,
+    createdAt: kept && kept.createdAt.getTime() !== NEVER_ANSWERED ? kept.createdAt : now,
     updatedAt: now,
     endYear,
     seasons: [...byNumber.values()],
   };
+}
+
+/** What was known of the same record, or nothing yet, asked about just now. */
+function asked(
+  known: SeasonsOfSeries | undefined,
+  link: SeasonsOfSeries['link'],
+  now: Date,
+): SeasonsOfSeries {
+  if (known && externalIdKey(known.link) === externalIdKey(link)) {
+    return { ...known, updatedAt: now };
+  }
+  const createdAt = new Date(NEVER_ANSWERED);
+  return { link, createdAt, updatedAt: now, endYear: null, seasons: [] };
 }
 
 const isSeen = (status: Status | undefined) => SEEN_STATUSES.some((seen) => seen === status);
@@ -190,15 +209,25 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
       return { series, through: changes.at(-1)?.id ?? null };
     },
 
-    async saveStep({ provider, refreshed, job, seen, now }) {
+    async saveStep({ provider, refreshed, unanswered = [], job, seen, now }) {
       const state = read();
       if (state.jobs.get(job.name)?.stepId !== seen) return false;
       const seasons = new Map(state.seasons);
+      /** Null if the series has gone or lost the link since it was asked about. */
+      const stillLinked = ({ titleId, externalId }: LinkedSeries) => {
+        const link = { provider, externalId };
+        const title = entriesIn(state).find((entry) => entry.title.id === titleId)?.title;
+        const has = title?.externalIds.some((id) => externalIdKey(id) === externalIdKey(link));
+        return has ? link : null;
+      };
       for (const series of refreshed) {
-        const link = { provider, externalId: series.externalId };
-        const title = entriesIn(state).find((entry) => entry.title.id === series.titleId)?.title;
-        if (!title?.externalIds.some((id) => externalIdKey(id) === externalIdKey(link))) continue;
-        seasons.set(title.id, merged(seasons.get(title.id), series, link, now, newId));
+        const link = stillLinked(series);
+        const known = seasons.get(series.titleId);
+        if (link) seasons.set(series.titleId, merged(known, series, link, now, newId));
+      }
+      for (const series of unanswered) {
+        const link = stillLinked(series);
+        if (link) seasons.set(series.titleId, asked(seasons.get(series.titleId), link, now));
       }
       write({ ...state, seasons, jobs: new Map(state.jobs).set(job.name, job) });
       return true;

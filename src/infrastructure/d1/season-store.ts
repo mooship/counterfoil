@@ -6,6 +6,7 @@ import { pageSize, toPage } from '#application/ports/page.ts';
 import {
   type LinkedSeries,
   MAX_CHANGES_READ,
+  NEVER_ANSWERED,
   type RefreshStep,
   type Seasons,
   type UnaskedSeries,
@@ -95,12 +96,15 @@ const newSeasons = (today: string, asked: SQL, after: SQL) => sql`
  * Statements that act only if the job was saved just before them in the same batch, and
  * only for series that still have the link that was asked about.
  */
-function saveSeries({ provider, refreshed, job, now }: RefreshStep, newId: NewId): SQL[] {
-  if (refreshed.length === 0) return [];
+function saveSeries(step: RefreshStep, newId: NewId): SQL[] {
+  const { provider, refreshed, unanswered = [], job, now } = step;
+  if (refreshed.length + unanswered.length === 0) return [];
   const at = now.getTime();
   const series = JSON.stringify(
     refreshed.map(({ titleId, externalId, endYear }) => ({ titleId, externalId, endYear })),
   );
+  const silent = JSON.stringify(unanswered);
+  const asked = JSON.stringify([...refreshed, ...unanswered]);
   const found = JSON.stringify(
     refreshed.flatMap(({ titleId, externalId, seasons: own }) =>
       own.map((season) => ({ ...season, titleId, externalId, id: newId() })),
@@ -115,7 +119,7 @@ function saveSeries({ provider, refreshed, job, now }: RefreshStep, newId: NewId
     )`;
   /** Of series whose seasons came from another record, which was the wrong one. */
   const relinked = sql`(
-    select title_id from json_each(${series}) as item
+    select title_id from json_each(${asked}) as item
     join season_refreshes on title_id = item.value ->> 'titleId'
     where (season_refreshes.provider, season_refreshes.external_id)
       is not (${provider}, item.value ->> 'externalId') and ${counts}
@@ -129,7 +133,8 @@ function saveSeries({ provider, refreshed, job, now }: RefreshStep, newId: NewId
         item.value ->> 'endYear', ${at}, ${at}
       from json_each(${series}) as item where ${counts}
       on conflict (title_id) do update
-      set end_year = excluded.end_year, updated_at = excluded.updated_at`,
+      set end_year = excluded.end_year, updated_at = excluded.updated_at,
+        created_at = iif(created_at = ${NEVER_ANSWERED}, excluded.created_at, created_at)`,
     sql`insert into seasons
         (id, title_id, number, name, episode_count, premiered_on, created_at, updated_at)
       select item.value ->> 'id', item.value ->> 'titleId', item.value ->> 'number',
@@ -143,6 +148,16 @@ function saveSeries({ provider, refreshed, job, now }: RefreshStep, newId: NewId
         updated_at = excluded.updated_at
       where (coalesce(excluded.name, name), coalesce(excluded.episode_count, episode_count),
         coalesce(excluded.premiered_on, premiered_on)) is not (name, episode_count, premiered_on)`,
+    ...(unanswered.length === 0
+      ? []
+      : [
+          sql`insert into season_refreshes
+              (title_id, provider, external_id, created_at, updated_at)
+            select item.value ->> 'titleId', ${provider}, item.value ->> 'externalId',
+              ${NEVER_ANSWERED}, ${at}
+            from json_each(${silent}) as item where ${counts}
+            on conflict (title_id) do update set updated_at = excluded.updated_at`,
+        ]),
   ];
 }
 

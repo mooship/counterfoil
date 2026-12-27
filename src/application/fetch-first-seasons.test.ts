@@ -78,6 +78,11 @@ async function addSeries(externalId: string) {
 
 const seasonsOf = async (titleId: string) =>
   (await library.seasons.findSeasons(titleId, '2026-12-24')).map(({ number }) => number);
+const ongoing = async () => {
+  const from = { provider: 'tvmaze', after: null, year: 2026, limit: 10 } as const;
+  const found = await library.seasons.listOngoing({ ...from, askedBefore: new Date(0) });
+  return found.map(({ externalId }) => externalId);
+};
 const lastRun = async () => (await library.jobs.listRuns())[0];
 
 test('a series gets its seasons at the next step after it was added, though it is over', async () => {
@@ -122,6 +127,8 @@ test('one that the catalogue does not have is counted, and holds nothing up', as
 
   expect(await seasonsOf(other)).toEqual([1]);
   expect(await lastRun()).toMatchObject({ done: 1, failed: 1, errorCode: null });
+  // It is over, and has been asked about.
+  expect(await ongoing()).toEqual([]);
 });
 
 test('while the catalogue is down it asks for one at a time, and in the end passes it over', async () => {
@@ -134,6 +141,8 @@ test('while the catalogue is down it asks for one at a time, and in the end pass
   expect(asked).toEqual([...Array.from({ length: MAX_STEPS_PER_SERIES }, () => '1'), '2']);
   expect(await seasonsOf(second)).toEqual([1]);
   expect(await lastRun()).toMatchObject({ done: 1, failed: 1, errorCode: 'passed_over' });
+  // The weekly run still has a go.
+  expect(await ongoing()).toEqual(['1']);
 });
 
 test('of two steps at the same moment one asks', async () => {

@@ -6951,7 +6951,7 @@ To add one, send kind and text. To change one, send its id, the rule as you read
       "description": "Corrects one viewing that is there: its rating, reaction, date, season or whether it was finished. Use it if the owner says that something of it is wrong, or gives a rating or a reaction for it later. For the rating or reaction of the title as a whole, use update_stubs, and for another time that they watched it, log_viewings.
 Read the title with get_stub first, for the viewingId and the stub. A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change.
 Ratings and reactions come only from the owner, in their own words. Never guess one, improve one or fill one in.
-The overall rating of a film follows if it is the same as that of its only viewing. That of a series does not change. The answer has both, so tell the owner if the title's rating changed too.",
+The overall rating of a film follows if it is the same as that of its only viewing. That of a series does not change. A film that turns out to have been finished becomes watched, and the answer has the status that was replaced as formerStatus. The answer has both, so tell the owner if the title's rating changed too.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,

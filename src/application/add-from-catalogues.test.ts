@@ -273,6 +273,27 @@ describe('a title saved without its Wikidata record', () => {
     expect(await entry(title.id)).toEqual(before);
   });
 
+  test.each([
+    ['is of the other kind', 'film' as const, { provider: 'imdb', externalId: 'tt9900001' }],
+    [
+      'holds an ID of the other record only',
+      'series' as const,
+      { provider: 'tvmaze', externalId: '900001' },
+    ],
+  ])('is left as it is if the title %s', async (_case, kind, id) => {
+    const { add, addTitle, entry, changes, ports } = setUp();
+    const typed = await addTitle({ kind, name: 'Typed by hand' });
+    const linked = { ...typed, externalIds: [id] };
+    const change = { id: ports.newId(), createdAt: typed.createdAt, operation: 'link_title' };
+    const by = { ...owner, entity: 'title' as const, before: typed, after: linked };
+    await ports.library.save([{ changes: [{ ...change, ...by }] }]);
+    const count = (await changes()).length;
+
+    expect(refusedIn(await add())).toMatchObject({ code: 'held_by_another' });
+    expect((await entry(typed.id))?.title).toEqual(linked);
+    expect(await changes()).toHaveLength(count);
+  });
+
   test('is left as it is if two titles hold IDs of the record', async () => {
     const shared = {
       ...base,

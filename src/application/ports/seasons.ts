@@ -13,6 +13,9 @@ export type UnaskedSeries = LinkedSeries & { changeId: string };
 /** How many changes `listUnasked` looks through at most. */
 export const MAX_CHANGES_READ = 500;
 
+/** When the seasons of a series were first had, in milliseconds, if they never were. */
+export const NEVER_ANSWERED = 0;
+
 /** What the catalogue now says of a series. */
 export type RefreshedSeries = LinkedSeries & {
   endYear: number | null;
@@ -22,6 +25,8 @@ export type RefreshedSeries = LinkedSeries & {
 export type RefreshStep = {
   provider: ProviderId;
   refreshed: readonly RefreshedSeries[];
+  /** Series that were given up on without an answer, to be noted as asked about. */
+  unanswered?: readonly LinkedSeries[];
   /** Where the job is once this is saved, and the step ID it has until then. */
   job: JobState;
   seen: string;
@@ -70,6 +75,10 @@ export type Seasons = {
    * season or blanks a fact, unless the series is linked to another record than before. Only
    * the end year is as the last answer has it, so that a mistaken one does not stay. A series
    * that has gone or lost the link in the meantime is passed over.
+   *
+   * One in `unanswered` then counts as asked about, so one that is over is left alone. What
+   * is known of the same record stays, and the first answer that does come counts as the
+   * first.
    */
   saveStep(step: RefreshStep): Promise<boolean>;
   /**

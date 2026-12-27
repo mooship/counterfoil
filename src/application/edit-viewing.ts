@@ -95,6 +95,8 @@ export function editViewing(
       updatedAt: at,
     };
     const changes = [change('stub', stub, stubNow), change('viewing', viewing, after)];
-    return [{ reply: accept('saved', records(after, stubNow)), write: { changes } }];
+    const formerStatus = stub.status === stubNow.status ? null : stub.status;
+    const reply = accept('saved', records(after, stubNow), { formerStatus });
+    return [{ reply, write: { changes } }];
   });
 }
