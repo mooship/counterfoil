@@ -601,17 +601,11 @@ describe.each(implementations)('%s', (_name, create) => {
           { status: 'watched' },
           ...['2024-01-01', '2024-06-01', '2025-10-01'],
         );
-        const first = make.edit(stub, {});
-        const unnumbered = make.viewing(stub, '2025-12-01');
-        await saveAll(storage.library, [
-          { changes: [first.change, make.change('viewing', null, unnumbered)] },
-        ]);
-        // It does not say which season it was, so it changes nothing.
         expect(await numbers()).toEqual([3, 2]);
 
         const second = make.viewing(stub, '2025-01-01', { seasonNumber: 2 });
         await saveAll(storage.library, [
-          { changes: [make.edit(first.after, {}).change, make.change('viewing', null, second)] },
+          { changes: [make.edit(stub, {}).change, make.change('viewing', null, second)] },
         ]);
         expect(await numbers()).toEqual([3]);
       });

@@ -48,4 +48,4 @@ If Cloudflare stops a request, either all of it was saved or nothing was. Sent a
 
 ## Seasons still to come
 
-`list_new_seasons` and the app's Up next screen share one use case. Both say whether a season is still to come by the day in the owner's time zone: the one chosen in Settings, or else the instance's own.
+`list_new_seasons` and the app's Up next screen share one use case. A series that is `watching`, `watched` or `paused` with no viewing lists the seasons that came after the day it was first recorded as such (SPEC.md 6.4), so one added as already seen starts out quiet. Both say whether a season is still to come by the day in the owner's time zone: the one chosen in Settings, or else the instance's own.

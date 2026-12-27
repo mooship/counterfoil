@@ -279,10 +279,10 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
     .all<{ detail: string }>();
   const scanned = plan.map(({ detail }) => detail).filter((detail) => detail.startsWith('SCAN'));
   expect(scanned).toEqual([
-    'SCAN viewings USING INDEX viewings_stub_id_watched_on',
+    'SCAN season_refreshes',
     // What came of the scan before it, and no table.
-    'SCAN (subquery-3)',
-    'SCAN watched',
+    'SCAN (subquery-4)',
+    'SCAN by_stub',
     'SCAN newest',
   ]);
 }, 60_000);

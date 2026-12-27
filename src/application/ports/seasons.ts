@@ -83,6 +83,9 @@ export type Seasons = {
    * have been long before it was logged, so for that a season counts if it came within the
    * twelve months before `today`, or after the day it was logged if that was earlier still.
    * `today` is the day where the owner is.
+   *
+   * A series with no viewing, that is `watching`, `watched` or `paused`, counts instead from
+   * the day it was first recorded as one of those, by a change that was not undone.
    */
   listNew(
     filter: { includeDropped: boolean; today: string },

@@ -333,7 +333,7 @@ Rules:
 | `search_library` | Full-text search with filters for status, kind, rating range, genre, tag, language and date; sort and cursor |
 | `get_stub` | One title with its viewings, reactions and suggestion history |
 | `get_taste_profile` | Ratings and reactions at both extremes, drops with reasons, recent viewings, active taste rules, recent dismissals. Facts only, with counts |
-| `list_new_seasons` | Seasons that premiered or were announced after the owner last watched the series (6.4). Excludes dropped series unless asked |
+| `list_new_seasons` | Seasons that premiered or were announced after the owner last watched the series, or recorded it as seen (6.4). Excludes dropped series unless asked |
 | `list_changes` | Recent writes, for review and undo |
 
 ### 5.4 Write tools (`library:write`)
@@ -435,6 +435,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A step is written down before it starts. After one that got nowhere, because it was cut short or because the provider was down or busy, the next asks about that one series again. After six such steps in a row the series is passed over until the next run, so an outage of a day costs some twenty series, and one bad series costs an hour.
 - The run stores when it started and finished, how many series were refreshed and how many failed, and a code if a step broke off or a series was passed over. It stores no names.
 - A season is **new** if its number is above the highest season that the owner has watched, and it premiered, or will, after the day that the owner first watched that highest season. Watching an older season again, or a special, changes nothing. Specials (season 0) are never listed, and a series of which only specials were watched has no new seasons.
+- A series that was recorded as seen, with no viewing that gives a season, shows the seasons that premiered, or will, after the day it was recorded. Those that were out by then are not new, as nothing says which of them were watched. That day is the one on which the status first became `watched`, `watching` or `paused`, by a change that was not undone, and a later edit does not move it. A series that is on the watchlist or dropped shows none this way. The first viewing of a numbered season brings back the rule above.
 - A season that had already premiered when the owner first watched the one before is not listed, because it was there to go on with.
 - A viewing of some month or year counts as late as it can have been, and never later than the day it was logged. One with no date at all may be from long before that, so after it a season is new if it premiered in the last 12 months or is still to come, and stays new if it came after the viewing was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
 - A series that is linked to another record gets that record's seasons in place of the old ones.

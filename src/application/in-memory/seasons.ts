@@ -26,7 +26,8 @@ function newAfter({ watchedOn, datePrecision, createdAt }: Viewing, today: strin
   const logged = dayOf(createdAt);
   if (watchedOn === null) {
     const lately = aYearBefore(today);
-    return logged < lately ? logged : lately;
+    if (logged < lately) return logged;
+    return lately;
   }
   if (datePrecision === 'day') return watchedOn;
   const end =
