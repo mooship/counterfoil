@@ -71,6 +71,43 @@ test('the taste profile of a library of 1,000 titles is small, however much was 
   expect(text.length).toBeLessThanOrEqual(TEXT_CEILING);
 }, 60_000);
 
+test('the text says where liked and disliked end, and names two ratings apart', async () => {
+  const make = createExamples();
+  const own = await openDatabase();
+  const { library, taste } = createD1Storage(own.d1);
+  const film = make.title();
+  const filmStub = make.stub(film, { rating: 9 });
+  const series = make.title({ kind: 'series', name: 'Orchard Street' });
+  const seriesStub = make.stub(series, { status: 'dropped' });
+  await saveAll(library, [
+    make.creation({
+      title: film,
+      stub: filmStub,
+      viewings: [make.viewing(filmStub, '2025-01-01', { rating: 5 })],
+    }),
+    make.creation({
+      title: series,
+      stub: seriesStub,
+      viewings: [make.viewing(seriesStub, null, { seasonNumber: 2, rating: 3 })],
+    }),
+  ]);
+
+  const answer = await getTasteProfileTool.call(
+    { taste } as unknown as McpPorts,
+    { app: { clientId: 'app', clientName: 'App', scopes: ['library:read'] }, note: () => {} },
+    {},
+    new AbortController().signal,
+  );
+
+  const [content] = answer.content;
+  const text = content?.type === 'text' ? content.text : '';
+  expect(text).toContain('Liked is rated 8 or above, and disliked 4 or below');
+  expect(text).toContain('"titleRating":9,"viewingRating":5');
+  expect(text).toContain('"seasonRating":3,"ratedSeason":2');
+  expect(text).toContain('"viewingRating":5,"titleRating":9');
+  await own.close();
+}, 30_000);
+
 /*
  * Fifty rules of the longest text are 30,000 characters in data and text already, so with
  * what says which is which this one answer goes a little over the 40,000 of any tool.

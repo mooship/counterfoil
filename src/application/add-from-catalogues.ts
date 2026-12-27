@@ -120,7 +120,7 @@ export function addFromCatalogues(
       const notSaved = input.records.flatMap((record) =>
         has.has(externalIdKey(record)) ? [] : record.provider,
       );
-      const records = [{ entity: 'title', record: later.after }] as const;
+      const records = [{ entity: 'title' as const, record: later.after }];
       const write = { changes: [change('title', later.before, later.after)] };
       return [{ reply: accept('saved', records, { notSaved }), write }];
     }

@@ -1703,6 +1703,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                       "minLength": 1,
                       "type": "string",
                     },
+                    "ratedSeason": {
+                      "description": "The season that viewingRating is of.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer",
+                    },
                     "rating": {
                       "anyOf": [
                         {
@@ -1714,6 +1720,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                           "type": "null",
                         },
                       ],
+                      "description": "Of the title as a whole.",
                     },
                     "reaction": {
                       "anyOf": [
@@ -1740,6 +1747,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "titleId": {
                       "format": "uuid",
                       "type": "string",
+                    },
+                    "viewingRating": {
+                      "description": "Of the latest rated viewing, given if it differs from the title, or a series was dropped.",
+                      "maximum": 10,
+                      "minimum": 1,
+                      "type": "integer",
                     },
                     "year": {
                       "anyOf": [
@@ -1903,6 +1916,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                       "minLength": 1,
                       "type": "string",
                     },
+                    "ratedSeason": {
+                      "description": "The season that viewingRating is of.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer",
+                    },
                     "rating": {
                       "anyOf": [
                         {
@@ -1914,6 +1933,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                           "type": "null",
                         },
                       ],
+                      "description": "Of the title as a whole.",
                     },
                     "reaction": {
                       "anyOf": [
@@ -1952,6 +1972,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "titleId": {
                       "format": "uuid",
                       "type": "string",
+                    },
+                    "viewingRating": {
+                      "description": "Of the latest rated viewing, given if it differs from the title, or a series was dropped.",
+                      "maximum": 10,
+                      "minimum": 1,
+                      "type": "integer",
                     },
                     "year": {
                       "anyOf": [
@@ -2015,6 +2041,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                       "minLength": 1,
                       "type": "string",
                     },
+                    "ratedSeason": {
+                      "description": "The season that viewingRating is of.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer",
+                    },
                     "rating": {
                       "anyOf": [
                         {
@@ -2026,6 +2058,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                           "type": "null",
                         },
                       ],
+                      "description": "Of the title as a whole.",
                     },
                     "reaction": {
                       "anyOf": [
@@ -2052,6 +2085,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "titleId": {
                       "format": "uuid",
                       "type": "string",
+                    },
+                    "viewingRating": {
+                      "description": "Of the latest rated viewing, given if it differs from the title, or a series was dropped.",
+                      "maximum": 10,
+                      "minimum": 1,
+                      "type": "integer",
                     },
                     "year": {
                       "anyOf": [
@@ -2137,6 +2176,7 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                           "type": "null",
                         },
                       ],
+                      "description": "Of this viewing.",
                     },
                     "reaction": {
                       "anyOf": [
@@ -2165,6 +2205,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                     "titleId": {
                       "format": "uuid",
                       "type": "string",
+                    },
+                    "titleRating": {
+                      "description": "Of the title as a whole, given if it differs.",
+                      "maximum": 10,
+                      "minimum": 1,
+                      "type": "integer",
                     },
                     "watchedOn": {
                       "anyOf": [

@@ -3,7 +3,12 @@ import { readTasteProfile } from '#application/read-taste-profile.ts';
 import { actorSchema } from '#domain/change.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import { statusSchema } from '#domain/status.ts';
-import { PROFILE_LIMITS, PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
+import {
+  MAX_DISLIKED_RATING,
+  MIN_LIKED_RATING,
+  PROFILE_LIMITS,
+  PROFILE_TEXT_LIMIT,
+} from '#domain/taste-profile.ts';
 import { tasteRuleKindSchema, tasteRuleSchema } from '#domain/taste-rule.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
@@ -19,7 +24,14 @@ const reaction = {
 const stubFields = {
   ...titleRefFields,
   status: statusSchema,
-  rating: ratingSchema,
+  rating: ratingSchema.describe('Of the title as a whole.'),
+  viewingRating: ratingSchema
+    .unwrap()
+    .optional()
+    .describe(
+      'Of the latest rated viewing, given if it differs from the title, or a series was dropped.',
+    ),
+  ratedSeason: z.int().optional().describe('The season that viewingRating is of.'),
   ...reaction,
 };
 
@@ -27,8 +39,12 @@ const listOf = <Item extends z.ZodType>(item: Item) =>
   z.object({ total: z.int().describe('How many there are in all.'), items: z.array(item) });
 
 const output = z.object({
-  liked: listOf(z.object(stubFields)).describe('Rated 8 or above, highest first.'),
-  disliked: listOf(z.object(stubFields)).describe('Rated 4 or below, lowest first.'),
+  liked: listOf(z.object(stubFields)).describe(
+    `Rated ${MIN_LIKED_RATING} or above, highest first.`,
+  ),
+  disliked: listOf(z.object(stubFields)).describe(
+    `Rated ${MAX_DISLIKED_RATING} or below, lowest first.`,
+  ),
   dropped: listOf(z.object({ ...stubFields, reactionSeason: seasonNumberSchema })).describe(
     'With the reason, if one was given. reactionSeason is set if it is of a season.',
   ),
@@ -39,7 +55,11 @@ const output = z.object({
       watchedOn: z.iso.date().nullable(),
       datePrecision: datePrecisionSchema,
       completed: z.boolean(),
-      rating: ratingSchema,
+      rating: ratingSchema.describe('Of this viewing.'),
+      titleRating: ratingSchema
+        .unwrap()
+        .optional()
+        .describe('Of the title as a whole, given if it differs.'),
       ...reaction,
     }),
   ).describe('Dated viewings, newest first.'),
@@ -96,21 +116,36 @@ type Shortened = ReturnType<ReturnType<typeof shortened>>;
 const REST =
   'search_library finds more of the liked and disliked by rating, of the dropped by status, and the latest watched first. check_titles says whether a title was turned down, and why.';
 
+const LIMITS = `Liked is rated ${MIN_LIKED_RATING} or above, and disliked ${MAX_DISLIKED_RATING} or below, by the rating of the title.`;
+
 /** Less than elsewhere, as the profile has many lines. */
 const SAID = 60;
 
 function linesOf({ liked, disliked, dropped, recentViewings, rules, dismissals }: Shortened) {
   const stubLines = Object.entries({ liked, disliked, dropped }).flatMap(([list, { items }]) =>
-    items.map(({ titleId, name, year, kind, status, rating, reaction }) => {
-      return { list, titleId, name, year, kind, status, rating, reaction: brief(reaction, SAID) };
+    items.map((stub) => {
+      const { titleId, name, year, kind, status, rating, viewingRating, ratedSeason } = stub;
+      // Two ratings are each named for what they are of.
+      const rated =
+        viewingRating === undefined
+          ? { rating }
+          : {
+              titleRating: rating,
+              ...(ratedSeason === undefined
+                ? { viewingRating }
+                : { seasonRating: viewingRating, ratedSeason }),
+            };
+      const said = brief(stub.reaction, SAID);
+      return { list, titleId, name, year, kind, status, ...rated, reaction: said };
     }),
   );
   return [
     ...stubLines,
     ...recentViewings.items.map((viewing) => {
-      const { titleId, name, year, kind, rating, reaction } = viewing;
+      const { titleId, name, year, kind, rating, titleRating, reaction } = viewing;
       const watchedOn = dayOf(viewing.watchedOn, viewing.datePrecision);
-      const said = { rating, reaction: brief(reaction, SAID) };
+      const rated = titleRating === undefined ? { rating } : { viewingRating: rating, titleRating };
+      const said = { ...rated, reaction: brief(reaction, SAID) };
       const season = viewing.seasonNumber === null ? {} : { season: viewing.seasonNumber };
       const what = { titleId, name, year, kind, ...season, watchedOn };
       return { list: 'recentViewings', ...what, ...said };
@@ -155,7 +190,7 @@ export const getTasteProfileTool = defineTool({
         .join(', ');
       // Only too long an answer leaves every list empty, and the rules are what is left.
       const took = count === 0 ? ' The taste rules took the room of the other lists.' : '';
-      const heading = `The taste profile: ${counts}.${took} ${REST}`;
+      const heading = `The taste profile: ${counts}.${took} ${LIMITS} ${REST}`;
       return { ok: true as const, structured, text: dataText(heading, linesOf(structured)) };
     });
   },

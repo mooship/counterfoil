@@ -87,6 +87,46 @@ test('recent viewings are the dated ones, newest first', async () => {
   ]);
 });
 
+test('a drop of a series gives the rating of a season, as that of the season', async () => {
+  const { id } = await library.addTitle({ kind: 'series', name: 'Orchard Street' });
+  await library.log([
+    { titleId: id, seasonNumber: 1, rating: 8 },
+    { titleId: id, seasonNumber: 2, rating: 3 },
+    { titleId: id, seasonNumber: 3, reaction: 'Gave up' },
+  ]);
+  await library.update([{ titleId: id, status: 'dropped' }]);
+
+  const { dropped } = await library.profile();
+
+  expect(dropped.items[0]).toMatchObject({ rating: null, viewingRating: 3, ratedSeason: 2 });
+});
+
+test('a season rating of a dropped series is given when it is that of the series too', async () => {
+  const { id } = await library.addTitle({ kind: 'series', name: 'Orchard Street' });
+  await library.log([{ titleId: id, seasonNumber: 1, rating: 3 }]);
+  await library.update([{ titleId: id, status: 'dropped', rating: 3 }]);
+
+  const { dropped } = await library.profile();
+
+  expect(dropped.items[0]).toMatchObject({ rating: 3, viewingRating: 3, ratedSeason: 1 });
+});
+
+test('where a title and its viewing are rated differently, both are given', async () => {
+  const film = await rated('Twice seen', 9);
+  await library.log([{ titleId: film, watchedOn: '2020-01-01', datePrecision: 'day', rating: 5 }]);
+  const same = await rated('Once', null);
+  await library.log([{ titleId: same, watchedOn: '2019-01-01', datePrecision: 'day', rating: 8 }]);
+
+  const { liked, recentViewings } = await library.profile();
+
+  const [twice, once] = liked.items;
+  expect(twice).toMatchObject({ name: 'Twice seen', rating: 9, viewingRating: 5 });
+  expect(twice).not.toHaveProperty('ratedSeason');
+  expect(once).not.toHaveProperty('viewingRating');
+  expect(recentViewings.items[0]).toMatchObject({ rating: 5, titleRating: 9 });
+  expect(recentViewings.items[1]).not.toHaveProperty('titleRating');
+});
+
 test('only active rules and dismissed suggestions are given', async () => {
   const { rule } = acceptedIn(await library.rule({ kind: 'avoid', text: 'no sequels' }));
   await library.rule({ kind: 'prefer', text: 'old films', active: false });

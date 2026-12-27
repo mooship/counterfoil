@@ -9,16 +9,29 @@ function each<Item, Shown>(
   return { total, items: items.map(show) };
 }
 
-const stubShown = ({
+/**
+ * A rating of a viewing says something only if it is not the rating of the title, or where a
+ * series was dropped, as it then says how far the owner got with liking it.
+ */
+function viewingRated({
   title,
   status,
   rating,
-  reaction,
-}: ProfileRecords['liked']['items'][number]) => ({
-  ...title,
-  status,
-  rating,
-  ...reactionOf(reaction, PROFILE_TEXT_LIMIT),
+  viewingRating,
+  ratedSeason,
+}: ProfileRecords['liked']['items'][number]): { viewingRating?: number; ratedSeason?: number } {
+  const isDroppedSeries = status === 'dropped' && title.kind === 'series';
+  const isDifferent = rating !== null && rating !== viewingRating;
+  if (viewingRating === null || !(isDroppedSeries || isDifferent)) return {};
+  return { viewingRating, ...(ratedSeason !== null && { ratedSeason }) };
+}
+
+const stubShown = (stub: ProfileRecords['liked']['items'][number]) => ({
+  ...stub.title,
+  status: stub.status,
+  rating: stub.rating,
+  ...viewingRated(stub),
+  ...reactionOf(stub.reaction, PROFILE_TEXT_LIMIT),
 });
 
 /** The reason for a drop: what is said of the stub, or else of a viewing, with its season. */
@@ -41,10 +54,12 @@ export async function readTasteProfile({ taste }: { taste: Pick<Taste, 'readProf
     liked: each(found.liked, stubShown),
     disliked: each(found.disliked, stubShown),
     dropped: each(found.dropped, dropShown),
-    recentViewings: each(found.recentViewings, ({ title, viewing }) => {
+    recentViewings: each(found.recentViewings, ({ title, titleRating, viewing }) => {
       const { seasonNumber, watchedOn, datePrecision, completed, rating, reaction } = viewing;
       const when = { seasonNumber, watchedOn, datePrecision, completed };
-      return { ...title, ...when, rating, ...reactionOf(reaction, PROFILE_TEXT_LIMIT) };
+      const isDifferent = titleRating !== null && rating !== null && titleRating !== rating;
+      const rated = { rating, ...(isDifferent && { titleRating }) };
+      return { ...title, ...when, ...rated, ...reactionOf(reaction, PROFILE_TEXT_LIMIT) };
     }),
     rules: each(found.rules, ({ rule: { id, kind, text }, lastWrittenBy }) => {
       return { id, kind, text, lastWrittenBy };

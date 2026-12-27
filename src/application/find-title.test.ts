@@ -92,7 +92,7 @@ test('a catalogue match that the library has is given its ID, and is not listed 
 test('gives the records of a title that lacks its Wikidata one, to be added to it', async () => {
   const owned = createTestLibrary();
   const imdb = { provider: 'imdb', externalId: 'tt9900004' };
-  const show = { ...film('900001', 'Lantern Bay'), source: 'tvmaze', externalIds: [] };
+  const show = { ...film('900001', 'Lantern Bay'), source: 'tvmaze' as const, externalIds: [] };
   const ports = {
     ...owned.ports,
     catalogues: {
