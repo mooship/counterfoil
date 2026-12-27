@@ -1,11 +1,16 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { SERIES_PER_STEP } from '#application/ask-about-series.ts';
+import { fetchFirstSeasons } from '#application/fetch-first-seasons.ts';
+import { forgetOldImport } from '#application/import/forget-old.ts';
 import type { CatalogueProvider, CatalogueTitle } from '#application/ports/catalogue-provider.ts';
-import { refreshSeasons, SERIES_PER_STEP } from '#application/refresh-seasons.ts';
+import { refreshSeasons } from '#application/refresh-seasons.ts';
+import { runNextJob } from '#application/run-next-job.ts';
+import { createD1LibraryImport } from '#infrastructure/d1/library-import.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { readLibrary } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
-import { createD1Storage, openD1Storage } from './storage-under-test.ts';
+import { createD1Storage, createTestIds, openD1Storage } from './storage-under-test.ts';
 import { watch } from './watched-d1.ts';
 
 const QUERY_LIMIT = 50;
@@ -80,6 +85,19 @@ function createCatalogue() {
   return { asked, catalogue };
 }
 
+/** What the reads among the queries cost, by asking them again. */
+async function countRowsRead(ran: ReturnType<typeof watch>['ran']): Promise<number> {
+  let rows = 0;
+  for (const { sql, values } of ran.filter((each) => /^\s*(select|with)/i.test(each.sql))) {
+    const { meta } = await local.d1
+      .prepare(sql)
+      .bind(...values)
+      .run();
+    rows += meta.rows_read;
+  }
+  return rows;
+}
+
 let generators = 0;
 
 /** A Worker with a clock that only moves when told to. */
@@ -98,6 +116,7 @@ function createWorker(d1: D1Database, catalogue: CatalogueProvider) {
     jobs,
     seasons,
     step,
+    firstStep: () => fetchFirstSeasons(ports, signal),
     async runToEnd(): Promise<number> {
       let steps = 0;
       while (await step()) {
@@ -225,17 +244,7 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
   const watched = watch(local.d1);
   const { asked, catalogue } = createCatalogue();
   const worker = createWorker(watched.d1, catalogue);
-  const rowsRead = async () => {
-    let rows = 0;
-    for (const { sql, values } of watched.ran.filter((ran) => /^\s*select/i.test(ran.sql))) {
-      const { meta } = await local.d1
-        .prepare(sql)
-        .bind(...values)
-        .run();
-      rows += meta.rows_read;
-    }
-    return rows;
-  };
+  const rowsRead = () => countRowsRead(watched.ran);
 
   await worker.step();
   expect(watched.ran).toHaveLength(8);
@@ -258,7 +267,10 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
 
   // The list has to look at every series that was watched, but at each table only once.
   watched.ran.length = 0;
-  const page = await worker.seasons.listNew({ includeDropped: false }, { limit: 50 });
+  const page = await worker.seasons.listNew(
+    { includeDropped: false, today: '2026-12-28' },
+    { limit: 50 },
+  );
   expect(page.items).toHaveLength(50);
   expect(watched.ran).toHaveLength(1);
   const rows = await rowsRead();
@@ -270,10 +282,70 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
     .all<{ detail: string }>();
   const scanned = plan.map(({ detail }) => detail).filter((detail) => detail.startsWith('SCAN'));
   expect(scanned).toEqual([
-    'SCAN viewings USING INDEX viewings_stub_id_watched_on',
+    'SCAN season_refreshes',
     // What came of the scan before it, and no table.
-    'SCAN (subquery-3)',
-    'SCAN watched',
+    'SCAN (subquery-4)',
+    'SCAN by_stub',
     'SCAN newest',
   ]);
+}, 60_000);
+
+test('one whole run of the trigger takes 13 queries at most', async () => {
+  await addSeries(SERIES_PER_STEP);
+  const watched = watch(local.d1);
+  const { catalogue } = createCatalogue();
+  // One is not there, which takes a statement of its own.
+  const missingOne: CatalogueProvider = {
+    ...catalogue,
+    getTitle: async (externalId, abort) =>
+      externalId === '0' ? null : catalogue.getTitle(externalId, abort),
+  };
+  const newId = createTestIds();
+  const now = () => new Date(Date.UTC(2026, 11, 28));
+  const { jobs, seasons } = createD1Storage(watched.d1);
+  const ports = { jobs, seasons, newId, now, catalogue: missingOne };
+  // The series are new, so each has its seasons already by the time there is nothing to add.
+  while (await fetchFirstSeasons(ports, signal));
+  // A change that is about no series, so the first job reads it and moves past it.
+  const make = createExamples();
+  const added = make.change('title', null, make.title());
+  // After all the others, whichever generator made those.
+  const last = '01ffffff-ffff-7fff-bfff-ffffffffffff';
+  await createD1Storage(local.d1).library.save([{ changes: [{ ...added, id: last }] }]);
+  const imports = createD1LibraryImport(watched.d1, newId);
+  watched.ran.length = 0;
+
+  await forgetOldImport({ imports, now });
+  await runNextJob(
+    [
+      { name: 'first_seasons', step: () => fetchFirstSeasons(ports, signal) },
+      { name: 'season_refresh', step: () => refreshSeasons(ports, signal) },
+    ],
+    { jobs, now },
+  );
+
+  expect(watched.ran).toHaveLength(13);
+});
+
+test('looking for series that were just added costs little in a large library', async () => {
+  await addSeries(2000);
+  const watched = watch(local.d1);
+  const { asked, catalogue } = createCatalogue();
+  const worker = createWorker(watched.d1, catalogue);
+
+  expect(await worker.firstStep()).toBe(true);
+  expect(asked).toHaveLength(SERIES_PER_STEP);
+  expect(watched.ran.length).toBeLessThan(QUERY_LIMIT);
+  // Most of it for the 500 changes that it looks through, and nothing for the rest.
+  expect(await countRowsRead(watched.ran)).toBeLessThan(5000);
+
+  let steps = 1;
+  while (await worker.firstStep()) steps += 1;
+  expect(asked).toHaveLength(2000);
+  expect(steps).toBeLessThanOrEqual(2000 / SERIES_PER_STEP + 1);
+
+  watched.ran.length = 0;
+  expect(await worker.firstStep()).toBe(false);
+  expect(watched.ran).toHaveLength(2);
+  expect(await countRowsRead(watched.ran)).toBeLessThan(10);
 }, 60_000);

@@ -1,6 +1,7 @@
 import { addTitleTool } from './add-title.ts';
 import { checkTitlesTool } from './check-titles.ts';
 import { deleteViewingTool } from './delete-viewing.ts';
+import { editViewingTool } from './edit-viewing.ts';
 import { findTitleTool } from './find-title.ts';
 import { getStubTool } from './get-stub.ts';
 import { getTasteProfileTool } from './get-taste-profile.ts';
@@ -29,6 +30,7 @@ export const tools = [
   recordSuggestionsTool,
   resolveSuggestionsTool,
   setTasteRuleTool,
+  editViewingTool,
   deleteViewingTool,
   undoChangeTool,
 ];

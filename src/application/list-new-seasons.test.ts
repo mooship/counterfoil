@@ -27,9 +27,9 @@ test('leaves out dropped series unless they are asked for', async () => {
   await listNewSeasons(ports, { includeDropped: true, limit: 2 });
 
   expect(asked).toEqual([
-    { includeDropped: false },
+    { includeDropped: false, today: '2026-12-24' },
     { limit: 50 },
-    { includeDropped: true },
+    { includeDropped: true, today: '2026-12-24' },
     { limit: 2 },
   ]);
   expect(found).toMatchObject({ items: [{ colour: 3, isDue: false }], next });

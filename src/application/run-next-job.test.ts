@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { createTestLibrary } from './in-memory/use-cases.ts';
 import { runNextJob, type ScheduledJob } from './run-next-job.ts';
-import { beginStep } from './weekly-run.ts';
+import { beginStep } from './scheduled-run.ts';
 
 const name = 'season_refresh';
 

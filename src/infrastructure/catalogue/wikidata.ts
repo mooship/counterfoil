@@ -6,7 +6,7 @@ import type {
 } from '#application/ports/catalogue-provider.ts';
 import type { ExternalId, TitleKind } from '#domain/title.ts';
 import { cleanText } from './clean-text.ts';
-import { type Clock, createJsonFetcher, type Fetch } from './fetch-json.ts';
+import { type CatalogueTrouble, type Clock, createJsonFetcher, type Fetch } from './fetch-json.ts';
 
 /*
  * Two services, both described in docs/data-sources.md. The full-text search finds the
@@ -203,8 +203,9 @@ export function createWikidataCatalogue(options: {
   clock: Clock;
   /** How Wikimedia can reach whoever runs this instance. Its User-Agent policy asks for it. */
   contactUrl: string;
+  log?: (trouble: CatalogueTrouble) => void;
 }): CatalogueProvider {
-  const { clock, fetch } = options;
+  const { clock, fetch, log = () => {} } = options;
   const fetchJson = createJsonFetcher({
     provider: 'wikidata',
     hosts: [new URL(SEARCH_URL).hostname, new URL(QUERY_URL).hostname],
@@ -212,6 +213,7 @@ export function createWikidataCatalogue(options: {
     maxBytes: MAX_BYTES,
     clock,
     fetch,
+    log,
   });
 
   /** One for each ID that is a title, in the order of the IDs. */

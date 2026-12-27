@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import type { Season } from '#domain/season.ts';
+import { MAX_STEPS_PER_SERIES, SERIES_PER_STEP } from './ask-about-series.ts';
 import { createTestLibrary } from './in-memory/use-cases.ts';
 import {
   CatalogueError,
@@ -7,7 +8,7 @@ import {
   type CatalogueProvider,
   type CatalogueTitle,
 } from './ports/catalogue-provider.ts';
-import { MAX_STEPS_PER_SERIES, refreshSeasons, SERIES_PER_STEP } from './refresh-seasons.ts';
+import { refreshSeasons } from './refresh-seasons.ts';
 
 const { signal } = new AbortController();
 const day = 24 * 60;
@@ -81,11 +82,15 @@ async function runToEnd(): Promise<number> {
 }
 
 /** Series that the owner has watched one season of, called 1, 2 and so on. */
-async function addSeries(count: number): Promise<string[]> {
+async function addSeries(count: number, endYear: number | null = null): Promise<string[]> {
   const ids: string[] = [];
   for (let place = 1; place <= count; place += 1) {
     const title = await library.addTitle({ kind: 'series', name: `Series ${place}` });
-    const after = { ...title, externalIds: [{ provider: 'tvmaze', externalId: `${place}` }] };
+    const after = {
+      ...title,
+      endYear,
+      externalIds: [{ provider: 'tvmaze', externalId: `${place}` }],
+    };
     await library.ports.library.save([
       {
         changes: [
@@ -110,7 +115,9 @@ async function addSeries(count: number): Promise<string[]> {
 }
 
 const newSeasons = async () =>
-  (await library.seasons.listNew({ includeDropped: false }, { limit: 100 })).items
+  (
+    await library.seasons.listNew({ includeDropped: false, today: '2026-12-28' }, { limit: 100 })
+  ).items
     .map(({ title, season: { number } }) => `${title.name}: ${number}`)
     .sort();
 
@@ -263,6 +270,48 @@ describe('what cannot be refreshed', () => {
     behaviours.clear();
     await runToEnd();
     expect(await lastRun()).toMatchObject({ done: 10, failed: 20 });
+  });
+});
+
+describe('a series that is over, and that was never answered for', () => {
+  const overMonths = async () => {
+    for (let weeks = 0; weeks < 14; weeks += 1) {
+      await runToEnd();
+      library.wait(week);
+    }
+  };
+
+  test.each(['gone', 'bad_response'] as const)(
+    'is asked about once if it is %s',
+    async (answer) => {
+      await addSeries(1, 2025);
+      behaviours.set('1', answer);
+
+      await overMonths();
+
+      expect(asked).toEqual(['1']);
+    },
+  );
+
+  test('is not asked about for ever if the provider fails for it every time', async () => {
+    await addSeries(1, 2025);
+    behaviours.set('1', 'unavailable');
+
+    await overMonths();
+
+    expect(asked).toHaveLength(MAX_STEPS_PER_SERIES);
+  });
+
+  test('is asked about again after a fault that passes', async () => {
+    await addSeries(1, 2025);
+    behaviours.set('1', 'timed_out');
+    await step();
+    behaviours.set('1', [season(2, '2027-01-01')]);
+    library.wait(10);
+
+    await runToEnd();
+
+    expect(await newSeasons()).toEqual(['Series 1: 2']);
   });
 });
 

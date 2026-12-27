@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createApi } from '#api/api.ts';
 import { createScheduledHandler } from '#api/scheduled.ts';
+import { fetchFirstSeasons } from '#application/fetch-first-seasons.ts';
 import { forgetOldImport } from '#application/import/forget-old.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
@@ -55,7 +56,7 @@ const newId = createUuidV7({
 });
 
 function createLibraryPorts({ publicOrigin, contactUrl, timeZone }: Configuration) {
-  const catalogue = { fetch, clock: systemClock, contactUrl };
+  const catalogue = { fetch, clock: systemClock, contactUrl, log: writeLog };
   const cache = createEdgeCache(() => caches.open('catalogue'), publicOrigin);
   return {
     library: createD1Library(env.DB, newId),
@@ -129,28 +130,27 @@ const api = createApi({
   newRequestId: () => crypto.randomUUID(),
 });
 
-/** Work that is due once a week, of which one small step is done at a time. */
+/** Work that nobody waits for, of which one small step is done at a time. */
 function createSchedule({ contactUrl }: Configuration) {
   const jobs = createD1JobStore(env.DB);
   const ports = {
     jobs,
     seasons: createD1SeasonStore(env.DB, newId),
     // TVmaze itself, because its answers are kept for 30 days in the cache.
-    catalogue: createTvmazeCatalogue({ fetch, clock: systemClock, contactUrl }),
+    catalogue: createTvmazeCatalogue({ fetch, clock: systemClock, contactUrl, log: writeLog }),
     newId,
     now: () => new Date(),
   };
+  // Every call has a time limit of its own, and nobody is waiting who could give up.
+  const { signal } = new AbortController();
   const imports = createD1LibraryImport(env.DB, newId);
   return {
     jobs,
     tidy: () => forgetOldImport({ imports, now: ports.now }),
     // Those with little to do go first, as the first with work to do is the one that gets to.
     scheduled: [
-      {
-        name: 'season_refresh' as const,
-        // Every call has a time limit of its own, and nobody is waiting who could give up.
-        step: () => refreshSeasons(ports, new AbortController().signal),
-      },
+      { name: 'first_seasons' as const, step: () => fetchFirstSeasons(ports, signal) },
+      { name: 'season_refresh' as const, step: () => refreshSeasons(ports, signal) },
     ],
   };
 }

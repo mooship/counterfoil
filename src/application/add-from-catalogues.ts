@@ -1,5 +1,5 @@
 import type { AddFromCatalogues } from '#domain/catalogue.ts';
-import type { Title } from '#domain/title.ts';
+import { externalIdKey, type Title } from '#domain/title.ts';
 import { sameTitles } from './add-title.ts';
 import {
   accept,
@@ -9,6 +9,8 @@ import {
   type Sender,
 } from './answer-request.ts';
 import { askCatalogue } from './ask-catalogue.ts';
+import { sourcesOf } from './credits.ts';
+import { imdbIdsDisagree } from './imdb-disagreement.ts';
 import { type CataloguePorts, merged } from './link-title.ts';
 import type { CatalogueTitle } from './ports/catalogue-provider.ts';
 import { grouped, mergedIds } from './same-title.ts';
@@ -45,9 +47,37 @@ function titleFrom(
 }
 
 /**
+ * A title that was saved without its Wikidata record, with that record filled in. Null unless
+ * it is certainly the one: they share an ID and are of one kind, their IMDb IDs do not
+ * disagree, and no other title holds any ID of either.
+ */
+function withLaterRecord(
+  [holder, ...others]: readonly Title[],
+  record: CatalogueTitle | undefined,
+  at: Date,
+): { before: Title; after: Title } | null {
+  if (!holder || !record || others.some(({ id }) => id !== holder.id)) return null;
+  const held = new Set(holder.externalIds.map(externalIdKey));
+  const isCertain =
+    !sourcesOf(holder.source).includes('wikidata') &&
+    record.kind === holder.kind &&
+    record.externalIds.some((id) => held.has(externalIdKey(id))) &&
+    !imdbIdsDisagree(holder.externalIds, record.externalIds) &&
+    // Another Wikidata ID would be another item.
+    holder.externalIds.every(
+      ({ provider, externalId }) => provider !== 'wikidata' || externalId === record.externalId,
+    );
+  const after = isCertain ? merged(holder, record, at) : null;
+  return after && { before: holder, after };
+}
+
+/**
  * Adds a match of a catalogue search, with all that the catalogues know of it, in one write.
  * A catalogue that fails, or whose record is not of this title after all, is named in the
- * reply, and the others are used. The title can be linked to it later.
+ * reply, and the others are used.
+ *
+ * A match that the library holds from before Wikidata answered gets its Wikidata record
+ * now, and no second title is added.
  */
 export function addFromCatalogues(
   ports: CataloguePorts,
@@ -75,11 +105,24 @@ export function addFromCatalogues(
     const title = titleFrom([first, ...others.map(({ record }) => record)], { id: newId(), at });
     if (!title) return [{ reply: refuse('catalogue_failed') }];
 
-    const [holder] = (await library.findEntriesByExternalId(title.externalIds)).flatMap(
-      (entry) => entry ?? [],
+    const wikidata = group.find(({ record }) => record.source === 'wikidata')?.record;
+    const ids = [...title.externalIds, ...(wikidata?.externalIds ?? [])];
+    const holders = (await library.findEntriesByExternalId(ids)).flatMap(
+      (entry) => entry?.title ?? [],
     );
+    const [holder] = holders;
     if (holder) {
-      return [{ reply: refuse('held_by_another', [{ entity: 'title', record: holder.title }]) }];
+      const later = withLaterRecord(holders, wikidata, at);
+      if (!later) {
+        return [{ reply: refuse('held_by_another', [{ entity: 'title', record: holder }]) }];
+      }
+      const has = new Set(later.after.externalIds.map(externalIdKey));
+      const notSaved = input.records.flatMap((record) =>
+        has.has(externalIdKey(record)) ? [] : record.provider,
+      );
+      const records = [{ entity: 'title' as const, record: later.after }];
+      const write = { changes: [change('title', later.before, later.after)] };
+      return [{ reply: accept('saved', records, { notSaved }), write }];
     }
     const same = input.isDifferent ? [] : await sameTitles(library, title);
     if (same.length > 0) return [{ reply: refuse('title_exists', same) }];

@@ -21,13 +21,10 @@ export async function readTitle(
 ) {
   const [entry] = await library.findEntries([titleId]);
   if (!entry) return null;
-  const [found, timeZone] = await Promise.all([
-    entry.title.kind === 'series' ? seasons.findSeasons(titleId) : [],
-    readTimeZone(timeZonePorts),
-  ]);
+  const today = todayIn(await readTimeZone(timeZonePorts), now());
+  const found = entry.title.kind === 'series' ? await seasons.findSeasons(titleId, today) : [];
   // Seasons come from TVmaze, even to a title whose other facts do not.
   const source = found.length > 0 ? `${entry.title.source}+tvmaze` : entry.title.source;
-  const today = todayIn(timeZone, now());
   // As the list of new seasons has it, which leaves a dropped series out.
   const isDropped = entry.stub?.status === 'dropped';
   return {

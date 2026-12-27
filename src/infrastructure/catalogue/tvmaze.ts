@@ -1,13 +1,12 @@
 import { z } from 'zod';
-import {
-  type CatalogueCandidate,
-  CatalogueError,
-  type CatalogueProvider,
-  type CatalogueTitle,
+import type {
+  CatalogueCandidate,
+  CatalogueProvider,
+  CatalogueTitle,
 } from '#application/ports/catalogue-provider.ts';
 import type { Season } from '#domain/season.ts';
 import { cleanText } from './clean-text.ts';
-import { type Clock, createJsonFetcher, type Fetch } from './fetch-json.ts';
+import { type CatalogueTrouble, type Clock, createJsonFetcher, type Fetch } from './fetch-json.ts';
 import { isTvmazeImage } from './tvmaze-image.ts';
 import { languageCode } from './tvmaze-language.ts';
 
@@ -182,8 +181,9 @@ export function createTvmazeCatalogue(options: {
   clock: Clock;
   /** How TVmaze can reach whoever runs this instance, sent in the User-Agent. */
   contactUrl: string;
+  log?: (trouble: CatalogueTrouble) => void;
 }): CatalogueProvider {
-  const { clock, fetch } = options;
+  const { clock, fetch, log = () => {} } = options;
   const fetchJson = createJsonFetcher({
     provider: 'tvmaze',
     hosts: [new URL(API_URL).hostname],
@@ -191,6 +191,7 @@ export function createTvmazeCatalogue(options: {
     maxBytes: MAX_BYTES,
     clock,
     fetch,
+    log,
   });
   const limitsFor = (signal: AbortSignal) => ({
     signal,
@@ -216,14 +217,12 @@ export function createTvmazeCatalogue(options: {
       if (!ID.test(externalId)) return null;
       const url = new URL(`/shows/${externalId}`, API_URL);
       url.searchParams.set('embed', 'seasons');
-      const show = await fetchJson(url, titleSchema, {
+      // Taken at its word, the record of another show would overwrite what is known of this one.
+      const own = titleSchema.refine((show) => !show || String(show.id) === externalId);
+      const show = await fetchJson(url, own, {
         ...limitsFor(signal),
         nullIfNotFound: true,
       });
-      // Taken at its word, the record of another show would overwrite what is known of this one.
-      if (show && String(show.id) !== externalId) {
-        throw new CatalogueError('tvmaze', 'bad_response');
-      }
       const candidate = show && candidateOf(show);
       if (!candidate) return null;
       const image = show.image?.medium;

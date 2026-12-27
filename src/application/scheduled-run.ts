@@ -14,6 +14,21 @@ function isDue({ startedAt }: JobState, now: Date): boolean {
   return Math.abs(now.getTime() - startedAt.getTime()) >= WEEK_MILLISECONDS;
 }
 
+/** A run in which nothing has been done yet. */
+const newRun = (name: JobName, at: Date, position: string | null) => ({
+  ...{ name, startedAt: at, finishedAt: null, position },
+  ...{ stepsBegun: 0, done: 0, failed: 0, errorCode: null },
+});
+
+/** Writes down that a step has begun, and gives null if another began just before. */
+async function openStep(
+  { jobs, newId }: JobPorts,
+  { run, last, at }: { run: Omit<JobState, 'stepId'>; last: JobState | null; at: Date },
+): Promise<JobState | null> {
+  const step = { ...run, stepId: newId(), stepsBegun: run.stepsBegun + 1 };
+  return (await jobs.save(step, last?.stepId ?? null, at)) ? step : null;
+}
+
 /**
  * Begins the next step of a job that has work to do once a week: of the run that is under
  * way, or of a new one if it is time. Null if there is nothing to do, which costs one read,
@@ -23,28 +38,33 @@ function isDue({ startedAt }: JobState, now: Date): boolean {
  * goes on, and so that a step which was cut short, even by the platform, is noticed by the
  * next. That one finds `stepsBegun` above one, and can do less or pass something over.
  */
-export async function beginStep(
-  { jobs, newId, now }: JobPorts,
-  name: JobName,
-): Promise<JobState | null> {
-  const last = await jobs.find(name);
-  const at = now();
+export async function beginStep(ports: JobPorts, name: JobName): Promise<JobState | null> {
+  const last = await ports.jobs.find(name);
+  const at = ports.now();
   if (last?.finishedAt && !isDue(last, at)) return null;
-  const run =
-    last && !last.finishedAt
-      ? last
-      : {
-          name,
-          startedAt: at,
-          finishedAt: null,
-          position: null,
-          stepsBegun: 0,
-          done: 0,
-          failed: 0,
-          errorCode: null,
-        };
-  const step = { ...run, stepId: newId(), stepsBegun: run.stepsBegun + 1 };
-  return (await jobs.save(step, last?.stepId ?? null, at)) ? step : null;
+  const run = last && !last.finishedAt ? last : newRun(name, at, null);
+  return openStep(ports, { run, last, at });
+}
+
+/**
+ * Begins the next step of a job that has work whenever something new is there, and goes on
+ * from where it was. `last` is its state as the caller found it, along with the work.
+ */
+export function goOn(ports: JobPorts, name: JobName, last: JobState | null) {
+  const at = ports.now();
+  const run = last && !last.finishedAt ? last : newRun(name, at, last?.position ?? null);
+  return openStep(ports, { run, last, at });
+}
+
+/** Moves such a job past what is not for it, without a step. */
+export async function passBy(
+  { jobs, newId, now }: JobPorts,
+  { name, last, position }: { name: JobName; last: JobState | null; position: string },
+): Promise<void> {
+  const at = now();
+  const { finishedAt, ...run } = last ?? newRun(name, at, null);
+  const passed = { ...run, position, stepsBegun: 0, finishedAt: finishedAt ?? at };
+  await jobs.save({ ...passed, stepId: newId() }, last?.stepId ?? null, at);
 }
 
 /**

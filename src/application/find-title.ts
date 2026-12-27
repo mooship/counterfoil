@@ -2,6 +2,7 @@ import type { CatalogueQuery, ProviderId } from '#domain/catalogue.ts';
 import type { Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Title } from '#domain/title.ts';
+import { sourcesOf } from './credits.ts';
 import { findInCatalogues } from './find-in-catalogues.ts';
 import type { Catalogues } from './ports/catalogue-provider.ts';
 import type { Library } from './ports/library.ts';
@@ -19,7 +20,10 @@ type Candidate = Pick<
   runtimeMinutes: number | null;
   /** Null if it has no stub. */
   status: Status | null;
-  /** Where the catalogues have it. Empty for what the library was asked about. */
+  /**
+   * Where the catalogues have it. Empty for a title of the library, unless it lacks a
+   * Wikidata record that they have.
+   */
   records: { provider: ProviderId; externalId: string }[];
 };
 
@@ -59,6 +63,17 @@ export async function findTitle(
       .map((entry) => [entry.title.id, entry] as const),
   );
   const { matches, failures } = await findInCatalogues({ catalogues, library }, query, signal);
+  /** Matches of a title of the library that lacks the Wikidata record they have. */
+  const later = new Map(
+    matches.flatMap(({ held: found, records }) => {
+      const entry = found && own.get(found.titleId);
+      const lacks =
+        entry &&
+        !sourcesOf(entry.title.source).includes('wikidata') &&
+        records.some(({ provider }) => provider === 'wikidata');
+      return lacks ? [[found.titleId, records] as const] : [];
+    }),
+  );
   const others = matches
     .filter((match) => !match.held || !own.has(match.held.titleId))
     // Those that the library has go first. The sort keeps the order otherwise.
@@ -74,7 +89,13 @@ export async function findTitle(
       };
     });
   return {
-    candidates: [...[...own.values()].map(held), ...others],
+    candidates: [
+      ...[...own.values()].map((entry) => ({
+        ...held(entry),
+        records: later.get(entry.title.id) ?? [],
+      })),
+      ...others,
+    ],
     /** The library may have more of this name than were looked at. */
     isCutShort: named.isCutShort || holding.isCutShort,
     failures,

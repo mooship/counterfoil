@@ -45,12 +45,13 @@ export function accept(
   outcome: Accepted['outcome'],
   records: LibraryRecord[],
   {
+    filled = [],
     notSaved = [],
     removed = [],
     formerStatus = null,
-  }: Partial<Pick<Accepted, 'notSaved' | 'removed' | 'formerStatus'>> = {},
+  }: Partial<Pick<Accepted, 'filled' | 'notSaved' | 'removed' | 'formerStatus'>> = {},
 ): Accepted {
-  const told = { records, removed, formerStatus, notSaved };
+  const told = { records, removed, formerStatus, filled, notSaved };
   return { ok: true, outcome, ...told, writeId: null, wasUndone: false };
 }
 

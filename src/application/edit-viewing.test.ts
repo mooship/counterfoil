@@ -109,6 +109,19 @@ test('a film viewing that is now finished makes the title watched', async () => 
   expect(edited.stub?.status).toBe('watched');
 });
 
+test('a dropped film that turns out to be finished says which status it had', async () => {
+  const { titleId, viewing } = await logOne({ completed: false });
+  await library.update([{ titleId, status: 'dropped' }], owner);
+
+  const edited = acceptedIn(await library.edit({ viewingId: viewing.id, completed: true }));
+
+  expect(edited.stub?.status).toBe('watched');
+  expect(edited.formerStatus).toBe('dropped');
+  expect(
+    acceptedIn(await library.edit({ viewingId: viewing.id, rating: 3 })).formerStatus,
+  ).toBeNull();
+});
+
 test('saying what is there already writes nothing', async () => {
   const { viewing, stub } = await logOne();
 
@@ -116,6 +129,14 @@ test('saying what is there already writes nothing', async () => {
 
   expect(same.outcome).toBe('unchanged');
   expect(same.stub?.version).toBe(stub.version);
+});
+
+test('a date is cleared by null alone', async () => {
+  const { viewing } = await logOne({ watchedOn: '2026-12-01', datePrecision: 'month' });
+
+  const edited = acceptedIn(await library.edit({ viewingId: viewing.id, watchedOn: null }));
+
+  expect(edited.viewing).toMatchObject({ watchedOn: null, datePrecision: 'unknown', rating: 8 });
 });
 
 test('a series viewing keeps a season and a film none', async () => {

@@ -31,13 +31,15 @@ function first<Item>(
   return { total: all.length, items: [...all].sort(compare).slice(0, limit) };
 }
 
-function recent({ total, items }: Listed<{ title: TitleRef; viewing: Viewing }>) {
+type Dated = { title: TitleRef; titleRating: number | null; viewing: Viewing };
+
+function recent({ total, items }: Listed<Dated>) {
   return {
     total,
-    items: items.map(({ title, viewing }) => {
+    items: items.map(({ title, titleRating, viewing }) => {
       const { seasonNumber, watchedOn, datePrecision, completed, rating, reaction } = viewing;
       const when = { seasonNumber, watchedOn, datePrecision, completed };
-      return { title, viewing: { ...when, rating, reaction: kept(reaction) } };
+      return { title, titleRating, viewing: { ...when, rating, reaction: kept(reaction) } };
     }),
   };
 }
@@ -52,13 +54,23 @@ function answered({ total, items }: Listed<{ title: TitleRef; suggestion: Sugges
   };
 }
 
-/** Of the highest season, then the last date, then the newest, of those that have a reaction. */
-function latestReaction(viewings: readonly Viewing[]) {
+/** Of the highest season, then the last date, then the newest, of those that have the fact. */
+function latestWith(viewings: readonly Viewing[], fact: 'rating' | 'reaction') {
   const [latest] = first(
-    viewings.filter(({ reaction }) => reaction !== null),
+    viewings.filter((viewing) => viewing[fact] !== null),
     ({ seasonNumber, watchedOn, id }) => [seasonNumber ?? -1, watchedOn ?? '', id],
     1,
   ).items;
+  return latest;
+}
+
+function latestRating(viewings: readonly Viewing[]) {
+  const latest = latestWith(viewings, 'rating');
+  return { viewingRating: latest?.rating ?? null, ratedSeason: latest?.seasonNumber ?? null };
+}
+
+function latestReaction(viewings: readonly Viewing[]) {
+  const latest = latestWith(viewings, 'reaction');
   return {
     viewingReaction: kept(latest?.reaction ?? null),
     reactionSeason: latest?.seasonNumber ?? null,
@@ -83,6 +95,8 @@ const kept = <Text extends string | null>(text: Text) =>
 export function readProfile(state: InMemoryState, limits: ProfileLimits): ProfileRecords {
   const entries = entriesIn(state);
   const stubs = entries.flatMap(({ title, stub }) => (stub ? [{ title: refOf(title), stub }] : []));
+  const viewingsOf = ({ titleId }: TitleRef) =>
+    entries.find(({ title }) => title.id === titleId)?.viewings ?? [];
   const stubsWhere = (
     holds: (stub: Stub) => boolean,
     keysOf: (stub: Stub) => readonly (number | string)[],
@@ -91,14 +105,15 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
     const found = stubs.filter(({ stub }) => holds(stub));
     const { total, items } = first(found, ({ stub }) => keysOf(stub), limit);
     const profiled = items.map(({ title, stub: { status, rating, reaction } }) => {
-      return { title, status, rating, reaction: kept(reaction) };
+      const rated = latestRating(viewingsOf(title));
+      return { title, status, rating, reaction: kept(reaction), ...rated };
     });
     return { total, items: profiled };
   };
-  const viewings = entries.flatMap(({ title, viewings: own }) =>
+  const viewings = entries.flatMap(({ title, stub, viewings: own }) =>
     own
       .filter(({ watchedOn }) => watchedOn !== null)
-      .map((viewing) => ({ title: refOf(title), viewing })),
+      .map((viewing) => ({ title: refOf(title), titleRating: stub?.rating ?? null, viewing })),
   );
   const dismissals = entries.flatMap(({ title, suggestions }) => {
     const suggestion = latestAnswer(suggestions);
@@ -109,8 +124,6 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
     ({ updatedAt, id }) => [updatedAt.getTime(), id],
     limits.dropped,
   );
-  const viewingsOf = ({ titleId }: TitleRef) =>
-    entries.find(({ title }) => title.id === titleId)?.viewings ?? [];
   const rules = first(
     recordsOf(state, 'taste_rule').filter(({ active }) => active),
     ({ createdAt, id }) => [createdAt.getTime(), id],

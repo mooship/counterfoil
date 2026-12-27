@@ -148,6 +148,60 @@ test('a repeat gives the viewing that is there, says so and writes nothing', asy
   expect(await library.changes()).toEqual(before);
 });
 
+test('a repeat fills an empty rating and reaction, says so, and one undo takes both back', async () => {
+  const { id: titleId } = await library.addTitle();
+  const first = acceptedIn(await library.log([{ titleId, ...onADay }]));
+  await library.update([{ titleId, status: 'paused' }]);
+  const before = await library.entry(titleId);
+  library.wait(1);
+
+  const again = acceptedIn(
+    await library.log([{ titleId, ...onADay, rating: 7, reaction: 'Slow', completed: false }]),
+  );
+
+  expect(again).toMatchObject({
+    outcome: 'saved',
+    filled: ['rating', 'reaction'],
+    notSaved: ['completed'],
+    formerStatus: null,
+  });
+  const filled = { rating: 7, reaction: 'Slow', updatedAt: library.ports.now() };
+  expect(again.viewing).toEqual({ ...first.viewing, ...filled });
+  // The rating of a film's only viewing, by the same rule as when it is logged with one.
+  expect(again.stub).toMatchObject({ rating: 7, status: 'paused' });
+
+  await library.undoWrite(again.writeId);
+  const after = await library.entry(titleId);
+  expect(after?.viewings).toEqual(before?.viewings);
+  expect(after?.stub).toMatchObject({ rating: null, status: 'paused' });
+});
+
+test('a repeat fills only what is empty, and names what it did not replace', async () => {
+  const { id: titleId } = await library.addTitle({ kind: 'series' });
+  const season = { titleId, seasonNumber: 2, ...onADay };
+  await library.log([{ ...season, rating: 8 }]);
+
+  const again = acceptedIn(await library.log([{ ...season, rating: 3, reaction: 'Bleak' }]));
+
+  expect(again).toMatchObject({ outcome: 'saved', filled: ['reaction'], notSaved: ['rating'] });
+  expect(again.viewing).toMatchObject({ rating: 8, reaction: 'Bleak' });
+  expect(again.stub).toMatchObject({ rating: null, status: 'watching' });
+
+  const same = acceptedIn(await library.log([{ ...season, rating: 8, reaction: 'Bleak' }]));
+  expect(same).toMatchObject({ outcome: 'already_logged', filled: [], notSaved: [] });
+});
+
+test('a repeat fills a viewing that is not finished, and leaves it so', async () => {
+  const { id: titleId } = await library.addTitle();
+  await library.log([{ titleId, ...onADay, completed: false }]);
+
+  const again = acceptedIn(await library.log([{ titleId, ...onADay, reaction: 'Slow' }]));
+
+  expect(again).toMatchObject({ outcome: 'saved', filled: ['reaction'] });
+  expect(again.viewing).toMatchObject({ completed: false, reaction: 'Slow' });
+  expect(again.stub?.status).toBe('watching');
+});
+
 test('a repeat within one batch gives the viewing that the first made', async () => {
   const { id: titleId } = await library.addTitle();
 

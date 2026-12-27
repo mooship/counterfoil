@@ -28,7 +28,7 @@ export const addTitleTool = defineWriteTool({
   title: 'Add a title',
   description: [
     'Puts a film or series into the library, so that it has a titleId and can be logged, updated or suggested. By itself this puts it on no list, and says nothing of whether the owner watched it.',
-    'Look with find_title first. If a match there has a titleId, use that and add nothing. If it has none, send its kind and its records here. If several could be meant, ask the owner which.',
+    'Look with find_title first. If a match there has a titleId, use that and add nothing. If it has none, send its kind and its records here. If it has a titleId and records too, the library has it without its Wikidata record: send them here to fill that in, which adds no second title. If several could be meant, ask the owner which.',
     'Only if no catalogue has it, send byHand with what the owner told you, and leave out what they did not. Send either records or byHand, and never both.',
     'With records it asks Wikidata and TVmaze on the internet for the rest.',
   ].join('\n'),

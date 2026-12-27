@@ -49,12 +49,15 @@ const titleRef = {
 const start = (column: AnySQLiteColumn) =>
   sql<string | null>`substr(${column}, 1, ${sql.raw(String(PROFILE_TEXT_LIMIT + 1))})`;
 
-/** Of the latest viewing of the stub that has a reaction, by season, date and then age. */
-const latestReaction = (column: string) => sql`(
+/** Of the latest viewing of the stub that has the fact, by season, date and then age. */
+const latestWith = (fact: 'rating' | 'reaction') => (column: string) =>
+  sql`(
   select ${sql.raw(column)} from viewings
-  where viewings.stub_id = stubs.id and viewings.reaction is not null
+  where viewings.stub_id = stubs.id and viewings.${sql.raw(fact)} is not null
   order by viewings.season_number desc, viewings.watched_on desc, viewings.id desc limit 1
 )`;
+const latestReaction = latestWith('reaction');
+const latestRating = latestWith('rating');
 
 /** Of the newest change to a taste rule. Change IDs sort by time. */
 const lastChangeOfRule = (column: 'actor' | 'client_name') => sql`(
@@ -98,6 +101,8 @@ export function createD1Taste(d1: D1Database): Taste {
     status: stubs.status,
     rating: stubs.rating,
     reaction: start(stubs.reaction).as('reaction_start'),
+    viewingRating: latestRating('rating').mapWith(Number).as('viewing_rating'),
+    ratedSeason: latestRating('season_number').mapWith(Number).as('rated_season'),
   };
   const stubsWhere = (where: SQL, order: SQL[], limit: number) =>
     db
@@ -144,6 +149,7 @@ export function createD1Taste(d1: D1Database): Taste {
         db
           .select({
             title: titleRef,
+            titleRating: sql<number | null>`${stubs.rating}`.as('title_rating'),
             viewing: {
               seasonNumber: viewings.seasonNumber,
               watchedOn: viewings.watchedOn,
@@ -193,8 +199,9 @@ export function createD1Taste(d1: D1Database): Taste {
         liked: listed(found[0], found[1], readStub),
         disliked: listed(found[2], found[3], readStub),
         dropped: listed(found[4], found[5], readStub),
-        recentViewings: listed(found[6], found[7], ({ title, viewing }) => ({
+        recentViewings: listed(found[6], found[7], ({ title, titleRating, viewing }) => ({
           title: titleRefSchema.parse(title),
+          titleRating,
           viewing: viewingSchema.parse(viewing),
         })),
         rules: listed(found[8], found[9], ({ lastActor, lastClientName, ...row }) => ({

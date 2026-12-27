@@ -280,7 +280,7 @@ Rules:
 - Foreign keys are on. Constraints enforce rating range, status values and season uniqueness.
 - Foreign keys never cascade. D1 cannot switch foreign keys off, so with a cascade, rebuilding a table would silently delete its child rows. Deleting a record deletes what depends on it first, in the same batch.
 - A write and its `changes` row go in the same D1 batch.
-- `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there. Seasons do not either: they are what a catalogue says and not what the owner did, and what it says next week replaces an undo. Deleting a title deletes its seasons, and undoing that brings the title back without them until the next weekly run. The rows of one write share a `write_id`, so that they can be undone together.
+- `changes` records library records only: titles, stubs, viewings, suggestions and taste rules. Nothing about signing in ever goes there. Seasons do not either: they are what a catalogue says and not what the owner did, and what it says next week replaces an undo. Deleting a title deletes its seasons, and undoing that brings the title back without them until they are fetched again. The rows of one write share a `write_id`, so that they can be undone together.
 - `stubs.version` provides optimistic concurrency. A caller sends the stub's ID with the version it has seen, because a title whose stub was undone may get a new one. A stale write returns a conflict with the current record. A viewing is always written together with its stub, so the stub's version guards its viewings too.
 - FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores accents on Latin letters, so "Shogun" finds "Shōgun". In other scripts a mark can make another letter, so marks are kept there as part of the word. Of one title's viewings that have a reaction, only the 100 logged last are searched, because all of them together could be more than D1 takes as one value. Older reactions stay in the library and are only not found by search.
 - A request with an idempotency key uses it up in the same batch as its writes, whatever becomes of them. `response` records what became of each write, so a repeat gets the same answer. The same key with a different `request_hash` is refused. A key lasts 30 days and belongs to one client, known by its ID and not its name. After a refusal, a new attempt needs a new key. A repeated answer says if its write was undone at some point, though it may have been brought back.
@@ -299,7 +299,7 @@ Rules:
 - An answer is replaced only if the caller says to, as when the owner changes their mind. A reason may be added to an answer that has none. An answer is as old as its outcome: a change of reason alone does not make it newer.
 - Accepting a suggestion puts the title on the watchlist if it has no stub, and leaves a stub that is there as it is. `already_seen` and `dismissed` change no stub and log no viewing.
 - A taste rule is at most 300 characters, and at most 50 are active. An edit may say how the rule was last seen, and is then refused if it has changed.
-- The taste profile takes stubs rated 8 and above as liked and 4 and below as disliked. The ratings of viewings, such as of a season, do not count. It gives at most 8 of each, 8 drops, 8 dated viewings, every active rule with who wrote it last, and 8 titles whose last answer was a dismissal, each with the number there are. A drop has the reaction of its stub, or else of the latest viewing that has one. Reactions and reasons are cut at 150 characters.
+- The taste profile takes stubs rated 8 and above as liked and 4 and below as disliked. The ratings of viewings, such as of a season, do not count towards either. Where a title and its latest rated viewing have different ratings, both are given and named, and a dropped series gives that rating as the season's even if the two agree. The text of the answer says the two limits. It gives at most 8 of each, 8 drops, 8 dated viewings, every active rule with who wrote it last, and 8 titles whose last answer was a dismissal, each with the number there are. A drop has the reaction of its stub, or else of the latest viewing that has one. Reactions and reasons are cut at 150 characters.
 - A title is checked by ID, or by name and year. A name is matched only if one title of that kind has that year and no other is within a year of it, has no year, or is a series that ran then or may still be running. Otherwise the answer is that it is ambiguous or unknown.
 - The reason for a suggestion, and for the answer to it, is at most 1,000 characters, so that a batch of replies stays small.
 
@@ -320,7 +320,7 @@ Rules:
 2. **Ask when unsure.** Lookup returns candidates with year, kind and a distinguishing detail. If several fit, the description tells the assistant to ask the owner.
 3. **Batch.** Anything likely to be called in a loop accepts an array of up to 25.
 4. **Partial failure is explicit.** Batch results report success or failure for each item.
-5. **Retries are safe.** Repeating the same logged viewing (same title, season and known date) returns the existing record and says so. For viewings with unknown dates, a match within 10 minutes counts as a repeat. `isRewatch` marks a new viewing whenever the date is less exact than a day, because two viewings can share a month or a year. A repeat writes nothing, except that a viewing which was not finished can be finished. The caller has to say that it was, and that fills an empty rating or reaction and never replaces one. The reply names whatever was not saved. A title added by hand is refused if one of the same kind and name is there, unless their years differ or the caller says that it is different.
+5. **Retries are safe.** Repeating the same logged viewing (same title, season and known date) returns the existing record and says so. For viewings with unknown dates, a match within 10 minutes counts as a repeat. `isRewatch` marks a new viewing whenever the date is less exact than a day, because two viewings can share a month or a year. A repeat adds no viewing. It fills an empty rating or reaction and never replaces one, and it can finish a viewing that was not finished, if the caller says that it was. The reply names what was filled and whatever was not saved, and one undo takes back all that a repeat wrote. A title added by hand is refused if one of the same kind and name is there, unless their years differ or the caller says that it is different.
 6. **Return what the assistant needs.** Structured output with an output schema, plus a short text form. Lists are paginated and capped.
 7. **Errors are instructions.** Each has a stable code, a plain sentence and the next step. No stack traces.
 8. **Annotate honestly.** `readOnlyHint`, `destructiveHint` and `idempotentHint` must match actual behaviour, and a test checks them.
@@ -335,7 +335,7 @@ Rules:
 | `search_library` | Full-text search with filters for status, kind, rating range, genre, tag, language and date; sort and cursor |
 | `get_stub` | One title with its viewings, reactions and suggestion history |
 | `get_taste_profile` | Ratings and reactions at both extremes, drops with reasons, recent viewings, active taste rules, recent dismissals. Facts only, with counts |
-| `list_new_seasons` | Seasons that premiered or were announced after the owner last watched the series (6.4). Excludes dropped series unless asked |
+| `list_new_seasons` | Seasons that premiered or were announced after the owner last watched the series, or recorded it as seen (6.4). Excludes dropped series unless asked |
 | `list_changes` | Recent writes, for review and undo |
 
 ### 5.4 Write tools (`library:write`)
@@ -348,12 +348,13 @@ Rules:
 | `record_suggestions` | Save what was suggested and why | No |
 | `resolve_suggestions` | Mark suggestions accepted, dismissed or already seen, with a reason | No |
 | `set_taste_rule` | Add, edit or deactivate a standing preference | Yes |
+| `edit_viewing` | Correct the rating, reaction, date or season of one viewing, or whether it was finished. Omitted fields stay untouched; null clears | Yes |
 | `delete_viewing` | Remove a viewing logged by mistake | Yes |
 | `undo_change` | Reverse a change from `list_changes` if nothing newer depends on it | Yes |
 
 `log_viewings` has one exception to "No": it moves the status of a stub that is there, from `want` or `dropped` to `watched` for example. It never replaces a rating or a reaction, and its answer gives the former status, so that the owner can be told.
 
-An assistant that replaces or clears a rating, a reaction, tags or a place with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict.
+An assistant that replaces or clears a rating, a reaction, tags or a place with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict. `edit_viewing` and `delete_viewing` always need it.
 
 No tool deletes the whole library, exports it in bulk, or changes authentication. Those stay in the app.
 
@@ -421,6 +422,7 @@ interface CatalogueProvider {
 ```
 
 - Results from several providers merge on shared external IDs such as IMDb's, never on name alone.
+- A title saved without its Wikidata record, as when Wikidata did not answer, gets it when the same match is added again. That is only if the record and the title share an external ID, are of one kind, have no IMDb IDs that disagree and no ID that another title holds. It fills what is empty and adds the record's names and IDs, adds no second title, leaves the stub and viewings alone, and one undo takes it back. `find_title` gives the records of such a match beside its `titleId`.
 - Each call has a timeout, a response-size limit, schema validation and backoff that respects `Retry-After`.
 - Workers share outbound IP addresses, so expect rate limiting that is not our fault. Cache searches for a day and titles for 30 days.
 - If a provider fails, the library still works and the UI says which source is unavailable.
@@ -431,12 +433,14 @@ interface CatalogueProvider {
 
 A weekly scheduled job refreshes series in the library that have not ended, skipping dropped ones. It works through them in small batches, within the provider's rate limit and the platform's per-run limits, and resumes where it stopped. A failed refresh never removes known data, and neither does an answer that gives fewer seasons, or less about them, than before. New seasons appear in Up next and through `list_new_seasons`; there are no push notifications in v1.
 
-- One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads one row. Each run also forgets an import that was left unfinished for a day. A run of 2,000 series takes about three days.
-- A step is written down before it starts. After one that got nowhere, because it was cut short or because the provider was down or busy, the next asks about that one series again. After six such steps in a row the series is passed over until the next run, so an outage of a day costs some twenty series, and one bad series costs an hour.
+- One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads a few rows. Each run also forgets an import that was left unfinished for a day. A run of 2,000 series takes about three days.
+- A series that was just added, linked to another record or taken up again gets its seasons first, at one of the next runs of the trigger and not only in the weekly run. That goes for a series that has ended too, which is asked about once and then left alone, also if the provider does not have it or answers in a shape that cannot be read.
+- A step is written down before it starts. After one that got nowhere, because it was cut short or because the provider was down or busy, the next asks about that one series again. After six such steps in a row the series is passed over until the next run, so an outage of a day costs some twenty series, and one bad series costs an hour. A series that has ended, and that the weekly run passes over before it ever had an answer, is left alone from then on, so that it is not asked about for ever. Linking it to another record asks again.
 - The run stores when it started and finished, how many series were refreshed and how many failed, and a code if a step broke off or a series was passed over. It stores no names.
 - A season is **new** if its number is above the highest season that the owner has watched, and it premiered, or will, after the day that the owner first watched that highest season. Watching an older season again, or a special, changes nothing. Specials (season 0) are never listed, and a series of which only specials were watched has no new seasons.
+- A series that was recorded as seen, with no viewing that gives a season, shows the seasons that premiered, or will, after the day it was recorded. Those that were out by then are not new, as nothing says which of them were watched. That day is the one on which the status first became `watched`, `watching` or `paused`, by a change that was not undone, and a later edit does not move it. Undoing an undo counts as recording it again, so the day moves to then. A series that is on the watchlist or dropped shows none this way. The first viewing of a numbered season brings back the rule above.
 - A season that had already premiered when the owner first watched the one before is not listed, because it was there to go on with.
-- A viewing with an inexact date counts as late as it can have been, and never later than the day it was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
+- A viewing of some month or year counts as late as it can have been, and never later than the day it was logged. One with no date at all may be from long before that, so after it a season is new if it premiered in the last 12 months or is still to come, and stays new if it came after the viewing was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
 - A series that is linked to another record gets that record's seasons in place of the old ones.
 - The end year that a catalogue gives is kept beside the seasons, and the title's own is left as the owner has it. A series that the catalogue says is over is asked about again after twelve weeks, and an answer without an end year clears it, so that a mistake does not last.
 

@@ -20,7 +20,7 @@ const candidateSchema = z.object({
   records: z
     .array(z.object({ provider: providerIdSchema, externalId: z.string() }))
     .describe(
-      'Where the catalogues have it, which add_title takes as it is. Empty for a title from the library.',
+      'Where the catalogues have it, which add_title takes as it is. Empty for a title from the library, unless that one lacks a Wikidata record that they have.',
     ),
 });
 

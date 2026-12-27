@@ -5,7 +5,7 @@ import { seenStubSchema } from './stub.ts';
 import { seasonNumberSchema } from './viewing.ts';
 import { datePrecisionSchema, viewingDateSchema } from './viewing-date.ts';
 
-/** A field that is left out stays as it is, and null clears it. A date goes with its precision. */
+/** A field that is left out stays as it is, and null clears it. A new date goes with its precision. */
 export const editViewingSchema = z
   .strictObject({
     viewingId: idSchema,
@@ -20,13 +20,15 @@ export const editViewingSchema = z
   })
   .refine(
     ({ watchedOn, datePrecision }) =>
-      (watchedOn === undefined && datePrecision === undefined) ||
+      (datePrecision === undefined && !watchedOn) ||
       viewingDateSchema.safeParse({ watchedOn, datePrecision }).success,
     { path: ['watchedOn'], error: 'A date needs its precision, and an unknown date is null' },
   )
   .refine(
-    ({ viewingId: _viewing, seen: _seen, ...fields }) =>
-      Object.values(fields).some((value) => value !== undefined),
+    ({ seasonNumber, completed, watchedOn, datePrecision, rating, reaction }) =>
+      [seasonNumber, completed, watchedOn, datePrecision, rating, reaction].some(
+        (value) => value !== undefined,
+      ),
     { error: 'There is nothing to change' },
   );
 export type EditViewing = z.infer<typeof editViewingSchema>;

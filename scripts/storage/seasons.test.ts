@@ -34,6 +34,8 @@ const implementations: [string, () => Promise<Storage>][] = [
 ];
 
 const provider = 'tvmaze';
+/** Where the owner is. */
+const today = '2026-01-20';
 const at = (day: string) => new Date(`${day}T09:00:00Z`);
 
 const season = (number: number, values: Partial<Season> = {}): Season => ({
@@ -107,11 +109,10 @@ describe.each(implementations)('%s', (_name, create) => {
     seasons,
   });
 
-  const listNew = async (includeDropped = false) =>
-    (await storage.seasons.listNew({ includeDropped }, { limit: 100 })).items.map((item) => [
-      item.title.name,
-      item.season.number,
-    ]);
+  const listNew = async (includeDropped = false, now = today) =>
+    (await storage.seasons.listNew({ includeDropped, today: now }, { limit: 100 })).items.map(
+      (item) => [item.title.name, item.season.number],
+    );
 
   describe('the state of a job', () => {
     test('is replaced only by whoever has seen the latest', async () => {
@@ -166,10 +167,10 @@ describe.each(implementations)('%s', (_name, create) => {
         ({ externalId }) => externalId,
       );
 
-    test('are those on a stub, linked, not dropped and not over', async () => {
+    test('are those on a stub, linked, not dropped, and over only if never asked about', async () => {
       await addSeries('1');
       await addSeries('2', { stub: { status: 'dropped' } });
-      await addSeries('3', { title: { endYear: 2026 } });
+      const over = await addSeries('3', { title: { endYear: 2026 } });
       await addSeries('4', { title: { endYear: 2027 }, stub: { status: 'want' } });
       await addSeries('5', { title: { externalIds: [{ provider: 'imdb', externalId: 'tt5' }] } });
       await addSeries('6', { title: { kind: 'film' } });
@@ -181,7 +182,12 @@ describe.each(implementations)('%s', (_name, create) => {
       const twice = ['9', '8'].map((externalId) => ({ provider, externalId }));
       await addSeries('8', { title: { externalIds: twice } });
 
+      expect(await listOngoing()).toEqual(['1', '3', '4', '8']);
+      await refresh('2020-01-01', answer(over.title));
       expect(await listOngoing()).toEqual(['1', '4', '8']);
+      const relinked = { ...over.title, externalIds: [{ provider, externalId: '3b' }] };
+      await saveAll(storage.library, [{ changes: [make.change('title', over.title, relinked)] }]);
+      expect(await listOngoing()).toEqual(['1', '3b', '4', '8']);
     });
 
     test('come in an order that can be taken up again', async () => {
@@ -228,6 +234,64 @@ describe.each(implementations)('%s', (_name, create) => {
     });
   });
 
+  describe('series that were never asked about', () => {
+    const listUnasked = async (after: string | null = null, limit = 10) => {
+      const found = await storage.seasons.listUnasked({ provider, after, limit });
+      return { ...found, series: found.series.map(({ externalId }) => externalId) };
+    };
+    const lastChange = async () =>
+      (await storage.changeLog.listChanges({}, { limit: 1 })).items[0]?.id;
+
+    test('are found by the changes to them, whether over or not, and not once they were asked', async () => {
+      expect(await listUnasked()).toEqual({ series: [], through: null });
+      const { title } = await addSeries('1');
+      await addSeries('2', { stub: { status: 'dropped' } });
+      await addSeries('3', { title: { endYear: 1999 } });
+      await addSeries('4', { title: { externalIds: [] } });
+      await addSeries('5', { title: { kind: 'film' } });
+      const noStub = make.title({ kind: 'series', externalIds: [{ provider, externalId: '6' }] });
+      await saveAll(storage.library, [make.creation({ title: noStub })]);
+
+      expect(await listUnasked()).toEqual({ series: ['1', '3'], through: await lastChange() });
+      await refresh('2026-01-02', answer(title));
+      expect((await listUnasked()).series).toEqual(['3']);
+
+      const seen = await lastChange();
+      await saveAll(storage.library, [make.creation({ stub: make.stub(noStub) })]);
+      expect((await listUnasked(seen)).series).toEqual(['6']);
+      const relinked = { ...title, externalIds: [{ provider, externalId: '9' }] };
+      await saveAll(storage.library, [{ changes: [make.change('title', title, relinked)] }]);
+      expect((await listUnasked(seen)).series).toEqual(['6', '9']);
+      expect(await listUnasked(await lastChange())).toEqual({ series: [], through: null });
+    });
+
+    test('come once each, by their last change, and can be taken up again', async () => {
+      const added = [await addSeries('1'), await addSeries('2'), await addSeries('3')];
+      const first = added[0];
+      if (!first) throw new Error('There is no series');
+      const { change } = make.edit(first.stub, { rating: 5 });
+      await saveAll(storage.library, [{ changes: [change] }]);
+
+      const { series } = await storage.seasons.listUnasked({ provider, after: null, limit: 2 });
+      expect(series.map(({ externalId }) => externalId)).toEqual(['2', '3']);
+      expect((await listUnasked(series.at(-1)?.changeId)).series).toEqual(['1']);
+    });
+
+    test('are looked for in a part of the changes at a time', async () => {
+      const viewings = Array.from({ length: 600 }, (): [string, object] => ['2026-01-01', {}]);
+      await addSeries('1', { viewings });
+      await addSeries('2');
+
+      const first = await listUnasked();
+      expect(first.series).toEqual(['1']);
+      expect(first.through).not.toBe(await lastChange());
+      expect(await listUnasked(first.through)).toEqual({
+        series: ['2'],
+        through: await lastChange(),
+      });
+    });
+  });
+
   describe('the seasons of one series', () => {
     const seen = { seasonNumber: 2, watchedOn: '2025-05-20', datePrecision: 'day' };
 
@@ -244,7 +308,7 @@ describe.each(implementations)('%s', (_name, create) => {
         answer(other, season(4, { premieredOn: '2025-07-01' })),
       );
 
-      expect(await storage.seasons.findSeasons(title.id)).toEqual([
+      expect(await storage.seasons.findSeasons(title.id, today)).toEqual([
         { ...season(1), isNew: false },
         { ...season(2, { premieredOn: '2025-05-21' }), isNew: false },
         { ...later, isNew: true },
@@ -254,14 +318,14 @@ describe.each(implementations)('%s', (_name, create) => {
     test('are none if the catalogue was never asked', async () => {
       const { title } = await addSeries('1');
 
-      expect(await storage.seasons.findSeasons(title.id)).toEqual([]);
+      expect(await storage.seasons.findSeasons(title.id, today)).toEqual([]);
     });
 
     test('are not new where nothing was watched', async () => {
       const { title } = await addSeries('1');
       await refresh('2026-01-02', answer(title, season(1, { premieredOn: '2025-07-01' })));
 
-      expect(await storage.seasons.findSeasons(title.id)).toEqual([
+      expect(await storage.seasons.findSeasons(title.id, today)).toEqual([
         { ...season(1, { premieredOn: '2025-07-01' }), isNew: false },
       ]);
     });
@@ -275,7 +339,10 @@ describe.each(implementations)('%s', (_name, create) => {
       });
       await refresh('2026-01-02', answer(title, season(2, { premieredOn: '2027-02-01' })));
 
-      const { items } = await storage.seasons.listNew({ includeDropped: false }, { limit: 10 });
+      const { items } = await storage.seasons.listNew(
+        { includeDropped: false, today },
+        { limit: 10 },
+      );
       expect(items).toMatchObject([{ colour: 4 }]);
     });
 
@@ -299,7 +366,10 @@ describe.each(implementations)('%s', (_name, create) => {
         ),
       );
 
-      const { items } = await storage.seasons.listNew({ includeDropped: false }, { limit: 10 });
+      const { items } = await storage.seasons.listNew(
+        { includeDropped: false, today },
+        { limit: 10 },
+      );
       expect(items).toEqual([
         { title, colour: null, season: season(5, { premieredOn: '2027-02-01' }) },
         {
@@ -377,7 +447,6 @@ describe.each(implementations)('%s', (_name, create) => {
       ['month', '2025-06-01', '2025-06-09', '2025-06-09'],
       ['year', '2024-01-01', '2025-06-01', '2024-12-31'],
       ['year', '2025-01-01', '2025-06-01', '2025-06-01'],
-      ['unknown', null, '2025-06-01', '2025-06-01'],
     ])(
       'after a %s of %s logged on %s start after %s',
       async (datePrecision, watchedOn, logged, last) => {
@@ -393,6 +462,171 @@ describe.each(implementations)('%s', (_name, create) => {
         expect(await listNew()).toEqual([['Series 1', 3]]);
       },
     );
+
+    describe('after a viewing with no date', () => {
+      const undated = (logged: string, more: object = {}): [string, object] => [logged, more];
+      const around = [
+        season(2, { premieredOn: '2025-01-20' }),
+        season(3, { premieredOn: '2025-01-21' }),
+        season(4, { premieredOn: '2027-02-01' }),
+      ];
+
+      test('are those of the last twelve months and those still to come', async () => {
+        // Logged after season 3 came, which says nothing of when it was watched.
+        const { title } = await addSeries('1', { viewings: [undated('2026-01-02')] });
+        await refresh('2026-01-02', answer(title, ...around));
+
+        expect(await listNew()).toEqual([
+          ['Series 1', 4],
+          ['Series 1', 3],
+        ]);
+        const found = await storage.seasons.findSeasons(title.id, today);
+        expect(found.map(({ isNew }) => isNew)).toEqual([false, true, true]);
+        expect(await listNew(false, '2026-01-21')).toEqual([['Series 1', 4]]);
+      });
+
+      test('stay new if they came after it was logged, however long ago that is', async () => {
+        const { title } = await addSeries('1', { viewings: [undated('2025-01-19')] });
+        await refresh('2026-01-02', answer(title, ...around));
+
+        expect(await listNew(false, '2030-01-01')).toHaveLength(3);
+      });
+
+      test('are not hidden by a dated viewing of the same season', async () => {
+        const again = { watchedOn: '2026-01-10', datePrecision: 'day' };
+        const { title } = await addSeries('1', {
+          viewings: [undated('2026-01-02'), ['2026-01-10', again]],
+        });
+        await refresh('2026-01-02', answer(title, ...around));
+
+        expect(await listNew()).toHaveLength(2);
+      });
+
+      test('keep to the date of the highest season if only a lower one has none', async () => {
+        const second = { seasonNumber: 2, watchedOn: '2026-01-10', datePrecision: 'day' };
+        const { title } = await addSeries('1', {
+          viewings: [undated('2026-01-02'), ['2026-01-10', second]],
+        });
+        await refresh('2026-01-02', answer(title, ...around));
+
+        expect(await listNew()).toEqual([['Series 1', 4]]);
+      });
+    });
+
+    describe('of a series with no viewing of a numbered season', () => {
+      const change = (day: string, before: Stub | null, after: Stub | null) => ({
+        ...make.change('stub', before, after),
+        createdAt: at(day),
+      });
+      const write = (each: ReturnType<typeof change>, ...undoes: string[]) =>
+        saveAll(storage.library, [{ changes: [each], ...(undoes.length > 0 && { undoes }) }]);
+
+      /** A series put on a stub on a day, with a season for each premiere, numbered from 1. */
+      async function record(day: string, values: Partial<Stub>, ...premieres: string[]) {
+        const title = make.title({
+          kind: 'series',
+          name: 'Harbour Clocks',
+          externalIds: [{ provider, externalId: '7' }],
+        });
+        // Made and edited at other times than the one that counts.
+        const stub = make.stub(title, { createdAt: at('2020-01-01'), ...values });
+        const first = change(day, null, stub);
+        await saveAll(storage.library, [{ changes: [make.change('title', null, title), first] }]);
+        const own = premieres.map((premieredOn, place) => season(place + 1, { premieredOn }));
+        await refresh('2026-01-02', answer(title, ...own));
+        return { title, stub, first };
+      }
+      const numbers = async (includeDropped = false) =>
+        (await listNew(includeDropped)).map(([, number]) => number);
+
+      test.each(['watched', 'watching', 'paused'] as const)(
+        'are those that come after the day it was recorded as %s, and none that was out',
+        async (status) => {
+          const { title } = await record(
+            '2025-03-01',
+            { status, rating: 8 },
+            ...['2024-01-01', '2025-02-28', '2025-03-01', '2025-03-02', '2026-09-01'],
+          );
+
+          expect(await numbers()).toEqual([5, 4]);
+          const found = await storage.seasons.findSeasons(title.id, today);
+          expect(found.map(({ isNew }) => isNew)).toEqual([false, false, false, true, true]);
+        },
+      );
+
+      test.each(['want', 'dropped'] as const)('are none if it is %s', async (status) => {
+        const { title } = await record('2025-03-01', { status }, '2024-01-01', '2026-09-01');
+
+        expect(await numbers(true)).toEqual([]);
+        const found = await storage.seasons.findSeasons(title.id, today);
+        expect(found.some(({ isNew }) => isNew)).toBe(false);
+      });
+
+      test('count from the day it left the watchlist, and an edited review moves nothing', async () => {
+        const { stub } = await record(
+          '2024-03-01',
+          { status: 'want' },
+          ...['2024-06-01', '2025-06-01', '2025-10-01'],
+        );
+        const { after: seen } = make.edit(stub, { status: 'watched', rating: 7 });
+        await write(change('2025-03-01', stub, seen));
+        expect(await numbers()).toEqual([3, 2]);
+
+        const { after: edited } = make.edit(seen, { reaction: 'Better the second time' });
+        await write(change('2025-12-01', seen, edited));
+        const { after: paused } = make.edit(edited, { status: 'paused' });
+        await write(change('2025-12-02', edited, paused));
+        expect(await numbers()).toEqual([3, 2]);
+      });
+
+      test('do not count from a change of status that was undone', async () => {
+        const { stub } = await record('2024-03-01', { status: 'want' }, '2025-06-01', '2025-10-01');
+        const { after: seen } = make.edit(stub, { status: 'watched' });
+        const mistake = change('2025-03-01', stub, seen);
+        await write(mistake);
+        expect(await numbers()).toEqual([2, 1]);
+
+        const { after: back } = make.edit(seen, { status: 'want' });
+        await write(change('2025-03-02', seen, back), mistake.id);
+        expect(await numbers()).toEqual([]);
+
+        const { after: again } = make.edit(back, { status: 'watched' });
+        await write(change('2025-08-01', back, again));
+        expect(await numbers()).toEqual([2]);
+      });
+
+      test('follow the viewings from the first one of a numbered season on', async () => {
+        const { stub } = await record(
+          '2024-03-01',
+          { status: 'watched' },
+          ...['2024-01-01', '2024-06-01', '2025-10-01'],
+        );
+        expect(await numbers()).toEqual([3, 2]);
+
+        const second = make.viewing(stub, '2025-01-01', { seasonNumber: 2 });
+        await saveAll(storage.library, [
+          { changes: [make.edit(stub, {}).change, make.change('viewing', null, second)] },
+        ]);
+        expect(await numbers()).toEqual([3]);
+      });
+
+      test('are none if only a special was watched', async () => {
+        const { stub } = await record('2024-03-01', { status: 'watching' }, '2025-10-01');
+        const special = make.viewing(stub, '2025-01-01', { seasonNumber: 0 });
+        await saveAll(storage.library, [
+          { changes: [make.edit(stub, {}).change, make.change('viewing', null, special)] },
+        ]);
+
+        expect(await numbers()).toEqual([]);
+      });
+
+      test('are never specials', async () => {
+        const { title } = await record('2024-03-01', { status: 'watched' }, '2025-10-01');
+        await refresh('2026-01-03', answer(title, season(0, { premieredOn: '2025-12-25' })));
+
+        expect(await numbers()).toEqual([1]);
+      });
+    });
 
     test('are only of series that were watched, and of dropped ones if asked', async () => {
       const viewings: [string, object][] = [['2025-06-01', {}]];
@@ -421,7 +655,10 @@ describe.each(implementations)('%s', (_name, create) => {
       const found: string[] = [];
       let after: Parameters<Storage['seasons']['listNew']>[1]['after'];
       do {
-        const page = await storage.seasons.listNew({ includeDropped: false }, { limit: 2, after });
+        const page = await storage.seasons.listNew(
+          { includeDropped: false, today },
+          { limit: 2, after },
+        );
         found.push(...page.items.map(({ title }) => title.name));
         after = page.next ?? undefined;
       } while (after);
@@ -434,7 +671,7 @@ describe.each(implementations)('%s', (_name, create) => {
     const viewings: [string, object][] = [['2025-06-01', {}]];
     const known = season(2, { name: 'Winter', episodeCount: 6, premieredOn: '2026-02-01' });
     const seasonsOf = async () =>
-      (await storage.seasons.listNew({ includeDropped: true }, { limit: 100 })).items.map(
+      (await storage.seasons.listNew({ includeDropped: true, today }, { limit: 100 })).items.map(
         (item) => item.season,
       );
 
@@ -514,6 +751,100 @@ describe.each(implementations)('%s', (_name, create) => {
       expect(await storage.library.findEntries([title.id])).toEqual(before);
       expect(await storage.changeLog.listChanges({}, { limit: 100 })).toEqual(changes);
     });
+  });
+
+  describe('a series that was asked about and not answered for', () => {
+    const viewings: [string, object][] = [['2025-06-01', {}]];
+
+    async function unanswered(day: string, title: Title) {
+      steps += 1;
+      const { titleId, externalId } = answer(title);
+      await storage.seasons.saveStep({
+        provider,
+        refreshed: [],
+        unanswered: [{ titleId, externalId }],
+        seen: `step ${steps - 1}`,
+        job: state({ stepId: `step ${steps}` }),
+        now: at(day),
+      });
+    }
+    const ongoing = async (askedBefore = '2025-10-01') =>
+      (
+        await storage.seasons.listOngoing({
+          provider,
+          after: null,
+          year: 2026,
+          askedBefore: at(askedBefore),
+          limit: 10,
+        })
+      ).map(({ externalId }) => externalId);
+
+    test('is left alone if it is over, and asked about again if not', async () => {
+      const over = await addSeries('1', { title: { endYear: 2025 }, viewings });
+      const running = await addSeries('2', { viewings });
+
+      await unanswered('2026-01-02', over.title);
+      await unanswered('2026-01-02', running.title);
+
+      expect(await ongoing()).toEqual(['2']);
+    });
+
+    test('keeps what is known of it, and rests again if the catalogue said it was over', async () => {
+      const { title } = await addSeries('1', { viewings });
+      const known = season(2, { premieredOn: '2026-01-01' });
+      await refresh('2025-07-01', { ...answer(title, known), endYear: 2025 });
+
+      await unanswered('2026-01-02', title);
+
+      expect(await ongoing()).toEqual([]);
+      expect(await listNew()).toEqual([['Series 1', 2]]);
+      expect(await ongoing('2026-01-03')).toEqual(['1']);
+    });
+
+    test('takes its first answer as the first, whenever that comes', async () => {
+      const { title } = await addSeries('1', { viewings });
+      await unanswered('2026-01-02', title);
+
+      await refresh('2026-01-09', answer(title, season(2)));
+      // It was there when the seasons were first had, so nothing says that it is new.
+      expect(await listNew()).toEqual([]);
+      await refresh('2026-01-16', answer(title, season(2), season(3)));
+      expect(await listNew()).toEqual([['Series 1', 3]]);
+    });
+
+    test('loses the seasons of another record that it was linked to before', async () => {
+      const { title } = await addSeries('1', { title: { endYear: 2025 }, viewings });
+      await refresh('2026-01-02', answer(title, season(2)));
+      const relinked = { ...title, externalIds: [{ provider, externalId: '9' }] };
+      await saveAll(storage.library, [{ changes: [make.change('title', title, relinked)] }]);
+
+      await unanswered('2026-01-03', relinked);
+
+      expect(await ongoing()).toEqual([]);
+      expect(await storage.seasons.findSeasons(title.id, today)).toEqual([]);
+    });
+  });
+
+  test('undoing an undo records a series as seen on the day of that undo', async () => {
+    const { title } = await addSeries('1', { stub: { status: 'want' } });
+    await refresh('2025-01-02', answer(title, season(1, { premieredOn: '2025-06-01' })));
+    let now = at('2025-02-01');
+    const app = createUseCases({
+      ...storage,
+      newId: createTestIds(),
+      now: () => now,
+      hash: async (text) => text,
+      configuredTimeZone: 'UTC',
+    });
+    const seen = acceptedIn(await app.update([{ titleId: title.id, status: 'watching' }]));
+    expect(await listNew()).toEqual([['Series 1', 1]]);
+
+    now = at('2025-07-01');
+    const undone = acceptedIn(await app.undoWrite(seen.writeId));
+    acceptedIn(await app.undoWrite(undone.writeId));
+
+    // The season was out by then.
+    expect(await listNew()).toEqual([]);
   });
 
   test('deleting a title deletes its seasons and no others, and a title that returns has none', async () => {

@@ -28,15 +28,10 @@ function viewingFrom(item: ViewingToLog, stubId: string, { at, newId }: Making):
 }
 
 /**
- * Puts a viewing that is new or changed into the draft, and its effect on the stub.
+ * Puts a viewing that is new or changed into the draft, and what its rating does to the stub.
  * `newRating` is only what the item brought, as the owner may have cleared an older one.
  */
-function put(
-  draft: StubDraft,
-  viewing: Viewing,
-  newRating: Rating,
-  { resultingStatus }: ViewingToLog,
-): void {
+function put(draft: StubDraft, viewing: Viewing, newRating: Rating): void {
   const { kind } = draft.entry.title;
   const others = draft.viewings.filter(({ id }) => id !== viewing.id);
   draft.viewings = [...others, viewing];
@@ -46,13 +41,27 @@ function put(
     viewing: newRating,
     isFirstViewing: others.length === 0,
   });
-  const status =
-    draft.isStatusSaid && !resultingStatus
-      ? draft.stub.status
-      : statusAfterViewing({ kind, completed: viewing.completed, resultingStatus });
-  draft.stub = { ...draft.stub, rating, status };
+  draft.stub = { ...draft.stub, rating };
+}
+
+/** Moves the status, for a viewing that is new or that has just been finished. */
+function moveStatus(
+  draft: StubDraft,
+  { completed }: Viewing,
+  { resultingStatus }: ViewingToLog,
+): void {
+  if (draft.isStatusSaid && !resultingStatus) return;
+  const { kind } = draft.entry.title;
+  const status = statusAfterViewing({ kind, completed, resultingStatus });
+  draft.stub = { ...draft.stub, status };
   draft.isStatusSaid ||= resultingStatus !== undefined;
 }
+
+/** What the item says that the viewing which is there leaves empty. */
+const missingFrom = (logged: Viewing, item: ViewingToLog) =>
+  (['rating', 'reaction'] as const).filter(
+    (field) => logged[field] === null && item[field] !== null,
+  );
 
 /** What an item says that is not so, once every item has been dealt with. */
 function notSavedOf(item: ViewingToLog, viewing: Viewing, stub: Stub) {
@@ -69,9 +78,10 @@ function notSavedOf(item: ViewingToLog, viewing: Viewing, stub: Stub) {
 }
 
 /**
- * Records viewings. Logging one again writes nothing, except that a viewing which was
- * not finished is finished if the caller says that it was. That fills in the rating and reaction if they are
- * empty, and never replaces them. Each reply says what was not saved.
+ * Records viewings. Logging one again adds none. It fills in the rating and reaction of the
+ * one that is there if they are empty, and never replaces them, and finishes it if it was not
+ * finished and the caller says that it was. Only that moves the status. Each reply says what
+ * was filled and what was not saved.
  */
 export function logViewings(
   ports: LogPorts,
@@ -95,21 +105,25 @@ export function logViewings(
       const logged = findRepeat(item, draft.viewings, make.at);
       if (!logged) {
         const viewing = viewingFrom(item, draft.stub.id, make);
-        put(draft, viewing, item.rating, item);
+        put(draft, viewing, item.rating);
+        moveStatus(draft, viewing, item);
         return { viewingId: viewing.id, notSaved };
       }
-      if (logged.completed || !item.completed) {
+      const isNowFinished = !logged.completed && item.completed === true;
+      const filled = missingFrom(logged, item);
+      if (!isNowFinished && filled.length === 0) {
         return { viewingId: logged.id, isRepeat: true, notSaved };
       }
       const viewing = {
         ...logged,
-        completed: true,
+        completed: logged.completed || isNowFinished,
         rating: logged.rating ?? item.rating,
         reaction: logged.reaction ?? item.reaction,
         updatedAt: make.at,
       };
-      put(draft, viewing, logged.rating === null ? item.rating : null, item);
-      return { viewingId: viewing.id, notSaved };
+      put(draft, viewing, logged.rating === null ? item.rating : null);
+      if (isNowFinished) moveStatus(draft, viewing, item);
+      return { viewingId: viewing.id, filled, notSaved };
     });
   });
 }

@@ -191,8 +191,8 @@ test('a library that is exported and imported is the same library', async () => 
     expect(await is.changeLog.listChanges({}, page)).toEqual(
       await was.changeLog.listChanges({}, page),
     );
-    expect(await is.seasons.listNew({ includeDropped: true }, page)).toEqual(
-      await was.seasons.listNew({ includeDropped: true }, page),
+    expect(await is.seasons.listNew({ includeDropped: true, today: '2026-12-27' }, page)).toEqual(
+      await was.seasons.listNew({ includeDropped: true, today: '2026-12-27' }, page),
     );
   }
   for (const text of ['shogun', '将軍', 'שלום', 'sil', 'weathervane', 'nothing']) {

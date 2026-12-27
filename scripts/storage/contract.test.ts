@@ -1023,6 +1023,8 @@ describe.each(implementations)('%s', (_name, create) => {
         status: 'dropped',
         rating: 10,
         reaction: '0',
+        viewingRating: null,
+        ratedSeason: null,
       });
       expect(found.dropped.items[0]).toMatchObject({ viewingReaction: null, reactionSeason: null });
       expect(found.recentViewings.total).toBe(9);

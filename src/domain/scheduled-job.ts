@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { timestampSchema } from './record.ts';
 
-const jobNameSchema = z.enum(['season_refresh']);
+const jobNameSchema = z.enum(['season_refresh', 'first_seasons']);
 export type JobName = z.infer<typeof jobNameSchema>;
 
 const jobErrorCodeSchema = z.enum([
