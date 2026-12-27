@@ -9,6 +9,7 @@ import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
+import { libraryExportSchema } from '#domain/library-export.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
@@ -220,7 +221,7 @@ test.for(['/', '/titles/example'])('%s is answered with the app', async (path) =
   expect(await response.text()).toContain('<div id="root">');
 });
 
-test.for(['/', '/titles/example', '/healthz', '/api/missing'])(
+test.for(['/', '/titles/example', '/health', '/healthz', '/api/missing'])(
   '%s has every security header',
   async (path) => {
     const { headers } = await server.fetch(path);
@@ -282,6 +283,18 @@ test('a browser that asks for /favicon.ico unprompted is given an icon', async (
 
 test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
   expect(() => build(word, 'pipe')).toThrow('WEB_ANALYTICS must be');
+});
+
+// Or closing can wait for ever, depending on how much of it had arrived.
+test('a server that closes gives up an answer that nobody read', async () => {
+  const closing = await serve(worker, vars);
+  await (await closing.fetch('/privacy')).text();
+  const unread = await closing.fetch('/privacy');
+  expect(unread.bodyUsed).toBe(false);
+
+  await closing.close();
+
+  expect(unread.bodyUsed).toBe(true);
 });
 
 describe.for([
@@ -396,6 +409,35 @@ test('the health check says nothing but its status', async () => {
   expect(await response.json()).toEqual({ status: 'ok' });
 });
 
+// As a browser asks for a page, which is what would be answered if the Worker did not run first.
+test.for(['GET', 'HEAD'])(
+  '%s /health is answered by the Worker, not with the app',
+  async (method) => {
+    server.clearLogs();
+
+    const response = await server.fetch('/health', {
+      method,
+      headers: { 'Sec-Fetch-Mode': 'navigate' },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toMatch(/^application\/json/);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(await response.text()).toBe(method === 'HEAD' ? '' : '{"status":"ok"}');
+    // A later request has its line, by which time one for this would be here too.
+    await server.fetch('/api/missing');
+    await expect.poll(() => JSON.stringify(server.getLogs())).toContain('unmatched');
+    expect(JSON.stringify(server.getLogs())).not.toContain('/health');
+  },
+);
+
+test('the health check takes no other method', async () => {
+  const response = await server.fetch('/health', { method: 'POST' });
+
+  expect(response.status).toBe(404);
+});
+
 test('the Worker logs what it did and nothing about the request', async () => {
   server.clearLogs();
 
@@ -415,7 +457,7 @@ test('an invalid configuration refuses every request to the Worker without revea
     PUBLIC_ORIGIN: 'private-value',
   });
 
-  for (const path of ['/healthz', '/api/missing', '/mcp']) {
+  for (const path of ['/health', '/healthz', '/api/missing', '/mcp']) {
     const response = await misconfigured.fetch(path);
     expect(response.status).toBe(503);
     expect(await response.text()).not.toMatch(/private-value|PUBLIC_ORIGIN/);
@@ -758,6 +800,94 @@ describe('in a browser', () => {
     await viewings.nth(1).waitFor();
     expect(await viewings.count()).toBe(2);
   }, 30_000);
+
+  /** An instance with nothing in it yet but the owner, who is signed in. */
+  async function openAsOwner(server: BuiltServer) {
+    const opened = await openPage(browser, server, vars.PUBLIC_ORIGIN);
+    const { page } = opened;
+    await addVirtualAuthenticator(page);
+    await fillInSetup(page, 'Test phone');
+    await page.getByRole('link', { name: 'Go to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('link', { name: 'Settings' }).waitFor();
+    return opened;
+  }
+
+  test('the owner takes a copy of the library away, and puts it into another instance', async () => {
+    const exportServer = await serve(worker, vars);
+    onTestFinished(() => exportServer.close());
+    const { page, addresses, problems } = await openAsOwner(exportServer);
+    const database = await exportServer.database();
+    const { add, log } = createUseCases({
+      ...createD1Storage(database),
+      newId: createUuidV7({
+        now: Date.now,
+        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      }),
+      now: () => new Date(),
+      hash: sha256,
+      configuredTimeZone: 'UTC',
+    });
+    const name = '=Invented “Lantern”';
+    await add({ kind: 'film', name, year: 1998, isDifferent: true });
+    const titleId = await database.prepare('SELECT id FROM titles').first<string>('id');
+    // More than one part takes, in letters that take two bytes each.
+    const reaction = 'é'.repeat(4_000);
+    const days = Array.from({ length: 20 }, (_, index) => `1999-01-${index + 10}`);
+    await log(days.map((watchedOn) => ({ titleId, watchedOn, datePrecision: 'day', reaction })));
+
+    async function take(action: string, saving: string) {
+      await page.getByRole('button', { name: action }).click();
+      const save = page.getByRole('button', { name: saving });
+      const saved = page.waitForEvent('download');
+      await save.click();
+      const download = await saved;
+      const name = download.suggestedFilename();
+      return { name, text: readFileSync(await download.path(), 'utf8') };
+    }
+    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/export`);
+    const library = await take('Export everything', 'Save library file');
+    await page.reload();
+    const viewings = await take('Export viewings', 'Save viewings file');
+
+    expect(library.name).toMatch(/^counterfoil-library-\d{4}-\d\d-\d\d\.json$/);
+    const copy = libraryExportSchema.parse(JSON.parse(library.text));
+    expect(copy.titles.map((title) => title.name)).toEqual([name]);
+    expect(copy.viewings).toMatchObject(days.map((watchedOn) => ({ watchedOn, reaction })));
+    expect(addresses.filter((address) => address.endsWith('/part')).length).toBeGreaterThan(2);
+    expect(viewings.name).toMatch(/^counterfoil-viewings-.*\.csv$/);
+    expect(viewings.text).toMatch(/^\uFEFF"Title",/);
+    expect(viewings.text).toContain(`\r\n"'${name}","film",1998,,"1999-01-10","day","yes",`);
+    expect(addresses.join()).not.toMatch(/Invented|ticket/);
+    expect(await page.evaluate('caches.keys()')).toEqual([]);
+    expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
+    await expect
+      .poll(() => JSON.stringify(exportServer.getLogs()))
+      .toMatch(/"?\/api\/export\/part/);
+    expect(JSON.stringify(exportServer.getLogs())).not.toMatch(/Invented|counterfoil-/);
+
+    const importServer = await serve(worker, vars);
+    onTestFinished(() => importServer.close());
+    const other = await openAsOwner(importServer);
+    // Listened for before the page is there, as the browser has to be told to.
+    const choosing = other.page.waitForEvent('filechooser');
+    await other.page.goto(`${vars.PUBLIC_ORIGIN}/settings/import`);
+    await other.page.getByRole('button', { name: 'Choose file' }).click();
+    const file = { name: library.name, mimeType: 'application/json' };
+    await (await choosing).setFiles({ ...file, buffer: Buffer.from(library.text) });
+    await other.page.getByRole('button', { name: 'Import library' }).click();
+    await other.page.getByRole('link', { name: 'See your stubs' }).click();
+    await other.page.getByRole('link', { name }).waitFor();
+
+    const again = await importServer.database();
+    const kept = 'SELECT id, stub_id, reaction, watched_on, created_at FROM viewings ORDER BY id';
+    expect((await again.prepare(kept).all()).results).toEqual(
+      (await database.prepare(kept).all()).results,
+    );
+    expect(other.addresses.join()).not.toMatch(/Invented/);
+    expect(other.problems.filter((problem) => !problem.includes('401'))).toEqual([]);
+    expect(JSON.stringify(importServer.getLogs())).not.toMatch(/Invented|counterfoil-/);
+  }, 60_000);
 
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
   test.for(['/setup/', '/SETUP', '/Setup'])('%s is not the setup page', async (path) => {

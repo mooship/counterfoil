@@ -21,6 +21,8 @@ For each threat in SPEC.md 14.1 that the change could affect, try to make it hap
 - migrations that lose data or break the previous version;
 - workflows that give untrusted code a secret or a write token.
 
-Report each finding with the file and line, how an attacker or accident would cause it, what is lost, a severity (must fix, should fix or minor) and a suggested fix. Say which threats you tried and which you did not check. "No findings" is a good answer when it is true.
+Report each finding with the file and line, how an attacker or accident would cause it, what is lost, a severity (must fix, should fix or minor) and a suggested fix. Say which threats you tried and which you did not check. "No findings" is a good answer when it is true. Keep the report under 300 words, unless the findings need more.
+
+When asked to check fixes, look only at the fix diff, whether it closes your findings and whether it opens a new hole.
 
 If you find a vulnerability in code that is already released, say so first and clearly. It belongs in a private advisory, not on the pull request.

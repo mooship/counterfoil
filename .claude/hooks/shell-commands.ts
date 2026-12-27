@@ -5,7 +5,25 @@ const wrappers = new Set(
 );
 const shells = new Set(['bash', 'dash', 'eval', 'sh', 'zsh']);
 /** What a wrapper may start that the rules care about. */
-const watched = /^(gh|wrangler|npm|npx|pnpm|pnpx|yarn|bunx|bash|dash|eval|sh|zsh)$/;
+const watched = /^(gh|cf|cloudflare|wrangler|npm|npx|pnpm|pnpx|yarn|bunx|bash|dash|eval|sh|zsh)$/;
+
+/** Names that searches look for too, as in `xargs grep cf`. */
+const isAlsoAWord = /^(cf|cloudflare)$/;
+
+/** Options of the wrappers that take the next word, as in `env -u NAME` and `xargs -I ID`. */
+const takesNext = /^-([CEILPRSadgknsu]|-(signal|unset|user))$/;
+
+/** Whether the words of a wrapper lead to a program: options, their values, settings, numbers. */
+function isStarted(wrapper: string, before: string[]): boolean {
+  if (/^-(exec|ok)(dir)?$/.test(before.at(-1) ?? '')) return true;
+  if (wrapper === 'find') return false;
+  return before.every(
+    (word, index) =>
+      wrappers.has(word) ||
+      /^([-{]|\w+=|[\d.]+[a-z]?$)/.test(word) ||
+      takesNext.test(before[index - 1] ?? ''),
+  );
+}
 
 type Heredoc = { delimiter: string; quoted: boolean; receiver: string[] };
 
@@ -151,7 +169,11 @@ function programsIn(words: string[]): string[][] {
   const program = nameOf(first);
 
   if (wrappers.has(program)) {
-    const wrapped = rest.findIndex((word) => watched.test(nameOf(word)));
+    const wrapped = rest.findIndex(
+      (word, index) =>
+        watched.test(nameOf(word)) &&
+        (!isAlsoAWord.test(nameOf(word)) || isStarted(program, rest.slice(0, index))),
+    );
     return wrapped === -1 ? [[program, ...rest]] : programsIn(rest.slice(wrapped));
   }
   if (shells.has(program)) {

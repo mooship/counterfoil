@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { createApi } from '#api/api.ts';
 import { createScheduledHandler } from '#api/scheduled.ts';
 import { fetchFirstSeasons } from '#application/fetch-first-seasons.ts';
+import { forgetOldImport } from '#application/import/forget-old.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
@@ -15,8 +16,11 @@ import { createWikidataCatalogue } from '#infrastructure/catalogue/wikidata.ts';
 import { type Configuration, readConfiguration } from '#infrastructure/configuration.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
+import { createD1DatabaseProbe } from '#infrastructure/d1/database-probe.ts';
 import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
+import { createD1LibraryCopy } from '#infrastructure/d1/library-copy.ts';
+import { createD1LibraryImport } from '#infrastructure/d1/library-import.ts';
 import { createD1PreferenceStore } from '#infrastructure/d1/preference-store.ts';
 import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
 import { createD1SignInStore } from '#infrastructure/d1/sign-in-store.ts';
@@ -104,6 +108,9 @@ function createInstance(configuration: Configuration) {
     },
     library,
     settings: { ...library, jobs: createD1JobStore(env.DB) },
+    health: { database: createD1DatabaseProbe(env.DB), timer: systemClock },
+    copy: createD1LibraryCopy(env.DB),
+    imports: createD1LibraryImport(env.DB, newId),
     images: createImageSource({
       fetch,
       clock: systemClock,
@@ -136,8 +143,10 @@ function createSchedule({ contactUrl }: Configuration) {
   };
   // Every call has a time limit of its own, and nobody is waiting who could give up.
   const { signal } = new AbortController();
+  const imports = createD1LibraryImport(env.DB, newId);
   return {
     jobs,
+    tidy: () => forgetOldImport({ imports, now: ports.now }),
     // Those with little to do go first, as the first with work to do is the one that gets to.
     scheduled: [
       { name: 'first_seasons' as const, step: () => fetchFirstSeasons(ports, signal) },

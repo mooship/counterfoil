@@ -2,7 +2,10 @@ import { describe, expect, test } from 'vitest';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
+import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
+import { createClosedImport } from '#application/in-memory/library-import.ts';
 import { createTestLibrary } from '#application/in-memory/use-cases.ts';
+import type { HealthPorts } from '#application/ports/health.ts';
 import { createApi } from '../api.ts';
 import { securityHeaders } from '../security-headers.ts';
 import type { SettingsPorts } from '../settings/routes.ts';
@@ -43,6 +46,9 @@ function exampleApi({
       },
       // The privacy page asks for none of these.
       settings: {} as SettingsPorts,
+      health: {} as HealthPorts,
+      copy: createInMemoryCopy().copy,
+      imports: createClosedImport(),
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => APP_PAGE,
@@ -83,6 +89,7 @@ describe.for([
     '/api/auth/missing',
     '/api/missing',
     '/mcp',
+    '/health',
     '/healthz',
     '/setup',
   ])('%s never allows the script', async (path) => {
@@ -116,12 +123,17 @@ test('the privacy page needs no session, and takes the look and the chosen theme
   expect(html.match(/<a href="\/">/g)).toHaveLength(2);
 });
 
+/** The words that the owner approved, all of them. */
+const approvedOnImport =
+  'If you import a library file, a copy of it is kept beside your library while it is checked. It is deleted when the import is done or cancelled, and otherwise after about a day. After an import, only its ID and the time it was done are kept, also for about a day. Cloudflare’s own recovery copies of the database may hold the file for longer.';
+
 /** One phrase of each section, so that an emptied one is noticed. */
 test.for([
   ['the start', 'Stubs is one person’s private record'],
   ['the way to the owner', 'https://stubs.example/contact'],
   ['visiting', 'You cannot sign up'],
   ['what is stored', 'a history of every change, with which app made it'],
+  ['an import', approvedOnImport],
   ['the browser', 'Signing in sets one cookie'],
   ['assistants', 'goes to the assistant’s company, under its terms'],
   ['what assistants may do', 'It can change it only if the owner allows that when connecting it.'],
@@ -131,7 +143,12 @@ test.for([
   ['how long', 'Cloudflare can restore deleted data'],
   ['backups', 'Weekly backups keep what was deleted for about 12 weeks.'],
   ['apps that changed something', 'The history keeps the name and ID of an app'],
-  ['copies and deleting', 'There is no button for this yet'],
+  ['copies', 'The copy of the library also holds the history of changes'],
+  [
+    'what a copy leaves out',
+    'Neither copy holds passkeys, sign-ins or anything that lets an app connect.',
+  ],
+  ['deleting', 'There is no button to delete everything yet.'],
 ])('says something of %s', async ([, words]) => {
   for (const webAnalytics of [true, false]) {
     expect(await textOf(exampleApi({ webAnalytics }))).toContain(words);

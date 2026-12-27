@@ -133,6 +133,7 @@ function serve(over: Partial<ReturnType<typeof library>> = {}) {
 
   const reads: Record<string, () => object> = {
     '/api/preferences': () => ({ timeZone: state.timeZone }),
+    '/api/import': () => ({ isLibraryEmpty: true, waiting: 'left-behind', finished: null }),
     '/api/passkeys': () => ({ passkeys: state.passkeys }),
     '/api/sessions': () => ({ sessions: state.sessions }),
     '/api/connected-apps': () => ({ connectedApps: state.apps }),
@@ -266,6 +267,8 @@ const sections = [
   ['Activity', '/settings/activity'],
   ['Claude and other apps', '/settings/apps'],
   ['Passkeys and sessions', '/settings/passkeys'],
+  ['Export', '/settings/export'],
+  ['Import', '/settings/import'],
   ['About', '/settings/about'],
 ] as const;
 
@@ -1317,4 +1320,25 @@ test('the steps to install are a section of their own, as far off as the others'
   const install = sectionOf('Install on your iPhone')?.getBoundingClientRect();
 
   expect((install?.top ?? 0) - (zone?.bottom ?? 0)).toBeGreaterThanOrEqual(32);
+});
+
+test('why there is no export is brought above the bar of tabs, on a small phone too', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
+  const { instead } = serve();
+  instead.set('POST /api/export/options', () =>
+    refuse(403, { code: 'passkey_refused', message: 'No.' }),
+  );
+  const { screen } = await open('/settings/export');
+  await expect.element(heading(screen, 'Export')).toBeVisible();
+
+  await button(screen, 'Export viewings').click();
+
+  const alert = screen.getByRole('alert').filter({ hasText: /./ });
+  await expect.element(alert).toBeVisible();
+  const bar = screen.getByRole('navigation').element();
+  await expect
+    .poll(() => alert.element().getBoundingClientRect().bottom)
+    .toBeLessThanOrEqual(bar.getBoundingClientRect().top);
+  expect(alert.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 });

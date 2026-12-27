@@ -1,4 +1,4 @@
-import { globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -9,7 +9,7 @@ import { reasonsIn } from './cf.ts';
 import { siteProblems, waitForSite } from './check-site.ts';
 import { createCloudflare } from './cloudflare.ts';
 import { plainEnvironment, type Run, run } from './commands.ts';
-import { checkLiveCode, databaseTests } from './live-tests.ts';
+import { browserTests, checkLiveCode, databaseTests } from './live-tests.ts';
 import { readLiveVersion } from './live-version.ts';
 import { fillIn, type WorkerConfig } from './output.ts';
 import { canAffectApp } from './plan.ts';
@@ -240,17 +240,32 @@ test('of what cf says when it fails, only what holds no setting is kept', () => 
 });
 
 describe('the live version on the new schema', () => {
+  const usesDatabase = /openD1Storage|openDatabase|openLocalDatabases/;
+
   test('every test that uses a database is run', () => {
     // These look at the database itself, or at the tools, and not at the app's own code.
     const others = /^scripts\/((migrations|deploy)\/|local-commands\.test\.ts$)/;
     const files = globSync('scripts/**/*.test.ts').filter((file) => !others.test(file));
-    const usesDatabase = /openD1Storage|openDatabase|openLocalDatabases/;
     const missed = files.filter(
       (file) =>
         usesDatabase.test(readFileSync(file, 'utf8')) &&
         !databaseTests.some((path) => file === path || file.startsWith(`${path}/`)),
     );
     expect(missed).toEqual([]);
+  });
+
+  test('those that start a browser are left out, as the job that deploys has none', () => {
+    const startsBrowser = globSync('scripts/**/*.test.ts').filter(
+      (file) =>
+        databaseTests.some((path) => file === path || file.startsWith(`${path}/`)) &&
+        /from 'playwright'/.test(readFileSync(file, 'utf8')),
+    );
+    expect(browserTests).toEqual(expect.arrayContaining(startsBrowser));
+    // One that also used the database would no longer be tried on the new schema.
+    const lost = browserTests.filter(
+      (file) => existsSync(file) && usesDatabase.test(readFileSync(file, 'utf8')),
+    );
+    expect(lost).toEqual([]);
   });
 
   test('its own code meets the new migrations, and the copy is removed', async () => {
@@ -261,6 +276,7 @@ describe('the live version on the new schema', () => {
       if (args[0] === 'exec') {
         expect([...readMigrations(join(cwd, 'migrations')).keys()].at(-1)).toBe('9999_new.sql');
         expect(git(cwd, 'rev-parse', 'HEAD').trim()).toBe(live);
+        expect(browserTests.filter((path) => existsSync(join(cwd, path)))).toEqual([]);
       }
       return { ok: true, output: '' };
     };

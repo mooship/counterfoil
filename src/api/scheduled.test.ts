@@ -4,12 +4,16 @@ import type { LogEntry } from './api.ts';
 import { createScheduledHandler } from './scheduled.ts';
 
 /** Runs the handler once with a job that takes 5 ms, and gives back what it logged. */
-async function logOf(step: (() => Promise<boolean>) | undefined): Promise<LogEntry[]> {
+async function logOf(
+  step: (() => Promise<boolean>) | undefined,
+  tidy = async () => {},
+): Promise<LogEntry[]> {
   const logs: LogEntry[] = [];
   let time = 0;
   const run = createScheduledHandler({
     schedule: step && {
       jobs: createTestLibrary().jobs,
+      tidy,
       scheduled: [
         {
           name: 'season_refresh',
@@ -39,6 +43,17 @@ test('a step that breaks off is logged with a code and nothing of the error', as
   const logs = await logOf(async () => {
     throw new Error('private words');
   });
+
+  expect(logs).toEqual([{ ...entry, status: 500, errorCode: 'internal' }]);
+});
+
+test('tidying that fails is logged, and does not keep a job from its turn', async () => {
+  const logs = await logOf(
+    async () => true,
+    async () => {
+      throw new Error('private words');
+    },
+  );
 
   expect(logs).toEqual([{ ...entry, status: 500, errorCode: 'internal' }]);
 });

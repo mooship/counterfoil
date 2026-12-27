@@ -21,6 +21,7 @@ test.for([
   '/register',
   '/setup',
   '/setup/',
+  '/health',
   '/healthz',
   '/privacy',
   '/.well-known/oauth-authorization-server',

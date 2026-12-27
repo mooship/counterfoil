@@ -5,7 +5,14 @@ import { statuses } from './failure.ts';
 
 type ScheduleOptions = {
   /** Undefined if the configuration is not valid, and then nothing runs. */
-  schedule: { jobs: Jobs; scheduled: readonly ScheduledJob[] } | undefined;
+  schedule:
+    | {
+        jobs: Jobs;
+        scheduled: readonly ScheduledJob[];
+        /** Done at every run, as it is no work if there is nothing to tidy. */
+        tidy: () => Promise<void>;
+      }
+    | undefined;
   log: (entry: LogEntry) => void;
   now: () => number;
   newRequestId: () => string;
@@ -15,9 +22,16 @@ type ScheduleOptions = {
 export function createScheduledHandler({ schedule, log, now, newRequestId }: ScheduleOptions) {
   return async (): Promise<void> => {
     const startedAt = now();
-    const errorCode = schedule
-      ? await runNextJob(schedule.scheduled, { jobs: schedule.jobs, now: () => new Date(now()) })
-      : 'misconfigured';
+    let errorCode: 'internal' | 'misconfigured' | null = 'misconfigured';
+    if (schedule) {
+      const { scheduled, jobs, tidy } = schedule;
+      const isTidy = await tidy().then(
+        () => true,
+        () => false,
+      );
+      errorCode = await runNextJob(scheduled, { jobs, now: () => new Date(now()) });
+      if (!isTidy) errorCode = 'internal';
+    }
     log({
       requestId: newRequestId(),
       route: 'scheduled',

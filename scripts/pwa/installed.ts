@@ -150,6 +150,7 @@ export function testTheInstalledApp(
       '/mcp',
       '/authorize?client_id=example',
       '/setup',
+      '/health',
       '/healthz',
       '/privacy',
       '/.well-known/oauth-authorization-server',

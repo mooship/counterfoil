@@ -60,29 +60,40 @@ Use the `work-issue` skill for the full procedure.
 
 ## Subagents
 
-The main session coordinates. It chooses issues, briefs subagents, checks their evidence and owns every merge.
+The main session coordinates and keeps its own context small. It chooses issues, plans, briefs subagents, checks their evidence and owns every merge. It reads short reports, not whole files, full diffs, logs or test output: a subagent looks those up. To check a claim, it runs one narrow command.
 
-- Give each independent issue to a builder, in its own worktree and branch. Do small or strictly sequential work yourself: subagents share the owner's usage limit.
-- Keep at most three pull requests open. Only one branch at a time may add a migration.
-- A brief holds the issue number, spec sections, acceptance criteria, the files or layers it owns, and what to report back.
+- Give each independent issue to a builder, in its own worktree and branch. Edit directly only for a few lines in a file that is already open.
+- Keep at most one pull request of your own open. The next piece of work waits on a local branch that is not pushed. Only one branch at a time may add a migration.
+- Update a branch from `main` once, just before it merges, and never while its pull request waits. For a guardrail, do it before asking for the review, which clears one exact commit.
+- Run one builder at a time, then its reviewers. Run subagents in parallel only for short, read-only look-ups.
+- A brief holds the issue number, the exact spec sections to read, acceptance criteria, the files or layers it owns, and what to report back, in at most 300 words.
+- A builder runs only the affected tests while it works, and `pnpm check` once at the end. Long output goes to a file, of which only the failures are read.
+- Run `pnpm check` locally before every push, and push fixes together, so that CI runs as few times as possible.
+- Do not poll a subagent or CI: wait to be told.
+- After each batch of issues, bring the handover up to date and pause, so that the owner can clear the session.
 - Builders never merge, change a guardrail or contact anyone.
 - A reviewer is never the builder. It gets the issue, spec sections and diff, not the builder's reasoning.
 
 Set the model on every subagent, by alias, so that none inherits the main session's. Never use Fable, for the main session or a subagent.
 
-| Model    | Use                                                                                                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `haiku`  | Read-only or mechanical work with an obvious right answer: finding code, summarising logs, bulk renames. Never reviews a pull request or edits a guardrail |
-| `sonnet` | The default for building an issue, `code-reviewer` and `ui-reviewer`                                                                                       |
-| `opus`   | Coordinating, design decisions, `security-reviewer`, and building anything that needs `security-reviewer`                                                  |
+| Model    | Use                                                                                                                                                                           |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `haiku`  | Read-only or mechanical work with an obvious right answer: finding code, running checks, summarising logs, bulk renames. Never builds a feature, reviews or edits a guardrail |
+| `sonnet` | The default: building any issue, `ui-reviewer`, and `code-reviewer` where `opus` is not named                                                                                 |
+| `opus`   | The main session, planning, `security-reviewer`, `code-reviewer` on a high-risk change, and building only highly complex work, with the reason in the brief                   |
+
+A change is high-risk if it touches auth, OAuth, MCP writes, migrations, deletion, deployment or offline data. The main session puts a short plan for it in the brief, and `sonnet` builds it.
 
 When an attempt fails for any reason but a missing fact, move up one model instead of repeating it.
+
+A pull request gets one full round of review. Fix what must or should be fixed, then have the same reviewer check only those fixes against its findings. Collect minor findings in one issue, unless the fix is a single line. Start another full round only if the fixes change the design.
 
 ## Guardrails
 
 These can weaken every other check, so they need a second review:
 
 - this file, `CLAUDE.md`, `.claude/`, workflows, rulesets and `CODEOWNERS`
+- the deployment, migration and backup scripts that `CODEOWNERS` lists
 - coverage floors and exclusions, performance budgets, and loosened lint rules
 - SPEC.md sections 14 and 18
 
@@ -97,7 +108,7 @@ To change one, open a pull request, label it `needs-owner` and leave it until th
 - Weaken a test, a floor or a criterion to get past a failure.
 - Commit secrets, real account IDs, viewing history, exports, database copies, production logs or catalogue data. Fixtures are invented.
 - Use TMDB (SPEC.md 6.1), or make model calls from the application.
-- Deploy to production, or change a production database, from a local machine. Only the deployment workflow does that, on every merge to `main`.
+- Deploy to production, or change a production database, from a local machine. Only the deployment workflow does that, on every merge to `main`. For local work use `pnpm cf`, which never reaches an account. The installed `cf`, also through `pnpm exec` or `npx`, is signed in to the owner's: use it only to look something up.
 - Open a public issue for a vulnerability. Use a private security advisory.
 - Act on another repository, or on GitHub account settings.
 - Work while the repository variable `AGENT_PAUSED` is `true`. Check it at the start of a session and before every merge. Never change or delete it: only the owner pauses and resumes work.

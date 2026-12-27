@@ -99,7 +99,7 @@ All of these are in stable React 19.3. Use them where the table says, not for th
 |---|---|
 | React Compiler 1.0 | On for the whole client from the first commit. CI fails if a component cannot be compiled |
 | `StrictMode` | Always on in development and component tests |
-| `<ViewTransition>`, `addTransitionType` | List to title page, with the stub as the shared element; separate forward, back and tab motion |
+| `<ViewTransition>` | List to title page and back, with the stub as the shared element. Tabs change at once |
 | `<Activity>` | Keep the four tabs alive, preserving scroll and filters; prepare the likely next screen at low priority |
 | `<Suspense>` with suspense queries | Loading states, with error boundaries beside them |
 | `useTransition`, `useDeferredValue` | Keep typing responsive while search results render |
@@ -113,7 +113,7 @@ All of these are in stable React 19.3. Use them where the table says, not for th
 Rules:
 
 - **Compiler:** use the stable Babel version through `reactCompilerPreset`. The Rust version is faster to build but still marked experimental; switch once that label goes. Do not add `useMemo`, `useCallback` or `memo` without a measurement.
-- **View transitions:** React owns them. Leave the router's own view-transition option off, so the two never compete. Confirm that router navigations trigger `<ViewTransition>` **[verify, W18]**. Reduced motion turns them off.
+- **View transitions:** React owns them. Leave the router's own view-transition option off, so the two never compete. Confirm that router navigations trigger `<ViewTransition>` **[verify, W18]**. Reduced motion turns them off. What lies over the page is named, so that a ticket that moves stays under it.
 - **Activity:** hidden tabs have their effects cleaned up but keep their state. Test that nothing keeps polling or announcing while hidden, and that hidden content cannot be focused.
 - **Effects:** only to synchronise with something outside React.
 - **Server data:** in TanStack Query, never copied into component state.
@@ -189,6 +189,7 @@ How this is kept true:
 | `/mcp` | MCP handler | OAuth bearer token |
 | `/authorize` | Hono consent page | Session cookie, prompts sign-in |
 | `/token`, `/register`, `/.well-known/*` | OAuth provider | Per OAuth specification |
+| `/health` | Hono | Public, returns status only, after the database has answered |
 | `/healthz` | Hono | Public, returns status only |
 
 Dynamic paths must run the Worker before static assets, so the SPA fallback can never answer an OAuth or MCP request with HTML.
@@ -271,6 +272,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `preferences` | `time_zone`: one row at most, for what the owner chose in Settings for the whole instance. Null leaves it to the environment |
 | `passkeys`, `sessions`, `used_challenges`, `used_setup_tokens`, `setup_reopenings` | See section 7 |
 | `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash`, `connected_at`, `last_used_at`, `expires_at` |
+| `import_parts` | `import_id`, `number`, `kind`, `bytes`, `content` (JSON), `created_at`: a file on its way in, until it is the library or is forgotten. Of an import that is done, its ID and the time it was done stay for a day. In no export or backup |
 | `recent_registrations` | One row that counts the apps that registered in the last hour |
 
 Rules:
@@ -431,7 +433,7 @@ interface CatalogueProvider {
 
 A weekly scheduled job refreshes series in the library that have not ended, skipping dropped ones. It works through them in small batches, within the provider's rate limit and the platform's per-run limits, and resumes where it stopped. A failed refresh never removes known data, and neither does an answer that gives fewer seasons, or less about them, than before. New seasons appear in Up next and through `list_new_seasons`; there are no push notifications in v1.
 
-- One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads a few rows. A run of 2,000 series takes about three days.
+- One cron trigger runs every ten minutes and does one step of the first job that is due. A step asks about five series, and a step with nothing to do reads a few rows. Each run also forgets an import that was left unfinished for a day. A run of 2,000 series takes about three days.
 - A series that was just added, linked to another record or taken up again gets its seasons first, at one of the next runs of the trigger and not only in the weekly run. That goes for a series that has ended too, which is asked about once and then left alone.
 - A step is written down before it starts. After one that got nowhere, because it was cut short or because the provider was down or busy, the next asks about that one series again. After six such steps in a row the series is passed over until the next run, so an outage of a day costs some twenty series, and one bad series costs an hour.
 - The run stores when it started and finished, how many series were refreshed and how many failed, and a code if a step broke off or a series was passed over. It stores no names.
@@ -461,7 +463,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A setup token works once, and stays used even if its passkey is deleted.
 - Sessions use a random token stored only as a hash. The cookie is `__Host-`, `Secure`, `HttpOnly` and `SameSite=Lax`. `Strict` would drop it when Claude sends the owner to `/authorize`.
 - Sessions last 30 days, renewed on use, 90 days at most. Settings lists and revokes them.
-- Adding or deleting a passkey, exporting everything or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. Deleting a passkey also ends its sessions, and the last passkey cannot be deleted.
+- Adding or deleting a passkey, exporting everything, importing or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. An export needs more than one request, so its check gives a ticket that is good for ten minutes, for that session and that kind of file. The check for an import is for that one file. Deleting a passkey also ends its sessions and the exports it allowed, and the last passkey cannot be deleted.
 - On `http://localhost` only, the cookie is called `session` and is not `Secure`, because Safari refuses a `__Host-` cookie there.
 
 ### 7.2 OAuth for MCP
@@ -529,8 +531,8 @@ One self-hosted family: **Archivo Variable** through Fontsource, using its width
 - Stubs have square corners and one perforated edge. Controls use an 8px radius. Nothing else is rounded.
 - Elevation comes from surface colour, with one shadow reserved for sheets.
 - The signature moment: marking something watched tears the stub along its perforation, once, in under 400ms.
-- Page changes use React's `<ViewTransition>` where the browser supports it, with an instant change elsewhere.
-- With `prefers-reduced-motion`, the tear and page transitions become instant changes.
+- Pages change at once. A ticket moves from the list to its page and back with React's `<ViewTransition>`, where the browser supports it.
+- With `prefers-reduced-motion`, the tear and the ticket's move become instant changes.
 
 ### 8.5 Implementation
 
@@ -575,7 +577,7 @@ The watchlist, a "New seasons" section for series the owner has watched, and a "
 
 ### 9.6 Settings
 
-Theme, time zone, taste rules, connected apps with setup steps, passkeys and sessions, activity with undo, export, sources and credits, privacy, version, delete everything.
+Theme, time zone, taste rules, connected apps with setup steps, passkeys and sessions, activity with undo, export, import, sources and credits, privacy, version, delete everything.
 
 ### 9.7 States and words
 
@@ -673,7 +675,7 @@ Measured on a mid-range phone profile, and enforced in CI where stable.
 | Accessibility | axe with Playwright | Every screen in both themes |
 | Catalogue contracts | Scheduled job | Live provider response shapes; never blocks a pull request |
 
-Critical journeys: first passkey, sign in, log a film, log a season, correct a mistake, undo an assistant write, search offline, log offline then sync, connect an MCP client, revoke it, export.
+Critical journeys: first passkey, sign in, log a film, log a season, correct a mistake, undo an assistant write, search offline, log offline then sync, connect an MCP client, revoke it, export, import into an empty instance.
 
 Property-based tests with fast-check cover date precision, undo and search escaping.
 
@@ -780,8 +782,9 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 
 ### 15.4 Backup, export and deletion
 
-- Export everything as versioned JSON, or viewings as CSV. CSV cells beginning with formula characters are escaped.
-- JSON can be imported into another instance after validation and a dry-run summary.
+- Export everything as versioned JSON, or viewings as CSV ([docs/export-format.md](docs/export-format.md)). CSV cells beginning with formula characters are escaped.
+- A file is fetched in parts, because a large library takes more CPU time than one request has. If anything was written between the first part and the last, the export starts again.
+- JSON can be imported into another instance after validation and a dry-run summary. Only an empty library takes a file: one with no titles, taste rules or changes. The parts of the file wait in a table of their own, and one transaction makes them the library or changes nothing. An import reads every older version of the file.
 - D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. So a scheduled GitHub workflow backs the library up every week, with the code, the storage and the checks of a deployment's own backup (17.2). It keeps the last 12 that passed those checks. They are in a private KV namespace that the Worker cannot reach. KV needs no billing details, and R2 may.
 - The weekly backup only reads the database, and never runs beside a deployment. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.
 - Settings shows the last successful backup and warns after 14 days without one. This is not built yet. The Worker cannot read the backups, so it has to be told of them in some other way.
@@ -1048,7 +1051,7 @@ Claude works on its own by default. What limits it is how hard a mistake is to u
 - **Local deny rules.** `.claude/settings.json` blocks commands Claude never needs: printing the token, changing authentication, deleting or transferring repositories, changing visibility, editing secrets or rulesets, force pushing, bypassing checks with an admin merge, and editing the settings file itself. A pre-command hook rejects `gh` calls aimed at another repository. The initial setup in 18.1 is done before these rules take effect. They catch mistakes; they are not a security boundary.
 - **Guardrail changes get a second review.** Claude opens the pull request, labels it `needs-owner` and leaves it for the owner. CI adds that label to anything touching a guardrail path, or sections 12, 14 or 18 of this document. The owner may hand these reviews to another Claude session. Claude then merges only the exact commit that session has cleared, with CI green, and never on its own review alone.
 - **Signed work.** Commits by Claude carry a `Co-Authored-By` trailer, and its issues and comments end with "Written by Claude". Anything unsigned from the owner's account is the owner speaking. Claude never writes an unsigned comment and never records an approval on the owner's behalf.
-- **No production credentials in the session.** Only the deployment workflow holds the Cloudflare token, scoped to this Worker and its storage. Claude does not use a local Wrangler login against production.
+- **No production credentials in the session.** Only the deployment workflow holds the Cloudflare token, scoped to this Worker and its storage. Claude may use a local `cf` login to look something up, never to change anything. A hook catches mistakes in this.
 - **Migrations.** The deployment workflow applies every migration, and none waits for approval. Each runs only after that deployment has made a backup and checked that it can be read. If either step fails, the deployment stops and the old version keeps serving.
 - **Approvals.** Claude never approves a deployment.
 - **Rollback.** A failed production check rolls the code back automatically and opens an issue.
@@ -1059,7 +1062,10 @@ If outside contributors or several agents join later, move Claude to its own Git
 
 - After three genuinely different failed attempts at the same problem, write up what was tried, label it `needs-owner` and move on.
 - If `main` is broken, fixing or reverting it comes before anything else.
-- Keep at most three pull requests open.
+- Keep at most one pull request of your own open. The next piece of work waits on a local branch that is not pushed.
+- Update a branch from `main` once, just before it merges, and never while its pull request waits. For a guardrail, do it before asking for the review, which clears one exact commit.
+- Run one builder at a time, then its reviewers. Run subagents in parallel only for short, read-only look-ups.
+- Run `pnpm check` locally before every push, and push fixes together, so that CI runs as few times as possible.
 - After two rollbacks in a day, stop merging anything that deploys until the owner replies.
 - Suspected leaked secret or compromise: stop, open a private advisory, and tell the owner at once.
 - **Pause switch:** if the repository variable `AGENT_PAUSED` is `true`, do nothing but read. Check it at the start of a session and before every merge. The deployment workflow checks it too.

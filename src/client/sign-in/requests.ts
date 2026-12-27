@@ -7,10 +7,13 @@ export type Failure = { message: string; code?: string };
 
 export class RequestFailed extends Error {
   readonly failure: Failure;
+  /** The server was not reached or failed itself, so that the same request may do better later. */
+  readonly mayPass: boolean;
 
-  constructor(failure: Failure) {
+  constructor(failure: Failure, mayPass = false) {
     super(failure.message);
     this.failure = failure;
+    this.mayPass = mayPass;
   }
 }
 
@@ -22,7 +25,7 @@ export async function send(method: string, path: string, body?: object): Promise
       body: JSON.stringify(body),
     }),
   }).catch(() => {
-    throw new RequestFailed({ message: m.failure_unreachable() });
+    throw new RequestFailed({ message: m.failure_unreachable() }, true);
   });
   if (response.ok) return response;
   // Something in front of the server may answer for it, with a page of its own.
@@ -30,6 +33,7 @@ export async function send(method: string, path: string, body?: object): Promise
   const refused = answer?.error;
   throw new RequestFailed(
     refused ? { ...refused, message: messageFor(refused) } : { message: m.failure_bad_answer() },
+    response.status >= 500,
   );
 }
 

@@ -1,9 +1,13 @@
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
+import { checkHealth } from '#application/check-health.ts';
 import type { ConnectPorts } from '#application/connected-apps/ports.ts';
 import type { LoggedCode } from '#application/error.ts';
+import type { HealthPorts } from '#application/ports/health.ts';
 import type { Images } from '#application/ports/images.ts';
+import type { LibraryCopy } from '#application/ports/library-copy.ts';
+import type { LibraryImport } from '#application/ports/library-import.ts';
 import {
   limitAttempts,
   refuseOtherSites,
@@ -17,8 +21,10 @@ import { connectedAppRoutes } from './connect/app-routes.ts';
 import { consentRoutes } from './connect/consent-routes.ts';
 import { sendOAuthFailure } from './connect/oauth-failure.ts';
 import { type LoadPage, sendProblem } from './connect/page.ts';
+import { exportRoutes } from './export/routes.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
 import { imageRoutes } from './image/routes.ts';
+import { importRoutes } from './import/routes.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { manifest } from './manifest.ts';
 import { renderPrivacyPage } from './privacy/page.ts';
@@ -27,6 +33,12 @@ import { pagePolicy, securityHeaders, UNCHANGED } from './security-headers.ts';
 import { type SettingsPorts, settingsRoutes } from './settings/routes.ts';
 
 const MAX_BODY_BYTES = 100 * 1024;
+/**
+ * For a part of an import alone. The app keeps parts far smaller, but one record cannot be cut in
+ * two, and a change holds a whole title twice.
+ */
+const MAX_PART_BYTES = 1024 * 1024;
+const PART_PATH = '/api/import/part';
 
 /** Everything a log line may hold (SPEC.md 14.2). The route is the pattern, never the address asked for. */
 export type LogEntry = {
@@ -48,6 +60,11 @@ type Instance = {
   ports: ConnectPorts;
   library: LibraryPorts;
   settings: SettingsPorts;
+  health: HealthPorts;
+  /** What the owner's own copies of the library are read from. */
+  copy: LibraryCopy;
+  /** Where such a copy waits until it becomes the library. */
+  imports: LibraryImport;
   /** What the providers' images are read through. */
   images: Images;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
@@ -79,6 +96,8 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     await next();
     const route = matchedRoutes(context).findLast(({ path }) => !path.endsWith('/*'))?.path;
     const errorCode = context.get('errorCode');
+    // A monitor asks once a minute, which would bury what else the log holds.
+    if (route === '/health' && context.res.status === 200) return;
     log({
       requestId: newRequestId(),
       route: route ?? 'unmatched',
@@ -111,13 +130,17 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
   }
 
   api.use((context, next) => (instance ? next() : failure(context, 'misconfigured')));
-  api.use(
-    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (context) => failure(context, 'too_large') }),
+  const limitTo = (maxSize: number) =>
+    bodyLimit({ maxSize, onError: (context) => failure(context, 'too_large') });
+  const [limitBody, limitPart] = [limitTo(MAX_BODY_BYTES), limitTo(MAX_PART_BYTES)];
+  api.use((context, next) =>
+    context.req.path === PART_PATH ? limitPart(context, next) : limitBody(context, next),
   );
 
   if (instance) {
     const { instanceName, publicOrigin, ports, library, settings, oauth, loadPage } = instance;
-    const { allowAttempt, allowMcpRequest, images, contactUrl, webAnalytics } = instance;
+    const { allowAttempt, allowMcpRequest, copy, imports, images, contactUrl, webAnalytics } =
+      instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
     api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
@@ -130,6 +153,8 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.route('/api', connectedAppRoutes(ports));
     api.route('/api', ownerRoutes(ports, cookie));
     api.route('/api', settingsRoutes(settings));
+    api.route('/api', exportRoutes(ports, { copy, ...settings }));
+    api.route('/api', importRoutes({ ...ports, imports }));
     api.route('/api', libraryRoutes(library));
     api.route('/api/image', imageRoutes({ library: library.library, images }));
 
@@ -144,6 +169,13 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.all('/mcp', limitAttempts(allowMcpRequest, 'mcp'), answerApp);
     api.all('/.well-known/oauth-authorization-server', answerApp);
     api.all('/.well-known/oauth-protected-resource/mcp', answerApp);
+
+    // For a monitor, so it needs no session and says nothing of why.
+    api.get('/health', async (context) => {
+      if (await checkHealth(instance.health)) return context.json({ status: 'ok' });
+      context.set('errorCode', 'database_unavailable');
+      return context.json({ status: 'unavailable' }, 503);
+    });
 
     api.get('/manifest.webmanifest', (context) =>
       context.body(JSON.stringify(manifest(instanceName)), 200, {

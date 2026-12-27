@@ -55,6 +55,7 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
         heading: 'What is stored',
         paragraphs: [
           'The library, and a history of every change, with which app made it, so it can be undone. Passkey names and public keys, never a fingerprint or face. Scrambled sign-in and setup codes. Details of connected apps. Cloudflare stores this in the owner’s account. This page cannot say in which country.',
+          'If you import a library file, a copy of it is kept beside your library while it is checked. It is deleted when the import is done or cancelled, and otherwise after about a day. After an import, only its ID and the time it was done are kept, also for about a day. Cloudflare’s own recovery copies of the database may hold the file for longer.',
         ],
       },
       {
@@ -89,11 +90,10 @@ export function privacyWording({ instanceName, webAnalytics }: Instance): Privac
           'An app’s connection ends after 30 unused days. Its details are cleared at the next sign-in, and other traces last up to 90 days. Catalogue answers and posters last up to 30 days, logs up to 7. Cloudflare can restore deleted data for up to 30 days. Weekly backups keep what was deleted for about 12 weeks. The history keeps the name and ID of an app that changed something.',
         ],
       },
-      // #26 replaces this section with how to export and delete everything.
       {
         heading: 'Copy or delete',
         paragraphs: [
-          'There is no button for this yet. The owner can read or delete what is stored through their Cloudflare account. To have something about you removed, ask them.',
+          'The owner can save a copy of the library, or of the viewings, from Settings, after using a passkey. The copy of the library also holds the history of changes, including words since edited or deleted, and the names and IDs of apps that made them. Neither copy holds passkeys, sign-ins or anything that lets an app connect. Neither is encrypted. A saved copy is outside this instance, so what happens to it is up to the owner, and deleting something here does not remove it from the copy. There is no button to delete everything yet. The owner can do that through their Cloudflare account. To have something about you removed, ask them.',
         ],
       },
     ],

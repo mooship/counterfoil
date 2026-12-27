@@ -194,15 +194,66 @@ function wranglerProblem(words: string[]): string | null {
     : null;
 }
 
+const cfOptions = {
+  '-z': '--zone',
+  '-m': '--mode',
+  profile: '--profile',
+  persist: '--persist-to',
+  worker: '--worker',
+  name: '--name',
+  namespace: '--namespace-id',
+};
+const cfTellsAboutItself = ['cli', 'complete', 'docs', 'schema'];
+const cfLooksUp =
+  /^(databases|get|get-bookmark|list|queries|recommendations|scopes|search|whoami)$/;
+const cfGroups =
+  /^(auth|d1|deployments|dns|insights|keys|kv|migrations|namespaces|records|scripts|secrets|time-travel|versions|workers|zones)$/;
+
+/**
+ * `cf` changes a real account unless it is told otherwise, and has far more commands than could be
+ * listed here. So only what is known to look something up may run.
+ */
+function cfProblem(words: string[]): string | null {
+  const { values, positional } = parseOptions(words, cfOptions);
+  const isHelp = values.has('--help') || values.has('--version') || words.includes('-h');
+  const [first] = positional;
+  const action = positional.find((word) => !cfGroups.test(word)) ?? '';
+  if (isHelp || !first || cfTellsAboutItself.includes(first) || cfLooksUp.test(action)) return null;
+  return 'Only the deployment workflow changes what is on Cloudflare (SPEC.md 18.4). Here, cf may only look things up. For local work, use pnpm cf, which never reaches an account.';
+}
+
+/**
+ * The words after `cf`, also installed as `cloudflare`, where a package manager starts it. `pnpm cf`
+ * is a script without a login, but `pnpm cloudflare` is the program itself.
+ */
+function cfStartedBy(program: string, words: string[]): string[] | null {
+  const starter = words.findIndex((word) => /^(dlx|exec|run|x)$/.test(word));
+  const runs = words.slice(starter + 1);
+  const position = runs.findIndex((word) => !word.startsWith('-'));
+  const [, name] = /^(cf|cloudflare)(?:@.*)?$/.exec(runs[position] ?? '') ?? [];
+  const isScript =
+    name === 'cf' &&
+    !/^(dlx|exec|x)$/.test(words[starter] ?? '') &&
+    ['npm', 'pnpm'].includes(program);
+  return name && !isScript ? runs.slice(position + 1) : null;
+}
+
 /** Returns why shell text must not run, or null. This catches mistakes, not a determined attacker. */
 export function commandProblem(shellText: string): string | null {
   for (const [program, ...words] of commandsIn(shellText)) {
     const wrangler = words.findIndex((word) => /^wrangler(@|$)/.test(word));
     const runsPackages = ['bunx', 'npm', 'npx', 'pnpm', 'pnpx', 'yarn'].includes(program ?? '');
+    const cf =
+      program === 'cf' || program === 'cloudflare'
+        ? words
+        : runsPackages
+          ? cfStartedBy(program ?? '', words)
+          : null;
     const problem =
       (program === 'gh' && ghProblem(words)) ||
       (program === 'wrangler' && wranglerProblem(words)) ||
-      (runsPackages && wrangler !== -1 && wranglerProblem(words.slice(wrangler + 1)));
+      (runsPackages && wrangler !== -1 && wranglerProblem(words.slice(wrangler + 1))) ||
+      (cf && cfProblem(cf));
     if (problem) return problem;
   }
   return null;

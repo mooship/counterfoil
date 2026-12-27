@@ -1,4 +1,5 @@
 import { keyframes, style, styleVariants } from '@vanilla-extract/css';
+import { aboveTickets } from '../design/above-tickets.ts';
 import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
@@ -108,6 +109,8 @@ const stuck = {
   position: 'sticky',
   top: `max(${space.xs}, env(safe-area-inset-top))`,
   zIndex: 1,
+  // A name of its own for each, as a list and the title beside it can both have one.
+  ...aboveTickets('match-element'),
 } as const;
 
 /** Kept in the page when there is nothing to say, so that what comes into it is announced. */
