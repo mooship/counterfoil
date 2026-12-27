@@ -16,6 +16,13 @@ export const databaseTests = [
 ];
 
 /**
+ * Tests among those that start a browser, which the job that deploys does not have. They say
+ * nothing about the schema. A test keeps this whole. The files are the live commit's, so when one
+ * is renamed, its old name has to stay here until the new one is live.
+ */
+export const browserTests = ['scripts/sign-in/browser.test.ts'];
+
+/**
  * Runs the live commit's own tests on the schema that the new migrations make. Its code
  * goes on serving while they are applied, and comes back after a rollback. Code that
  * still uses a column or table that a migration drops fails here.
@@ -35,6 +42,8 @@ export async function checkLiveCode(options: {
   try {
     git(repository, 'worktree', 'add', '--quiet', '--detach', copy, live);
     for (const [name, sql] of migrations) writeFileSync(join(copy, 'migrations', name), sql);
+    // Vitest's own --exclude does nothing for a project that has its own list.
+    for (const path of browserTests) rmSync(join(copy, path), { force: true });
 
     const tests = databaseTests.filter((path) => existsSync(join(copy, path)));
     if (tests.length === 0) throw new Stopped('The live commit has no tests that use a database.');

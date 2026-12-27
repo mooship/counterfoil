@@ -1058,7 +1058,10 @@ If outside contributors or several agents join later, move Claude to its own Git
 
 - After three genuinely different failed attempts at the same problem, write up what was tried, label it `needs-owner` and move on.
 - If `main` is broken, fixing or reverting it comes before anything else.
-- Keep at most three pull requests open.
+- Keep at most one pull request of your own open. The next piece of work waits on a local branch that is not pushed.
+- Update a branch from `main` once, just before it merges, and never while its pull request waits. For a guardrail, do it before asking for the review, which clears one exact commit.
+- Run one builder at a time, then its reviewers. Run subagents in parallel only for short, read-only look-ups.
+- Run `pnpm check` locally before every push, and push fixes together, so that CI runs as few times as possible.
 - After two rollbacks in a day, stop merging anything that deploys until the owner replies.
 - Suspected leaked secret or compromise: stop, open a private advisory, and tell the owner at once.
 - **Pause switch:** if the repository variable `AGENT_PAUSED` is `true`, do nothing but read. Check it at the start of a session and before every merge. The deployment workflow checks it too.
