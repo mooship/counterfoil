@@ -27,8 +27,6 @@ function exampleApi({
       ? {
           health: { database: { ping }, timer },
           instanceName: 'Stubs',
-          contactUrl: 'https://stubs.example/contact',
-          webAnalytics: false,
           publicOrigin: 'https://stubs.example',
           // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
           ports: {
@@ -63,6 +61,25 @@ function exampleApi({
   });
   return { api, logs };
 }
+
+test.for([
+  '/authorize',
+  '/authorize?client_id=x',
+  '/authorize/x',
+  '/api/passkeys',
+  '/api/auth/missing',
+  '/api/missing',
+  '/mcp',
+  '/health',
+  '/healthz',
+  '/setup',
+])('%s never allows the script of Web Analytics', async (path) => {
+  const { api } = exampleApi();
+
+  const response = await api.request(path);
+
+  expect(response.headers.get('Content-Security-Policy')).not.toContain('cloudflare');
+});
 
 test('logs each request by its route', async () => {
   const { api, logs } = exampleApi();
@@ -110,7 +127,78 @@ test('answers a bug with a plain error, and logs only its code', async () => {
       status: 500,
       durationMs: 5,
       errorCode: 'internal',
+      errorType: 'Error',
+      errorStack: expect.any(Array),
     },
+  ]);
+});
+
+/** What is logged of a route that throws this. */
+async function loggedOf(thrown: Error) {
+  const { api, logs } = exampleApi();
+  api.get('/api/broken', () => {
+    throw thrown;
+  });
+  await api.request('/api/broken', { headers: signedIn });
+  return logs[0];
+}
+
+test('logs the type of a bug and where it happened, and never what its message says', async () => {
+  const message = 'sealed\n    at sealed (sealed.js:1:1)\nsealed';
+  const bug = new TypeError(message, { cause: new Error('sealed cause') });
+
+  const entry = await loggedOf(bug);
+
+  expect(entry?.errorType).toBe('TypeError');
+  expect(entry?.errorStack?.[0]).toMatch(/^at .*api\.test\.ts:\d+:\d+/);
+  expect(JSON.stringify(entry)).not.toContain('sealed');
+});
+
+test('logs the class of a bug, whatever name it was given', async () => {
+  class BrokenPromise extends Error {}
+  const bug = new BrokenPromise('sealed');
+  bug.name = 'sealed';
+
+  const entry = await loggedOf(bug);
+
+  expect(entry?.errorType).toBe('BrokenPromise');
+  expect(JSON.stringify(entry)).not.toContain('sealed');
+});
+
+test.for([
+  ['no stack', undefined],
+  ['a stack that is no text', ['sealed']],
+  ['a stack without its message', 'sealed\n    at sealed (sealed.js:1:1)'],
+  ['a stack of another form', 'broken@sealed.js:1:1'],
+] as const)('logs no stack of a bug with %s', async ([, stack]) => {
+  const bug = new Error('invented words');
+  Object.defineProperty(bug, 'stack', { value: stack });
+
+  const entry = await loggedOf(bug);
+
+  expect(entry).toMatchObject({ errorCode: 'internal', errorType: 'Error' });
+  expect(entry?.errorStack).toEqual([]);
+});
+
+test('logs only the lines of a stack that are places in the code', async () => {
+  const bug = new Error('');
+  Object.defineProperty(bug, 'stack', {
+    value: [
+      'Error: sealed words that were since taken out',
+      'sealed',
+      '    at sealed words',
+      '    at answer (index.js:2:30)',
+      '    at async Object.fetch (index.js:4:5)',
+      '    at index.js:6:7',
+    ].join('\n'),
+  });
+
+  const entry = await loggedOf(bug);
+
+  expect(entry?.errorStack).toEqual([
+    'at answer (index.js:2:30)',
+    'at async Object.fetch (index.js:4:5)',
+    'at index.js:6:7',
   ]);
 });
 

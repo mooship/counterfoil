@@ -61,12 +61,6 @@ export function SettingsScreen() {
             </Link>
           </li>
         ))}
-        <li>
-          {/* Not one of the router's: the Worker writes this page. */}
-          <a href="/privacy" className={rowLink}>
-            <RowLinkWords name={m.privacy()} detail={m.privacy_detail()} />
-          </a>
-        </li>
       </Rows>
       <section className={styles.section}>
         <h2 className={styles.heading}>{m.theme_label()}</h2>

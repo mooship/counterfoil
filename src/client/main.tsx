@@ -1,8 +1,6 @@
 import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './design/global.css.ts';
-// For the page at /privacy, which the Worker writes and which has no script of its own.
-import './privacy/privacy.css.ts';
 import { readConsent } from './connect/consent.ts';
 import { reloadPage } from './frame/reload.ts';
 import { languageTag } from './i18n/locale.ts';

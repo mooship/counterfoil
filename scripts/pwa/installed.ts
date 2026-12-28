@@ -152,7 +152,6 @@ export function testTheInstalledApp(
       '/setup',
       '/health',
       '/healthz',
-      '/privacy',
       '/.well-known/oauth-authorization-server',
       '/cdn-cgi/trace',
       '/token',
