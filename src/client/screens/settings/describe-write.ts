@@ -71,8 +71,11 @@ function reactionWords(before: string | null, after: string | null): string[] {
   return [after === null ? m.did_remove_reaction() : m.did_change_reaction()];
 }
 
-const reasonWords = (before: readonly string[], after: readonly string[]) =>
-  isSame(before, after) ? [] : [m.did_change_reasons()];
+/** What the app read before it was updated has no reasons, which means none. */
+function reasonWords(before: readonly string[], after: readonly string[] = []): string[] {
+  if (isSame(before, after)) return [];
+  return [after.length === 0 ? m.did_remove_reasons() : m.did_change_reasons()];
+}
 
 function titleWords({ before, after }: ChangeTo<'title'>): string[] {
   if (!before) return [m.did_add_title()];

@@ -13,7 +13,12 @@ const stub = stubSchema.shape;
 const suggestion = suggestionSchema.shape;
 const rule = tasteRuleSchema.shape;
 const cutText = z.string().nullable();
-const why = z.array(reasonSchema).optional().describe('Absent if none, or if there was no room.');
+const why = z
+  .array(reasonSchema)
+  .optional()
+  .describe(
+    'Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.',
+  );
 
 /** A record as an answer to a write has it: what tells it from another, and the start of each text. */
 export const shownRecordSchema = z.discriminatedUnion('entity', [

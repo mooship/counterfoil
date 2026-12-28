@@ -3508,7 +3508,7 @@ Then tell the owner what was logged, by the names in the answer.",
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -3613,7 +3613,7 @@ Then tell the owner what was logged, by the names in the answer.",
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -4320,7 +4320,7 @@ Reasons are codes from a fixed list that say why. Send one only if the owner sai
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -4425,7 +4425,7 @@ Reasons are codes from a fixed list that say why. Send one only if the owner sai
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -5145,7 +5145,7 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -5250,7 +5250,7 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -5852,7 +5852,7 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -5957,7 +5957,7 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -6562,7 +6562,7 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -6667,7 +6667,7 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -7288,7 +7288,7 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -7393,7 +7393,7 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -8085,7 +8085,7 @@ The overall rating of a film follows if it is the same as that of its only viewi
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -8190,7 +8190,7 @@ The overall rating of a film follows if it is the same as that of its only viewi
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -8787,7 +8787,7 @@ To take back what you have just logged, use undo_change with its writeId, which 
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -8892,7 +8892,7 @@ To take back what you have just logged, use undo_change with its writeId, which 
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -9469,7 +9469,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -9574,7 +9574,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -9849,7 +9849,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",
@@ -9954,7 +9954,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                             ],
                           },
                           "reasons": {
-                            "description": "Absent if none, or if there was no room.",
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
                             "items": {
                               "enum": [
                                 "great_characters",

@@ -560,6 +560,7 @@
   "did_write_reaction": "Your reaction was written down.",
   "did_change_reaction": "Your reaction was changed.",
   "did_change_reasons": "Your reasons were updated.",
+  "did_remove_reasons": "Your reasons were removed.",
   "did_remove_reaction": "Your reaction was removed.",
   "did_change_where": "Where you watched it was changed.",
   "did_change_tags": "Its tags were changed.",

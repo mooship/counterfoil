@@ -145,6 +145,7 @@ export function createD1Taste(d1: D1Database): Taste {
             reactionSeason: latestReaction('season_number').mapWith(Number).as('reaction_season'),
             viewingReasons: latestReasons('reasons').mapWith(String).as('viewing_reasons'),
             reasonsSeason: latestReasons('season_number').mapWith(Number).as('reasons_season'),
+            reasonsRating: latestReasons('rating').mapWith(Number).as('reasons_rating'),
           })
           .from(stubs)
           .crossJoin(titles)

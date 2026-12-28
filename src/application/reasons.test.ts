@@ -61,6 +61,24 @@ describe('logging a viewing', () => {
     expect(stub?.reasons).toEqual(['too_slow']);
   });
 
+  test('gives an unrated stub none of an unrated rewatch', async () => {
+    await log(filmId);
+    await log(filmId, { isRewatch: true, reasons: ['funny'] });
+
+    expect((await stubOf(filmId))?.reasons).toEqual([]);
+  });
+
+  test('again with only a reaction does not bring back cleared reasons of the stub', async () => {
+    const day = { watchedOn: '2026-12-20', datePrecision: 'day' };
+    await log(filmId, { ...day, rating: 8, reasons: ['funny'] });
+    await update(filmId, { reasons: null });
+
+    const { filled } = await log(filmId, { ...day, reaction: 'Good' });
+
+    expect(filled).toEqual(['reaction']);
+    expect((await stubOf(filmId))?.reasons).toEqual([]);
+  });
+
   test('again fills in reasons where there are none, and never replaces them', async () => {
     const day = { watchedOn: '2026-12-20', datePrecision: 'day' };
     await log(filmId, { ...day, rating: 8 });
@@ -92,6 +110,15 @@ describe('correcting a viewing', () => {
     await example.edit({ viewingId: viewing?.id, rating: 3, reasons: ['too_slow'] }, owner);
 
     expect(await stubOf(filmId)).toMatchObject({ rating: 3, reasons: ['too_slow'] });
+  });
+
+  test('leaves the stub of a film with another viewing', async () => {
+    const { viewing } = await log(filmId, { rating: 8, reasons: ['funny'] });
+    await log(filmId, { isRewatch: true });
+
+    await example.edit({ viewingId: viewing?.id, reasons: ['too_slow'] }, owner);
+
+    expect((await stubOf(filmId))?.reasons).toEqual(['funny']);
   });
 
   test('leaves a stub with another rating, or with reasons of its own', async () => {

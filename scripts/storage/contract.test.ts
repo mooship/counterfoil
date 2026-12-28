@@ -3,6 +3,7 @@ import { createInMemoryStorage } from '#application/in-memory/storage.ts';
 import type { KeyedRequest, SaveResult } from '#application/ports/library.ts';
 import { MAX_LABELS, MAX_NAME_MATCHES, MAX_SEARCHED_VIEWINGS } from '#application/ports/library.ts';
 import type { Page, PageRequest } from '#application/ports/page.ts';
+import { readTasteProfile } from '#application/read-taste-profile.ts';
 import { MAX_PAGE_SIZE } from '#domain/page.ts';
 import { idSchema } from '#domain/record.ts';
 import { PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
@@ -986,6 +987,32 @@ describe.each(implementations)('%s', (_name, create) => {
       });
       expect(profile.recentViewings.items[1]?.viewing.reasons).toEqual(['funny', 'too_slow']);
     });
+
+    test.for([
+      // A series keeps them, as the season marks what they are of.
+      { kind: 'series', viewingRating: 8, reasons: ['funny'] },
+      { kind: 'film', viewingRating: 3, reasons: ['funny'] },
+      { kind: 'film', viewingRating: 8, reasons: undefined },
+    ] as const)(
+      'explains a dropped $kind by a viewing rated $viewingRating only if it can',
+      async ({ kind, viewingRating, reasons }) => {
+        const title = make.title({ kind });
+        const stub = make.stub(title, { status: 'dropped', rating: 3 });
+        const season = kind === 'series' ? 1 : null;
+        const told = make.viewing(stub, '2024-01-06', {
+          seasonNumber: season,
+          rating: viewingRating,
+          reasons: ['funny'],
+        });
+        // The latest rated viewing is not the one that has the reasons.
+        const later = make.viewing(stub, '2024-02-06', { seasonNumber: season, rating: 3 });
+        await save(make.creation({ title, stub, viewings: [told, later] }));
+
+        const { dropped } = await readTasteProfile({ taste: storage.taste });
+
+        expect(dropped.items[0]?.reasons).toEqual(reasons);
+      },
+    );
 
     test('finds names that hold the words, and no reaction', async () => {
       const add = async (values: Partial<Title>, reaction: string | null = null) => {

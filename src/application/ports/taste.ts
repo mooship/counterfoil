@@ -40,6 +40,8 @@ export type ProfileRecords = {
       /** Those of the latest viewing that has any, in the same order, with its season. */
       viewingReasons: Stub['reasons'];
       reasonsSeason: number | null;
+      /** The rating of that viewing, which says whether they explain the rating of a film. */
+      reasonsRating: number | null;
     }
   >;
   /** Dated viewings only, newest first. */

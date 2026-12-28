@@ -53,15 +53,21 @@ const stubShown = ({ reasons, ...stub }: ProfileRecords['liked']['items'][number
   ...reactionOf(stub.reaction, PROFILE_TEXT_LIMIT),
 });
 
-/** Why it was dropped: what is said of the stub, or else of a viewing, with its season. */
+/**
+ * Why it was dropped: what is said of the stub, or else of a viewing, with its season. The
+ * reasons of a film's viewing are taken only if its rating is that of the stub, so that they
+ * never explain another one. Those of a series are told apart by the season.
+ */
 function dropShown(drop: ProfileRecords['dropped']['items'][number]) {
-  const { viewingReaction, reactionSeason, viewingReasons, reasonsSeason, ...stub } = drop;
+  const { viewingReaction, reactionSeason, viewingReasons, reasonsSeason, reasonsRating, ...stub } =
+    drop;
+  const isExplained = stub.title.kind === 'series' || reasonsRating === stub.rating;
   const hasReasons = stub.reasons.length > 0;
   return {
     ...stubShown({
       ...stub,
       reaction: stub.reaction ?? viewingReaction,
-      reasons: hasReasons ? stub.reasons : viewingReasons,
+      reasons: hasReasons ? stub.reasons : isExplained ? viewingReasons : [],
     }),
     reactionSeason: stub.reaction === null ? reactionSeason : null,
     reasonsSeason: hasReasons ? null : reasonsSeason,

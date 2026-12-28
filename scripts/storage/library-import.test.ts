@@ -251,6 +251,25 @@ test('a file of version 2 is imported, with no reasons given', async () => {
   expect(records.map(({ reasons }) => reasons)).toEqual(records.map(() => []));
 });
 
+test('parts that were kept before there were reasons are moved with none', async () => {
+  await fillLibrary();
+  const { id } = await sendUnchecked(await exportFrom(from.d1), to.d1);
+  await to.d1
+    .prepare(
+      `UPDATE import_parts SET content = (
+        SELECT json_group_array(json_remove(value, '$.reasons')) FROM json_each(content)
+      ) WHERE kind IN ('stubs', 'viewings')`,
+    )
+    .run();
+  expect(await checkImport(portsOf(to.d1), id)).toMatchObject({ ok: true });
+
+  expect(await portsOf(to.d1).imports.move(id, now)).toBe(true);
+
+  const read = await exportFrom(to.d1);
+  const records = [...read.stubs, ...read.viewings] as { reasons: unknown }[];
+  expect(records.map(({ reasons }) => reasons)).toEqual(records.map(() => []));
+});
+
 const indexed = `SELECT title_id, names, alternative_names, reactions, tags
   FROM title_search JOIN title_search_rows ON row_number = title_search.rowid ORDER BY title_id`;
 

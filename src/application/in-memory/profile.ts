@@ -85,7 +85,11 @@ function latestReaction(viewings: readonly Viewing[]) {
 
 function latestReasons(viewings: readonly Viewing[]) {
   const latest = latestWith(viewings, ({ reasons }) => reasons.length > 0);
-  return { viewingReasons: latest?.reasons ?? [], reasonsSeason: latest?.seasonNumber ?? null };
+  return {
+    viewingReasons: latest?.reasons ?? [],
+    reasonsSeason: latest?.seasonNumber ?? null,
+    reasonsRating: latest?.rating ?? null,
+  };
 }
 
 /** Who made the newest change to a record. Change IDs sort by time. */

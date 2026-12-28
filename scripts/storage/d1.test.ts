@@ -1,11 +1,17 @@
 import { inspect } from 'node:util';
 import * as fc from 'fast-check';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { acceptedIn, createUseCases, owner } from '#application/in-memory/use-cases.ts';
 import type { Write } from '#application/ports/library.ts';
 import type { Cursor } from '#domain/page.ts';
 import { readLibrary } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
-import { createD1Storage, openD1Storage, type Storage } from './storage-under-test.ts';
+import {
+  createD1Storage,
+  createTestIds,
+  openD1Storage,
+  type Storage,
+} from './storage-under-test.ts';
 import { watch } from './watched-d1.ts';
 
 const QUERY_LIMIT = 50;
@@ -426,3 +432,39 @@ test('a page of any list reads a small part of a library of 2,000 titles', async
     for (const query of watched.ran) expect(await rowsRead(query)).toBeLessThan(100);
   }
 }, 60_000);
+
+/** Changes are append-only, so the trigger that says so is taken away while they are aged. */
+async function forgetReasonsInChanges() {
+  const trigger = await local.d1
+    .prepare("SELECT sql FROM sqlite_master WHERE name = 'changes_no_update'")
+    .first<string>('sql');
+  await local.d1.batch(
+    [
+      'DROP TRIGGER changes_no_update',
+      `UPDATE changes SET before = json_remove(before, '$.reasons'),
+        after = json_remove(after, '$.reasons')`,
+      String(trigger),
+    ].map((statement) => local.d1.prepare(statement)),
+  );
+}
+
+test('a change that was recorded before there were reasons still undoes', async () => {
+  const { add, log, edit, undoWrite } = createUseCases({
+    ...storage,
+    newId: createTestIds(),
+    now: () => new Date('2026-12-24T10:00:00.000Z'),
+    hash: async (text) => text,
+    configuredTimeZone: 'UTC',
+  });
+  const added = acceptedIn(await add({ kind: 'film', name: 'Silt', isDifferent: true }));
+  const titleId = String(added.title?.id);
+  const logged = acceptedIn(await log([{ titleId, rating: 8 }], owner));
+  const viewingId = logged.viewing?.id;
+  const edited = acceptedIn(await edit({ viewingId, rating: 3 }, owner));
+  await forgetReasonsInChanges();
+
+  const undone = acceptedIn(await undoWrite(edited.writeId, owner));
+
+  expect(undone.stub).toMatchObject({ rating: 8, reasons: [] });
+  expect(undone.viewing).toMatchObject({ rating: 8, reasons: [] });
+});

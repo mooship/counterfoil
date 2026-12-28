@@ -1129,3 +1129,13 @@ test('writes and reads reasons, and replaces them only for who has seen the stub
   const listed = await call<object>(client, 'list_changes', { limit: 2 });
   expect(listed.text).toContain('{"name":"reasons","before":"funny, too_slow","after":"gripping"}');
 });
+
+test('says to read the title before replacing reasons that an answer may leave out', async () => {
+  const client = await connectAs();
+  const { tools: listed } = await client.listTools();
+  const described = JSON.stringify(
+    listed.find(({ name }) => name === 'update_stubs')?.outputSchema,
+  );
+
+  expect(described).toContain('Read get_stub before you replace them');
+});
