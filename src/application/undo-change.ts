@@ -38,9 +38,13 @@ function someOf(records: readonly LibraryRecord[]): LibraryRecord[] {
   );
 }
 
-/** The version of a stub only counts its writes, so an undone write leaves it higher. */
+/**
+ * The version of a stub only counts its writes, so an undone write leaves it higher. The season
+ * that a rating came after is worked out, and a change that older code recorded has none.
+ */
 function isSame(one: LibraryRecord['record'] | null, other: LibraryRecord['record'] | null) {
-  const content = (record: typeof one) => canonicalJson(record && { ...record, version: null });
+  const content = (record: typeof one) =>
+    canonicalJson(record && { ...record, version: null, ratedAfterSeason: null });
   return content(one) === content(other);
 }
 

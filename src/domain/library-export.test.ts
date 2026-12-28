@@ -37,14 +37,20 @@ const viewing = {
 
 const file = {
   format: 'counterfoil-library',
-  version: 1,
+  version: 2,
   exportedAt: '2026-12-24T10:00:00.000Z',
   preferences: { timeZone: 'Europe/Berlin' },
   titles: [
     {
       ...title,
       seasons: [{ ...written, number: 1, name: null, episodeCount: 8, premieredOn: null }],
-      seasonsFrom: { ...written, provider: 'invented', externalId: '12', endYear: null },
+      seasonsFrom: {
+        ...written,
+        provider: 'invented',
+        externalId: '12',
+        endYear: null,
+        answeredAt: written.updatedAt,
+      },
     },
   ],
   stubs: [
@@ -57,6 +63,7 @@ const file = {
       reaction: null,
       whereWatched: null,
       colour: null,
+      ratedAfterSeason: 1,
       tags: ['dark'],
       version: 1,
     },
@@ -126,8 +133,22 @@ test('every kind of record is among those', () => {
   ]);
 });
 
+test('a file of version 1 is read, with nothing said of what a rating came after', () => {
+  const stubs = file.stubs.map(({ ratedAfterSeason: _, ...stub }) => stub);
+  const titles = file.titles.map(({ seasonsFrom, ...title }) => {
+    if (!seasonsFrom) return { ...title, seasonsFrom };
+    const { answeredAt: _, ...from } = seasonsFrom;
+    return { ...title, seasonsFrom: from };
+  });
+
+  const read = libraryExportSchema.parse({ ...file, version: 1, titles, stubs });
+
+  expect(read.stubs).toMatchObject([{ ratedAfterSeason: null }]);
+  expect(read.titles).toMatchObject([{ seasonsFrom: { answeredAt: null } }]);
+});
+
 test('a version that is not known is refused, and what is wrong is said', () => {
-  const { error } = libraryExportSchema.safeParse({ ...file, version: 2 });
+  const { error } = libraryExportSchema.safeParse({ ...file, version: 3 });
   expect(error?.issues.map(({ path }) => path)).toEqual([['version']]);
 });
 

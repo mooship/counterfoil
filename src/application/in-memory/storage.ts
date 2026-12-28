@@ -15,17 +15,29 @@ import type { NewId } from '../ports/new-id.ts';
 import type { PreferenceStore } from '../ports/preferences.ts';
 import type { Seasons } from '../ports/seasons.ts';
 import type { Taste } from '../ports/taste.ts';
+import { progressOf } from '../series-progress.ts';
 import { createInMemoryPreferences } from './preferences.ts';
 import { readProfile, refOf } from './profile.ts';
 import { findRepeat, save } from './save.ts';
-import { createInMemoryJobs, createInMemorySeasons } from './seasons.ts';
+import { createInMemoryJobs, createInMemorySeasons, refreshOf } from './seasons.ts';
 import { byId, entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
 
 /** By day, and of one day by ID. */
 const sortKey = ({ watchedOn, id }: Viewing) => `${watchedOn} ${id}`;
 
-function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
+/** Whether the series of an entry is up to date on a day, which the list of stubs says. */
+function isUpToDateIn(state: InMemoryState, entry: LibraryEntry, today: string): boolean {
+  const { title } = entry;
+  if (title.kind !== 'series') return false;
+  const seasons = state.seasons.get(title.id)?.seasons ?? [];
+  const list = { seasons, refresh: refreshOf(state, title) };
+  // Neither the day nor the time of asking makes a list too old to say this.
+  return progressOf(entry, list, today, new Date(`${today}T00:00:00Z`)).isUpToDate;
+}
+
+function listed(entry: LibraryEntry, isUpToDate: boolean): ListedStub[] {
+  const { title, stub, viewings } = entry;
   if (!stub) return [];
   const [newest] = viewings
     .filter(({ watchedOn }) => watchedOn !== null)
@@ -36,6 +48,7 @@ function listed({ title, stub, viewings }: LibraryEntry): ListedStub[] {
       stub,
       lastWatchedOn: newest?.watchedOn ?? null,
       lastWatchedPrecision: newest?.datePrecision ?? 'unknown',
+      isUpToDate,
     },
   ];
 }
@@ -136,11 +149,15 @@ export function createInMemoryStorage(newId: NewId): {
       const entries = found.slice(0, limit).map(({ title, stub }) => ({ title, stub }));
       return { entries, isCutShort: found.length > limit };
     },
-    listStubs: async (filter, page) =>
+    listStubs: async (filter, page, today) =>
       pageOf(
         entriesIn(state)
           .filter((entry) => passes(entry, filter))
-          .flatMap(listed),
+          .flatMap((entry) => {
+            const isUpToDate = isUpToDateIn(state, entry, today);
+            const isWanted = filter.isUpToDate ?? isUpToDate;
+            return isWanted === isUpToDate ? listed(entry, isUpToDate) : [];
+          }),
         ({ stub, lastWatchedOn }) => ({ sortedBy: lastWatchedOn, id: stub.id }),
         page,
       ),

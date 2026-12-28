@@ -12,10 +12,10 @@ INSERT INTO title_genres (title_id, genre_id, created_at) VALUES ('title-film', 
 INSERT INTO seasons (id, title_id, number, name, episode_count, premiered_on, created_at, updated_at) VALUES
 	('season-0', 'title-series', 0, 'Specials', NULL, NULL, 1, 1),
 	('season-1', 'title-series', 1, NULL, 8, '2021-03-04', 1, 1);
-INSERT INTO season_refreshes (title_id, provider, external_id, end_year, created_at, updated_at) VALUES ('title-series', 'example', 'x-2', 2023, 1, 1);
-INSERT INTO stubs (id, title_id, status, rating, reaction, where_watched, colour, version, created_at, updated_at) VALUES
-	('stub-film', 'title-film', 'watched', 9, 'Slow, and all the better for it', 'Cinema', 3, 2, 1, 1),
-	('stub-series', 'title-series', 'watching', NULL, NULL, NULL, NULL, 1, 2, 2);
+INSERT INTO season_refreshes (title_id, provider, external_id, end_year, answered_at, created_at, updated_at) VALUES ('title-series', 'example', 'x-2', 2023, 1, 1, 1);
+INSERT INTO stubs (id, title_id, status, rating, reaction, where_watched, colour, rated_after_season, version, created_at, updated_at) VALUES
+	('stub-film', 'title-film', 'watched', 9, 'Slow, and all the better for it', 'Cinema', 3, NULL, 2, 1, 1),
+	('stub-series', 'title-series', 'watching', NULL, NULL, NULL, NULL, 1, 1, 2, 2);
 INSERT INTO viewings (id, stub_id, season_number, watched_on, date_precision, completed, rating, reaction, created_at, updated_at) VALUES
 	('viewing-film', 'stub-film', NULL, '2024-05-06', 'day', 1, 8, 'The foghorn scene', 1, 1),
 	('viewing-series', 'stub-series', 1, NULL, 'unknown', 0, NULL, 'Warm neighbours', 2, 2);

@@ -497,14 +497,22 @@ test('get_stub pages until both its lists are at an end', async () => {
   expect(second.found.suggestions.items).toHaveLength(2);
 });
 
-test('get_stub reads no seasons, which it does not give', async () => {
-  const client = await connectAs();
-  watched.ran.length = 0;
+test.for([
+  ['a film', () => bay.id, 0],
+  // Only to say whether it is up to date, and not which seasons are new.
+  ['a series', () => harbour.id, 1],
+] as const)(
+  'get_stub reads no more of the seasons of %s than it needs',
+  async ([, titleId, reads]) => {
+    const client = await connectAs();
+    watched.ran.length = 0;
 
-  await call(client, 'get_stub', { titleId: harbour.id });
+    await call(client, 'get_stub', { titleId: titleId() });
 
-  expect(watched.ran.filter(({ sql }) => sql.includes('seasons'))).toEqual([]);
-});
+    expect(watched.ran.filter(({ sql }) => sql.includes('seasons'))).toHaveLength(reads);
+    expect(watched.ran.filter(({ sql }) => sql.includes('first_day'))).toEqual([]);
+  },
+);
 
 test('get_stub says what can be done about a title that is not there', async () => {
   const { text } = await call(await connectAs(), 'get_stub', {

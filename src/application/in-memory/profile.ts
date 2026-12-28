@@ -31,15 +31,20 @@ function first<Item>(
   return { total: all.length, items: [...all].sort(compare).slice(0, limit) };
 }
 
-type Dated = { title: TitleRef; titleRating: number | null; viewing: Viewing };
+type Dated = {
+  title: TitleRef;
+  titleRating: number | null;
+  ratedAfterSeason: number | null;
+  viewing: Viewing;
+};
 
 function recent({ total, items }: Listed<Dated>) {
   return {
     total,
-    items: items.map(({ title, titleRating, viewing }) => {
+    items: items.map(({ viewing, ...ofStub }) => {
       const { seasonNumber, watchedOn, datePrecision, completed, rating, reaction } = viewing;
       const when = { seasonNumber, watchedOn, datePrecision, completed };
-      return { title, titleRating, viewing: { ...when, rating, reaction: kept(reaction) } };
+      return { ...ofStub, viewing: { ...when, rating, reaction: kept(reaction) } };
     }),
   };
 }
@@ -104,16 +109,22 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
   ) => {
     const found = stubs.filter(({ stub }) => holds(stub));
     const { total, items } = first(found, ({ stub }) => keysOf(stub), limit);
-    const profiled = items.map(({ title, stub: { status, rating, reaction } }) => {
+    const profiled = items.map(({ title, stub }) => {
+      const { status, rating, reaction, ratedAfterSeason } = stub;
       const rated = latestRating(viewingsOf(title));
-      return { title, status, rating, reaction: kept(reaction), ...rated };
+      return { title, status, rating, ratedAfterSeason, reaction: kept(reaction), ...rated };
     });
     return { total, items: profiled };
   };
   const viewings = entries.flatMap(({ title, stub, viewings: own }) =>
     own
       .filter(({ watchedOn }) => watchedOn !== null)
-      .map((viewing) => ({ title: refOf(title), titleRating: stub?.rating ?? null, viewing })),
+      .map((viewing) => ({
+        title: refOf(title),
+        titleRating: stub?.rating ?? null,
+        ratedAfterSeason: stub?.ratedAfterSeason ?? null,
+        viewing,
+      })),
   );
   const dismissals = entries.flatMap(({ title, suggestions }) => {
     const suggestion = latestAnswer(suggestions);

@@ -11,6 +11,12 @@ export const stubSchema = recordSchema.extend({
   reaction: reactionSchema.nullable(),
   whereWatched: textSchema(200).nullable(),
   colour: stubColourSchema.nullable(),
+  /**
+   * The latest season that was finished when the overall rating or reaction was last written,
+   * so later seasons are not covered. Null when it is not known, and for a film. Changes,
+   * replies and exports from before have none.
+   */
+  ratedAfterSeason: z.int().min(1).nullable().default(null),
   tags: nameSetSchema,
   /** One more with every write to the stub or its viewings. */
   version: z.int().min(1),

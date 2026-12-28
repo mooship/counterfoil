@@ -238,10 +238,19 @@ Use these words in code, the UI and MCP descriptions.
 
 Any transition is allowed, because people change their minds. A status that the caller gives beats one worked out from another viewing in the same request. Logging a finished film sets `watched`. Logging a finished season sets `watched` only if the caller says the series is finished or caught up; otherwise it sets `watching`.
 
+The app can also finish seasons without being told which way the series stands, by the list of seasons (6.4). Specials never count. A season is **out** if it premiered by today in the owner's time zone, or has no date and a later season is out. It is **finished** once a viewing of it is. A series has **ended** if the title or the catalogue gives an end year no later than this year and every season listed is out.
+
+- **Finish the next season** logs one finished viewing dated today. The next season is the lowest listed above the highest finished one, if it is out, so a series that was picked up midway goes on from there and a rewatch moves nothing. The caller names the season it showed: if that one is finished, nothing is written, and if it is not the next one, the request is refused. So a second press never logs the season after.
+- **Every season so far** logs, in one write with one undo, a finished viewing of each season that is out and has none, with no date unless one is given. A rating or a reaction given with it goes to the stub, never to a viewing. It replaces a different one only if the caller has seen the stub as it is.
+- Both are refused, rather than guessed at, if the list of seasons is missing or old (6.4).
+- Both set `watched` if the series has ended and every season that is out is finished, and `watching` otherwise. A request that logs no viewing leaves the status.
+- A series is **up to date** if it is `watching`, its list is not missing, at least one season is out, every season that is out is finished, and it has not ended. This is worked out each time and never stored. An old list still counts, as a season that was out stays out.
+
 ### 4.3 Ratings
 
 - Whole numbers from 1 to 10, always optional.
 - A stub has an overall rating; each viewing may have its own.
+- For a series, the stub keeps the highest finished season there was when its overall rating or reaction was last written with another value, so that it can be read for what it covered. Clearing one of the two keeps it. It is null if not known, for a film, and if both are cleared. Seasons logged later do not move it, and an undo restores it.
 - A new viewing's rating never silently changes the overall rating. For a film's first viewing, the overall rating is filled in if empty.
 - No averages are presented as the owner's opinion.
 
@@ -259,9 +268,9 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `title_external_ids` | `title_id`, `provider`, `external_id`; unique on (`provider`, `external_id`) |
 | `genres`, `title_genres` | Normalised genre names |
 | `seasons` | `title_id`, `number`, `name`, `episode_count`, `premiered_on` |
-| `season_refreshes` | `title_id`, `provider`, `external_id`, `end_year`: the catalogue record that the seasons came from |
+| `season_refreshes` | `title_id`, `provider`, `external_id`, `end_year`, `answered_at`: the catalogue record that the seasons came from, and when it last answered |
 | `scheduled_jobs` | `name`, `step_id`, `started_at`, `finished_at`, `position`, `steps_begun`, `done`, `failed`, `error_code`: the last run of each scheduled job |
-| `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `where_watched`, `colour`, `version` |
+| `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `where_watched`, `colour`, `rated_after_season`, `version` |
 | `viewings` | `stub_id`, `season_number` (null for films), `watched_on`, `date_precision`, `completed`, `rating`, `reaction` |
 | `tags`, `stub_tags` | Owner's labels |
 | `suggestions` | `title_id`, `reason`, `outcome` (`open`, `accepted`, `dismissed`, `already_seen`), `outcome_reason` |
@@ -331,8 +340,8 @@ Rules:
 |---|---|
 | `find_title` | Look up films and series in the library first, then the catalogue. Returns candidates with `titleId`, flagging any that already have a stub |
 | `check_titles` | Given up to 25 IDs or name-and-year pairs, report seen, dropped, watchlisted, dismissed, unknown or ambiguous |
-| `search_library` | Full-text search with filters for status, kind, rating range, genre, tag, language and date; sort and cursor |
-| `get_stub` | One title with its viewings, reactions and suggestion history |
+| `search_library` | Full-text search with filters for status, kind, rating range, genre, tag, language, date and being up to date (4.2); sort and cursor |
+| `get_stub` | One title with its viewings, reactions and suggestion history, and whether a series is up to date |
 | `get_taste_profile` | Ratings and reactions at both extremes, drops with reasons, recent viewings, active taste rules, recent dismissals. Facts only, with counts |
 | `list_new_seasons` | Seasons that premiered or were announced after the owner last watched the series, or recorded it as seen (6.4). Excludes dropped series unless asked |
 | `list_changes` | Recent writes, for review and undo |
@@ -441,6 +450,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A season that had already premiered when the owner first watched the one before is not listed, because it was there to go on with.
 - A viewing of some month or year counts as late as it can have been, and never later than the day it was logged. One with no date at all may be from long before that, so after it a season is new if it premiered in the last 12 months or is still to come, and stays new if it came after the viewing was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
 - A series that is linked to another record gets that record's seasons in place of the old ones.
+- For finishing seasons (4.2), the list is **missing** if it has no numbered season, the catalogue never answered, or it came from a record that the title is no longer linked to. It is **old** if the catalogue last answered more than 14 days ago, or for a series that the catalogue says is over, 14 days after the twelve weeks. A series whose own end year has come is not asked about again, so its list does not grow old. A dropped series is not refreshed, so its list does. When the catalogue was asked is not when it answered: only an answer counts. A list saved before answers were timed counts from when it was last asked, and keeps that time once it is asked without an answer.
 - The end year that a catalogue gives is kept beside the seasons, and the title's own is left as the owner has it. A series that the catalogue says is over is asked about again after twelve weeks, and an answer without an end year clears it, so that a mistake does not last.
 
 ### 6.5 Images

@@ -4,7 +4,13 @@ import { createInMemoryCatalogue } from '#application/in-memory/catalogue.ts';
 import { createInMemoryImages } from '#application/in-memory/images.ts';
 import { createInMemoryCopy } from '#application/in-memory/library-copy.ts';
 import { createClosedImport } from '#application/in-memory/library-import.ts';
-import { acceptedIn, createTestLibrary, owner } from '#application/in-memory/use-cases.ts';
+import {
+  acceptedIn,
+  createTestLibrary,
+  giveSeasons,
+  owner,
+  seasonsTo,
+} from '#application/in-memory/use-cases.ts';
 import type { CatalogueTitle } from '#application/ports/catalogue-provider.ts';
 import type { HealthPorts } from '#application/ports/health.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
@@ -145,6 +151,15 @@ function createExample() {
 
 let example: ReturnType<typeof createExample>;
 let titleId: string;
+/** A series with seasons, for the routes that need one. */
+let seriesId: string;
+
+/** A series of two seasons that are out. */
+async function addSeries() {
+  const { id } = await example.addTitle({ kind: 'series', name: 'Orchard Street' });
+  await giveSeasons(example.ports, id, seasonsTo(2));
+  return id;
+}
 /** What the library starts with: a film seen once, a suggestion of it, and a taste rule. */
 let known: { viewingId: string; suggestionId: string; changeId: string };
 
@@ -183,6 +198,11 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
     keyed: true,
   },
   'POST /api/viewings': { body: () => ({ viewings: [{ titleId }] }), keyed: true },
+  'POST /api/viewings/finished-season': {
+    body: () => ({ titleId: seriesId, seasonNumber: 1 }),
+    keyed: true,
+  },
+  'POST /api/viewings/every-season': { body: () => ({ titleId: seriesId }), keyed: true },
   'PATCH /api/viewings': { body: () => ({ viewingId: known.viewingId, rating: 2 }), keyed: true },
   'DELETE /api/viewings': { body: () => ({ viewingId: known.viewingId }), keyed: true },
   'PATCH /api/suggestions': {
@@ -266,6 +286,10 @@ describe('every route', () => {
 });
 
 describe.each(Object.entries(bodies))('%s', (route, { body, keyed }) => {
+  beforeEach(async () => {
+    if (route.endsWith('-season')) seriesId = await addSeries();
+  });
+
   test('does what it is asked, and its answer is never stored', async () => {
     const { status, headers, reply } = await example.send(route, { body: body() });
 
@@ -320,6 +344,66 @@ describe.each(Object.entries(bodies))('%s', (route, { body, keyed }) => {
       headers: { 'Idempotency-Key': 'one' },
     });
     expect([other.status, other.reply.error?.code]).toEqual([409, 'key_reused']);
+  });
+});
+
+describe('the seasons of a series', () => {
+  const read = async (id: string) => (await example.send(`GET /api/titles/${id}`)).reply;
+
+  test('are told of with the title, and finished one at a time or all at once', async () => {
+    const id = await addSeries();
+    expect(await read(id)).toMatchObject({
+      seasonList: 'known',
+      nextSeason: 1,
+      unloggedSeasons: [1, 2],
+      isUpToDate: false,
+    });
+
+    const finished = await example.send('POST /api/viewings/finished-season', {
+      body: { titleId: id, seasonNumber: 1 },
+    });
+    expect(finished.reply).toMatchObject({ isRepeat: false, outcome: 'saved' });
+    expect(await read(id)).toMatchObject({ nextSeason: 2, unloggedSeasons: [2] });
+
+    await example.send('POST /api/viewings/every-season', { body: { titleId: id, rating: 8 } });
+    expect(await read(id)).toMatchObject({
+      nextSeason: null,
+      unloggedSeasons: [],
+      isUpToDate: true,
+      stub: { ratedAfterSeason: 2 },
+    });
+    const { items } = (await example.send('POST /api/stubs/search', { body: { isUpToDate: true } }))
+      .reply;
+    expect(items).toMatchObject([{ isUpToDate: true, title: { id } }]);
+  });
+
+  test.for([
+    ['finished-season', { seasonNumber: 2 }, 'not_next_season'],
+    ['finished-season', { seasonNumber: 0 }, 'invalid_input'],
+    ['every-season', { datePrecision: 'day' }, 'invalid_input'],
+  ] as const)('%s with %o is refused with %s', async ([route, said, code]) => {
+    const body = { titleId: await addSeries(), ...said };
+
+    const { reply } = await example.send(`POST /api/viewings/${route}`, { body });
+
+    expect(reply.error?.code).toBe(code);
+  });
+
+  test('are not guessed where they are missing, and a film has none', async () => {
+    const { id } = await example.addTitle({ kind: 'series', name: 'Salt Road' });
+    expect(await read(id)).toMatchObject({ seasonList: 'missing', nextSeason: null });
+    expect(await read(titleId)).toMatchObject({
+      seasonList: null,
+      nextSeason: null,
+      unloggedSeasons: [],
+      isUpToDate: false,
+    });
+
+    const { status, reply } = await example.send('POST /api/viewings/finished-season', {
+      body: { titleId: id, seasonNumber: 1 },
+    });
+
+    expect([status, reply.error?.code]).toEqual([409, 'seasons_missing']);
   });
 });
 

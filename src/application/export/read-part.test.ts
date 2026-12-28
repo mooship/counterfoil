@@ -52,7 +52,7 @@ test('a small library is one part', async () => {
   expect(texts).toHaveLength(1);
   expect(JSON.parse(texts.join(''))).toEqual({
     format: 'counterfoil-library',
-    version: 1,
+    version: 2,
     exportedAt: now.toISOString(),
     preferences: null,
     titles: lists.titles,

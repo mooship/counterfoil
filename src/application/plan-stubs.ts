@@ -1,4 +1,5 @@
 import type { ItemReply } from '#domain/item-reply.ts';
+import { ratedAfterSeason } from '#domain/season-progress.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import { type Accepted, accept, type Making, type PlannedItem, refuse } from './answer-request.ts';
@@ -27,7 +28,8 @@ type Step =
   | {
       reply?: undefined;
       isStale?: false;
-      viewingId?: string;
+      /** Those of the viewings to show with the reply. */
+      viewingIds?: readonly string[];
       isRepeat?: boolean;
       filled?: Accepted['filled'];
       notSaved?: (viewing: Viewing, stub: Stub) => Accepted['notSaved'];
@@ -44,6 +46,7 @@ function draftOf(entry: LibraryEntry, { at, newId }: Making): StubDraft {
     reaction: null,
     whereWatched: null,
     colour: null,
+    ratedAfterSeason: null,
     tags: [],
     version: 0,
   };
@@ -62,11 +65,14 @@ function finish(
   { at, change }: Making,
 ): { stub: Stub; write?: Write } {
   const changed = viewings.filter((viewing) => !entry.viewings.includes(viewing));
-  const isSame = !hasStatus || canonicalJson(draft) === canonicalJson(entry.stub);
+  const { kind } = entry.title;
+  const marker = ratedAfterSeason({ kind, before: entry.stub, after: draft, viewings });
+  const marked = { ...draft, ratedAfterSeason: marker };
+  const isSame = !hasStatus || canonicalJson(marked) === canonicalJson(entry.stub);
   if (changed.length === 0 && isSame) {
-    return { stub: draft };
+    return { stub: marked };
   }
-  const stub = { ...draft, version: draft.version + 1, updatedAt: at };
+  const stub = { ...marked, version: draft.version + 1, updatedAt: at };
   const changes = [
     change('stub', entry.stub, stub),
     ...changed.map((viewing) =>
@@ -108,7 +114,7 @@ export async function planStubs<Item extends { titleId: string }>(
       return { reply: refuse('conflict', hasStatus ? [stubRecord] : []), write };
     }
     const saved = write ? 'saved' : 'unchanged';
-    const shown = viewings.filter(({ id }) => id === step.viewingId);
+    const shown = viewings.filter(({ id }) => step.viewingIds?.includes(id));
     const records = shown.map((record) => ({ entity: 'viewing', record }) as const);
     const notSaved = shown.flatMap((viewing) => step.notSaved?.(viewing, stub) ?? []);
     const outcome = step.isRepeat ? 'already_logged' : saved;

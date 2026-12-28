@@ -172,8 +172,9 @@ async function resultIn(d1: D1Database) {
   const library = await readLibrary(d1);
   const plain = (table: string) =>
     (library.get(table) ?? [])
-      .map(({ id, step_id, started_at, finished_at, created_at, updated_at, ...row }) =>
-        JSON.stringify(row),
+      .map(
+        ({ id, step_id, started_at, finished_at, answered_at, created_at, updated_at, ...row }) =>
+          JSON.stringify(row),
       )
       .sort();
   return {

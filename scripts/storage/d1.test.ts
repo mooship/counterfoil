@@ -239,7 +239,7 @@ test('an error says what failed and nothing of what was searched for or written'
   await saveAll(storage.library, [make.creation({ title, stub: make.stub(title) })]);
   const secret = 'private words';
   const breakages: [string, () => Promise<unknown>][] = [
-    ['listStubs', () => storage.library.listStubs({ text: secret }, { limit: 1 })],
+    ['listStubs', () => storage.library.listStubs({ text: secret }, { limit: 1 }, '2026-12-27')],
     ['matchNames', () => storage.library.matchNames([secret])],
     ['findRepeat', () => storage.library.findRepeat(requestWith(secret))],
     [
@@ -280,7 +280,9 @@ test('no text at all is an error or acts as search syntax', async () => {
     make.creation({ title: other, stub: make.stub(other) }),
   ]);
   const find = async (text: string) =>
-    (await storage.library.listStubs({ text }, { limit: 10 })).items.map((item) => item.title.id);
+    (await storage.library.listStubs({ text }, { limit: 10 }, '2026-12-27')).items.map(
+      (item) => item.title.id,
+    );
 
   const syntax = fc.constantFrom(
     ...['"', "'", '*', '^', ':', '(', ')', '{', '}', '-', '+', ',', '\\', '%', '\0', ' '],
@@ -321,7 +323,7 @@ test('a row that breaks the rules of the domain is not passed on', async () => {
 
   await local.d1.prepare("UPDATE stubs SET reaction = ' '").run();
   await expect(storage.library.findEntries([title.id])).rejects.toThrow();
-  await expect(storage.library.listStubs({}, { limit: 1 })).rejects.toThrow();
+  await expect(storage.library.listStubs({}, { limit: 1 }, '2026-12-27')).rejects.toThrow();
 
   const id = make.newId();
   await local.d1
@@ -363,9 +365,9 @@ test('a page of any list reads a small part of a library of 2,000 titles', async
   const start: Cursor = { sortedBy: null, id: make.newId() };
   const midway: Cursor = { sortedBy: '2020-01-01', id: make.newId() };
   const lists = {
-    'home, first page': () => library.listStubs({}, page),
-    'home, a middle page': () => library.listStubs({}, { ...page, after: midway }),
-    'home, without a date': () => library.listStubs({}, { ...page, after: start }),
+    'home, first page': () => library.listStubs({}, page, '2026-12-27'),
+    'home, a middle page': () => library.listStubs({}, { ...page, after: midway }, '2026-12-27'),
+    'home, without a date': () => library.listStubs({}, { ...page, after: start }, '2026-12-27'),
     viewings: () => library.listViewings(page),
     changes: () => changeLog.listChanges({}, page),
     suggestions: () => taste.listSuggestions('open', page),
@@ -420,7 +422,7 @@ test('a page of any list reads a small part of a library of 2,000 titles', async
     ['nothing', 0],
   ] as const) {
     watched.ran.length = 0;
-    expect((await library.listStubs({ text }, page)).items).toHaveLength(count);
+    expect((await library.listStubs({ text }, page, '2026-12-27')).items).toHaveLength(count);
     for (const query of watched.ran) expect(await rowsRead(query)).toBeLessThan(100);
   }
 }, 60_000);

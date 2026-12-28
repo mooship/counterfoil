@@ -68,8 +68,8 @@ function answerTime({ answeredAt }: Titles, titleId: string, { at }: Making): Da
 /** What accepting a title without a stub makes: a place on the watchlist. */
 function wanted(titleId: string, { at, newId }: Making): Stub {
   const made = { id: newId(), createdAt: at, updatedAt: at, titleId, version: 1 };
-  const unsaid = { rating: null, reaction: null, whereWatched: null, colour: null, tags: [] };
-  return { ...made, ...unsaid, status: 'want' };
+  const unsaid = { rating: null, reaction: null, ratedAfterSeason: null, whereWatched: null };
+  return { ...made, ...unsaid, colour: null, tags: [], status: 'want' };
 }
 
 /** What one item came to, before it is known how the whole request leaves things. */

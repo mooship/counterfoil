@@ -1025,6 +1025,7 @@ describe.each(implementations)('%s', (_name, create) => {
         reaction: '0',
         viewingRating: null,
         ratedSeason: null,
+        ratedAfterSeason: null,
       });
       expect(found.dropped.items[0]).toMatchObject({ viewingReaction: null, reactionSeason: null });
       expect(found.recentViewings.total).toBe(9);
@@ -1066,7 +1067,7 @@ describe.each(implementations)('%s', (_name, create) => {
       await save(make.creation({ title: make.title() }));
       const expected = [newest, alsoTied, ...tied.toReversed(), old, undated, unwatched];
 
-      const list = (page: PageRequest) => storage.library.listStubs({}, page);
+      const list = (page: PageRequest) => storage.library.listStubs({}, page, '2026-12-27');
       for (const limit of [1, 2, 3, 5, 7]) {
         expect((await readAll(list, limit)).map(({ stub }) => stub.id)).toEqual(expected);
       }
@@ -1095,10 +1096,12 @@ describe.each(implementations)('%s', (_name, create) => {
         make.creation({ title: unwatched, stub: make.stub(unwatched) }),
       );
 
-      expect((await storage.library.listStubs({}, { limit: 5 })).items).toMatchObject([
-        { lastWatchedOn: '2024-01-01', lastWatchedPrecision: 'year' },
-        { lastWatchedOn: null, lastWatchedPrecision: 'unknown' },
-      ]);
+      expect((await storage.library.listStubs({}, { limit: 5 }, '2026-12-27')).items).toMatchObject(
+        [
+          { lastWatchedOn: '2024-01-01', lastWatchedPrecision: 'year' },
+          { lastWatchedOn: null, lastWatchedPrecision: 'unknown' },
+        ],
+      );
     });
 
     test('a page is stable when something newer arrives', async () => {
@@ -1110,12 +1113,13 @@ describe.each(implementations)('%s', (_name, create) => {
       };
       const [third, second] = [await add('2024-01-01'), await add('2024-01-02')];
       await add('2024-01-03');
-      const first = await storage.library.listStubs({}, { limit: 1 });
+      const first = await storage.library.listStubs({}, { limit: 1 }, '2026-12-27');
       await add('2024-01-04');
 
       const rest = await storage.library.listStubs(
         {},
         { limit: 5, after: first.next ?? undefined },
+        '2026-12-27',
       );
 
       expect(rest.items.map(({ stub }) => stub.id)).toEqual([second, third]);
@@ -1135,7 +1139,7 @@ describe.each(implementations)('%s', (_name, create) => {
         make.creation({ title: series, stub: seriesStub }),
       );
       const kindsFound = async (filter: Parameters<Storage['library']['listStubs']>[0]) =>
-        (await storage.library.listStubs(filter, { limit: 10 })).items.map(
+        (await storage.library.listStubs(filter, { limit: 10 }, '2026-12-27')).items.map(
           ({ title }) => title.kind,
         );
 
@@ -1168,7 +1172,7 @@ describe.each(implementations)('%s', (_name, create) => {
       const viewings = [make.viewing(stub, null, { reaction: 'The foghorn' })];
       await save(make.creation({ title, stub, viewings }), make.creation({ title: make.title() }));
       const isFound = async (text: string) =>
-        (await storage.library.listStubs({ text }, { limit: 10 })).items.length === 1;
+        (await storage.library.listStubs({ text }, { limit: 10 }, '2026-12-27')).items.length === 1;
 
       for (const text of [
         ...['Shogun', 'SHŌGUN', 'sho', 'todai', 'phare', 'slow', 'cosy', 'foghorn'],
@@ -1194,7 +1198,7 @@ describe.each(implementations)('%s', (_name, create) => {
       const silent = make.viewing(stub, null);
       await save(make.creation({ title, stub, viewings: [...viewings, silent] }));
       const isFound = async (text: string) =>
-        (await storage.library.listStubs({ text }, { limit: 1 })).items.length === 1;
+        (await storage.library.listStubs({ text }, { limit: 1 }, '2026-12-27')).items.length === 1;
 
       expect([await isFound('word0'), await isFound('word1')]).toEqual([false, true]);
       expect(await isFound(`word${MAX_SEARCHED_VIEWINGS}`)).toBe(true);
@@ -1212,7 +1216,7 @@ describe.each(implementations)('%s', (_name, create) => {
         await save(make.creation({ title, stub: make.stub(title) }));
       }
       const find = async (text: string) =>
-        (await storage.library.listStubs({ text }, { limit: 10 })).items.map(
+        (await storage.library.listStubs({ text }, { limit: 10 }, '2026-12-27')).items.map(
           ({ title }) => title.name,
         );
 

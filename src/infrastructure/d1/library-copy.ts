@@ -88,6 +88,7 @@ const records: Record<ExportList, Source> = {
           provider: 'provider',
           externalId: 'external_id',
           endYear: 'end_year',
+          answeredAt: iso('season_refreshes.answered_at'),
           ...written('season_refreshes'),
         })}
         FROM season_refreshes WHERE title_id = titles.id
@@ -106,6 +107,7 @@ const records: Record<ExportList, Source> = {
       reaction: 'stubs.reaction',
       whereWatched: 'stubs.where_watched',
       colour: 'stubs.colour',
+      ratedAfterSeason: 'stubs.rated_after_season',
       tags: tagsOf('stubs.id'),
       version: 'stubs.version',
       ...written('stubs'),

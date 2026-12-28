@@ -3,6 +3,7 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { type Library, type ListedStub, MAX_LABELS } from '#application/ports/library.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
+import { NEVER_ANSWERED } from '#application/ports/seasons.ts';
 import { wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
@@ -39,9 +40,46 @@ function wasWatched({ watchedFrom, watchedTo }: StubFilter): SQL | undefined {
   )`;
 }
 
+/** The rule of being up to date in `seasonProgress`, which a test holds this against. */
+function upToDate(today: string): SQL {
+  const year = Number(today.slice(0, 4));
+  /** A season without a date is out once a later one is. */
+  const isOut = sql`(season.premiered_on <= ${today} or (season.premiered_on is null and exists (
+    select 1 from seasons as later where later.title_id = season.title_id
+    and later.number > season.number and later.premiered_on <= ${today}
+  )))`;
+  const ownSeason = sql`select 1 from seasons as season
+    where season.title_id = stubs.title_id and season.number > 0`;
+  const hasEnded = sql`(
+    (coalesce(titles.end_year <= ${year}, 0) or coalesce(refresh.end_year <= ${year}, 0))
+    and not exists (${ownSeason} and not coalesce(${isOut}, 0))
+  )`;
+  return sql`(
+    stubs.status = 'watching' and titles.kind = 'series'
+    and exists (
+      select 1 from season_refreshes as refresh
+      cross join title_external_ids as link on link.provider = refresh.provider
+        and link.external_id = refresh.external_id and link.title_id = refresh.title_id
+      where refresh.title_id = stubs.title_id and refresh.created_at <> ${NEVER_ANSWERED}
+        and not ${hasEnded}
+    )
+    and exists (${ownSeason} and season.premiered_on <= ${today})
+    and not exists (${ownSeason} and ${isOut} and not exists (
+      select 1 from viewings as finished where finished.stub_id = stubs.id
+      and finished.season_number = season.number and finished.completed
+    ))
+  )`;
+}
+
+/**
+ * Only a series that is being watched can be up to date, and there are few of those in any
+ * library. So a list of them starts from the index on the status, and sorts what it finds.
+ */
+const startsFromWatching = ({ isUpToDate }: StubFilter) => isUpToDate === true;
+
 /** All but the text, which the callers place where it saves the most work. */
-function matching(filter: StubFilter): SQL | undefined {
-  const { statuses, kind, minRating, maxRating, genre, tag, language } = filter;
+function matching(filter: StubFilter, today: string): SQL | undefined {
+  const { statuses, kind, minRating, maxRating, genre, tag, language, isUpToDate } = filter;
   return and(
     statuses && inArray(stubs.status, valuesOf(statuses)),
     kind && eq(titles.kind, kind),
@@ -61,48 +99,69 @@ function matching(filter: StubFilter): SQL | undefined {
           where stub_tags.stub_id = ${stubs.id} and tags.name = ${tag}
         )`,
     wasWatched(filter),
+    // Said apart from the rule below, as SQLite takes no index from inside that.
+    startsFromWatching(filter) ? eq(stubs.status, 'watching') : undefined,
+    isUpToDate === undefined
+      ? undefined
+      : sql`${upToDate(today)} = ${isUpToDate ? sql`1` : sql`0`}`,
   );
 }
 
-/** Reads viewings along the index on their date, so a page costs no more in a larger library. */
-function stubsByNewestViewing(db: DrizzleD1Database, filter: StubFilter, after: SQL | undefined) {
-  return (
-    db
-      .select({
-        title: titleColumns,
-        stub: stubColumns,
-        lastWatchedOn: viewings.watchedOn,
-        lastWatchedPrecision: viewings.datePrecision,
-      })
-      .from(viewings)
-      // SQLite keeps to the order of a cross join, and would otherwise sort every stub.
-      .crossJoin(stubs)
-      .crossJoin(titles)
-      .where(
-        and(
-          eq(stubs.id, viewings.stubId),
-          eq(titles.id, stubs.titleId),
-          isNotNull(viewings.watchedOn),
-          sql`not exists (
+/**
+ * Reads viewings along the index on their date, so a page costs no more in a larger library.
+ * A list of what is up to date starts from the stubs instead, as above.
+ */
+function stubsByNewestViewing(
+  db: DrizzleD1Database,
+  filter: StubFilter,
+  today: string,
+  after: SQL | undefined,
+) {
+  const selected = db.select({
+    title: titleColumns,
+    stub: stubColumns,
+    lastWatchedOn: viewings.watchedOn,
+    lastWatchedPrecision: viewings.datePrecision,
+    isUpToDate: upToDate(today).mapWith(Boolean),
+  });
+  // SQLite keeps to the order of a cross join, and would otherwise sort every stub.
+  const joined = startsFromWatching(filter)
+    ? selected.from(stubs).crossJoin(viewings)
+    : selected.from(viewings).crossJoin(stubs);
+  return joined
+    .crossJoin(titles)
+    .where(
+      and(
+        eq(stubs.id, viewings.stubId),
+        eq(titles.id, stubs.titleId),
+        isNotNull(viewings.watchedOn),
+        sql`not exists (
           select 1 from viewings as newer where newer.stub_id = ${viewings.stubId}
           and (newer.watched_on, newer.id) > (${viewings.watchedOn}, ${viewings.id})
         )`,
-          after,
-          hasWords(viewings.stubId, filter.text),
-          matching(filter),
-        ),
-      )
-      .orderBy(desc(viewings.watchedOn), desc(viewings.stubId))
-  );
+        after,
+        hasWords(viewings.stubId, filter.text),
+        matching(filter, today),
+      ),
+    )
+    .orderBy(desc(viewings.watchedOn), desc(viewings.stubId));
 }
 
-function stubsWithoutDate(db: DrizzleD1Database, filter: StubFilter, after: SQL | undefined) {
+function stubsWithoutDate(
+  db: DrizzleD1Database,
+  filter: StubFilter,
+  today: string,
+  after: string | undefined,
+) {
+  // With the plus sign SQLite does not read every stub in the order of its ID.
+  const id = startsFromWatching(filter) ? sql`+${stubs.id}` : sql`${stubs.id}`;
   return db
     .select({
       title: titleColumns,
       stub: stubColumns,
       lastWatchedOn: sql<null>`null`,
       lastWatchedPrecision: sql<'unknown'>`'unknown'`,
+      isUpToDate: upToDate(today).mapWith(Boolean),
     })
     .from(stubs)
     .crossJoin(titles)
@@ -113,19 +172,19 @@ function stubsWithoutDate(db: DrizzleD1Database, filter: StubFilter, after: SQL 
           select 1 from viewings where viewings.stub_id = ${stubs.id}
           and viewings.watched_on is not null
         )`,
-        after,
+        after === undefined ? undefined : sql`${id} < ${after}`,
         hasWords(stubs.id, filter.text),
-        matching(filter),
+        matching(filter, today),
       ),
     )
-    .orderBy(desc(stubs.id));
+    .orderBy(desc(id));
 }
 
 export function createListings(
   db: DrizzleD1Database,
 ): Pick<Library, 'listStubs' | 'listViewings' | 'countLabels'> {
   return {
-    async listStubs(filter, page) {
+    async listStubs(filter, page, today) {
       const { after } = page;
       const size = pageSize(page);
       const isAmongDated = !after || after.sortedBy !== null;
@@ -134,6 +193,7 @@ export function createListings(
         ? await stubsByNewestViewing(
             db,
             filter,
+            today,
             after &&
               sql`(${viewings.watchedOn}, ${viewings.stubId}) < (${after.sortedBy}, ${after.id})`,
           ).limit(size + 1)
@@ -143,15 +203,16 @@ export function createListings(
           ? await stubsWithoutDate(
               db,
               filter,
-              after && !isAmongDated ? sql`${stubs.id} < ${after.id}` : undefined,
+              today,
+              after && !isAmongDated ? after.id : undefined,
             ).limit(size + 1 - dated.length)
           : [];
 
       const items = [...dated, ...undated].map(
-        ({ title, stub, ...lastWatched }): ListedStub => ({
+        ({ title, stub, ...rest }): ListedStub => ({
           title: titleSchema.parse(title),
           stub: stubSchema.parse(stub),
-          ...lastWatched,
+          ...rest,
         }),
       );
       return toPage(items, size, ({ stub, lastWatchedOn }) => ({

@@ -2,12 +2,16 @@ import { addTitleSchema } from '#domain/add-title.ts';
 import { checkTitlesSchema } from '#domain/check-titles.ts';
 import { deleteViewingSchema } from '#domain/delete-viewing.ts';
 import { editViewingSchema } from '#domain/edit-viewing.ts';
+import { finishSeasonSchema } from '#domain/finish-season.ts';
 import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
+import { logEverySeasonSchema } from '#domain/log-every-season.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
 import { recordSuggestionsSchema } from '#domain/record-suggestions.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
+import type { Season } from '#domain/season.ts';
 import { setTasteRuleSchema } from '#domain/set-taste-rule.ts';
+import type { Title } from '#domain/title.ts';
 import { undoSchema } from '#domain/undo-change.ts';
 import { updateStubsSchema } from '#domain/update-stubs.ts';
 import { addTitle } from '../add-title.ts';
@@ -15,7 +19,12 @@ import type { RequestResult, Sender } from '../answer-request.ts';
 import { checkTitles } from '../check-titles.ts';
 import { deleteViewing } from '../delete-viewing.ts';
 import { editViewing } from '../edit-viewing.ts';
+import { finishSeason } from '../finish-season.ts';
+import { logEverySeason } from '../log-every-season.ts';
 import { type LogPorts, logViewings } from '../log-viewings.ts';
+import type { Jobs } from '../ports/jobs.ts';
+import type { NewId } from '../ports/new-id.ts';
+import type { Seasons } from '../ports/seasons.ts';
 import type { Taste } from '../ports/taste.ts';
 import { readTasteProfile } from '../read-taste-profile.ts';
 import { recordSuggestions } from '../record-suggestions.ts';
@@ -29,7 +38,7 @@ import { createInMemoryStorage } from './storage.ts';
 export const owner: Sender = { actor: 'owner', clientId: null, clientName: null };
 const assistant: Sender = { actor: 'assistant', clientId: 'example', clientName: 'Example' };
 
-type Ports = UndoPorts & LogPorts & { taste: Taste };
+type Ports = UndoPorts & LogPorts & { taste: Taste; seasons: Seasons; jobs: Jobs };
 
 /** The use cases as the API and MCP will call them: with input that a schema has read. */
 export function createUseCases(ports: Ports) {
@@ -38,6 +47,10 @@ export function createUseCases(ports: Ports) {
       logViewings(ports, logViewingsSchema.parse({ viewings }), sender),
     update: (stubs: readonly object[], sender = assistant) =>
       updateStubs(ports, updateStubsSchema.parse({ stubs }), sender),
+    finish: (input: object, sender = owner) =>
+      finishSeason(ports, finishSeasonSchema.parse(input), sender),
+    every: (input: object, sender = owner) =>
+      logEverySeason(ports, logEverySeasonSchema.parse(input), sender),
     edit: (input: object, sender = assistant) =>
       editViewing(ports, editViewingSchema.parse(input), sender),
     remove: (input: object, sender = assistant) =>
@@ -85,6 +98,10 @@ export function createTestLibrary() {
     wait: (minutes: number) => {
       time += minutes * 60_000;
     },
+    /** Writes a title as it is to be, which is how a link of it changes here. */
+    async relink(before: Title, after: Title) {
+      await storage.library.save([{ changes: [linkChange(before, after, newId, ports.now())] }]);
+    },
     async addTitle(input: object = {}) {
       const added = await useCases.add({
         kind: 'film',
@@ -100,6 +117,63 @@ export function createTestLibrary() {
     /** Newest first. */
     changes: async () => (await storage.changeLog.listChanges({}, { limit: 100 })).items,
   };
+}
+
+function linkChange(before: Title, after: Title, newId: NewId, createdAt: Date) {
+  const who = { actor: 'owner', clientId: null, clientName: null } as const;
+  const what = { operation: 'link_title', entity: 'title' } as const;
+  return { id: newId(), ...who, ...what, createdAt, before, after };
+}
+
+/** Seasons from 1 to `last`, each long out. */
+export function seasonsTo(last: number): Season[] {
+  return Array.from({ length: last }, (_, index) => ({
+    number: index + 1,
+    name: null,
+    episodeCount: 8,
+    premieredOn: `${1900 + index}-01-01`,
+  }));
+}
+
+/**
+ * Saves these as the seasons of a series, as a step of the weekly run would, having linked
+ * the title to a record of TVmaze if it had none.
+ */
+export async function giveSeasons(
+  {
+    library,
+    seasons,
+    jobs,
+    newId,
+    now,
+  }: Pick<Ports, 'library' | 'seasons' | 'jobs' | 'newId' | 'now'>,
+  titleId: string,
+  listed: readonly Season[],
+  { endYear = null, at = now() }: { endYear?: number | null; at?: Date } = {},
+): Promise<void> {
+  const [entry] = await library.findEntries([titleId]);
+  if (!entry) throw new Error('There is no title');
+  const { title } = entry;
+  let link = title.externalIds.find(({ provider }) => provider === 'tvmaze');
+  if (!link) {
+    link = { provider: 'tvmaze', externalId: titleId };
+    const after = { ...title, externalIds: [...title.externalIds, link] };
+    await library.save([{ changes: [linkChange(title, after, newId, now())] }]);
+  }
+  const name = 'season_refresh';
+  const job = (await jobs.find(name)) ?? {
+    ...{ name, stepId: 'none', startedAt: at, finishedAt: null, position: null },
+    ...{ stepsBegun: 0, done: 0, failed: 0, errorCode: null },
+  };
+  await jobs.save(job, null, at);
+  const saved = await seasons.saveStep({
+    provider: 'tvmaze',
+    refreshed: [{ titleId, externalId: link.externalId, endYear, seasons: listed }],
+    job: { ...job, stepId: newId() },
+    seen: job.stepId,
+    now: at,
+  });
+  if (!saved) throw new Error('The seasons were not saved');
 }
 
 function itemOf(result: RequestResult, place: number): ItemReply {

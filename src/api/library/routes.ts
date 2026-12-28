@@ -5,9 +5,12 @@ import type { Sender } from '#application/answer-request.ts';
 import { deleteViewing } from '#application/delete-viewing.ts';
 import { editViewing } from '#application/edit-viewing.ts';
 import { findInCatalogues } from '#application/find-in-catalogues.ts';
+import { finishSeason } from '#application/finish-season.ts';
 import { type CataloguePorts, linkTitle } from '#application/link-title.ts';
 import { listChanges } from '#application/list-changes.ts';
 import { listNewSeasons } from '#application/list-new-seasons.ts';
+import { listStubs } from '#application/list-stubs.ts';
+import { logEverySeason } from '#application/log-every-season.ts';
 import { type LogPorts, logViewings } from '#application/log-viewings.ts';
 import type { Page } from '#application/ports/page.ts';
 import type { Seasons } from '#application/ports/seasons.ts';
@@ -25,6 +28,8 @@ import {
 } from '#domain/catalogue.ts';
 import { deleteViewingSchema } from '#domain/delete-viewing.ts';
 import { editViewingSchema } from '#domain/edit-viewing.ts';
+import { finishSeasonSchema } from '#domain/finish-season.ts';
+import { logEverySeasonSchema } from '#domain/log-every-season.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
 import { cursorText, pageInAddressSchema } from '#domain/page.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
@@ -41,7 +46,7 @@ import { shownChange, withShownTitle } from './shown.ts';
 
 export type LibraryPorts = UndoPorts &
   LogPorts &
-  CataloguePorts & { taste: Taste; seasons: Pick<Seasons, 'findSeasons' | 'listNew'> };
+  CataloguePorts & { taste: Taste; seasons: Pick<Seasons, 'findSeasons' | 'findList' | 'listNew'> };
 
 /** Apart from every connected app, each of which has a client ID, so that their keys never meet. */
 const owner = { actor: 'owner', clientId: null, clientName: null } as const satisfies Sender;
@@ -67,8 +72,7 @@ export function libraryRoutes(ports: LibraryPorts) {
       return context.json(found, 200);
     })
     .post('/stubs/search', body(listStubsSchema), async (context) => {
-      const { limit, after, ...filter } = context.req.valid('json');
-      const page = await library.listStubs(filter, { limit, after });
+      const page = await listStubs(ports, context.req.valid('json'));
       return context.json(pageOf(page, withShownTitle), 200);
     })
     .post('/new-seasons/search', body(listNewSeasonsSchema), async (context) => {
@@ -101,6 +105,14 @@ export function libraryRoutes(ports: LibraryPorts) {
       const read = await readTitle(ports, context.req.param('id'));
       if (!read) return answerNoTitle(context);
       return context.json(withShownTitle(read), 200);
+    })
+    .post('/viewings/finished-season', requestKey, body(finishSeasonSchema), async (context) => {
+      const sender = ownerWith(context.req.valid('header'));
+      return answerItem(context, await finishSeason(ports, context.req.valid('json'), sender));
+    })
+    .post('/viewings/every-season', requestKey, body(logEverySeasonSchema), async (context) => {
+      const sender = ownerWith(context.req.valid('header'));
+      return answerItem(context, await logEverySeason(ports, context.req.valid('json'), sender));
     })
     .post('/viewings', requestKey, body(logViewingsSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'));

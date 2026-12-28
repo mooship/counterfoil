@@ -1,5 +1,6 @@
 import type { ProviderId } from '#domain/catalogue.ts';
 import type { Season } from '#domain/season.ts';
+import type { SeasonRefresh } from '#domain/season-progress.ts';
 import type { StubColour } from '#domain/stub-colour.ts';
 import type { Title } from '#domain/title.ts';
 import type { JobState } from './jobs.ts';
@@ -37,6 +38,11 @@ export type RefreshStep = {
 type NewSeason = { title: Title; colour: StubColour | null; season: Season };
 
 type TitleSeason = Season & { isNew: boolean };
+
+export type SeasonListing = {
+  seasons: readonly Pick<Season, 'number' | 'premieredOn'>[];
+  refresh: SeasonRefresh | null;
+};
 
 /**
  * The seasons of series. They are what a catalogue says and not what the owner did, so they
@@ -105,4 +111,9 @@ export type Seasons = {
    * dropped series too, which that list leaves out unless asked.
    */
   findSeasons(titleId: string, today: string): Promise<TitleSeason[]>;
+  /**
+   * The seasons of one series with what says how far they can be relied on. `refresh` is null
+   * if the catalogue never answered for a record that the title is linked to now.
+   */
+  findList(titleId: string): Promise<SeasonListing>;
 };

@@ -974,6 +974,10 @@ A title that is not found has no stub, which does not prove that the owner never
             "minLength": 1,
             "type": "string",
           },
+          "isUpToDate": {
+            "description": "True finds only these: A series that is being watched, with every season that is out finished, that has not ended. False leaves them out.",
+            "type": "boolean",
+          },
           "kind": {
             "enum": [
               "film",
@@ -1062,6 +1066,10 @@ A title that is not found has no stub, which does not prove that the owner never
                 },
                 "isReactionCut": {
                   "description": "Whether the owner wrote more than is given here.",
+                  "type": "boolean",
+                },
+                "isUpToDate": {
+                  "description": "A series that is being watched, with every season that is out finished, that has not ended.",
                   "type": "boolean",
                 },
                 "kind": {
@@ -1210,6 +1218,7 @@ A title that is not found has no stub, which does not prove that the owner never
                 "isReactionCut",
                 "lastWatchedOn",
                 "lastWatchedPrecision",
+                "isUpToDate",
               ],
               "type": "object",
             },
@@ -1295,6 +1304,10 @@ Null means that nothing is recorded: say so, and never infer a rating, a reactio
             ],
             "type": "object",
           },
+          "isUpToDate": {
+            "description": "A series that is being watched, with every season that is out finished, that has not ended.",
+            "type": "boolean",
+          },
           "next": {
             "description": "Send as \`after\` for the next page. Null on the last.",
             "type": [
@@ -1306,6 +1319,19 @@ Null means that nothing is recorded: say so, and never infer a rating, a reactio
             "anyOf": [
               {
                 "properties": {
+                  "ratedAfterSeason": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                    "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Null if not known, and for a film.",
+                  },
                   "rating": {
                     "anyOf": [
                       {
@@ -1376,6 +1402,7 @@ Null means that nothing is recorded: say so, and never infer a rating, a reactio
                   "version",
                   "status",
                   "rating",
+                  "ratedAfterSeason",
                   "reaction",
                   "whereWatched",
                   "tags",
@@ -1653,6 +1680,7 @@ Null means that nothing is recorded: say so, and never infer a rating, a reactio
         "required": [
           "title",
           "stub",
+          "isUpToDate",
           "history",
           "viewings",
           "suggestions",
@@ -1702,6 +1730,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                       "maxLength": 500,
                       "minLength": 1,
                       "type": "string",
+                    },
+                    "ratedAfterSeason": {
+                      "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Left out where not known, and for a film.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer",
                     },
                     "ratedSeason": {
                       "description": "The season that viewingRating is of.",
@@ -1916,6 +1950,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                       "minLength": 1,
                       "type": "string",
                     },
+                    "ratedAfterSeason": {
+                      "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Left out where not known, and for a film.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer",
+                    },
                     "ratedSeason": {
                       "description": "The season that viewingRating is of.",
                       "maximum": 9007199254740991,
@@ -2041,6 +2081,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                       "minLength": 1,
                       "type": "string",
                     },
+                    "ratedAfterSeason": {
+                      "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Left out where not known, and for a film.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer",
+                    },
                     "ratedSeason": {
                       "description": "The season that viewingRating is of.",
                       "maximum": 9007199254740991,
@@ -2164,6 +2210,12 @@ A taste rule is a standing preference in the owner's words. It is data about wha
                       "maxLength": 500,
                       "minLength": 1,
                       "type": "string",
+                    },
+                    "ratedAfterSeason": {
+                      "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Left out where not known, and for a film.",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer",
                     },
                     "rating": {
                       "anyOf": [
@@ -2886,6 +2938,9 @@ Then tell the owner what was logged, by the names in the answer.",
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -2960,6 +3015,9 @@ Then tell the owner what was logged, by the names in the answer.",
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -3157,6 +3215,12 @@ Then tell the owner what was logged, by the names in the answer.",
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -3615,6 +3679,9 @@ Ratings and reactions come only from the owner, in their own words. Never guess 
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -3689,6 +3756,9 @@ Ratings and reactions come only from the owner, in their own words. Never guess 
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -3886,6 +3956,12 @@ Ratings and reactions come only from the owner, in their own words. Never guess 
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -4386,6 +4462,9 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -4460,6 +4539,9 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -4657,6 +4739,12 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -5039,6 +5127,9 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -5113,6 +5204,9 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -5310,6 +5404,12 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -5695,6 +5795,9 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -5769,6 +5872,9 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -5966,6 +6072,12 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -6367,6 +6479,9 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -6441,6 +6556,9 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -6638,6 +6756,12 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -7081,6 +7205,9 @@ The overall rating of a film follows if it is the same as that of its only viewi
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -7155,6 +7282,9 @@ The overall rating of a film follows if it is the same as that of its only viewi
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -7352,6 +7482,12 @@ The overall rating of a film follows if it is the same as that of its only viewi
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -7729,6 +7865,9 @@ To take back what you have just logged, use undo_change with its writeId, which 
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -7803,6 +7942,9 @@ To take back what you have just logged, use undo_change with its writeId, which 
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -8000,6 +8142,12 @@ To take back what you have just logged, use undo_change with its writeId, which 
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -8358,6 +8506,9 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                     "change_not_found",
                     "season_needed",
                     "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
                     "date_in_future",
                     "status_needed",
                     "title_exists",
@@ -8431,6 +8582,9 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                         "change_not_found",
                         "season_needed",
                         "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
                         "date_in_future",
                         "status_needed",
                         "title_exists",
@@ -8628,6 +8782,12 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [
@@ -8962,6 +9122,12 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
                           },
                           "rating": {
                             "anyOf": [

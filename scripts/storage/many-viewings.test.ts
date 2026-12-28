@@ -71,7 +71,7 @@ test('a title with more reactions than fit in one value takes another, a change 
   const count = 750;
   await addViewings(local.d1, stub?.id ?? '', count);
   const isFound = async (text: string) =>
-    (await library.listStubs({ text }, { limit: 1 })).items.length === 1;
+    (await library.listStubs({ text }, { limit: 1 }, '2026-12-27')).items.length === 1;
 
   actor.wait();
   const logged = await actor.log([{ titleId, seasonNumber: 999, reaction: 'The foghorn' }]);

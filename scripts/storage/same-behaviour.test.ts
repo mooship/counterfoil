@@ -335,8 +335,8 @@ async function everythingIn(
   const { items: changes } = await changeLog.listChanges({}, page);
   return {
     entries: await library.findEntries(ids.titles),
-    stubs: await library.listStubs({}, page),
-    found: await library.listStubs({ text: 'cosy' }, page),
+    stubs: await library.listStubs({}, page, '2026-12-27'),
+    found: await library.listStubs({ text: 'cosy' }, page, '2026-12-27'),
     suggestions: await taste.findSuggestions(ids.suggestions),
     rules: [
       await taste.listTasteRules({ active: true }, page),
@@ -485,7 +485,10 @@ test('both versions find the same words in any script', async () => {
           const lists = [];
           // What was written is searched for too, or little would ever be found.
           for (const search of [...wanted, ...written]) {
-            lists.push([search, (await library.listStubs({ text: search }, { limit: 10 })).items]);
+            lists.push([
+              search,
+              (await library.listStubs({ text: search }, { limit: 10 }, '2026-12-27')).items,
+            ]);
           }
           const matches = (await library.matchNames([...wanted, ...written])).map((match) => ({
             ...match,

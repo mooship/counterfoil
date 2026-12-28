@@ -154,15 +154,22 @@ async function answer(body: string, ports: object = {}) {
   return { status: response.status, noted: [...noted], text: await response.text() };
 }
 
+/** What a search needs, which is the stubs and the day where the owner is. */
+const searching = (listStubs: () => Promise<unknown>) => ({
+  library: { listStubs },
+  preferences: { read: async () => ({ timeZone: null }) },
+  configuredTimeZone: 'UTC',
+  now: () => new Date('2026-12-24T12:00:00Z'),
+});
+
 test('what a slow tool ran into is noted before the answer is given', async () => {
   const listStubs = async () => {
     await new Promise((resolve) => setImmediate(resolve));
     throw new Error('private details');
   };
 
-  const { noted, text } = await answer(call('tools/call', { name: 'search_library' }), {
-    library: { listStubs },
-  });
+  const asked = call('tools/call', { name: 'search_library' });
+  const { noted, text } = await answer(asked, searching(listStubs));
 
   expect(noted).toEqual(['internal']);
   expect(text).not.toContain('private');
@@ -194,7 +201,7 @@ test('an ordinary rejection is not noted as a failure', async () => {
     call('tools/call', { name: 'search_library', arguments: { text: words } }),
     call('ping'),
   ])
-    expect((await answer(body, { library: { listStubs } })).noted, body).toEqual([]);
+    expect((await answer(body, searching(listStubs))).noted, body).toEqual([]);
 });
 
 const call = (method: string, params: object = {}) =>

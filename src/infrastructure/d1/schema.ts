@@ -161,6 +161,8 @@ export const seasonRefreshes = sqliteTable(
     externalId: text('external_id').notNull(),
     /** Set once the catalogue says that the series has ended. The title's own is the owner's. */
     endYear: integer('end_year'),
+    /** When the catalogue last answered. Null in a row from before this was kept. */
+    answeredAt: integer('answered_at', { mode: 'timestamp_ms' }),
     ...timestamps(),
   },
   (table) => [check('season_refreshes_end_year', wholeNumber(table.endYear, sql`>= 0`))],
@@ -178,6 +180,8 @@ export const stubs = sqliteTable(
     reaction: text('reaction'),
     whereWatched: text('where_watched'),
     colour: integer('colour'),
+    /** The latest finished season when the rating or reaction was last written. */
+    ratedAfterSeason: integer('rated_after_season'),
     version: integer('version').notNull().default(1),
     ...timestamps(),
   },

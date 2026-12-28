@@ -12,7 +12,10 @@ export type TitleRef = { titleId: string } & Pick<Title, 'kind' | 'name' | 'year
 /** How many there are in all, and as many of them as were asked for. */
 export type Listed<Item> = { total: number; items: Item[] };
 
-type ProfiledStub = { title: TitleRef } & Pick<Stub, 'status' | 'rating' | 'reaction'> & {
+type ProfiledStub = { title: TitleRef } & Pick<
+  Stub,
+  'status' | 'rating' | 'reaction' | 'ratedAfterSeason'
+> & {
     /**
      * Of the latest viewing of the stub that has a rating, in the order of `viewingReaction`,
      * with its season. Both are null if none has one, and the season for a film.
@@ -36,6 +39,8 @@ export type ProfileRecords = {
     title: TitleRef;
     /** The overall rating of the stub. */
     titleRating: number | null;
+    /** Of the stub, which says what its overall rating covers. */
+    ratedAfterSeason: number | null;
     viewing: Pick<
       Viewing,
       'seasonNumber' | 'watchedOn' | 'datePrecision' | 'completed' | 'rating' | 'reaction'

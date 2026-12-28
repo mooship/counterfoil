@@ -25,6 +25,19 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     message: 'This title is a film, and a film has no seasons.',
     nextStep: 'Leave the season out, or check that this is the right title.',
   },
+  seasons_missing: {
+    message: 'The seasons of this series are not known, so none can be worked out.',
+    nextStep:
+      'Link the series to a catalogue if it is not, or try later. Until then, log the season by its number.',
+  },
+  seasons_old: {
+    message: 'The list of seasons has not been checked for too long to say which is next.',
+    nextStep: 'Try again after the next weekly check, or log the season by its number.',
+  },
+  not_next_season: {
+    message: 'This is not the next season of the series, or it is not out yet.',
+    nextStep: 'Read the title to see which season is next.',
+  },
   date_in_future: {
     message: 'This date has not come yet where the owner is.',
     nextStep: 'Check the date with the owner, or leave it out if it is not known.',

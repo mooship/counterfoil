@@ -50,6 +50,7 @@ export function createExamples() {
     reaction: null,
     whereWatched: null,
     colour: null,
+    ratedAfterSeason: null,
     tags: [],
     version: 1,
     ...values,

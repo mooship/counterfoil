@@ -32,6 +32,8 @@ export type ListedStub = {
   lastWatchedOn: string | null;
   /** A month or a year is stored as its first day, which nobody may take for the day it was. */
   lastWatchedPrecision: DatePrecision;
+  /** As `seasonProgress` has it, on the day that was asked about. */
+  isUpToDate: boolean;
 };
 
 type ListedViewing = { title: Title; viewing: Viewing };
@@ -121,8 +123,11 @@ export type Library = {
     query: { text: string; kind?: TitleKind | undefined },
     limit: number,
   ): Promise<NameMatches<Pick<LibraryEntry, 'title' | 'stub'>>>;
-  /** By newest viewing, then those with no dated viewing, newest stub first. */
-  listStubs(filter: StubFilter, page: PageRequest): Promise<Page<ListedStub>>;
+  /**
+   * By newest viewing, then those with no dated viewing, newest stub first. `today` is the day
+   * where the owner is, which says which series are up to date.
+   */
+  listStubs(filter: StubFilter, page: PageRequest, today: string): Promise<Page<ListedStub>>;
   /** The most used first, then by name, and at most `MAX_LABELS` of each kind. */
   countLabels(): Promise<Labels>;
   /** Dated viewings only, newest first. */

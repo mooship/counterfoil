@@ -6,7 +6,7 @@ import { tasteRuleSchema } from '#domain/taste-rule.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { brief, dayOf } from './brief.ts';
-import { titleFields } from './fields.ts';
+import { RATED_AFTER_SEASON, titleFields } from './fields.ts';
 
 const stub = stubSchema.shape;
 const suggestion = suggestionSchema.shape;
@@ -22,6 +22,11 @@ export const shownRecordSchema = z.discriminatedUnion('entity', [
     version: stub.version,
     status: stub.status,
     rating: stub.rating,
+    ratedAfterSeason: stub.ratedAfterSeason
+      .unwrap()
+      .unwrap()
+      .optional()
+      .describe(`${RATED_AFTER_SEASON} Absent where that is not known, and for a film.`),
     reaction: cutText,
     whereWatched: cutText.optional().describe('Absent, as the tags are, if there was no room.'),
     tags: z.array(z.string()).optional().describe('The first ones, whole.'),
@@ -79,9 +84,11 @@ export function shownRecord(
     return { entity, titleId: id, kind, ...names, ...facts };
   }
   if (entity === 'stub') {
-    const { version, status, rating } = record;
+    const { version, status, rating, ratedAfterSeason } = record;
     const reaction = brief(record.reaction, length);
-    const known = { entity, stubId: id, version, status, rating, reaction };
+    // Left out where not known, as the longest answers have no room to say so of each stub.
+    const covers = ratedAfterSeason === null ? {} : { ratedAfterSeason };
+    const known = { entity, stubId: id, version, status, rating, ...covers, reaction };
     // The longest answers have room for no text, and these say less than the reaction does.
     if (length === 0) return known;
     const whereWatched = brief(record.whereWatched, length);
