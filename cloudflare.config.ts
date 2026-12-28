@@ -30,7 +30,6 @@ export default defineConfig({
       notFoundHandling: 'single-page-application',
       // Without these, a missing route would answer an OAuth or MCP request with the app's HTML.
       runWorkerFirst: [
-        '/privacy',
         '/api',
         '/api/*',
         '/mcp',
@@ -74,13 +73,22 @@ export default defineConfig({
       EXTRA_REDIRECT_URIS: bindings.secret(),
       SETUP_TOKEN: bindings.secret(),
     },
+    // Runs the Worker near its database and the catalogues, where that answers sooner.
+    placement: { mode: 'smart' },
+    // Answers are private to the owner. Said here, so that turning it on in the dashboard does not
+    // stand.
+    cache: { enabled: false },
     observability: {
+      // Takes query strings out of the addresses of requests, in logs and traces. Cloudflare does
+      // not say that it covers those the Worker fetches, where the words of a search are.
       redactQueryString: true,
+      issues: { enabled: true },
       // Every request is logged, as an instance has one user. Invocation logs hold addresses and
       // headers, which must never be logged.
       logs: { enabled: true, headSamplingRate: 1, invocationLogs: false },
-      // Traces hold full addresses, locations and storage keys, and nothing can remove them.
-      traces: { enabled: false },
+      // They also hold paths, locations and storage keys. docs/threat-model.md says what of that
+      // is accepted.
+      traces: { enabled: true, headSamplingRate: 1 },
     },
   },
 });

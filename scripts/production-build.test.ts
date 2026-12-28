@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
-import axe from 'axe-core';
 import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
@@ -97,15 +96,18 @@ afterAll(async () => {
   rmSync(folder, { recursive: true });
 });
 
-test('no address or header gets into the logs, and the Worker has no address but its own', () => {
+test('logs and traces are on without headers or query strings, and only its hostname reaches it', () => {
   expect(worker.config).toMatchObject({
     workersDev: false,
     previewUrls: false,
     observability: {
       redactQueryString: true,
+      issues: { enabled: true },
       logs: { enabled: true, headSamplingRate: 1, invocationLogs: false },
-      traces: { enabled: false },
+      traces: { enabled: true, headSamplingRate: 1 },
     },
+    placement: { mode: 'smart' },
+    cache: { enabled: false },
   });
 });
 
@@ -234,25 +236,6 @@ test.for(['/', '/titles/example', '/health', '/healthz', '/api/missing'])(
   },
 );
 
-test('the privacy page has its words and the look of the app', async () => {
-  const response = await server.fetch('/privacy', { headers: { 'Sec-Fetch-Mode': 'navigate' } });
-  const html = await response.text();
-
-  expect(html).toContain('Stubs is one person’s private record');
-  const sheets = [...html.matchAll(/rel="stylesheet"[^>]*href="\/([^"]+)"/g)].map(([, at]) => at);
-  expect(sheets.map((name = '') => files.get(name) ?? '').join('')).toContain('[data-privacy]');
-});
-
-test('the address with a slash at its end leads to the privacy page', async () => {
-  const response = await server.fetch('/privacy/', {
-    headers: { 'Sec-Fetch-Mode': 'navigate' },
-    redirect: 'manual',
-  });
-
-  expect(response.status).toBe(301);
-  expect(response.headers.get('Location')).toBe('/privacy');
-});
-
 test('a build with other headers makes another worker, so that devices take the headers', () => {
   const versionOf = ({ assetsDir }: BuildOutputWorker) =>
     /const VERSION = '(\w+)'/.exec(readFileSync(join(assetsDir ?? '', 'sw.js'), 'utf8'))?.[1];
@@ -260,7 +243,7 @@ test('a build with other headers makes another worker, so that devices take the 
   expect(versionOf(analyticsWorker)).not.toBe(versionOf(worker));
 });
 
-test.for(['/', '/privacy', '/setup', '/authorize?client_id=example'])(
+test.for(['/', '/setup', '/authorize?client_id=example'])(
   'the page at %s names the icon, the one for browsers that cannot draw SVG first',
   async (path) => {
     const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
@@ -288,8 +271,8 @@ test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
 // Or closing can wait for ever, depending on how much of it had arrived.
 test('a server that closes gives up an answer that nobody read', async () => {
   const closing = await serve(worker, vars);
-  await (await closing.fetch('/privacy')).text();
-  const unread = await closing.fetch('/privacy');
+  await (await closing.fetch('/manifest.webmanifest')).text();
+  const unread = await closing.fetch('/manifest.webmanifest');
   expect(unread.bodyUsed).toBe(false);
 
   await closing.close();
@@ -300,13 +283,13 @@ test('a server that closes gives up an answer that nobody read', async () => {
 test('a server closes though an answer that nobody read has failed', async () => {
   const closing = await serve(worker, vars);
   const leaving = new AbortController();
-  const failed = await closing.fetch('/privacy', { signal: leaving.signal });
+  const failed = await closing.fetch('/manifest.webmanifest', { signal: leaving.signal });
   leaving.abort();
   expect(failed.bodyUsed).toBe(false);
 
   await closing.close();
 
-  await expect(closing.fetch('/privacy')).rejects.toThrow('disposed');
+  await expect(closing.fetch('/manifest.webmanifest')).rejects.toThrow('disposed');
 });
 
 describe.for([
@@ -332,7 +315,7 @@ describe.for([
   // Two policies would arrive joined by a comma, and both would hold.
   const policyOf = async (path: string) => (await ask(path)).headers.get('Content-Security-Policy');
 
-  test.for(['/', '/up-next', '/add', '/settings', '/titles/example', '/elsewhere', '/privacy'])(
+  test.for(['/', '/up-next', '/add', '/settings', '/titles/example', '/elsewhere'])(
     '%s has the one policy that the setting asks for',
     async (path) => {
       expect(await policyOf(path)).toBe(screenPolicy);
@@ -346,7 +329,7 @@ describe.for([
     },
   );
 
-  test.for(['/', '/titles/example', '/elsewhere', '/privacy'])(
+  test.for(['/', '/titles/example', '/elsewhere'])(
     'Cloudflare may add its script to %s only if the policy lets it run',
     async (path) => {
       const mayNotChange = setting === 'off' ? ', no-transform' : '';
@@ -371,13 +354,6 @@ describe.for([
 
   test('the setup page is never stored, or changed on its way', async () => {
     expect((await ask('/setup')).headers.get('Cache-Control')).toBe('no-store, no-transform');
-  });
-
-  test('the privacy page says what the screens are allowed', async () => {
-    const response = await ask('/privacy');
-
-    expect(await response.text()).toContain(`Cloudflare Web Analytics is ${setting}.`);
-    expect(response.headers.get('Content-Security-Policy')).toBe(await policyOf('/'));
   });
 });
 
@@ -915,33 +891,6 @@ describe('in a browser', () => {
     expect(await page.getByLabel('Setup token').count()).toBe(0);
   });
 
-  test.for(['light', 'dark'] as const)(
-    'the privacy page is readable in the %s theme, also narrow and with large text',
-    { timeout: 30_000 },
-    async (colorScheme) => {
-      const { page, problems } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
-      await page.emulateMedia({ colorScheme });
-      await page.setViewportSize({ width: 320, height: 640 });
-      // As text, because these run in the page, and this file knows nothing of the DOM.
-      const wide = () => page.evaluate<number>('document.documentElement.scrollWidth');
-
-      await page.goto(`${vars.PUBLIC_ORIGIN}/privacy`);
-      await page.getByRole('heading', { level: 1, name: 'Privacy' }).waitFor();
-      expect(await wide()).toBeLessThanOrEqual(320);
-      expect(await page.evaluate('getComputedStyle(document.body).fontFamily')).toContain(
-        'Archivo',
-      );
-      await page.evaluate(axe.source);
-      expect(
-        await page.evaluate('axe.run().then((ran) => ran.violations.map((v) => v.id))'),
-      ).toEqual([]);
-
-      await page.evaluate("document.documentElement.style.fontSize = '200%'");
-      expect(await wide()).toBeLessThanOrEqual(320);
-      expect(problems).toEqual([]);
-    },
-  );
-
   test('with analytics on, only /setup itself ever asks for the setup token', async () => {
     const looser = await serve(analyticsWorker, { ...vars, WEB_ANALYTICS: 'on' });
     onTestFinished(() => looser.close());
@@ -975,29 +924,6 @@ describe('in a browser', () => {
     expect(new URL(page.url()).pathname).toBe('/setup');
     expect(await token.count()).toBe(0);
   }, 30_000);
-
-  test('a chosen theme holds on the privacy page too', async () => {
-    const { page, problems } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
-    await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(`${vars.PUBLIC_ORIGIN}/privacy`);
-    const background = () => page.evaluate('getComputedStyle(document.body).backgroundColor');
-    const light = await background();
-
-    await page.evaluate("localStorage.setItem('theme', 'dark')");
-    await page.reload();
-
-    expect(await background()).not.toBe(light);
-    expect(problems).toEqual([]);
-  });
-
-  test('the sign-in page links to the privacy page', async () => {
-    const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
-    await page.goto(vars.PUBLIC_ORIGIN);
-
-    await page.getByRole('link', { name: 'Privacy' }).click();
-
-    await page.getByRole('heading', { level: 1, name: 'Privacy' }).waitFor();
-  });
 
   test('setup is closed to the next browser, even with the token', async () => {
     const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);

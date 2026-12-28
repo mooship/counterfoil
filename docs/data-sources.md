@@ -256,9 +256,8 @@ The policy names the host and not the FAQ's full path, `beacon.min.js`, because 
 policy matches only that exact file, and Cloudflare may add a version after it.
 
 The app's screens are plain files, so the build writes their policy into `_headers` from
-`WEB_ANALYTICS` in its environment, and the Worker, which writes `/privacy`, is to be given the
-same value: if the two differ, the page says one thing while the screens allow another. A
-deployment must give both the same value, which the deployment workflow is to check.
+`WEB_ANALYTICS` in its environment. A deployment gives the Worker the same value, and checks
+that the two agree.
 `/authorize`, `/setup` and `/api` keep the strict policy. Any other address gets the
 app, with the screens' policy: Cloudflare applies `_headers` rules in the order of their paths,
 so a rule for `/` alone could not take away the policy of `/*`.
@@ -268,7 +267,7 @@ with `Referrer-Policy: no-referrer`. So after the first deployment with analytic
 visits are counted at all.
 
 Seen on 25 December 2026, on a domain with automatic setup: Cloudflare adds the script to the
-app's screens and to `/privacy`, also with `WEB_ANALYTICS=off`. The policy blocked it, so nothing
+app's screens, also with `WEB_ANALYTICS=off`. The policy blocked it, so nothing
 was sent, but each page logged an error. So with `off` these pages say `no-transform`. Such a page
 is not compressed either, so files under `/assets` do not say it.
 

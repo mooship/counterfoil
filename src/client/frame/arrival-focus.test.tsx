@@ -150,7 +150,7 @@ test('a choice that is focused after a press is not ringed round', async () => {
 test.for([
   ['first', /^Taste rules/, { top: true, bottom: false }],
   ['middle', /^Claude and other apps/, { top: false, bottom: false }],
-  ['last', /^Privacy/, { top: false, bottom: true }],
+  ['last', /^About/, { top: false, bottom: true }],
 ] as const)(
   'the ring of the %s row is inside it, and follows its corners',
   async ([, name, rounded]) => {
@@ -172,13 +172,13 @@ test('the only row has all four corners, and its ring inside them', async () => 
   const screen = await render(
     <Rows>
       <li>
-        <a href="/privacy" className={rowLink}>
-          <RowLinkWords name="Privacy" detail="What is kept" />
+        <a href="/about" className={rowLink}>
+          <RowLinkWords name="About" detail="Version and credits" />
         </a>
       </li>
     </Rows>,
   );
-  const row = screen.getByRole('link', { name: /^Privacy/ }).element() as HTMLElement;
+  const row = screen.getByRole('link', { name: /^About/ }).element() as HTMLElement;
 
   await userEvent.tab();
 
@@ -201,15 +201,7 @@ test('at 200% on a phone, the row that the keyboard is on stays clear of the tab
   const bar = screen.getByRole('navigation').element();
   (link.element() as HTMLElement).focus();
 
-  for (const name of [
-    /^Activity/,
-    /^Claude and/,
-    /^Passkeys/,
-    /^Export/,
-    /^Import/,
-    /^About/,
-    /^Privacy/,
-  ]) {
+  for (const name of [/^Activity/, /^Claude and/, /^Passkeys/, /^Export/, /^Import/, /^About/]) {
     await userEvent.tab();
     const row = screen.getByRole('link', { name }).element();
     expect(document.activeElement).toBe(row);

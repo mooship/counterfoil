@@ -17,6 +17,7 @@ import {
 import { ownerRoutes } from './auth/owner-routes.ts';
 import { publicAuthRoutes } from './auth/public-routes.ts';
 import { createSessionCookie } from './auth/session-cookie.ts';
+import { describeBug } from './bug.ts';
 import { connectedAppRoutes } from './connect/app-routes.ts';
 import { consentRoutes } from './connect/consent-routes.ts';
 import { sendOAuthFailure } from './connect/oauth-failure.ts';
@@ -27,9 +28,7 @@ import { imageRoutes } from './image/routes.ts';
 import { importRoutes } from './import/routes.ts';
 import { type LibraryPorts, libraryRoutes } from './library/routes.ts';
 import { manifest } from './manifest.ts';
-import { renderPrivacyPage } from './privacy/page.ts';
-import { privacyWording } from './privacy/wording.ts';
-import { pagePolicy, securityHeaders, UNCHANGED } from './security-headers.ts';
+import { securityHeaders } from './security-headers.ts';
 import { type SettingsPorts, settingsRoutes } from './settings/routes.ts';
 
 const MAX_BODY_BYTES = 100 * 1024;
@@ -47,16 +46,15 @@ export type LogEntry = {
   status: number;
   durationMs: number;
   errorCode?: LoggedCode;
+  /** These two are of a bug alone. Never its message. */
+  errorType?: string;
+  errorStack?: string[];
 };
 
 /** What a correctly configured instance brings. */
 type Instance = {
   instanceName: string;
   publicOrigin: string;
-  /** How a visitor reaches whoever runs it. */
-  contactUrl: string;
-  /** Whether Cloudflare Web Analytics may run on the pages that can carry it. */
-  webAnalytics: boolean;
   ports: ConnectPorts;
   library: LibraryPorts;
   settings: SettingsPorts;
@@ -72,7 +70,7 @@ type Instance = {
     /** `note` is told why a tool refused, which an app is told in an answer with status 200. */
     answer(request: Request, note: (code: LoggedCode) => void): Promise<Response>;
   };
-  /** The HTML of the app, which the consent and privacy pages are made from. */
+  /** The HTML of the app, which the consent page is made from. */
   loadPage: LoadPage;
   /** Whether one more attempt is allowed for this key. */
   allowAttempt: (key: string) => Promise<boolean>;
@@ -104,6 +102,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
       status: context.res.status,
       durationMs: now() - startedAt,
       ...(errorCode && { errorCode }),
+      ...context.get('bug'),
     });
   });
 
@@ -139,8 +138,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
   if (instance) {
     const { instanceName, publicOrigin, ports, library, settings, oauth, loadPage } = instance;
-    const { allowAttempt, allowMcpRequest, copy, imports, images, contactUrl, webAnalytics } =
-      instance;
+    const { allowAttempt, allowMcpRequest, copy, imports, images } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
     api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
@@ -182,21 +180,15 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
         'Content-Type': 'application/manifest+json',
       }),
     );
-
-    api.get('/privacy', async (context) => {
-      const wording = privacyWording({ instanceName, webAnalytics });
-      const page = await renderPrivacyPage(await loadPage(), wording, contactUrl);
-      return context.html(page, 200, {
-        'Content-Security-Policy': pagePolicy(webAnalytics),
-        'Cache-Control': `public, max-age=0, must-revalidate${webAnalytics ? '' : `, ${UNCHANGED}`}`,
-      });
-    });
   }
 
   api.get('/healthz', (context) => context.json({ status: 'ok' }));
 
   api.notFound((context) => failure(context, 'not_found'));
-  api.onError((_error, context) => failure(context, 'internal'));
+  api.onError((error, context) => {
+    context.set('bug', describeBug(error));
+    return failure(context, 'internal');
+  });
 
   return api;
 }

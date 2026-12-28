@@ -181,7 +181,6 @@ How this is kept true:
 | Path | Served by | Auth |
 |---|---|---|
 | `/*` | Static assets, falling back to the SPA | Public shell, no data |
-| `/privacy` | Static page | Public |
 | `/manifest.webmanifest` | Hono, which knows the instance's name | Public |
 | `/api/*` | Hono | Session cookie |
 | `/api/auth/*` | Hono | Public, rate limited |
@@ -205,7 +204,7 @@ Dynamic paths must run the Worker before static assets, so the SPA fallback can 
 | `INSTANCE_NAME` | Variable | Display name, for example "Stubs" |
 | `PUBLIC_ORIGIN` | Variable | Canonical origin for passkeys and OAuth |
 | `CONTACT_URL` | Variable | Required by the catalogue providers' User-Agent rules |
-| `WEB_ANALYTICS` | Variable | `on` or `off`; adjusts the CSP and privacy page |
+| `WEB_ANALYTICS` | Variable | `on` or `off`; adjusts the CSP |
 | `TIME_ZONE` | Variable, optional | The owner's, such as `Europe/London`, until another is chosen in Settings. `UTC` if left out |
 | `EXTRA_REDIRECT_URIS` | Variable, optional | Addresses that apps may return to, with a space between them. Claude and local tools need none |
 | `SETUP_TOKEN` | Secret | Enrols the first passkey and handles recovery |
@@ -557,7 +556,7 @@ On phones, four bottom tabs: **Stubs**, **Up next**, **Add**, **Settings**. From
 
 ### 9.2 Stubs (home)
 
-- Search field at the top, results as you type, working offline.
+- Search field at the top, results as you type, working offline (after 1.0.0, W25).
 - "Watching now" first, then everything, newest viewing first.
 - Filters for status, kind, rating, genre and tag in a sheet, with active filters shown as removable chips.
 - A dense list and a stub grid; the choice is remembered.
@@ -577,7 +576,7 @@ The watchlist, a "New seasons" section for series the owner has watched, and a "
 
 ### 9.6 Settings
 
-Theme, time zone, taste rules, connected apps with setup steps, passkeys and sessions, activity with undo, export, import, sources and credits, privacy, version, delete everything.
+Theme, time zone, taste rules, connected apps with setup steps, passkeys and sessions, activity with undo, export, import, sources and credits, version, delete everything.
 
 ### 9.7 States and words
 
@@ -596,6 +595,8 @@ Theme, time zone, taste rules, connected apps with setup steps, passkeys and ses
 - The browser's back gesture must always work. Open sheets close on back.
 
 ### 10.1 Offline
+
+This comes after 1.0.0 (W25).
 
 | Data | Approach |
 |---|---|
@@ -675,7 +676,7 @@ Measured on a mid-range phone profile, and enforced in CI where stable.
 | Accessibility | axe with Playwright | Every screen in both themes |
 | Catalogue contracts | Scheduled job | Live provider response shapes; never blocks a pull request |
 
-Critical journeys: first passkey, sign in, log a film, log a season, correct a mistake, undo an assistant write, search offline, log offline then sync, connect an MCP client, revoke it, export, import into an empty instance.
+Critical journeys: first passkey, sign in, log a film, log a season, correct a mistake, undo an assistant write, search offline, log offline then sync, connect an MCP client, revoke it, export, import into an empty instance. The two offline journeys come with W25, after 1.0.0.
 
 Property-based tests with fast-check cover date precision, undo and search escaping.
 
@@ -727,7 +728,8 @@ The target is OWASP ASVS 5.0 Level 2 where applicable, with the OWASP Top 10 and
 - Headers: strict CSP without `unsafe-inline` for scripts, HSTS, `nosniff`, `Referrer-Policy: no-referrer`, a minimal Permissions-Policy, `frame-ancestors 'none'`.
 - Authenticated responses are `Cache-Control: no-store`.
 - Rate limit sign-in, OAuth and MCP routes.
-- Logs hold request ID, route, status, duration and error code. Never tokens, search text, titles or reactions.
+- A log line for a request or a scheduled run holds request ID, route, status, duration and error code, and for a bug that reaches the API's error handler the error's type and stack, never its message. MCP tools and scheduled jobs log a code only. A line for a catalogue that failed holds its name, the status and the kind of trouble. Logs never hold tokens, search text, titles or reactions.
+- Traces and Workers Issues are on. Cloudflare writes them, not the app, so they hold more than a log line may: paths, location, user agent, storage keys and the addresses the Worker fetches, which can hold search text. Invocation logs stay off and query strings of requests are removed. [docs/threat-model.md](docs/threat-model.md) says what of this is accepted.
 - Bot protection must not challenge `/mcp`, `/token` or discovery routes. Claude calls these from Anthropic's servers and cannot solve a challenge.
 
 ### 14.3 Supply chain
@@ -754,28 +756,44 @@ The history is permanent and public, so the protections come before the code.
 
 ## 15. Privacy
 
-### 15.1 Is a policy needed?
+### 15.1 What is kept, and where
 
-For a private instance used by one person, probably not in law: POPIA excludes purely personal or household activity (section 6(1)(a)). This is a reading, not legal advice. Ship a short policy anyway. The sign-in page is public and may carry analytics, other people will host their own copies, and it is the decent thing to do.
+The app has no privacy page. It is made for one person, and [docs/deploying.md](docs/deploying.md) says what that means for whoever opens it to others.
 
-### 15.2 The page
+| What | Where | For how long |
+|---|---|---|
+| The library, and a history of every change with which app made it, so that it can be undone | D1 | Until the owner removes it. The history keeps words since edited or deleted, and the name and ID of an app that changed something |
+| Passkey names and public keys, never a fingerprint or face | D1 | Until removed |
+| Sessions, as scrambled codes | D1 | 30 unused days, 90 days at most |
+| Setup codes that were used, scrambled | D1 | For good |
+| Connected apps and their tokens | D1 and KV | A connection ends after 30 unused days. Its details are cleared at the next sign-in, and other records of it in KV last up to 90 days |
+| A library file being imported | D1, beside the library | Until the import is done or cancelled, and otherwise about a day. After an import only its ID and the time are kept, also for about a day |
+| Catalogue answers and posters | Cloudflare's cache | Up to 30 days |
+| Logs, traces and errors (14.2) | Cloudflare | Logs and traces up to 7 days. Cloudflare states no period for Workers Issues |
+| D1's recovery copies | Cloudflare | Deleted data can be restored for up to 30 days, depending on the plan |
+| Weekly backups (15.4) | A private KV namespace | What was deleted stays for about 12 weeks |
 
-`/privacy` is generated from a template plus configuration, and says in plain language:
+All of it is in the owner's Cloudflare account. The app does not choose a country for it.
 
-- who runs this instance and how to contact them;
-- what is stored, where and for how long;
-- that connecting an assistant sends requested library data to that assistant's provider, under that provider's terms;
-- that catalogue searches go from the server to Wikidata and TVmaze;
-- whether Cloudflare Web Analytics is on, and what it does;
-- how to export or delete everything.
+In a browser there is one cookie, which keeps the owner signed in, and a chosen light or dark look. Signing out removes both, but a chosen look stays if a session simply runs out. While an app is being connected, the browser also holds that request, until the tab is closed or the owner signs out.
 
-`docs/self-hosting.md` tells other operators to adapt it to their own law.
+A visitor cannot sign up, and adds nothing to the library. Cloudflare sees their network address and what their browser asks for. Attempts to sign in or connect are counted by address, a minute at a time, and the app does not save the address.
+
+### 15.2 Who else receives what
+
+- **Cloudflare** hosts all of the above.
+- **A connected assistant's provider** receives the library data that the assistant asks for, including ratings, reactions and where and when things were watched, under that provider's terms. It can change the library only if the owner allowed that. When an app asks to connect, the server may read what that app publishes about itself.
+- **Wikidata and TVmaze** are asked by the server, not the browser. They receive search words, catalogue numbers, requests for posters and the instance's contact address. TVmaze is also asked about new seasons weekly, less often or not at all for a series that has ended, and including series already watched but not dropped ones, so it can tell which series are followed.
+- **Cloudflare Web Analytics**, if it is on (15.3).
+
+A saved export is outside the instance. Deleting something in the app does not remove it from the copy.
 
 ### 15.3 Cloudflare Web Analytics
 
 Cloudflare injects the script automatically on the owner's domain. Therefore:
 
 - Do not add the snippet by hand, or visits count twice.
+- With it on, Cloudflare says it uses no cookies, does not try to identify anyone, and collects the page's path, the referrer, country, browser, system and kind of device.
 - With `WEB_ANALYTICS=on`, the CSP permits only Cloudflare's analytics script host and reporting endpoint. Confirm the exact hosts, and that injection works on Worker responses **[verify, W27]**.
 - `/authorize` and `/setup` send `Cache-Control: no-store, no-transform`, so no third-party script is injected there.
 - URLs use opaque IDs. Search text stays out of the URL, so viewing habits do not reach analytics.
@@ -790,7 +808,7 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 - Settings shows the last successful backup and warns after 14 days without one. This is not built yet. The Worker cannot read the backups, so it has to be told of them in some other way.
 - Backups contain no passkeys, sessions or tokens. What is deleted in the app stays in the earlier weekly backups until they are removed, after about 12 weeks.
 - A restore into an empty instance is an automated test. An untested backup does not count.
-- "Delete everything" removes library data, backups, grants and sessions. How it removes the backups is still open, because the Worker cannot reach them. The page says that D1's point-in-time recovery may retain it for a limited period.
+- "Delete everything" removes library data, backups, grants and sessions. It is not built yet, and until then the owner can do this through their Cloudflare account. How it removes the backups is still open, because the Worker cannot reach them. D1's point-in-time recovery may keep it for a limited period.
 
 ---
 
@@ -807,8 +825,8 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 ├── docs/
 │   ├── adr/               decision records
 │   ├── data-sources.md
+│   ├── deploying.md
 │   ├── mcp-evals.md
-│   ├── self-hosting.md
 │   ├── threat-model.md
 │   └── translating.md
 ├── e2e/
@@ -988,7 +1006,7 @@ Limits as read on 24 December 2026: 100,000 requests a day, 10ms of CPU time per
 - `cloudflare.config.ts` in the repository is generic and contains nothing about any real instance. The first instance's hostname and values live in the protected production environment, which only `main` can use.
 - There are no preview deployments or preview URLs.
 - release-please maintains versions and the changelog from commit messages, for people who run their own copy.
-- Workers Logs is on, following the logging rules in 14.2. Settings shows the last run and result of each scheduled job.
+- Workers Logs, traces and Issues are on, following 14.2. Smart placement is on, and the Workers cache is off, as answers are private to the owner. Settings shows the last run and result of each scheduled job.
 - `stubs.timothybrits.co.za` is a Worker custom domain. The passkey relying-party ID is that full hostname, not the parent domain. Changing the hostname later invalidates passkeys and the Claude connection.
 
 ---
@@ -1100,14 +1118,14 @@ If outside contributors or several agents join later, move Claude to its own Git
 | W22 | Up next, new seasons and suggestions | 6.4, 9.5 | W20 |
 | W23 | Settings: connected apps, passkeys, sessions, activity with undo, taste rules | 9.6 | W18 |
 | W24 | PWA install, icons, service worker and update flow | 10 | W19 |
-| W25 | Offline library, change queue and conflict handling | 10.1 | W21, W24 |
+| W25 | Offline library, change queue and conflict handling, after 1.0.0 | 10.1 | W21, W24 |
 | W26 | Weekly backup, export, import with restore test, and delete everything | 15.4 | W23 |
-| W27 | Privacy page and Cloudflare Web Analytics | 15.1 to 15.3 | W18 |
-| W28 | Critical end-to-end journeys not already covered | 13.1 | W21, W22, W23, W25, W26 |
-| W29 | Performance budgets and Lighthouse on a seeded library | 12 | W25 |
-| W30 | Accessibility audit and `ACCESSIBILITY.md` | 11.1 | W25, W26 |
+| W27 | Cloudflare Web Analytics | 15.3 | W18 |
+| W28 | Critical end-to-end journeys not already covered | 13.1 | W21, W22, W23, W26 |
+| W29 | Performance budgets and Lighthouse on a seeded library | 12 | W21, W24 |
+| W30 | Accessibility audit and `ACCESSIBILITY.md` | 11.1 | W21, W24, W26 |
 | W31 | **Owner check:** VoiceOver and general use on the installed iPhone app | 10, 11.1 | W29, W30 |
-| W32 | Community files, sample data and self-hosting guide | 16.2, 17 | W26, W27 |
+| W32 | Community files, sample data and setup guide | 16.2, 17 | W26, W27 |
 | W33 | **Owner check:** load existing viewing history by conversation; review matches and free-tier usage | 1.4, 5 | W15 |
 | W34 | Security review against ASVS and the threat model | 14 | W28 |
 | W35 | **Owner check:** approve and release 1.0.0 | 17.2 | W31, W32, W33, W34 |

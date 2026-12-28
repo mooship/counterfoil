@@ -1285,28 +1285,6 @@ test('if the time zone cannot be fetched that is said, and the rest of Settings 
   await expect.element(screen.getByText('Time zone now: Pacific/Auckland')).toBeVisible();
 });
 
-test('Settings links to the privacy page, which the Worker writes, so the router stays out', async () => {
-  serve();
-  const { screen } = await open('/settings');
-
-  const link = screen.getByRole('link', { name: /^Privacy/ });
-
-  await expect.element(link).toHaveAttribute('href', '/privacy');
-  // A link of the router's cancels the press, and draws the page itself.
-  const press = new MouseEvent('click', { bubbles: true, cancelable: true });
-  let isCancelled = true;
-  addEventListener(
-    'click',
-    (event) => {
-      isCancelled = event.defaultPrevented;
-      event.preventDefault();
-    },
-    { once: true },
-  );
-  link.element().dispatchEvent(press);
-  expect(isCancelled).toBe(false);
-});
-
 test('the steps to install are a section of their own, as far off as the others', async () => {
   serve();
   const { screen } = await open('/settings');

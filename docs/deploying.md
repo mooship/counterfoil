@@ -1,5 +1,7 @@
 # Deploying
 
+This app is made for one person. If you open it to others, you're responsible for their data and any privacy notice they need. [SPEC.md 15](../SPEC.md#15-privacy) says what is kept, where, and who receives it.
+
 Every change that is merged to `main` goes live by itself, changes to the database included. Runs take turns. If several merges come close together, the newest is always run, and it brings the ones between with it. Nobody has to approve anything. If something is wrong, the run stops, and the version that was live goes on working.
 
 You can see each run under **Actions** → **CI** in GitHub. Its **Deploy** job says in plain words what it did.

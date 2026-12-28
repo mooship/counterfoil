@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { type ErrorCode, errorMessages, type LoggedCode } from '#application/error.ts';
 import type { Session } from '#application/ports/sign-in-store.ts';
+import type { describeBug } from './bug.ts';
 
 export const statuses = {
   invalid_input: 400,
@@ -35,6 +36,8 @@ type SendFailure = (context: Context, code: ErrorCode) => Response | Promise<Res
 export type ApiEnvironment = {
   Variables: {
     errorCode?: LoggedCode;
+    /** Set if the failure was a bug. */
+    bug?: ReturnType<typeof describeBug>;
     /** Set on every private route, before it runs. */
     session: Session;
     /** Set where whoever asks expects failures in another form than the API's. */
