@@ -60,33 +60,9 @@ Use the `work-issue` skill for the full procedure.
 
 ## Subagents
 
-The main session coordinates and keeps its own context small. It chooses issues, plans, briefs subagents, checks their evidence and owns every merge. It reads short reports, not whole files, full diffs, logs or test output: a subagent looks those up. To check a claim, it runs one narrow command.
-
-- Give each independent issue to a builder, in its own worktree and branch. Edit directly only for a few lines in a file that is already open.
-- Keep at most one pull request of your own open. The next piece of work waits on a local branch that is not pushed. Only one branch at a time may add a migration.
-- Update a branch from `main` once, just before it merges, and never while its pull request waits. For a guardrail, do it before asking for the review, which clears one exact commit.
-- Run one builder at a time, then its reviewers. Run subagents in parallel only for short, read-only look-ups.
-- A brief holds the issue number, the exact spec sections to read, acceptance criteria, the files or layers it owns, and what to report back, in at most 300 words.
+- The main session coordinates. Before it starts work it reads "Coordinate" in the `work-issue` skill, which holds its rules for delegating, briefs, models, reviews, pull requests and the handover.
 - A builder runs only the affected tests while it works, and `pnpm check` once at the end. Long output goes to a file, of which only the failures are read.
-- Run `pnpm check` locally before every push, and push fixes together, so that CI runs as few times as possible.
-- Do not poll a subagent or CI: wait to be told.
-- After each batch of issues, bring the handover up to date and pause, so that the owner can clear the session.
 - Builders never merge, change a guardrail or contact anyone.
-- A reviewer is never the builder. It gets the issue, spec sections and diff, not the builder's reasoning.
-
-Set the model on every subagent, by alias, so that none inherits the main session's. Never use Fable, for the main session or a subagent.
-
-| Model    | Use                                                                                                                                                                           |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `haiku`  | Read-only or mechanical work with an obvious right answer: finding code, running checks, summarising logs, bulk renames. Never builds a feature, reviews or edits a guardrail |
-| `sonnet` | The default: building any issue, `ui-reviewer`, and `code-reviewer` where `opus` is not named                                                                                 |
-| `opus`   | The main session, planning, `security-reviewer`, `code-reviewer` on a high-risk change, and building only highly complex work, with the reason in the brief                   |
-
-A change is high-risk if it touches auth, OAuth, MCP writes, migrations, deletion, deployment or offline data. The main session puts a short plan for it in the brief, and `sonnet` builds it.
-
-When an attempt fails for any reason but a missing fact, move up one model instead of repeating it.
-
-A pull request gets one full round of review. Fix what must or should be fixed, then have the same reviewer check only those fixes against its findings. Collect minor findings in one issue, unless the fix is a single line. Start another full round only if the fixes change the design.
 
 ## Guardrails
 

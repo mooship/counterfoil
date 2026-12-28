@@ -899,7 +899,7 @@ Agents and skills live in `.claude/` and are part of the codebase: reviewed, tes
 | Agents | A separate pair of eyes with its own context |
 | `SPEC.md`, `DESIGN.md`, ADRs | What to build and why; the others link here instead of repeating it |
 
-**Agents.** These three are read only: they report findings and never edit, commit or merge. Who builds, and on which model, is in the "Subagents" section of `AGENTS.md`.
+**Agents.** These three are read only: they report findings and never edit, commit or merge. Who builds, and on which model, is in the "Coordinate" section of the `work-issue` skill.
 
 | Agent | Used for | Looks for |
 |---|---|---|
