@@ -64,6 +64,11 @@ test.for([
   'cf auth list',
   'cf workers list',
   'cf d1 -h',
+  'cf workers delete x --help',
+  'cf d1 query x --version',
+  'cf workers delete x --help 2>&1 | head -5',
+  'gh pr merge 1 --help',
+  'gh repo delete --help',
   'cf workers scripts search counterfoil',
   'cloudflare workers list',
   'find node_modules/cf -name "*.mjs"',
@@ -84,6 +89,34 @@ test.for([
   'git commit -m "docs: explain cf deploy"',
 ])('allows %j', (command) => {
   expect(commandProblem(command)).toBeNull();
+});
+
+test.for([
+  'cf d1 query x --sql "drop table y" --help=false',
+  'cf d1 query x --sql "drop table y" --version=false',
+  'cf d1 query x --sql "drop table y" --help false',
+  'cf d1 query x --sql "drop table y" --version false',
+  'cf d1 query x --sql "drop table y" --help --no-help',
+  'cf d1 query x --sql "drop table y" --help --h=false',
+  'cf d1 query x --sql "drop table y" -h --no-h',
+  'cf d1 query x --sql "drop table y" -- --help',
+  'cf d1 query x --sql "drop table y" -- -h',
+  'cf d1 query x --sql "drop table y" --help',
+  'cf workers delete x --help --no-help',
+  'cf workers delete x --help false',
+  'cf workers delete x -- --help',
+  'gh pr merge 1 --help=false',
+  'gh pr merge 1 --help --help=false',
+  'gh pr merge 1 --author-email --help',
+  'gh pr merge 1 -A -h',
+  'gh pr merge 1 -h',
+  'gh repo delete other/x --help=false',
+  'gh repo delete other/x --version',
+  'gh repo create other/x -h https://example.com',
+  'gh repo edit other/x -h https://example.com',
+  'gh pr review 1 -a -- --help',
+])('does not take %j for a request for help', (command) => {
+  expect(commandProblem(command)).not.toBeNull();
 });
 
 test.for([
