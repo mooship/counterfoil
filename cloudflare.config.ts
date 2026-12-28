@@ -80,7 +80,8 @@ export default defineConfig({
     cache: { enabled: false },
     observability: {
       // Takes query strings out of the addresses of requests, in logs and traces. Cloudflare does
-      // not say that it covers those the Worker fetches, where the words of a search are.
+      // not say that it covers those the Worker fetches, where the words of a search are, but in
+      // the trace of a real search at Wikidata, read on 28 December 2026, they were gone.
       redactQueryString: true,
       issues: { enabled: true },
       // Every request is logged, as an instance has one user. Invocation logs hold addresses and
