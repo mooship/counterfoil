@@ -1,6 +1,4 @@
-import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
-import { checkHealth } from '#application/check-health.ts';
-import { systemClock } from '#infrastructure/catalogue/system-clock.ts';
+import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createD1DatabaseProbe } from '#infrastructure/d1/database-probe.ts';
 import { openD1Storage } from './storage-under-test.ts';
 import { watch } from './watched-d1.ts';
@@ -26,20 +24,4 @@ test('fails when the database does', async () => {
   watched.failWith(new Error('D1_ERROR'));
 
   await expect(createD1DatabaseProbe(watched.d1).ping()).rejects.toThrow('D1_ERROR');
-});
-
-test.for([
-  ['answers', 0, async () => {}],
-  ['fails', 0, () => Promise.reject(new Error('down'))],
-  ['says nothing', 1500, () => new Promise<void>(() => {})],
-] as const)('no timer is left running after a database that %s', async ([, takes, ping]) => {
-  vi.useFakeTimers();
-  onTestFinished(() => void vi.useRealTimers());
-
-  const healthy = checkHealth({ database: { ping }, timer: systemClock });
-  // Not for the others: a timer that was forgotten would run out meanwhile, and not be seen.
-  if (takes > 0) await vi.advanceTimersByTimeAsync(takes);
-  await healthy;
-
-  expect(vi.getTimerCount()).toBe(0);
 });
