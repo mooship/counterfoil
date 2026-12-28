@@ -71,6 +71,7 @@ describe('the list of seasons', () => {
   test.for([
     ['14 days', 14, null, null, 'known'],
     ['15 days', 15, null, null, 'old'],
+    ['an answer still to come, as an imported file may say', -1, null, null, 'old'],
     ['98 days of an ended series', 98, 2020, null, 'known'],
     ['99 days of an ended series', 99, 2020, null, 'old'],
     ['15 days of a series that ends later', 15, 2027, null, 'old'],

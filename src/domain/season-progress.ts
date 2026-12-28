@@ -85,13 +85,15 @@ function hasEnded({ titleEndYear, refresh, seasons, today }: Omit<Series, 'viewi
 /**
  * A list is old once the weekly run should have had a new answer and has not. A series whose own end
  * year says that it is over is not asked about again, so its list does not get old.
+ * An answer that is still to come can only be from an imported file, and proves nothing.
  */
 function listStateOf({ titleEndYear, refresh, seasons, today, now }: SeasonProgressInput) {
   if (!refresh || numbered(seasons).length === 0) return 'missing';
   if (isOverBy(titleEndYear, today)) return 'known';
   const rest = isOverBy(refresh.endYear, today) ? SEASON_REST_MILLISECONDS : 0;
   const age = now.getTime() - refresh.answeredAt.getTime();
-  return age > rest + SEASON_LIST_AGE_MILLISECONDS ? 'old' : 'known';
+  const isCurrent = age >= 0 && age <= rest + SEASON_LIST_AGE_MILLISECONDS;
+  return isCurrent ? 'known' : 'old';
 }
 
 /** What a finished season leaves a series as. */
