@@ -297,6 +297,18 @@ test('a server that closes gives up an answer that nobody read', async () => {
   expect(unread.bodyUsed).toBe(true);
 });
 
+test('a server closes though an answer that nobody read has failed', async () => {
+  const closing = await serve(worker, vars);
+  const leaving = new AbortController();
+  const failed = await closing.fetch('/privacy', { signal: leaving.signal });
+  leaving.abort();
+  expect(failed.bodyUsed).toBe(false);
+
+  await closing.close();
+
+  await expect(closing.fetch('/privacy')).rejects.toThrow('disposed');
+});
+
 describe.for([
   ['off', securityHeaders['Content-Security-Policy']],
   [
@@ -754,7 +766,11 @@ describe('in a browser', () => {
     /** From the list, which what was just saved on another tab is no part of. */
     async function openStub(name: string) {
       await page.getByRole('link', { name: 'Stubs' }).click();
-      await page.getByRole('heading', { name: 'Stubs', level: 1 }).waitFor();
+      const headings = page.getByRole('heading', { level: 1 });
+      await headings.filter({ hasText: 'Stubs' }).waitFor();
+      // The list stands beside an open title too. While the browser changes one screen into the
+      // next, a press that began before lands on the document, and opens nothing (#96).
+      await headings.filter({ hasNotText: 'Stubs' }).waitFor({ state: 'hidden' });
       await page.getByRole('link', { name }).click();
       // The page that was left stays until the new one is ready, and a series has its own
       // button to edit a viewing, which would be pressed in its place.

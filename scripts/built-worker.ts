@@ -99,7 +99,8 @@ export async function serve(worker: BuildOutputWorker, values: Record<string, st
       // Miniflare waits for every answer to arrive in full. One that nobody read may have stopped
       // halfway, and on Linux Node does not notice there that the server has gone (#96).
       const unread = answers.filter(({ body, bodyUsed }) => body && !bodyUsed && !body.locked);
-      await Promise.all(unread.map(({ body }) => body?.cancel()));
+      // One that failed cannot be cancelled, and is no reason to leave the server running.
+      await Promise.allSettled(unread.map(({ body }) => body?.cancel()));
       await runtime.dispose();
     },
   };
