@@ -614,7 +614,9 @@ test('each kind of write is noticed, even one that adds no change', async () => 
   await after(() => local.d1.prepare('UPDATE seasons SET updated_at = 6').run());
   await after(() =>
     local.d1
-      .prepare("INSERT INTO season_refreshes VALUES (?, 'tvmaze', '12', NULL, 5, 5)")
+      .prepare(
+        "INSERT INTO season_refreshes (title_id, provider, external_id, created_at, updated_at) VALUES (?, 'tvmaze', '12', 5, 5)",
+      )
       .bind(titleId)
       .run(),
   );
