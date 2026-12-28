@@ -78,6 +78,9 @@ test.for([
   'cf workers secrets list --worker=counterfoil',
   'cf d1 time-travel get-bookmark 0a1b',
   'cf d1 list | grep counterfoil',
+  'pnpm exec cf o11y telemetry query --preview --view traces --query-id adhoc --limit 20',
+  'cf o11y telemetry query --preview',
+  'cf o11y telemetry query --preview --timeframe-from 1 --timeframe-to 2 | jq length',
   'git commit -m "docs: explain cf deploy"',
 ])('allows %j', (command) => {
   expect(commandProblem(command)).toBeNull();
@@ -264,6 +267,21 @@ test.for([
   'cf d1 migrations apply DB',
   'cf d1 time-travel restore 0a1b --bookmark list',
   'cf d1 query 0a1b --sql "select 1"',
+  'cf d1 query --preview',
+  // Without --preview, Cloudflare keeps the results in the account.
+  'cf o11y telemetry query --view traces',
+  'cf o11y telemetry query --preview false',
+  'cf o11y telemetry query --preview --no-preview',
+  'cf o11y telemetry query --preview --view traces --preview=false',
+  // A raw body replaces the options, --preview too.
+  'cf o11y telemetry query --preview --body "{}"',
+  'cf o11y telemetry delete --preview',
+  'cf o11y telemetry keys --preview',
+  'cf o11y telemetry values --preview',
+  'cf o11y queries create --name "telemetry query"',
+  'cf o11y destinations create --preview',
+  'cf workers delete --name o11y telemetry query --preview',
+  'cf --name o11y telemetry query --preview',
   'cf d1 delete list',
   'cf kv keys put list --namespace-id 0a1b',
   'cf kv namespaces delete 0a1b',
