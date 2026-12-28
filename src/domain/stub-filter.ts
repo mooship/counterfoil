@@ -25,6 +25,8 @@ const stubFilterSchema = z.strictObject({
   /** Finds stubs with a dated viewing between these days, which are included. */
   watchedFrom: z.iso.date().optional(),
   watchedTo: z.iso.date().optional(),
+  /** A series that is being watched, with every season that is out finished and more expected. */
+  isUpToDate: z.boolean().optional(),
 });
 export type StubFilter = z.infer<typeof stubFilterSchema>;
 

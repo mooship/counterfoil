@@ -13,7 +13,7 @@ import { tasteRuleKindSchema, tasteRuleSchema } from '#domain/taste-rule.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { brief, dayOf } from './brief.ts';
-import { titleRefFields } from './fields.ts';
+import { RATED_AFTER_SEASON, titleRefFields } from './fields.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
 const cutText = z.string().max(PROFILE_TEXT_LIMIT).nullable();
@@ -25,6 +25,10 @@ const stubFields = {
   ...titleRefFields,
   status: statusSchema,
   rating: ratingSchema.describe('Of the title as a whole.'),
+  ratedAfterSeason: z
+    .int()
+    .optional()
+    .describe(`${RATED_AFTER_SEASON} Left out where not known, and for a film.`),
   viewingRating: ratingSchema
     .unwrap()
     .optional()
@@ -60,6 +64,7 @@ const output = z.object({
         .unwrap()
         .optional()
         .describe('Of the title as a whole, given if it differs.'),
+      ratedAfterSeason: stubFields.ratedAfterSeason,
       ...reaction,
     }),
   ).describe('Dated viewings, newest first.'),
@@ -125,6 +130,7 @@ function linesOf({ liked, disliked, dropped, recentViewings, rules, dismissals }
   const stubLines = Object.entries({ liked, disliked, dropped }).flatMap(([list, { items }]) =>
     items.map((stub) => {
       const { titleId, name, year, kind, status, rating, viewingRating, ratedSeason } = stub;
+      const { ratedAfterSeason } = stub;
       // Two ratings are each named for what they are of.
       const rated =
         viewingRating === undefined
@@ -136,15 +142,20 @@ function linesOf({ liked, disliked, dropped, recentViewings, rules, dismissals }
                 : { seasonRating: viewingRating, ratedSeason }),
             };
       const said = brief(stub.reaction, SAID);
-      return { list, titleId, name, year, kind, status, ...rated, reaction: said };
+      const after = ratedAfterSeason === undefined ? {} : { ratedAfterSeason };
+      return { list, titleId, name, year, kind, status, ...rated, ...after, reaction: said };
     }),
   );
   return [
     ...stubLines,
     ...recentViewings.items.map((viewing) => {
       const { titleId, name, year, kind, rating, titleRating, reaction } = viewing;
+      const { ratedAfterSeason } = viewing;
       const watchedOn = dayOf(viewing.watchedOn, viewing.datePrecision);
-      const rated = titleRating === undefined ? { rating } : { viewingRating: rating, titleRating };
+      const rated =
+        titleRating === undefined
+          ? { rating }
+          : { viewingRating: rating, titleRating, ...(ratedAfterSeason && { ratedAfterSeason }) };
       const said = { ...rated, reaction: brief(reaction, SAID) };
       const season = viewing.seasonNumber === null ? {} : { season: viewing.seasonNumber };
       const what = { titleId, name, year, kind, ...season, watchedOn };

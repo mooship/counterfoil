@@ -20,4 +20,10 @@ export const titleFields = {
   genres: title.genres,
 };
 
+export const RATED_AFTER_SEASON =
+  'The latest season finished when the overall rating or reaction was last written, so they do not cover later seasons.';
+
+export const UP_TO_DATE =
+  'A series that is being watched, with every season that is out finished, that has not ended.';
+
 export const statusOrNone = statusSchema.nullable().describe('Null if the title has no stub.');

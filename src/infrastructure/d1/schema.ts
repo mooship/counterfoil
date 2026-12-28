@@ -178,6 +178,8 @@ export const stubs = sqliteTable(
     reaction: text('reaction'),
     whereWatched: text('where_watched'),
     colour: integer('colour'),
+    /** The latest finished season when the rating or reaction was last written. */
+    ratedAfterSeason: integer('rated_after_season'),
     version: integer('version').notNull().default(1),
     ...timestamps(),
   },

@@ -100,6 +100,7 @@ export function createD1Taste(d1: D1Database): Taste {
     title: titleRef,
     status: stubs.status,
     rating: stubs.rating,
+    ratedAfterSeason: stubs.ratedAfterSeason,
     reaction: start(stubs.reaction).as('reaction_start'),
     viewingRating: latestRating('rating').mapWith(Number).as('viewing_rating'),
     ratedSeason: latestRating('season_number').mapWith(Number).as('rated_season'),
@@ -150,6 +151,7 @@ export function createD1Taste(d1: D1Database): Taste {
           .select({
             title: titleRef,
             titleRating: sql<number | null>`${stubs.rating}`.as('title_rating'),
+            ratedAfterSeason: sql<number | null>`${stubs.ratedAfterSeason}`.as('title_rated_after'),
             viewing: {
               seasonNumber: viewings.seasonNumber,
               watchedOn: viewings.watchedOn,
@@ -199,9 +201,9 @@ export function createD1Taste(d1: D1Database): Taste {
         liked: listed(found[0], found[1], readStub),
         disliked: listed(found[2], found[3], readStub),
         dropped: listed(found[4], found[5], readStub),
-        recentViewings: listed(found[6], found[7], ({ title, titleRating, viewing }) => ({
+        recentViewings: listed(found[6], found[7], ({ title, viewing, ...ofStub }) => ({
+          ...ofStub,
           title: titleRefSchema.parse(title),
-          titleRating,
           viewing: viewingSchema.parse(viewing),
         })),
         rules: listed(found[8], found[9], ({ lastActor, lastClientName, ...row }) => ({

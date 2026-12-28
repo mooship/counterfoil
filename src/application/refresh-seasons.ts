@@ -1,10 +1,8 @@
+import { SEASON_REST_MILLISECONDS } from '#domain/season-progress.ts';
 import { askInTurn, MAX_STEPS_PER_SERIES, SERIES_PER_STEP } from './ask-about-series.ts';
 import type { CatalogueProvider } from './ports/catalogue-provider.ts';
 import type { Seasons } from './ports/seasons.ts';
 import { beginStep, completeStep, type JobPorts } from './scheduled-run.ts';
-
-/** How long a series is left alone once the provider says that it is over, as that may be wrong. */
-const REST_MILLISECONDS = 12 * 7 * 24 * 60 * 60 * 1000;
 
 /**
  * One small step of the weekly run that looks for new seasons, and false if there is
@@ -25,7 +23,7 @@ export async function refreshSeasons(
     provider: catalogue.id,
     after: step.position,
     year: now().getUTCFullYear(),
-    askedBefore: new Date(now().getTime() - REST_MILLISECONDS),
+    askedBefore: new Date(now().getTime() - SEASON_REST_MILLISECONDS),
     limit,
   });
   const isPassedOver = step.stepsBegun > MAX_STEPS_PER_SERIES && series.length > 0;

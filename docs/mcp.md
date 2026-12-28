@@ -48,6 +48,10 @@ The figures come from a profiler that looked every 0.1 ms, and any wait longer t
 
 If Cloudflare stops a request, either all of it was saved or nothing was. Sent again with the same key, it gives the right answer in both cases. If nothing was saved and it is stopped again, the batch is too large: send it in smaller parts, each with a new key. Send it once more with the old key first, so that nothing is logged twice.
 
+## Seasons seen
+
+`get_stub` and `search_library` say `isUpToDate` by the same rule as the app (SPEC.md 4.2), and `search_library` can filter by it. A stub of a series gives `ratedAfterSeason`, the latest finished season when its overall rating or reaction was written, so that an assistant does not take them as said of seasons that came later. Where that is not known the field is left out, which keeps long answers within their size. No tool finishes seasons in one step: that is done with `log_viewings`, or in the app.
+
 ## Seasons still to come
 
 `list_new_seasons` and the app's Up next screen share one use case. A series that is `watching`, `watched` or `paused` with no viewing lists the seasons that came after the day it was first recorded as such (SPEC.md 6.4), so one added as already seen starts out quiet. Both say whether a season is still to come by the day in the owner's time zone: the one chosen in Settings, or else the instance's own.

@@ -19,7 +19,10 @@ export type ExportKind = z.infer<typeof exportKindSchema>;
  * One more with every change to the shape of the file, be it one new field in a record. Readers
  * refuse what they do not know, so that an import never drops anything unsaid.
  */
-export const EXPORT_VERSION = 1;
+export const EXPORT_VERSION = 2;
+
+/** Version 1 had no `ratedAfterSeason` on a stub, which is read as not known. */
+const READ_VERSIONS = [1, EXPORT_VERSION] as const;
 
 const writtenSchema = z.object({ createdAt: timestampSchema, updatedAt: timestampSchema });
 
@@ -49,7 +52,7 @@ const isPossibleVersion = (stub: { version: number } | null) =>
 /** What the file says of itself, before its lists. */
 export const exportAboutSchema = z.strictObject({
   format: z.literal(EXPORT_FORMAT),
-  version: z.literal(EXPORT_VERSION),
+  version: z.literal(READ_VERSIONS),
   exportedAt: timestampSchema,
   preferences: preferencesSchema.nullable(),
 });

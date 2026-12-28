@@ -186,7 +186,9 @@ test('a library that is exported and imported is the same library', async () => 
   const ids = [series.id, film.id];
   expect(await is.library.findEntries(ids)).toEqual(await was.library.findEntries(ids));
   for (const page of [{ limit: 2 }, { limit: 50 }]) {
-    expect(await is.library.listStubs({}, page)).toEqual(await was.library.listStubs({}, page));
+    expect(await is.library.listStubs({}, page, '2026-12-27')).toEqual(
+      await was.library.listStubs({}, page, '2026-12-27'),
+    );
     expect(await is.library.listViewings(page)).toEqual(await was.library.listViewings(page));
     expect(await is.changeLog.listChanges({}, page)).toEqual(
       await was.changeLog.listChanges({}, page),
@@ -199,13 +201,28 @@ test('a library that is exported and imported is the same library', async () => 
     expect(await is.library.searchNames({ text }, 10)).toEqual(
       await was.library.searchNames({ text }, 10),
     );
-    expect(await is.library.listStubs({ text }, { limit: 10 })).toEqual(
-      await was.library.listStubs({ text }, { limit: 10 }),
+    expect(await is.library.listStubs({ text }, { limit: 10 }, '2026-12-27')).toEqual(
+      await was.library.listStubs({ text }, { limit: 10 }, '2026-12-27'),
     );
   }
   expect(await is.library.countLabels()).toEqual(await was.library.countLabels());
   expect(await is.library.findEntries([stub.titleId])).toMatchObject([{ stub: { rating: 9 } }]);
   expect((await portsOf(to.d1).imports.find()).waiting).toBeNull();
+});
+
+test('a file of version 1 is imported, with nothing said of what a rating came after', async () => {
+  await fillLibrary();
+  const file = await exportFrom(from.d1);
+  const older = JSON.parse(
+    JSON.stringify({ ...file, version: 1 }, (key, value) =>
+      key === 'ratedAfterSeason' ? undefined : value,
+    ),
+  ) as File;
+
+  expect(await importInto(older)).toBe(true);
+
+  const stubs = (await exportFrom(to.d1)).stubs as { ratedAfterSeason: unknown }[];
+  expect(stubs.map(({ ratedAfterSeason }) => ratedAfterSeason)).toEqual(stubs.map(() => null));
 });
 
 const indexed = `SELECT title_id, names, alternative_names, reactions, tags
@@ -370,7 +387,7 @@ test.for([
   [{ ...about, version: 0 }, none, 'import_unknown_file'],
   [{ ...about, version: '1' }, none, 'import_unknown_file'],
   // A later version may have anything in it.
-  [{ ...about, version: 2, mood: 'wistful' }, {}, 'import_too_new'],
+  [{ ...about, version: 3, mood: 'wistful' }, {}, 'import_too_new'],
   [{ ...about, mood: 'wistful' }, none, 'import_damaged'],
   [{ ...about, preferences: { timeZone: 'Atlantis' } }, none, 'import_damaged'],
   [about, { ...none, changes: undefined }, 'import_damaged'],

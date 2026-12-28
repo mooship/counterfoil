@@ -2,7 +2,7 @@ import { recordIdOf } from '#domain/change.ts';
 import { aYearBefore } from '#domain/season.ts';
 import { SEEN_STATUSES, type Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
-import { externalIdKey } from '#domain/title.ts';
+import { externalIdKey, type Title } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { Jobs } from '../ports/jobs.ts';
 import type { LibraryEntry } from '../ports/library.ts';
@@ -132,6 +132,14 @@ function newSeasonsOf(state: InMemoryState, entry: LibraryEntry, today: string) 
   });
 }
 
+/** As `Seasons.findRefresh` has it. */
+export function refreshOf(state: InMemoryState, { id, externalIds }: Title) {
+  const known = state.seasons.get(id);
+  if (!known || known.createdAt.getTime() === NEVER_ANSWERED) return null;
+  const isLinked = externalIds.some((own) => externalIdKey(own) === externalIdKey(known.link));
+  return isLinked ? { updatedAt: known.updatedAt, endYear: known.endYear } : null;
+}
+
 export function createInMemoryJobs({ read, write }: Store): Jobs {
   return {
     find: async (name) => read().jobs.get(name) ?? null,
@@ -245,6 +253,17 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
       });
       const { items, next } = pageOf(found, ({ id, newFrom }) => ({ sortedBy: newFrom, id }), page);
       return { items: items.map(({ item }) => item), next };
+    },
+
+    async findList(titleId) {
+      const state = read();
+      const entry = entriesIn(state).find(({ title }) => title.id === titleId);
+      const seasons = [...(state.seasons.get(titleId)?.seasons ?? [])]
+        .sort((one, other) => one.number - other.number)
+        .map(({ number, premieredOn }) => ({ number, premieredOn }));
+      // As a database that has no season has nothing to say of the answer either.
+      const refresh = entry && seasons.length > 0 ? refreshOf(state, entry.title) : null;
+      return { seasons, refresh };
     },
 
     async findSeasons(titleId, today) {

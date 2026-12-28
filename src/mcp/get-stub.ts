@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import type { LibraryEntry } from '#application/ports/library.ts';
+import { readTimeZone } from '#application/preferences.ts';
+import { progressOf } from '#application/series-progress.ts';
+import { todayIn } from '#domain/day.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import { idSchema, reactionSchema } from '#domain/record.ts';
 import { stubSchema } from '#domain/stub.ts';
@@ -8,9 +11,9 @@ import { historyOf } from '#domain/title-history.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { dayOf } from './brief.ts';
-import { titleFields } from './fields.ts';
+import { RATED_AFTER_SEASON, titleFields, UP_TO_DATE } from './fields.ts';
 import { moreText, nextSchema, pageInput, sliceOf } from './page.ts';
-import { dataText, defineTool, withinSize } from './tool.ts';
+import { dataText, defineTool, type McpPorts, withinSize } from './tool.ts';
 
 const input = z.strictObject({
   titleId: idSchema.describe('From find_title or another result.'),
@@ -50,12 +53,16 @@ const output = z.object({
       version: stub.version,
       status: stub.status,
       rating: stub.rating,
+      ratedAfterSeason: stub.ratedAfterSeason
+        .unwrap()
+        .describe(`${RATED_AFTER_SEASON} Null if not known, and for a film.`),
       reaction: stub.reaction.describe("The owner's words on the title as a whole."),
       whereWatched: stub.whereWatched,
       tags: stub.tags,
     })
     .nullable()
     .describe('Null if the title has no stub.'),
+  isUpToDate: z.boolean().describe(UP_TO_DATE),
   history: z.object({
     isSeen: z.boolean(),
     isDropped: z.boolean(),
@@ -81,6 +88,7 @@ function shown(entry: LibraryEntry) {
       version: own.version,
       status: own.status,
       rating: own.rating,
+      ratedAfterSeason: own.ratedAfterSeason,
       reaction: own.reaction,
       whereWatched: own.whereWatched,
       tags: own.tags,
@@ -100,16 +108,26 @@ function shown(entry: LibraryEntry) {
   };
 }
 
+/** As the screen of the title has it. Only a series has seasons to look for. */
+async function isUpToDate(ports: McpPorts, entry: LibraryEntry): Promise<boolean> {
+  if (entry.title.kind !== 'series') return false;
+  const at = ports.now();
+  const today = todayIn(await readTimeZone(ports), at);
+  const list = await ports.seasons.findList(entry.title.id);
+  return progressOf(entry, list, today, at).isUpToDate;
+}
+
 /** All of it, as this is the tool that gives the whole of a title. */
-function linesOf({ title, stub, viewings, suggestions }: z.input<typeof output>) {
+function linesOf({ title, stub, isUpToDate, viewings, suggestions }: z.input<typeof output>) {
   const { titleId, name, originalName, year, endYear, kind } = title;
   const { originalLanguage: language, genres, runtimeMinutes } = title;
   const { stubId, version, status = null, rating = null, reaction = null } = stub ?? {};
-  const { tags, whereWatched } = stub ?? {};
+  const { tags, whereWatched, ratedAfterSeason = null } = stub ?? {};
   return [
     {
       ...{ titleId, name, originalName, year, endYear, kind, language, genres, runtimeMinutes },
-      ...{ stubId, version, status, rating, reaction, tags, whereWatched },
+      ...{ stubId, version, status, rating, ratedAfterSeason, reaction, tags, whereWatched },
+      ...(isUpToDate && { isUpToDate }),
     },
     ...viewings.items.map((viewing) => ({
       viewingId: viewing.viewingId,
@@ -145,7 +163,8 @@ export const getStubTool = defineTool({
   async run(ports, { titleId, limit, after }) {
     const [entry] = await ports.library.findEntries([titleId]);
     if (!entry) return { ok: false, code: 'title_not_found' };
-    const { viewings, suggestions, ...rest } = shown(entry);
+    const { viewings, suggestions, ...facts } = shown(entry);
+    const rest = { ...facts, isUpToDate: await isUpToDate(ports, entry) };
     return withinSize(limit, 1, (count) => {
       const watched = sliceOf(viewings, after, count);
       const suggested = sliceOf(suggestions, after, count);

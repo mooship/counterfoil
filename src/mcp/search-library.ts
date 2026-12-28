@@ -7,6 +7,7 @@ import { LIST_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { titleSchema } from '#domain/title.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { brief, dayOf } from './brief.ts';
+import { UP_TO_DATE } from './fields.ts';
 import { cursorInput, moreText, nextSchema } from './page.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
@@ -25,6 +26,9 @@ const input = listStubsSchema.extend({
     'Finds titles with any viewing on or after this day. One known only by month or year counts as on the first day of it, and one without a date is never found.',
   ),
   watchedTo: filters.watchedTo.describe('The same, on or before this day.'),
+  isUpToDate: filters.isUpToDate.describe(
+    `True finds only these: ${UP_TO_DATE} False leaves them out.`,
+  ),
   // A page of 20 took 8 ms of CPU time on a Mac and 50 took 16, and the free plan allows 10.
   ...cursorInput,
 });
@@ -59,6 +63,7 @@ const foundSchema = titleSchema
     lastWatchedPrecision: datePrecisionSchema.describe(
       'How much of lastWatchedOn is known. For "month" or "year", the rest of it means nothing.',
     ),
+    isUpToDate: z.boolean().describe(UP_TO_DATE),
   });
 
 const output = z.object({
@@ -74,7 +79,9 @@ function textOf(items: Found, next: string | null): string {
   const lines = items.map((item) => {
     const { titleId, name, year, kind, status, rating, reaction } = item;
     const lastWatchedOn = dayOf(item.lastWatchedOn, item.lastWatchedPrecision);
-    return { titleId, name, year, kind, status, rating, reaction: brief(reaction), lastWatchedOn };
+    const said = { rating, reaction: brief(reaction), lastWatchedOn };
+    const upToDate = item.isUpToDate && { isUpToDate: true };
+    return { titleId, name, year, kind, status, ...said, ...upToDate };
   });
   return dataText(`${count} get_stub gives all of one.${moreText(next)}`, lines);
 }

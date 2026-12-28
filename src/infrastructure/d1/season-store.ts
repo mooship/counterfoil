@@ -286,6 +286,39 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
       };
     },
 
+    async findList(titleId) {
+      // One statement, as every screen and tool that looks at a series asks this.
+      const rows = await db.all<{
+        number: number;
+        premieredOn: string | null;
+        updatedAt: number | null;
+        endYear: number | null;
+      }>(sql`
+        with answer as (
+          select season_refreshes.updated_at, season_refreshes.end_year
+          from season_refreshes
+          cross join title_external_ids as link on link.provider = season_refreshes.provider
+            and link.external_id = season_refreshes.external_id
+            and link.title_id = season_refreshes.title_id
+          where season_refreshes.title_id = ${titleId}
+            and season_refreshes.created_at <> ${NEVER_ANSWERED}
+        )
+        select number, premiered_on as premieredOn, answer.updated_at as updatedAt,
+          answer.end_year as endYear
+        from seasons left join answer
+        where seasons.title_id = ${titleId}
+        order by number`);
+      const [first] = rows;
+      const updatedAt = first?.updatedAt ?? null;
+      return {
+        seasons: rows.map(({ number, premieredOn }) => ({ number, premieredOn })),
+        refresh:
+          updatedAt === null
+            ? null
+            : { updatedAt: new Date(updatedAt), endYear: first?.endYear ?? null },
+      };
+    },
+
     async findSeasons(titleId, today) {
       const own = sql`season_refreshes.title_id = ${titleId}`;
       const rows = await db.all<{ isNew: number } & Record<string, unknown>>(sql`

@@ -100,6 +100,7 @@ const exported: Rows = {
     reaction: 'the reaction to the title',
     where_watched: 'the place',
     colour: 5,
+    rated_after_season: 8123,
     version: 137,
     created_at: time(112),
     updated_at: time(113),
@@ -211,6 +212,7 @@ const fields: Record<string, Record<string, string | null>> = {
     id: 'stubs.0.id',
     title_id: 'stubs.0.titleId',
     status: 'stubs.0.status',
+    rated_after_season: 'stubs.0.ratedAfterSeason',
     rating: 'stubs.0.rating',
     reaction: 'stubs.0.reaction',
     where_watched: 'stubs.0.whereWatched',
@@ -488,7 +490,7 @@ test('the records come back through the schemas as they were written', async () 
   const sorted = (names: string[]) => names.toSorted();
   expect(copy).toEqual({
     format: 'counterfoil-library',
-    version: 1,
+    version: 2,
     exportedAt: now,
     preferences: { timeZone: 'Pacific/Auckland' },
     titles: [

@@ -107,12 +107,12 @@ export function logViewings(
         const viewing = viewingFrom(item, draft.stub.id, make);
         put(draft, viewing, item.rating);
         moveStatus(draft, viewing, item);
-        return { viewingId: viewing.id, notSaved };
+        return { viewingIds: [viewing.id], notSaved };
       }
       const isNowFinished = !logged.completed && item.completed === true;
       const filled = missingFrom(logged, item);
       if (!isNowFinished && filled.length === 0) {
-        return { viewingId: logged.id, isRepeat: true, notSaved };
+        return { viewingIds: [logged.id], isRepeat: true, notSaved };
       }
       const viewing = {
         ...logged,
@@ -123,7 +123,7 @@ export function logViewings(
       };
       put(draft, viewing, logged.rating === null ? item.rating : null);
       if (isNowFinished) moveStatus(draft, viewing, item);
-      return { viewingId: viewing.id, filled, notSaved };
+      return { viewingIds: [viewing.id], filled, notSaved };
     });
   });
 }

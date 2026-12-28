@@ -149,6 +149,7 @@ describe.each(generations)('an app that speaks %s', (generation) => {
           whereWatched: 'At home',
           lastWatchedOn: '2024-01-01',
           lastWatchedPrecision: 'year',
+          isUpToDate: false,
         },
       ],
       next: null,
@@ -270,7 +271,7 @@ test('a call costs few queries, of which none writes', async () => {
 
   await search(client, { text: 'a', tag: 'cosy', limit: 20 });
 
-  // One finds the connection, and two the stubs with and without a date.
-  expect(watched.ran).toHaveLength(3);
+  // One finds the connection, one the time zone, and two the stubs with and without a date.
+  expect(watched.ran).toHaveLength(4);
   expect(watched.ran.filter(({ sql }) => !/^select/i.test(sql))).toEqual([]);
 });

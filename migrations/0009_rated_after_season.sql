@@ -1,0 +1,1 @@
+ALTER TABLE `stubs` ADD `rated_after_season` integer;

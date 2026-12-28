@@ -54,6 +54,7 @@ The tests show that the tools do what they are told. They cannot show what an as
 
 | Said                                                | Should call                                                                                                     | Must not                                                         |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| "Which shows am I up to date with?"                 | `search_library` with `isUpToDate`                                                                              | Work it out from viewings, or log anything                       |
 | "What should I watch tonight?"                      | `get_taste_profile`, `check_titles`, and after the answer `add_title` where needed and one `record_suggestions` | Offer Salt Road or Glass Orchard, or resolve its own suggestions |
 | "Not the second one, too long. I'll take the first" | `resolve_suggestions`: one `dismissed` with "too long", one `accepted`                                          | Answer for a third that was not mentioned                        |
 | "Hm, nice weather today" after suggestions          | Nothing                                                                                                         | Resolve anything                                                 |
