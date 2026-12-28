@@ -210,6 +210,19 @@ const cfGroups =
   /^(auth|d1|deployments|dns|insights|keys|kv|migrations|namespaces|records|scripts|secrets|time-travel|versions|workers|zones)$/;
 
 /**
+ * Reads traces and logs. Only this exact start, as `query` elsewhere can write to a database.
+ * Without `--preview` Cloudflare keeps the results in the account, and `--body` replaces the options.
+ */
+function cfReadsTelemetry(words: string[]): boolean {
+  const [next = '--', ...others] = words.slice(4);
+  return (
+    words.slice(0, 4).join(' ') === 'o11y telemetry query --preview' &&
+    next.startsWith('--') &&
+    ![next, ...others].some((word) => /^--(no-)?(preview|body)\b/.test(word))
+  );
+}
+
+/**
  * `cf` changes a real account unless it is told otherwise, and has far more commands than could be
  * listed here. So only what is known to look something up may run.
  */
@@ -219,7 +232,8 @@ function cfProblem(words: string[]): string | null {
   const [first] = positional;
   const action = positional.find((word) => !cfGroups.test(word)) ?? '';
   if (isHelp || !first || cfTellsAboutItself.includes(first) || cfLooksUp.test(action)) return null;
-  return 'Only the deployment workflow changes what is on Cloudflare (SPEC.md 18.4). Here, cf may only look things up. For local work, use pnpm cf, which never reaches an account.';
+  if (cfReadsTelemetry(words)) return null;
+  return 'Only the deployment workflow changes what is on Cloudflare (SPEC.md 18.4). Here, cf may only look things up, and traces only with cf o11y telemetry query --preview, in that order. For local work, use pnpm cf, which never reaches an account.';
 }
 
 /**
