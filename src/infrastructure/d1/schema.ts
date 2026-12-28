@@ -161,6 +161,8 @@ export const seasonRefreshes = sqliteTable(
     externalId: text('external_id').notNull(),
     /** Set once the catalogue says that the series has ended. The title's own is the owner's. */
     endYear: integer('end_year'),
+    /** When the catalogue last answered. Null in a row from before this was kept. */
+    answeredAt: integer('answered_at', { mode: 'timestamp_ms' }),
     ...timestamps(),
   },
   (table) => [check('season_refreshes_end_year', wholeNumber(table.endYear, sql`>= 0`))],

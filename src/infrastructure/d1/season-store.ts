@@ -124,16 +124,19 @@ function saveSeries(step: RefreshStep, newId: NewId): SQL[] {
     where (season_refreshes.provider, season_refreshes.external_id)
       is not (${provider}, item.value ->> 'externalId') and ${counts}
   )`;
+  // A row from before answers were timed has only when it was last asked, which an ask without
+  // an answer moves. That time is kept first, so that the list can grow old.
   return [
     sql`delete from seasons where title_id in ${relinked}`,
     sql`delete from season_refreshes where title_id in ${relinked}`,
     sql`insert into season_refreshes
-        (title_id, provider, external_id, end_year, created_at, updated_at)
+        (title_id, provider, external_id, end_year, answered_at, created_at, updated_at)
       select item.value ->> 'titleId', ${provider}, item.value ->> 'externalId',
-        item.value ->> 'endYear', ${at}, ${at}
+        item.value ->> 'endYear', ${at}, ${at}, ${at}
       from json_each(${series}) as item where ${counts}
       on conflict (title_id) do update
-      set end_year = excluded.end_year, updated_at = excluded.updated_at,
+      set end_year = excluded.end_year, answered_at = excluded.answered_at,
+        updated_at = excluded.updated_at,
         created_at = iif(created_at = ${NEVER_ANSWERED}, excluded.created_at, created_at)`,
     sql`insert into seasons
         (id, title_id, number, name, episode_count, premiered_on, created_at, updated_at)
@@ -156,7 +159,10 @@ function saveSeries(step: RefreshStep, newId: NewId): SQL[] {
             select item.value ->> 'titleId', ${provider}, item.value ->> 'externalId',
               ${NEVER_ANSWERED}, ${at}
             from json_each(${silent}) as item where ${counts}
-            on conflict (title_id) do update set updated_at = excluded.updated_at`,
+            on conflict (title_id) do update
+            set answered_at = iif(created_at = ${NEVER_ANSWERED}, null,
+                coalesce(answered_at, updated_at)),
+              updated_at = excluded.updated_at`,
         ]),
   ];
 }
@@ -287,15 +293,17 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
     },
 
     async findList(titleId) {
-      // One statement, as every screen and tool that looks at a series asks this.
+      // One statement, as every screen and tool that looks at a series asks this. A row from
+      // before answers were timed counts from when it was last asked about.
       const rows = await db.all<{
         number: number;
         premieredOn: string | null;
-        updatedAt: number | null;
+        answeredAt: number | null;
         endYear: number | null;
       }>(sql`
         with answer as (
-          select season_refreshes.updated_at, season_refreshes.end_year
+          select coalesce(season_refreshes.answered_at, season_refreshes.updated_at) as at,
+            season_refreshes.end_year
           from season_refreshes
           cross join title_external_ids as link on link.provider = season_refreshes.provider
             and link.external_id = season_refreshes.external_id
@@ -303,19 +311,19 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
           where season_refreshes.title_id = ${titleId}
             and season_refreshes.created_at <> ${NEVER_ANSWERED}
         )
-        select number, premiered_on as premieredOn, answer.updated_at as updatedAt,
+        select number, premiered_on as premieredOn, answer.at as answeredAt,
           answer.end_year as endYear
         from seasons left join answer
         where seasons.title_id = ${titleId}
         order by number`);
       const [first] = rows;
-      const updatedAt = first?.updatedAt ?? null;
+      const answeredAt = first?.answeredAt ?? null;
       return {
         seasons: rows.map(({ number, premieredOn }) => ({ number, premieredOn })),
         refresh:
-          updatedAt === null
+          answeredAt === null
             ? null
-            : { updatedAt: new Date(updatedAt), endYear: first?.endYear ?? null },
+            : { answeredAt: new Date(answeredAt), endYear: first?.endYear ?? null },
       };
     },
 

@@ -65,6 +65,19 @@ test('is forgotten once both are cleared', async () => {
   expect(await marker()).toBeNull();
 });
 
+test.for([
+  ['rating', 'reaction'],
+  ['reaction', 'rating'],
+] as const)('stays when only the %s is cleared and the %s remains', async ([cleared]) => {
+  await log(1);
+  await update({ rating: 8, reaction: 'Good' });
+  await log(2);
+
+  await update({ [cleared]: null });
+
+  expect(await marker()).toBe(1);
+});
+
 test('is put back by an undo', async () => {
   await log(1);
   await update({ rating: 8 });

@@ -88,6 +88,7 @@ const records: Record<ExportList, Source> = {
           provider: 'provider',
           externalId: 'external_id',
           endYear: 'end_year',
+          answeredAt: iso('season_refreshes.answered_at'),
           ...written('season_refreshes'),
         })}
         FROM season_refreshes WHERE title_id = titles.id

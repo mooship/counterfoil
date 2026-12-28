@@ -9,10 +9,6 @@ function each<Item, Shown>(
   return { total, items: items.map(show) };
 }
 
-/**
- * A rating of a viewing says something only if it is not the rating of the title, or where a
- * series was dropped, as it then says how far the owner got with liking it.
- */
 /** Left out where it is not known, and for a film. */
 const covers = (ratedAfterSeason: number | null): { ratedAfterSeason?: number } =>
   ratedAfterSeason === null ? {} : { ratedAfterSeason };
@@ -26,6 +22,10 @@ const overallOf = (
   ...covers(ratedAfterSeason),
 });
 
+/**
+ * A rating of a viewing says something only if it is not the rating of the title, or where a
+ * series was dropped, as it then says how far the owner got with liking it.
+ */
 function viewingRated({
   title,
   status,

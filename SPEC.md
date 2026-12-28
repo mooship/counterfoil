@@ -250,7 +250,7 @@ The app can also finish seasons without being told which way the series stands, 
 
 - Whole numbers from 1 to 10, always optional.
 - A stub has an overall rating; each viewing may have its own.
-- For a series, the stub keeps the highest finished season there was when its overall rating or reaction was last written with another value, so that it can be read for what it covered. It is null if not known, for a film, and if both are cleared. Seasons logged later do not move it, and an undo restores it.
+- For a series, the stub keeps the highest finished season there was when its overall rating or reaction was last written with another value, so that it can be read for what it covered. Clearing one of the two keeps it. It is null if not known, for a film, and if both are cleared. Seasons logged later do not move it, and an undo restores it.
 - A new viewing's rating never silently changes the overall rating. For a film's first viewing, the overall rating is filled in if empty.
 - No averages are presented as the owner's opinion.
 
@@ -268,7 +268,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `title_external_ids` | `title_id`, `provider`, `external_id`; unique on (`provider`, `external_id`) |
 | `genres`, `title_genres` | Normalised genre names |
 | `seasons` | `title_id`, `number`, `name`, `episode_count`, `premiered_on` |
-| `season_refreshes` | `title_id`, `provider`, `external_id`, `end_year`: the catalogue record that the seasons came from |
+| `season_refreshes` | `title_id`, `provider`, `external_id`, `end_year`, `answered_at`: the catalogue record that the seasons came from, and when it last answered |
 | `scheduled_jobs` | `name`, `step_id`, `started_at`, `finished_at`, `position`, `steps_begun`, `done`, `failed`, `error_code`: the last run of each scheduled job |
 | `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `where_watched`, `colour`, `rated_after_season`, `version` |
 | `viewings` | `stub_id`, `season_number` (null for films), `watched_on`, `date_precision`, `completed`, `rating`, `reaction` |
@@ -450,7 +450,7 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A season that had already premiered when the owner first watched the one before is not listed, because it was there to go on with.
 - A viewing of some month or year counts as late as it can have been, and never later than the day it was logged. One with no date at all may be from long before that, so after it a season is new if it premiered in the last 12 months or is still to come, and stays new if it came after the viewing was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
 - A series that is linked to another record gets that record's seasons in place of the old ones.
-- For finishing seasons (4.2), the list is **missing** if it has no numbered season, the catalogue never answered, or it came from a record that the title is no longer linked to. It is **old** if it was last fetched more than 14 days ago, or for a series that the catalogue says is over, 14 days after the twelve weeks. A series whose own end year has come is not asked about again, so its list does not grow old. A dropped series is not refreshed, so its list does.
+- For finishing seasons (4.2), the list is **missing** if it has no numbered season, the catalogue never answered, or it came from a record that the title is no longer linked to. It is **old** if the catalogue last answered more than 14 days ago, or for a series that the catalogue says is over, 14 days after the twelve weeks. A series whose own end year has come is not asked about again, so its list does not grow old. A dropped series is not refreshed, so its list does. When the catalogue was asked is not when it answered: only an answer counts. A list saved before answers were timed counts from when it was last asked, and keeps that time once it is asked without an answer.
 - The end year that a catalogue gives is kept beside the seasons, and the title's own is left as the owner has it. A series that the catalogue says is over is asked about again after twelve weeks, and an answer without an end year clears it, so that a mistake does not last.
 
 ### 6.5 Images

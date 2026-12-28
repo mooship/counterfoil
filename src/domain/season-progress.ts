@@ -14,13 +14,17 @@ const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
 /** How long a series is left alone once the provider says that it is over, as that may be wrong. */
 export const SEASON_REST_MILLISECONDS = 12 * 7 * DAY_MILLISECONDS;
 
-/** Twice the time between weekly runs, so that one that was missed makes no list old. */
+/** Twice the time between weekly runs, so that one without an answer makes no list old. */
 const SEASON_LIST_AGE_MILLISECONDS = 14 * DAY_MILLISECONDS;
 
 type SeasonList = 'known' | 'missing' | 'old';
 
 /** Of the answer of the catalogue for the record that the title is linked to now. */
-export type SeasonRefresh = { updatedAt: Date; endYear: number | null };
+export type SeasonRefresh = {
+  /** When the catalogue last answered, which is not when it was last asked. */
+  answeredAt: Date;
+  endYear: number | null;
+};
 
 type Listed = Pick<Season, 'number' | 'premieredOn'>;
 type Watched = Pick<Viewing, 'seasonNumber' | 'completed'>;
@@ -79,14 +83,14 @@ function hasEnded({ titleEndYear, refresh, seasons, today }: Omit<Series, 'viewi
 }
 
 /**
- * A list is old once the weekly run should have asked again and has not. A series whose own end
+ * A list is old once the weekly run should have had a new answer and has not. A series whose own end
  * year says that it is over is not asked about again, so its list does not get old.
  */
 function listStateOf({ titleEndYear, refresh, seasons, today, now }: SeasonProgressInput) {
   if (!refresh || numbered(seasons).length === 0) return 'missing';
   if (isOverBy(titleEndYear, today)) return 'known';
   const rest = isOverBy(refresh.endYear, today) ? SEASON_REST_MILLISECONDS : 0;
-  const age = now.getTime() - refresh.updatedAt.getTime();
+  const age = now.getTime() - refresh.answeredAt.getTime();
   return age > rest + SEASON_LIST_AGE_MILLISECONDS ? 'old' : 'known';
 }
 
@@ -127,7 +131,8 @@ type Said = Pick<Stub, 'rating' | 'reaction' | 'ratedAfterSeason'>;
 
 /**
  * The latest season that was finished when the overall rating or reaction of a stub was last
- * written as something else, so that neither is taken to speak of later seasons.
+ * written as something else, so that neither is taken to speak of later seasons. Clearing
+ * one of them keeps it, and clearing both forgets it.
  */
 export function ratedAfterSeason({
   kind,
@@ -141,9 +146,10 @@ export function ratedAfterSeason({
   viewings: readonly Watched[];
 }): number | null {
   if (after.rating === null && after.reaction === null) return null;
-  if (before && before.rating === after.rating && before.reaction === after.reaction) {
-    return before.ratedAfterSeason;
-  }
+  // Taking one of the two away says nothing new, so what the other covers stays as it was.
+  const isNewlySaid = (field: 'rating' | 'reaction') =>
+    after[field] !== null && after[field] !== before?.[field];
+  if (before && !isNewlySaid('rating') && !isNewlySaid('reaction')) return before.ratedAfterSeason;
   const highest = Math.max(0, ...finishedSeasons(viewings));
   return kind === 'series' && highest > 0 ? highest : null;
 }

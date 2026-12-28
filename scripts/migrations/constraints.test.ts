@@ -326,7 +326,10 @@ test('deleting a title takes what a catalogue said of it along, and of no other 
   for (const title_id of [gone, kept]) {
     await insertSeason({ title_id });
     await d1
-      .prepare(`INSERT INTO season_refreshes VALUES (?, 'example', ?, NULL, 1, 1)`)
+      .prepare(
+        `INSERT INTO season_refreshes (title_id, provider, external_id, created_at, updated_at)
+        VALUES (?, 'example', ?, 1, 1)`,
+      )
       .bind(title_id, title_id)
       .run();
   }

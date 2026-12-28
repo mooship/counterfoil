@@ -44,6 +44,8 @@ const MAX_CLIENT_ID_LENGTH = 5_120;
 const seasonsFromSchema = writtenSchema.extend({
   ...externalIdSchema.shape,
   endYear: z.int().min(0).nullable(),
+  // Not in a file of version 1, which leaves it as not known.
+  answeredAt: timestampSchema.nullable().default(null),
 });
 
 const isPossibleVersion = (stub: { version: number } | null) =>

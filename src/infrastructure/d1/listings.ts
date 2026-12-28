@@ -71,6 +71,12 @@ function upToDate(today: string): SQL {
   )`;
 }
 
+/**
+ * Only a series that is being watched can be up to date, and there are few of those in any
+ * library. So a list of them starts from the index on the status, and sorts what it finds.
+ */
+const startsFromWatching = ({ isUpToDate }: StubFilter) => isUpToDate === true;
+
 /** All but the text, which the callers place where it saves the most work. */
 function matching(filter: StubFilter, today: string): SQL | undefined {
   const { statuses, kind, minRating, maxRating, genre, tag, language, isUpToDate } = filter;
@@ -93,56 +99,62 @@ function matching(filter: StubFilter, today: string): SQL | undefined {
           where stub_tags.stub_id = ${stubs.id} and tags.name = ${tag}
         )`,
     wasWatched(filter),
+    // Said apart from the rule below, as SQLite takes no index from inside that.
+    startsFromWatching(filter) ? eq(stubs.status, 'watching') : undefined,
     isUpToDate === undefined
       ? undefined
       : sql`${upToDate(today)} = ${isUpToDate ? sql`1` : sql`0`}`,
   );
 }
 
-/** Reads viewings along the index on their date, so a page costs no more in a larger library. */
+/**
+ * Reads viewings along the index on their date, so a page costs no more in a larger library.
+ * A list of what is up to date starts from the stubs instead, as above.
+ */
 function stubsByNewestViewing(
   db: DrizzleD1Database,
   filter: StubFilter,
   today: string,
   after: SQL | undefined,
 ) {
-  return (
-    db
-      .select({
-        title: titleColumns,
-        stub: stubColumns,
-        lastWatchedOn: viewings.watchedOn,
-        lastWatchedPrecision: viewings.datePrecision,
-        isUpToDate: upToDate(today).mapWith(Boolean),
-      })
-      .from(viewings)
-      // SQLite keeps to the order of a cross join, and would otherwise sort every stub.
-      .crossJoin(stubs)
-      .crossJoin(titles)
-      .where(
-        and(
-          eq(stubs.id, viewings.stubId),
-          eq(titles.id, stubs.titleId),
-          isNotNull(viewings.watchedOn),
-          sql`not exists (
+  const selected = db.select({
+    title: titleColumns,
+    stub: stubColumns,
+    lastWatchedOn: viewings.watchedOn,
+    lastWatchedPrecision: viewings.datePrecision,
+    isUpToDate: upToDate(today).mapWith(Boolean),
+  });
+  // SQLite keeps to the order of a cross join, and would otherwise sort every stub.
+  const joined = startsFromWatching(filter)
+    ? selected.from(stubs).crossJoin(viewings)
+    : selected.from(viewings).crossJoin(stubs);
+  return joined
+    .crossJoin(titles)
+    .where(
+      and(
+        eq(stubs.id, viewings.stubId),
+        eq(titles.id, stubs.titleId),
+        isNotNull(viewings.watchedOn),
+        sql`not exists (
           select 1 from viewings as newer where newer.stub_id = ${viewings.stubId}
           and (newer.watched_on, newer.id) > (${viewings.watchedOn}, ${viewings.id})
         )`,
-          after,
-          hasWords(viewings.stubId, filter.text),
-          matching(filter, today),
-        ),
-      )
-      .orderBy(desc(viewings.watchedOn), desc(viewings.stubId))
-  );
+        after,
+        hasWords(viewings.stubId, filter.text),
+        matching(filter, today),
+      ),
+    )
+    .orderBy(desc(viewings.watchedOn), desc(viewings.stubId));
 }
 
 function stubsWithoutDate(
   db: DrizzleD1Database,
   filter: StubFilter,
   today: string,
-  after: SQL | undefined,
+  after: string | undefined,
 ) {
+  // With the plus sign SQLite does not read every stub in the order of its ID.
+  const id = startsFromWatching(filter) ? sql`+${stubs.id}` : sql`${stubs.id}`;
   return db
     .select({
       title: titleColumns,
@@ -160,12 +172,12 @@ function stubsWithoutDate(
           select 1 from viewings where viewings.stub_id = ${stubs.id}
           and viewings.watched_on is not null
         )`,
-        after,
+        after === undefined ? undefined : sql`${id} < ${after}`,
         hasWords(stubs.id, filter.text),
         matching(filter, today),
       ),
     )
-    .orderBy(desc(stubs.id));
+    .orderBy(desc(id));
 }
 
 export function createListings(
@@ -192,7 +204,7 @@ export function createListings(
               db,
               filter,
               today,
-              after && !isAmongDated ? sql`${stubs.id} < ${after.id}` : undefined,
+              after && !isAmongDated ? after.id : undefined,
             ).limit(size + 1 - dated.length)
           : [];
 

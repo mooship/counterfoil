@@ -19,7 +19,7 @@ const progress = (over: Partial<SeasonProgressInput> = {}) =>
   seasonProgress({
     status: 'watching',
     titleEndYear: null,
-    refresh: { updatedAt: now, endYear: null },
+    refresh: { answeredAt: now, endYear: null },
     seasons: [season(1), season(2), season(3)],
     viewings: [],
     today: '2026-12-28',
@@ -76,11 +76,11 @@ describe('the list of seasons', () => {
     ['15 days of a series that ends later', 15, 2027, null, 'old'],
     ['a year, where the title says that it is over', 365, null, 2026, 'known'],
   ] as const)('is judged by its age: %s', ([, days, endYear, titleEndYear, expected]) => {
-    expect(state({ refresh: { updatedAt: daysAgo(days), endYear }, titleEndYear })).toBe(expected);
+    expect(state({ refresh: { answeredAt: daysAgo(days), endYear }, titleEndYear })).toBe(expected);
   });
 
   test('gives no next season once it is old, but still says what is up to date', () => {
-    const refresh = { updatedAt: daysAgo(30), endYear: null };
+    const refresh = { answeredAt: daysAgo(30), endYear: null };
     expect(progress({ refresh, viewings: finished(1) }).nextSeason).toBeNull();
     expect(progress({ refresh, viewings: finished(1, 2, 3) }).isUpToDate).toBe(true);
   });
@@ -113,7 +113,7 @@ describe('up to date', () => {
 
   test('is not for a series that has ended', () => {
     expect(progress({ viewings: all, titleEndYear: 2026 }).isUpToDate).toBe(false);
-    const refresh = { updatedAt: now, endYear: 2025 };
+    const refresh = { answeredAt: now, endYear: 2025 };
     expect(progress({ viewings: all, refresh }).isUpToDate).toBe(false);
   });
 
@@ -126,14 +126,14 @@ describe('up to date', () => {
 });
 
 test('a finished season leaves a series being watched, unless it has ended and all is seen', () => {
-  const known = { refresh: { updatedAt: now, endYear: 2025 }, titleEndYear: null };
+  const known = { refresh: { answeredAt: now, endYear: 2025 }, titleEndYear: null };
   const seasons = [season(1), season(2)];
   const after = (viewings: ReturnType<typeof finished>, over: object = {}) =>
     statusAfterSeasons({ ...known, seasons, viewings, today: '2026-12-28', ...over });
 
   expect(after(finished(1, 2))).toBe('watched');
   expect(after(finished(2))).toBe('watching');
-  expect(after(finished(1, 2), { refresh: { updatedAt: now, endYear: null } })).toBe('watching');
+  expect(after(finished(1, 2), { refresh: { answeredAt: now, endYear: null } })).toBe('watching');
   expect(after(finished(1), { seasons: [season(1), season(2, '2027-01-01')] })).toBe('watching');
 });
 

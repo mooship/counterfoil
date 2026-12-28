@@ -215,7 +215,7 @@ test('a file of version 1 is imported, with nothing said of what a rating came a
   const file = await exportFrom(from.d1);
   const older = JSON.parse(
     JSON.stringify({ ...file, version: 1 }, (key, value) =>
-      key === 'ratedAfterSeason' ? undefined : value,
+      key === 'ratedAfterSeason' || key === 'answeredAt' ? undefined : value,
     ),
   ) as File;
 

@@ -89,6 +89,7 @@ const exported: Rows = {
     provider: 'the seasons’ provider',
     external_id: 'the seasons’ ID',
     end_year: 1936,
+    answered_at: time(130),
     created_at: time(110),
     updated_at: time(111),
   },
@@ -205,6 +206,7 @@ const fields: Record<string, Record<string, string | null>> = {
     provider: 'titles.0.seasonsFrom.provider',
     external_id: 'titles.0.seasonsFrom.externalId',
     end_year: 'titles.0.seasonsFrom.endYear',
+    answered_at: 'titles.0.seasonsFrom.answeredAt',
     created_at: 'titles.0.seasonsFrom.createdAt',
     updated_at: 'titles.0.seasonsFrom.updatedAt',
   },
@@ -513,6 +515,7 @@ test('the records come back through the schemas as they were written', async () 
           provider: 'tvmaze',
           externalId: '12',
           endYear: 2030,
+          answeredAt: now,
           createdAt: now,
           updatedAt: now,
         },
@@ -616,7 +619,9 @@ test('each kind of write is noticed, even one that adds no change', async () => 
   await after(() => local.d1.prepare('UPDATE seasons SET updated_at = 6').run());
   await after(() =>
     local.d1
-      .prepare("INSERT INTO season_refreshes VALUES (?, 'tvmaze', '12', NULL, 5, 5)")
+      .prepare(
+        "INSERT INTO season_refreshes (title_id, provider, external_id, created_at, updated_at) VALUES (?, 'tvmaze', '12', 5, 5)",
+      )
       .bind(titleId)
       .run(),
   );

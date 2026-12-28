@@ -44,7 +44,13 @@ const file = {
     {
       ...title,
       seasons: [{ ...written, number: 1, name: null, episodeCount: 8, premieredOn: null }],
-      seasonsFrom: { ...written, provider: 'invented', externalId: '12', endYear: null },
+      seasonsFrom: {
+        ...written,
+        provider: 'invented',
+        externalId: '12',
+        endYear: null,
+        answeredAt: written.updatedAt,
+      },
     },
   ],
   stubs: [
@@ -129,10 +135,16 @@ test('every kind of record is among those', () => {
 
 test('a file of version 1 is read, with nothing said of what a rating came after', () => {
   const stubs = file.stubs.map(({ ratedAfterSeason: _, ...stub }) => stub);
+  const titles = file.titles.map(({ seasonsFrom, ...title }) => {
+    if (!seasonsFrom) return { ...title, seasonsFrom };
+    const { answeredAt: _, ...from } = seasonsFrom;
+    return { ...title, seasonsFrom: from };
+  });
 
-  const read = libraryExportSchema.parse({ ...file, version: 1, stubs });
+  const read = libraryExportSchema.parse({ ...file, version: 1, titles, stubs });
 
   expect(read.stubs).toMatchObject([{ ratedAfterSeason: null }]);
+  expect(read.titles).toMatchObject([{ seasonsFrom: { answeredAt: null } }]);
 });
 
 test('a version that is not known is refused, and what is wrong is said', () => {

@@ -6,6 +6,7 @@ import {
   createUseCases,
   giveSeasons,
   owner,
+  refusedIn,
   seasonsTo,
 } from '#application/in-memory/use-cases.ts';
 import type { Season } from '#domain/season.ts';
@@ -227,6 +228,22 @@ describe.each([
       ids.filter((_, index) => scenarios[index]?.isUpToDate === wanted).sort();
     expect(yes).toEqual({ list: where(true), searchLibrary: where(true) });
     expect(no).toEqual({ list: where(false), searchLibrary: where(false) });
+    // Eighteen series are written first, which takes a while in D1 with coverage counted.
+  }, 30_000);
+
+  test('a list that is asked about each week and gets no answer grows old', async () => {
+    const actor = await create();
+    const answered = { name: 'Gone quiet', isUpToDate: true, asked: daysAgo(21), ...both };
+    const id = await arrange(actor, answered);
+
+    for (const days of [14, 7, 0]) await askWithoutAnswer(actor, id, daysAgo(days));
+
+    const list = await actor.ports.seasons.findList(id);
+    expect(list.refresh?.answeredAt).toEqual(daysAgo(21));
+    const finished = await actor.finish({ titleId: id, seasonNumber: 3 }, owner);
+    expect(refusedIn(finished).code).toBe('seasons_old');
+    const every = await actor.every({ titleId: id }, owner);
+    expect(refusedIn(every).code).toBe('seasons_old');
   });
 
   test('assistants are told what an overall rating of a series came after', async () => {
@@ -265,6 +282,26 @@ describe.each([
   });
 });
 
+const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+
+type PageAfter = NonNullable<Parameters<Storage['library']['listStubs']>[1]['after']>;
+
+/** A step of the weekly run that asked about the series and got nowhere. */
+async function askWithoutAnswer(actor: ReturnType<typeof actorOn>, titleId: string, at: Date) {
+  const { jobs, seasons, newId } = actor.ports;
+  const job = await jobs.find('season_refresh');
+  if (!job) throw new Error('There is no job');
+  const saved = await seasons.saveStep({
+    provider: 'tvmaze',
+    refreshed: [],
+    unanswered: [{ titleId, externalId: titleId }],
+    job: { ...job, stepId: newId() },
+    seen: job.stepId,
+    now: at,
+  });
+  if (!saved) throw new Error('The step was not saved');
+}
+
 /** Takes the field out of what was recorded, which the append-only trigger forbids otherwise. */
 async function asWrittenBefore() {
   const triggers = await d1.d1
@@ -292,6 +329,92 @@ describe('a change that was recorded before the column was added', () => {
     const undone = await actor.undoWrite(acceptedIn(written).writeId, owner);
 
     expect(acceptedIn(undone).stub).toMatchObject({ rating: 6, ratedAfterSeason: null });
+  });
+});
+
+describe('a row from before the time of an answer was kept', () => {
+  test('counts from when it was last asked, and grows old from there', async () => {
+    const actor = await inD1();
+    const answered = { name: 'Older', isUpToDate: true, asked: daysAgo(10), ...both };
+    const id = await arrange(actor, answered);
+    await d1.d1.prepare('update season_refreshes set answered_at = null').run();
+    const answeredAt = async () => (await actor.ports.seasons.findList(id)).refresh?.answeredAt;
+    expect(await answeredAt()).toEqual(daysAgo(10));
+
+    for (const days of [3, 0]) await askWithoutAnswer(actor, id, daysAgo(days));
+
+    expect(await answeredAt()).toEqual(daysAgo(10));
+  });
+});
+
+// Only a file that was imported can hold seasons without saying where they came from.
+describe('seasons of which no answer is on record', () => {
+  test('stay missing once the series is asked about and nothing answers', async () => {
+    const actor = await inD1();
+    const id = await arrange(actor, { name: 'Imported', isUpToDate: true, ...both });
+    await d1.d1.prepare('delete from season_refreshes').run();
+
+    await askWithoutAnswer(actor, id, now);
+
+    const list = await actor.ports.seasons.findList(id);
+    expect(list).toMatchObject({ seasons: [{ number: 1 }, { number: 2 }], refresh: null });
+    const { items } = await actor.ports.library.listStubs({}, { limit: 5 }, '2026-12-28');
+    expect(items).toMatchObject([{ isUpToDate: false }]);
+  });
+});
+
+describe('a change that was recorded without what a rating came after', () => {
+  test('can be undone while the column holds a season', async () => {
+    const actor = await inD1();
+    const id = await arrange(actor, { name: 'Rolled back', isUpToDate: true, ...both });
+    const written = await actor.update([{ titleId: id, rating: 7 }], owner);
+    await d1.d1.prepare('update stubs set rated_after_season = 3').run();
+    await asWrittenBefore();
+
+    const undone = await actor.undoWrite(acceptedIn(written).writeId, owner);
+
+    expect(acceptedIn(undone).stub).toMatchObject({ rating: null });
+  });
+});
+
+describe('the list of those up to date', () => {
+  test('starts from the stubs that are being watched, and keeps the order', async () => {
+    await d1.empty();
+    const watched = watch(d1.d1);
+    const actor = actorOn(createD1Storage(watched.d1));
+    const dated = ['2026-01-02', null, '2026-03-04', null, '2026-03-04'];
+    for (const [index, watchedOn] of dated.entries()) {
+      const added = await actor.add({ kind: 'series', name: `Up ${index}` }, owner);
+      const titleId = idIn(added);
+      await giveSeasons(actor.ports, titleId, seasonsTo(1));
+      const day = watchedOn && { watchedOn, datePrecision: 'day' };
+      await actor.log([{ titleId, seasonNumber: 1, ...day }], owner);
+    }
+    const list = (isUpToDate?: boolean, after?: PageAfter) =>
+      actor.ports.library.listStubs(
+        isUpToDate === undefined ? {} : { isUpToDate },
+        { limit: 2, ...(after && { after }) },
+        '2026-12-28',
+      );
+    const all = async (isUpToDate?: boolean) => {
+      let page = await list(isUpToDate);
+      const names = page.items.map(({ title }) => title.name);
+      while (page.next) {
+        page = await list(isUpToDate, page.next);
+        names.push(...page.items.map(({ title }) => title.name));
+      }
+      return names;
+    };
+    const unfiltered = await all();
+
+    watched.ran.length = 0;
+    expect(await all(true)).toEqual(unfiltered);
+
+    for (const { sql, values } of watched.ran) {
+      const statement = d1.d1.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...values);
+      const plan = await statement.all<{ detail: string }>();
+      expect(plan.results[0]?.detail).toContain('stubs USING INDEX stubs_status_updated_at');
+    }
   });
 });
 

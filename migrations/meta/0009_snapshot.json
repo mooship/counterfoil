@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f1f8471b-e88c-4349-af01-ef51705e3fe6",
+  "id": "eb0dcba6-945d-42c5-8c5f-9df5c0065a62",
   "prevId": "7fe1a27f-963b-47f2-a1c1-e8221614694b",
   "tables": {
     "changes": {
@@ -688,6 +688,13 @@
         },
         "end_year": {
           "name": "end_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "answered_at": {
+          "name": "answered_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

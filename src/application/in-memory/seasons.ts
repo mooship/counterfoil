@@ -66,6 +66,7 @@ function merged(
   return {
     link,
     createdAt: kept && kept.createdAt.getTime() !== NEVER_ANSWERED ? kept.createdAt : now,
+    answeredAt: now,
     updatedAt: now,
     endYear,
     seasons: [...byNumber.values()],
@@ -82,7 +83,7 @@ function asked(
     return { ...known, updatedAt: now };
   }
   const createdAt = new Date(NEVER_ANSWERED);
-  return { link, createdAt, updatedAt: now, endYear: null, seasons: [] };
+  return { link, createdAt, answeredAt: null, updatedAt: now, endYear: null, seasons: [] };
 }
 
 const isSeen = (status: Status | undefined) => SEEN_STATUSES.some((seen) => seen === status);
@@ -132,12 +133,12 @@ function newSeasonsOf(state: InMemoryState, entry: LibraryEntry, today: string) 
   });
 }
 
-/** As `Seasons.findRefresh` has it. */
+/** The answer on which the list of `Seasons.findList` relies. */
 export function refreshOf(state: InMemoryState, { id, externalIds }: Title) {
   const known = state.seasons.get(id);
-  if (!known || known.createdAt.getTime() === NEVER_ANSWERED) return null;
+  if (!known?.answeredAt) return null;
   const isLinked = externalIds.some((own) => externalIdKey(own) === externalIdKey(known.link));
-  return isLinked ? { updatedAt: known.updatedAt, endYear: known.endYear } : null;
+  return isLinked ? { answeredAt: known.answeredAt, endYear: known.endYear } : null;
 }
 
 export function createInMemoryJobs({ read, write }: Store): Jobs {

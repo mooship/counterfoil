@@ -24,6 +24,8 @@ export type SeasonsOfSeries = {
   createdAt: Date;
   /** When they were last asked for. */
   updatedAt: Date;
+  /** When the catalogue last answered, and null if it never did. */
+  answeredAt: Date | null;
   endYear: number | null;
   seasons: readonly (Season & { id: string; createdAt: Date })[];
 };
