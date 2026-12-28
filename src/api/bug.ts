@@ -5,8 +5,8 @@ const PLACE =
 /**
  * What the log may hold of a bug. A message, and so a cause, can quote what was searched for or
  * written, and a stack begins with the message, over as many lines as that has. So only what
- * follows the message is read, and of that only places. A stack without its message is left out,
- * as nothing says where the message in it ends.
+ * follows the message is read, and of that only places. A stack is left out if the message is not
+ * in it or is empty, as nothing then says where the message that it began with ends.
  */
 export function describeBug(error: Error) {
   return {
@@ -18,7 +18,7 @@ export function describeBug(error: Error) {
 
 function placesAfterMessage({ message, stack }: Error) {
   // Anything can be put where the stack was.
-  const start = typeof stack === 'string' ? stack.indexOf(message) : -1;
+  const start = typeof stack === 'string' && message ? stack.indexOf(message) : -1;
   if (!stack || start < 0) return [];
   const lines = stack.slice(start + message.length).split('\n');
   return lines.filter((line) => PLACE.test(line)).map((line) => line.trim());

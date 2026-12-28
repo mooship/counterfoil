@@ -41,7 +41,6 @@ export type Configuration = {
   instanceName: string;
   publicOrigin: string;
   contactUrl: string;
-  webAnalytics: boolean;
   setupToken: string;
   timeZone: string;
   /** Where apps may return to, besides Claude's address and the owner's own computer. */
@@ -67,7 +66,6 @@ export function readConfiguration(environment: unknown): ConfigurationResult {
       instanceName: data.INSTANCE_NAME,
       publicOrigin: data.PUBLIC_ORIGIN,
       contactUrl: data.CONTACT_URL,
-      webAnalytics: data.WEB_ANALYTICS === 'on',
       setupToken: data.SETUP_TOKEN,
       timeZone: data.TIME_ZONE,
       redirectUris: data.EXTRA_REDIRECT_URIS,

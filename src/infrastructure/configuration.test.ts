@@ -16,7 +16,6 @@ test('reads a valid configuration', () => {
       instanceName: 'Stubs',
       publicOrigin: 'https://stubs.example',
       contactUrl: 'https://stubs.example/contact',
-      webAnalytics: false,
       setupToken: 'an+invented+setup+token+for+the+tests+00001=',
       timeZone: 'UTC',
       redirectUris: [],

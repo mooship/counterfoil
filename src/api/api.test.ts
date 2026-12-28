@@ -168,7 +168,10 @@ test('logs the class of a bug, whatever name it was given', async () => {
 test.for([
   ['no stack', undefined],
   ['a stack that is no text', ['sealed']],
-  ['a stack without its message', 'sealed\n    at sealed (sealed.js:1:1)'],
+  [
+    'a stack without its message',
+    'Error: a much longer old message here\n    at sealed (sealed.js:1:1)',
+  ],
   ['a stack of another form', 'broken@sealed.js:1:1'],
 ] as const)('logs no stack of a bug with %s', async ([, stack]) => {
   const bug = new Error('invented words');
@@ -180,8 +183,19 @@ test.for([
   expect(entry?.errorStack).toEqual([]);
 });
 
+test('logs no stack of a bug whose message was emptied, as nothing says where it ended', async () => {
+  const bug = new Error('sealed\n    at sealed (sealed.js:1:1)');
+  // Read first, so that the stack is made with the message in it.
+  expect(bug.stack).toContain('sealed.js');
+  bug.message = '';
+
+  const entry = await loggedOf(bug);
+
+  expect(entry?.errorStack).toEqual([]);
+});
+
 test('logs only the lines of a stack that are places in the code', async () => {
-  const bug = new Error('');
+  const bug = new Error('sealed words');
   Object.defineProperty(bug, 'stack', {
     value: [
       'Error: sealed words that were since taken out',

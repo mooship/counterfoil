@@ -556,7 +556,7 @@ On phones, four bottom tabs: **Stubs**, **Up next**, **Add**, **Settings**. From
 
 ### 9.2 Stubs (home)
 
-- Search field at the top, results as you type, working offline.
+- Search field at the top, results as you type, working offline (after 1.0.0, W25).
 - "Watching now" first, then everything, newest viewing first.
 - Filters for status, kind, rating, genre and tag in a sheet, with active filters shown as removable chips.
 - A dense list and a stub grid; the choice is remembered.
@@ -728,7 +728,7 @@ The target is OWASP ASVS 5.0 Level 2 where applicable, with the OWASP Top 10 and
 - Headers: strict CSP without `unsafe-inline` for scripts, HSTS, `nosniff`, `Referrer-Policy: no-referrer`, a minimal Permissions-Policy, `frame-ancestors 'none'`.
 - Authenticated responses are `Cache-Control: no-store`.
 - Rate limit sign-in, OAuth and MCP routes.
-- A log line for a request or a scheduled run holds request ID, route, status, duration and error code, and for a bug the error's type and stack, never its message. A line for a catalogue that failed holds its name, the status and the kind of trouble. Logs never hold tokens, search text, titles or reactions.
+- A log line for a request or a scheduled run holds request ID, route, status, duration and error code, and for a bug that reaches the API's error handler the error's type and stack, never its message. MCP tools and scheduled jobs log a code only. A line for a catalogue that failed holds its name, the status and the kind of trouble. Logs never hold tokens, search text, titles or reactions.
 - Traces and Workers Issues are on. Cloudflare writes them, not the app, so they hold more than a log line may: paths, location, user agent, storage keys and the addresses the Worker fetches, which can hold search text. Invocation logs stay off and query strings of requests are removed. [docs/threat-model.md](docs/threat-model.md) says what of this is accepted.
 - Bot protection must not challenge `/mcp`, `/token` or discovery routes. Claude calls these from Anthropic's servers and cannot solve a challenge.
 
@@ -808,7 +808,7 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 - Settings shows the last successful backup and warns after 14 days without one. This is not built yet. The Worker cannot read the backups, so it has to be told of them in some other way.
 - Backups contain no passkeys, sessions or tokens. What is deleted in the app stays in the earlier weekly backups until they are removed, after about 12 weeks.
 - A restore into an empty instance is an automated test. An untested backup does not count.
-- "Delete everything" removes library data, backups, grants and sessions. How it removes the backups is still open, because the Worker cannot reach them. D1's point-in-time recovery may keep it for a limited period.
+- "Delete everything" removes library data, backups, grants and sessions. It is not built yet, and until then the owner can do this through their Cloudflare account. How it removes the backups is still open, because the Worker cannot reach them. D1's point-in-time recovery may keep it for a limited period.
 
 ---
 
@@ -1122,8 +1122,8 @@ If outside contributors or several agents join later, move Claude to its own Git
 | W26 | Weekly backup, export, import with restore test, and delete everything | 15.4 | W23 |
 | W27 | Cloudflare Web Analytics | 15.3 | W18 |
 | W28 | Critical end-to-end journeys not already covered | 13.1 | W21, W22, W23, W26 |
-| W29 | Performance budgets and Lighthouse on a seeded library | 12 | W24 |
-| W30 | Accessibility audit and `ACCESSIBILITY.md` | 11.1 | W26 |
+| W29 | Performance budgets and Lighthouse on a seeded library | 12 | W21, W24 |
+| W30 | Accessibility audit and `ACCESSIBILITY.md` | 11.1 | W21, W24, W26 |
 | W31 | **Owner check:** VoiceOver and general use on the installed iPhone app | 10, 11.1 | W29, W30 |
 | W32 | Community files, sample data and setup guide | 16.2, 17 | W26, W27 |
 | W33 | **Owner check:** load existing viewing history by conversation; review matches and free-tier usage | 1.4, 5 | W15 |
