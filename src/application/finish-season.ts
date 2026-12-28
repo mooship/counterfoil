@@ -48,6 +48,7 @@ export function finishSeason(
             completed: true,
             rating: null,
             reaction: null,
+            reasons: [],
             ...date,
           };
       draft.viewings = [...draft.viewings.filter(({ id }) => id !== viewing.id), viewing];

@@ -30,10 +30,10 @@ export function wordMatcher(text = ''): (index: string) => boolean {
 /** All of a filter but its words and its dates. */
 export function hasAttributes(
   title: Pick<Title, 'kind' | 'genres' | 'originalLanguage'>,
-  stub: Pick<Stub, 'status' | 'rating' | 'tags'>,
+  stub: Pick<Stub, 'status' | 'rating' | 'reasons' | 'tags'>,
   filter: StubFilter,
 ): boolean {
-  const { statuses, kind, minRating, maxRating, genre, tag, language } = filter;
+  const { statuses, kind, minRating, maxRating, genre, tag, reason, language } = filter;
   const { rating } = stub;
   const isRated = minRating !== undefined || maxRating !== undefined;
   return (
@@ -41,6 +41,7 @@ export function hasAttributes(
     (kind === undefined || title.kind === kind) &&
     (genre === undefined || title.genres.includes(genre)) &&
     (tag === undefined || stub.tags.includes(tag)) &&
+    (reason === undefined || stub.reasons.includes(reason)) &&
     (language === undefined || title.originalLanguage === language) &&
     (!isRated ||
       (rating !== null && rating >= (minRating ?? rating) && rating <= (maxRating ?? rating)))

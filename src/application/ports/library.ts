@@ -19,7 +19,7 @@ export type LibraryEntry = {
 /** What it takes to say whether a title has been seen, which is far less than an entry. */
 export type CheckedEntry = {
   title: Pick<Title, 'id' | 'kind' | 'name' | 'year' | 'endYear' | 'runtimeMinutes'>;
-  stub: Pick<Stub, 'status' | 'rating'> | null;
+  stub: Pick<Stub, 'status' | 'rating' | 'reasons'> | null;
   /** Of its viewings: how many, which seasons in order, and the newest dated one. */
   watched: { times: number; seasons: number[]; lastOn: string | null };
   /** Oldest first. */

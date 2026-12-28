@@ -79,7 +79,7 @@ const startsFromWatching = ({ isUpToDate }: StubFilter) => isUpToDate === true;
 
 /** All but the text, which the callers place where it saves the most work. */
 function matching(filter: StubFilter, today: string): SQL | undefined {
-  const { statuses, kind, minRating, maxRating, genre, tag, language, isUpToDate } = filter;
+  const { statuses, kind, minRating, maxRating, genre, tag, reason, language, isUpToDate } = filter;
   return and(
     statuses && inArray(stubs.status, valuesOf(statuses)),
     kind && eq(titles.kind, kind),
@@ -98,6 +98,9 @@ function matching(filter: StubFilter, today: string): SQL | undefined {
           select 1 from stub_tags join tags on tags.id = stub_tags.tag_id
           where stub_tags.stub_id = ${stubs.id} and tags.name = ${tag}
         )`,
+    reason === undefined
+      ? undefined
+      : sql`exists (select 1 from json_each(stubs.reasons) where value = ${reason})`,
     wasWatched(filter),
     // Said apart from the rule below, as SQLite takes no index from inside that.
     startsFromWatching(filter) ? eq(stubs.status, 'watching') : undefined,

@@ -99,6 +99,7 @@ const exported: Rows = {
     status: 'paused',
     rating: 7,
     reaction: 'the reaction to the title',
+    reasons: '["funny"]',
     where_watched: 'the place',
     colour: 5,
     rated_after_season: 8123,
@@ -115,6 +116,7 @@ const exported: Rows = {
     completed: 1,
     rating: 9,
     reaction: 'the reaction to the viewing',
+    reasons: '["gripping"]',
     created_at: time(114),
     updated_at: time(115),
   },
@@ -217,6 +219,7 @@ const fields: Record<string, Record<string, string | null>> = {
     rated_after_season: 'stubs.0.ratedAfterSeason',
     rating: 'stubs.0.rating',
     reaction: 'stubs.0.reaction',
+    reasons: 'stubs.0.reasons',
     where_watched: 'stubs.0.whereWatched',
     colour: 'stubs.0.colour',
     version: 'stubs.0.version',
@@ -232,6 +235,7 @@ const fields: Record<string, Record<string, string | null>> = {
     completed: 'viewings.0.completed',
     rating: 'viewings.0.rating',
     reaction: 'viewings.0.reaction',
+    reasons: 'viewings.0.reasons',
     created_at: 'viewings.0.createdAt',
     updated_at: 'viewings.0.updatedAt',
   },
@@ -280,7 +284,8 @@ const fields: Record<string, Record<string, string | null>> = {
 function inFile(column: string, value: string | number): unknown {
   if (column.endsWith('_at')) return new Date(value).toISOString();
   if (['completed', 'active'].includes(column)) return value === 1;
-  if (['alternative_names', 'before', 'after'].includes(column)) return JSON.parse(String(value));
+  if (['alternative_names', 'reasons', 'before', 'after'].includes(column))
+    return JSON.parse(String(value));
   return value;
 }
 
@@ -415,7 +420,7 @@ test('the file holds every value of the library, and none of who may get in', as
   }
   expect(csv.split('\r\n')[1]).toBe(
     '"the name","series",1931,138,"1937-08-09","day","yes",9,"the reaction to the viewing",' +
-      '"the place",7,"the reaction to the title","the tag"',
+      '"gripping","the place",7,"the reaction to the title","funny","the tag"',
   );
 
   for (const [column, value] of Object.values(leftOut).flatMap(Object.entries)) {
@@ -442,9 +447,14 @@ test('the records come back through the schemas as they were written', async () 
     ],
     refreshedAt: new Date(1_700_000_000_001),
   });
-  const own = stub(series, { rating: 10, reaction: 'Line one\n"Line" two', tags: ['b', 'a'] });
+  const own = stub(series, {
+    rating: 10,
+    reaction: 'Line one\n"Line" two',
+    reasons: ['gripping', 'too_slow'],
+    tags: ['b', 'a'],
+  });
   const watched = [
-    viewing(own, '2024-02-29', { seasonNumber: 1, rating: 1 }),
+    viewing(own, '2024-02-29', { seasonNumber: 1, rating: 1, reasons: ['weak_ending'] }),
     viewing(own, null, { seasonNumber: 0, completed: false }),
   ];
   const suggested = suggestion(series, { outcome: 'accepted', outcomeReason: 'Yes' });
@@ -492,7 +502,7 @@ test('the records come back through the schemas as they were written', async () 
   const sorted = (names: string[]) => names.toSorted();
   expect(copy).toEqual({
     format: 'counterfoil-library',
-    version: 2,
+    version: 3,
     exportedAt: now,
     preferences: { timeZone: 'Pacific/Auckland' },
     titles: [

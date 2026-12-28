@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { searchLibrary } from '#application/search-library.ts';
 import { cursorText } from '#domain/page.ts';
+import { reasonSchema } from '#domain/reasons.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { listStubsSchema } from '#domain/stub-filter.ts';
 import { LIST_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import { titleSchema } from '#domain/title.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { brief, dayOf } from './brief.ts';
-import { UP_TO_DATE } from './fields.ts';
+import { REASONS, UP_TO_DATE } from './fields.ts';
 import { cursorInput, moreText, nextSchema } from './page.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
@@ -21,6 +22,9 @@ const input = listStubsSchema.extend({
   maxRating: filters.maxRating.describe('Leaves out titles that the owner has not rated.'),
   genre: filters.genre.describe('One genre, written as in the results, such as "drama".'),
   tag: filters.tag.describe("One of the owner's tags, written as in the results."),
+  reason: filters.reason.describe(
+    'One reason that the owner gave for the title as a whole. Reasons of viewings are not searched.',
+  ),
   language: filters.language.describe('The original language as an ISO 639 code, such as "ja".'),
   watchedFrom: filters.watchedFrom.describe(
     'Finds titles with any viewing on or after this day. One known only by month or year counts as on the first day of it, and one without a date is never found.',
@@ -47,6 +51,7 @@ const foundSchema = titleSchema
       .shape,
   )
   .extend({
+    reasons: z.array(reasonSchema).describe(`${REASONS} Of the title as a whole.`),
     // To give what was said of a viewing as well took a page of 50 from 620 rows read to 1,058.
     reaction: z
       .string()
@@ -79,7 +84,8 @@ function textOf(items: Found, next: string | null): string {
   const lines = items.map((item) => {
     const { titleId, name, year, kind, status, rating, reaction } = item;
     const lastWatchedOn = dayOf(item.lastWatchedOn, item.lastWatchedPrecision);
-    const said = { rating, reaction: brief(reaction), lastWatchedOn };
+    const why = item.reasons.length > 0 && { reasons: item.reasons };
+    const said = { rating, ...why, reaction: brief(reaction), lastWatchedOn };
     const upToDate = item.isUpToDate && { isUpToDate: true };
     return { titleId, name, year, kind, status, ...said, ...upToDate };
   });

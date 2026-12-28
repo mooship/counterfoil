@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MAX_RATING, MAX_SEARCH_LENGTH, MIN_RATING } from './bounds.ts';
 import { pageFields } from './page.ts';
+import { reasonSchema } from './reasons.ts';
 import { textSchema } from './record.ts';
 import { statusSchema } from './status.ts';
 import { titleKindSchema } from './title.ts';
@@ -21,6 +22,8 @@ const stubFilterSchema = z.strictObject({
   maxRating: ratingBoundSchema.optional(),
   genre: nameSchema.optional(),
   tag: nameSchema.optional(),
+  /** One that the stub has, for the title as a whole. */
+  reason: reasonSchema.optional(),
   language: nameSchema.optional(),
   /** Finds stubs with a dated viewing between these days, which are included. */
   watchedFrom: z.iso.date().optional(),

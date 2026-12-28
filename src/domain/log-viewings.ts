@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { batchOf } from './batch.ts';
 import { ratingSchema } from './rating.ts';
+import { reasonsSchema } from './reasons.ts';
 import { idSchema, reactionSchema } from './record.ts';
 import { statusSchema } from './status.ts';
 import { seasonNumberSchema } from './viewing.ts';
@@ -17,6 +18,8 @@ const viewingToLogSchema = z
     datePrecision: datePrecisionSchema.default('unknown'),
     rating: ratingSchema.default(null),
     reaction: reactionSchema.nullable().default(null),
+    // No default, so that a request from before has the same hash and can be repeated.
+    reasons: reasonsSchema.nullable().optional(),
     isRewatch: z.boolean().default(false),
     resultingStatus: statusSchema.optional(),
   })

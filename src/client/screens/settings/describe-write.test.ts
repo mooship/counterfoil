@@ -7,6 +7,7 @@ const stub = {
   status: 'watching',
   rating: null,
   reaction: null,
+  reasons: [],
   whereWatched: null,
   tags: [],
   colour: null,
@@ -18,6 +19,7 @@ const viewing = {
   completed: true,
   rating: null,
   reaction: null,
+  reasons: [],
 };
 const rule = { kind: 'avoid', text: 'no heists', active: true };
 const suggestion = { outcome: 'open', reason: 'Slow.' };
@@ -67,8 +69,23 @@ test.for<[Entity, object | null, object | null, string]>([
   ['stub', { ...stub, reaction: 'Slow.' }, stub, 'Your reaction was removed.'],
   ['stub', stub, { ...stub, whereWatched: 'A sofa' }, 'Where you watched it was changed.'],
   ['stub', stub, { ...stub, tags: ['calm'] }, 'Its tags were changed.'],
+  ['stub', stub, { ...stub, reasons: ['funny'] }, 'Your reasons were updated.'],
+  ['stub', { ...stub, reasons: ['funny'] }, stub, 'Your reasons were removed.'],
+  [
+    'viewing',
+    null,
+    { ...viewing, reasons: ['funny'] },
+    'A viewing was logged. Watched on 20 December 2026. Your reasons were updated.',
+  ],
   ['stub', stub, { ...stub, colour: 3 }, 'The colour of its stub was changed.'],
   ['stub', stub, { ...stub }, 'Something small changed.'],
+  // As read before an update of the app, with no reasons at all.
+  [
+    'stub',
+    { ...stub, reasons: undefined },
+    { ...stub, reasons: undefined },
+    'Something small changed.',
+  ],
   ['viewing', null, viewing, 'A viewing was logged. Watched on 20 December 2026.'],
   [
     'viewing',

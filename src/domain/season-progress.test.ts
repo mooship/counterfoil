@@ -139,8 +139,8 @@ test('a finished season leaves a series being watched, unless it has ended and a
 });
 
 describe('the season that an overall rating or thoughts came after', () => {
-  const unsaid = { rating: null, reaction: null, ratedAfterSeason: null };
-  const said = { rating: 8, reaction: null, ratedAfterSeason: 1 };
+  const unsaid = { rating: null, reaction: null, reasons: [], ratedAfterSeason: null };
+  const said = { rating: 8, reaction: null, reasons: [], ratedAfterSeason: 1 };
   const marker = (over: object) =>
     ratedAfterSeason({
       kind: 'series',

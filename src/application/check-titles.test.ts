@@ -33,6 +33,7 @@ test('a title with no history is found, with nothing said of it', async () => {
       ...unmarked,
       status: null,
       rating: null,
+      reasons: [],
       seasonsWatched: [],
       lastWatchedOn: null,
       openSuggestionId: null,

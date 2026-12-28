@@ -1097,3 +1097,45 @@ test('a full batch stays within the queries of a request, and its answer within 
     expect(JSON.stringify([found, content]).length, name).toBeLessThan(41_000);
   }
 });
+
+test('writes and reads reasons, and replaces them only for who has seen the stub', async () => {
+  const client = await connectAs();
+  const title = make.title();
+  await save({ title });
+  const titleId = title.id;
+  const viewing = { titleId, rating: 8, reasons: ['too_slow', 'funny', 'funny'] };
+
+  const logged = await call(client, 'log_viewings', { ...key(), viewings: [viewing] });
+
+  const why = ['funny', 'too_slow'];
+  expect(logged.found.results[0]?.records).toMatchObject([
+    { entity: 'viewing', reasons: why },
+    { entity: 'stub', reasons: why, version: 1 },
+  ]);
+  const stubId = logged.found.results[0]?.records[1]?.['stubId'];
+  const update = { titleId, reasons: ['gripping'] };
+  const blind = await call(client, 'update_stubs', { ...key(), stubs: [update] });
+  expect(codes(blind.found)).toEqual(['conflict']);
+  const seen = { id: stubId, version: 1 };
+  const read = await call(client, 'update_stubs', { ...key(), stubs: [{ ...update, seen }] });
+  expect(codes(read.found)).toEqual(['saved']);
+  const found = await call<object>(client, 'search_library', { reason: 'gripping' });
+  expect(found.found).toMatchObject({ items: [{ titleId, reasons: ['gripping'] }] });
+  const got = await call<object>(client, 'get_stub', { titleId });
+  expect(got.found).toMatchObject({
+    stub: { reasons: ['gripping'] },
+    viewings: { items: [{ reasons: why }] },
+  });
+  const listed = await call<object>(client, 'list_changes', { limit: 2 });
+  expect(listed.text).toContain('{"name":"reasons","before":"funny, too_slow","after":"gripping"}');
+});
+
+test('says to read the title before replacing reasons that an answer may leave out', async () => {
+  const client = await connectAs();
+  const { tools: listed } = await client.listTools();
+  const described = JSON.stringify(
+    listed.find(({ name }) => name === 'update_stubs')?.outputSchema,
+  );
+
+  expect(described).toContain('Read get_stub before you replace them');
+});

@@ -241,7 +241,7 @@ Any transition is allowed, because people change their minds. A status that the 
 The app can also finish seasons without being told which way the series stands, by the list of seasons (6.4). Specials never count. A season is **out** if it premiered by today in the owner's time zone, or has no date and a later season is out. It is **finished** once a viewing of it is. A series has **ended** if the title or the catalogue gives an end year no later than this year and every season listed is out.
 
 - **Finish the next season** logs one finished viewing dated today. The next season is the lowest listed above the highest finished one, if it is out, so a series that was picked up midway goes on from there and a rewatch moves nothing. The caller names the season it showed: if that one is finished, nothing is written, and if it is not the next one, the request is refused. So a second press never logs the season after.
-- **Every season so far** logs, in one write with one undo, a finished viewing of each season that is out and has none, with no date unless one is given. A rating or a reaction given with it goes to the stub, never to a viewing. It replaces a different one only if the caller has seen the stub as it is.
+- **Every season so far** logs, in one write with one undo, a finished viewing of each season that is out and has none, with no date unless one is given. A rating, a reaction or reasons given with it go to the stub, never to a viewing. They replace different ones only if the caller has seen the stub as it is.
 - Both are refused, rather than guessed at, if the list of seasons is missing or old (6.4).
 - Both set `watched` if the series has ended and every season that is out is finished, and `watching` otherwise. A request that logs no viewing leaves the status.
 - A series is **up to date** if it is `watching`, its list is not missing, at least one season is out, every season that is out is finished, and it has not ended. This is worked out each time and never stored. An old list still counts, as a season that was out stays out.
@@ -253,6 +253,18 @@ The app can also finish seasons without being told which way the series stands, 
 - For a series, the stub keeps the highest finished season there was when its overall rating or reaction was last written with another value, so that it can be read for what it covered. Clearing one of the two keeps it. It is null if not known, for a film, and if both are cleared. Seasons logged later do not move it, and an undo restores it.
 - A new viewing's rating never silently changes the overall rating. For a film's first viewing, the overall rating is filled in if empty.
 - No averages are presented as the owner's opinion.
+
+A **reason** says why in one tap: a code from a fixed list in the domain, each praise or a complaint.
+
+| Praise | Complaint |
+|---|---|
+| `great_characters`, `gripping`, `smart_ideas`, `great_setting`, `funny`, `proper_ending` | `loose_plot`, `too_slow`, `weak_characters`, `weak_ending`, `propaganda` |
+
+- A viewing has its own reasons, and a stub has those of its overall verdict. They are not tags.
+- They are optional, and any code goes with any rating. They are a set: no repeats, in the order of the list. None is an empty list.
+- A code may be added. One that is in use is never removed or given another meaning.
+- A film's first viewing gives its reasons to a stub that has none, only if the stub's rating is that of the viewing. Correcting the only viewing of a film corrects the stub's too, if they were those of the viewing and the stub ends up with its rating.
+- Writing the overall reasons moves the season that the verdict covers, as a rating or reaction does.
 
 ### 4.4 Dates
 
@@ -270,8 +282,8 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `seasons` | `title_id`, `number`, `name`, `episode_count`, `premiered_on` |
 | `season_refreshes` | `title_id`, `provider`, `external_id`, `end_year`, `answered_at`: the catalogue record that the seasons came from, and when it last answered |
 | `scheduled_jobs` | `name`, `step_id`, `started_at`, `finished_at`, `position`, `steps_begun`, `done`, `failed`, `error_code`: the last run of each scheduled job |
-| `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `where_watched`, `colour`, `rated_after_season`, `version` |
-| `viewings` | `stub_id`, `season_number` (null for films), `watched_on`, `date_precision`, `completed`, `rating`, `reaction` |
+| `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `reasons` (a JSON array), `where_watched`, `colour`, `rated_after_season`, `version` |
+| `viewings` | `stub_id`, `season_number` (null for films), `watched_on`, `date_precision`, `completed`, `rating`, `reaction`, `reasons` (a JSON array) |
 | `tags`, `stub_tags` | Owner's labels |
 | `suggestions` | `title_id`, `reason`, `outcome` (`open`, `accepted`, `dismissed`, `already_seen`), `outcome_reason` |
 | `taste_rules` | `kind` (`avoid`, `prefer`), `text`, `active` |
@@ -307,7 +319,7 @@ Rules:
 - An answer is replaced only if the caller says to, as when the owner changes their mind. A reason may be added to an answer that has none. An answer is as old as its outcome: a change of reason alone does not make it newer.
 - Accepting a suggestion puts the title on the watchlist if it has no stub, and leaves a stub that is there as it is. `already_seen` and `dismissed` change no stub and log no viewing.
 - A taste rule is at most 300 characters, and at most 50 are active. An edit may say how the rule was last seen, and is then refused if it has changed.
-- The taste profile takes stubs rated 8 and above as liked and 4 and below as disliked. The ratings of viewings, such as of a season, do not count towards either. Where a title and its latest rated viewing have different ratings, both are given and named, and a dropped series gives that rating as the season's even if the two agree. The text of the answer says the two limits. It gives at most 8 of each, 8 drops, 8 dated viewings, every active rule with who wrote it last, and 8 titles whose last answer was a dismissal, each with the number there are. A drop has the reaction of its stub, or else of the latest viewing that has one. Reactions and reasons are cut at 150 characters.
+- The taste profile takes stubs rated 8 and above as liked and 4 and below as disliked. The ratings of viewings, such as of a season, do not count towards either. Where a title and its latest rated viewing have different ratings, both are given and named, and a dropped series gives that rating as the season's even if the two agree. The text of the answer says the two limits. It gives at most 8 of each, 8 drops, 8 dated viewings, every active rule with who wrote it last, and 8 titles whose last answer was a dismissal, each with the number there are. A drop has the reaction of its stub, or else of the latest viewing that has one. Reactions and the reasons of suggestions are cut at 150 characters. Reasons (4.3) are given beside a rating: those of each stub and recent viewing. A drop whose stub has none gives those of the latest viewing that has some, with its season. Those of a film's viewing are given only if its rating is that of the stub. If very many are given, the answer's size limit (5.2) can shorten the lists below 8.
 - A title is checked by ID, or by name and year. A name is matched only if one title of that kind has that year and no other is within a year of it, has no year, or is a series that ran then or may still be running. Otherwise the answer is that it is ambiguous or unknown.
 - The reason for a suggestion, and for the answer to it, is at most 1,000 characters, so that a batch of replies stays small.
 
@@ -328,11 +340,11 @@ Rules:
 2. **Ask when unsure.** Lookup returns candidates with year, kind and a distinguishing detail. If several fit, the description tells the assistant to ask the owner.
 3. **Batch.** Anything likely to be called in a loop accepts an array of up to 25.
 4. **Partial failure is explicit.** Batch results report success or failure for each item.
-5. **Retries are safe.** Repeating the same logged viewing (same title, season and known date) returns the existing record and says so. For viewings with unknown dates, a match within 10 minutes counts as a repeat. `isRewatch` marks a new viewing whenever the date is less exact than a day, because two viewings can share a month or a year. A repeat adds no viewing. It fills an empty rating or reaction and never replaces one, and it can finish a viewing that was not finished, if the caller says that it was. The reply names what was filled and whatever was not saved, and one undo takes back all that a repeat wrote. A title added by hand is refused if one of the same kind and name is there, unless their years differ or the caller says that it is different.
+5. **Retries are safe.** Repeating the same logged viewing (same title, season and known date) returns the existing record and says so. For viewings with unknown dates, a match within 10 minutes counts as a repeat. `isRewatch` marks a new viewing whenever the date is less exact than a day, because two viewings can share a month or a year. A repeat adds no viewing. It fills an empty rating, reaction or reasons and never replaces them, and it can finish a viewing that was not finished, if the caller says that it was. The reply names what was filled and whatever was not saved, and one undo takes back all that a repeat wrote. A title added by hand is refused if one of the same kind and name is there, unless their years differ or the caller says that it is different.
 6. **Return what the assistant needs.** Structured output with an output schema, plus a short text form. Lists are paginated and capped.
 7. **Errors are instructions.** Each has a stable code, a plain sentence and the next step. No stack traces.
 8. **Annotate honestly.** `readOnlyHint`, `destructiveHint` and `idempotentHint` must match actual behaviour, and a test checks them.
-9. **Never invent.** A missing rating is null. The assistant must not infer ratings or reactions, and tool descriptions say so.
+9. **Never invent.** A missing rating is null. The assistant must not infer ratings, reactions or reasons, and tool descriptions say so.
 
 ### 5.3 Read tools (`library:read`)
 
@@ -340,7 +352,7 @@ Rules:
 |---|---|
 | `find_title` | Look up films and series in the library first, then the catalogue. Returns candidates with `titleId`, flagging any that already have a stub |
 | `check_titles` | Given up to 25 IDs or name-and-year pairs, report seen, dropped, watchlisted, dismissed, unknown or ambiguous |
-| `search_library` | Full-text search with filters for status, kind, rating range, genre, tag, language, date and being up to date (4.2); sort and cursor |
+| `search_library` | Full-text search with filters for status, kind, rating range, an overall reason, genre, tag, language, date and being up to date (4.2); sort and cursor |
 | `get_stub` | One title with its viewings, reactions and suggestion history, and whether a series is up to date |
 | `get_taste_profile` | Ratings and reactions at both extremes, drops with reasons, recent viewings, active taste rules, recent dismissals. Facts only, with counts |
 | `list_new_seasons` | Seasons that premiered or were announced after the owner last watched the series, or recorded it as seen (6.4). Excludes dropped series unless asked |
@@ -350,25 +362,25 @@ Rules:
 
 | Tool | Purpose | Destructive |
 |---|---|---|
-| `log_viewings` | Record one or more viewings with optional rating, reaction, date, season and resulting status | No |
-| `update_stubs` | Change status, overall rating, reaction, tags or where watched. Omitted fields stay untouched; null clears | Yes |
+| `log_viewings` | Record one or more viewings with optional rating, reaction, reasons, date, season and resulting status | No |
+| `update_stubs` | Change status, overall rating, reaction, reasons, tags or where watched. Omitted fields stay untouched; null clears | Yes |
 | `add_title` | Create a title by hand when the catalogue lacks it | No |
 | `record_suggestions` | Save what was suggested and why | No |
 | `resolve_suggestions` | Mark suggestions accepted, dismissed or already seen, with a reason | No |
 | `set_taste_rule` | Add, edit or deactivate a standing preference | Yes |
-| `edit_viewing` | Correct the rating, reaction, date or season of one viewing, or whether it was finished. Omitted fields stay untouched; null clears | Yes |
+| `edit_viewing` | Correct the rating, reaction, reasons, date or season of one viewing, or whether it was finished. Omitted fields stay untouched; null clears | Yes |
 | `delete_viewing` | Remove a viewing logged by mistake | Yes |
 | `undo_change` | Reverse a change from `list_changes` if nothing newer depends on it | Yes |
 
-`log_viewings` has one exception to "No": it moves the status of a stub that is there, from `want` or `dropped` to `watched` for example. It never replaces a rating or a reaction, and its answer gives the former status, so that the owner can be told.
+`log_viewings` has one exception to "No": it moves the status of a stub that is there, from `want` or `dropped` to `watched` for example. It never replaces a rating, a reaction or reasons, and its answer gives the former status, so that the owner can be told.
 
-An assistant that replaces or clears a rating, a reaction, tags or a place with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict. `edit_viewing` and `delete_viewing` always need it.
+An assistant that replaces or clears a rating, a reaction, reasons, tags or a place with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict. `edit_viewing` and `delete_viewing` always need it.
 
 No tool deletes the whole library, exports it in bulk, or changes authentication. Those stay in the app.
 
 ### 5.5 Server instructions
 
-The server sends brief instructions covering the workflow: call `get_taste_profile` before recommending, `check_titles` before presenting candidates, `record_suggestions` after presenting them. It also states that ratings and reactions come only from the owner.
+The server sends brief instructions covering the workflow: call `get_taste_profile` before recommending, `check_titles` before presenting candidates, `record_suggestions` after presenting them. It also states that ratings and reactions come only from the owner, and that reasons are never inferred.
 
 ### 5.6 Untrusted text
 
@@ -578,7 +590,7 @@ Stub, overall rating, reaction, viewings, tags, suggestion history, sources. The
 
 ### 9.4 Log a viewing
 
-A bottom sheet on phones and a dialog on desktop, in this order: title, season if a series, rating, reaction, date. Only the title is required. The date offers Today, Yesterday, Pick a date, and Don't remember. The rating control is a labelled radio group with ten options, not a drag-only slider.
+A bottom sheet on phones and a dialog on desktop, in this order: title, season if a series, rating, reaction, date. Only the title is required. Reasons (4.3) are optional pills in the rating step: praise for a rating of 8 to 10, praise and complaints for 5 to 7, and complaints for 1 to 4. The server accepts any code with any rating. The pills are not built yet (#106). The date offers Today, Yesterday, Pick a date, and Don't remember. The rating control is a labelled radio group with ten options, not a drag-only slider.
 
 ### 9.5 Up next
 

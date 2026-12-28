@@ -1,5 +1,6 @@
 import { todayIn } from '#domain/day.ts';
 import type { EditViewing } from '#domain/edit-viewing.ts';
+import { isSameReasons } from '#domain/reasons.ts';
 import { isLatest, type Stub } from '#domain/stub.ts';
 import type { Title } from '#domain/title.ts';
 import { seasonFitsKind, type Viewing } from '#domain/viewing.ts';
@@ -17,7 +18,7 @@ import { readTimeZone } from './preferences.ts';
 
 /** The viewing as it is to be. What was not said stays. */
 function corrected(viewing: Viewing, input: EditViewing): Viewing {
-  const { seasonNumber, completed, watchedOn, datePrecision, rating, reaction } = input;
+  const { seasonNumber, completed, watchedOn, datePrecision, rating, reaction, reasons } = input;
   const isSameDate = watchedOn === undefined && datePrecision === undefined;
   const said = { watchedOn: watchedOn ?? null, datePrecision: datePrecision ?? 'unknown' } as const;
   const date = isSameDate
@@ -30,13 +31,15 @@ function corrected(viewing: Viewing, input: EditViewing): Viewing {
     ...(completed !== undefined && { completed }),
     ...(rating !== undefined && { rating }),
     ...(reaction !== undefined && { reaction }),
+    ...(reasons !== undefined && { reasons: reasons ?? [] }),
   };
 }
 
 /**
  * What a correction makes of the stub. A film's rating that is the same as that of its only
  * viewing is taken to have come from it, and is corrected with it. One that the owner cleared
- * or set differently stays. A film that turns out to have been finished is watched.
+ * or set differently stays. Its reasons follow likewise, if the stub has those of the viewing
+ * and ends up with its rating. A film that turns out to have been finished is watched.
  */
 function stubAfter(
   stub: Stub,
@@ -46,9 +49,16 @@ function stubAfter(
   if (kind !== 'film') return stub;
   const followsRating = isOnly && stub.rating === before.rating;
   const isNowFinished = after.completed && !before.completed;
+  const rating = followsRating ? after.rating : stub.rating;
+  const followsReasons =
+    isOnly &&
+    !isSameReasons(before.reasons, after.reasons) &&
+    isSameReasons(stub.reasons, before.reasons) &&
+    rating === after.rating;
   return {
     ...stub,
-    ...(followsRating && before.rating !== after.rating && { rating: after.rating }),
+    rating,
+    ...(followsReasons && { reasons: after.reasons }),
     ...(isNowFinished && { status: 'watched' as const }),
   };
 }

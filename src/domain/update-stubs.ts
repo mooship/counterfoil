@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { batchOf } from './batch.ts';
+import { reasonsSchema } from './reasons.ts';
 import { idSchema } from './record.ts';
 import { seenStubSchema, stubSchema } from './stub.ts';
 
@@ -14,6 +15,8 @@ const stubUpdateSchema = z
     status: status.optional(),
     rating: rating.optional(),
     reaction: reaction.optional(),
+    /** All the reasons the stub is to have. */
+    reasons: reasonsSchema.nullable().optional(),
     whereWatched: whereWatched.optional(),
     /** All the tags the stub is to have. */
     tags: tags.nullable().optional(),

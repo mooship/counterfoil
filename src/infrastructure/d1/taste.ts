@@ -16,6 +16,7 @@ import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import type { Listed, Taste } from '#application/ports/taste.ts';
 import { actorSchema } from '#domain/change.ts';
+import { reasonsSchema } from '#domain/reasons.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
 import {
   MAX_DISLIKED_RATING,
@@ -50,14 +51,15 @@ const start = (column: AnySQLiteColumn) =>
   sql<string | null>`substr(${column}, 1, ${sql.raw(String(PROFILE_TEXT_LIMIT + 1))})`;
 
 /** Of the latest viewing of the stub that has the fact, by season, date and then age. */
-const latestWith = (fact: 'rating' | 'reaction') => (column: string) =>
+const latestWith = (has: string) => (column: string) =>
   sql`(
   select ${sql.raw(column)} from viewings
-  where viewings.stub_id = stubs.id and viewings.${sql.raw(fact)} is not null
+  where viewings.stub_id = stubs.id and viewings.${sql.raw(has)}
   order by viewings.season_number desc, viewings.watched_on desc, viewings.id desc limit 1
 )`;
-const latestReaction = latestWith('reaction');
-const latestRating = latestWith('rating');
+const latestReaction = latestWith('reaction is not null');
+const latestRating = latestWith('rating is not null');
+const latestReasons = latestWith(`reasons <> '[]'`);
 
 /** Of the newest change to a taste rule. Change IDs sort by time. */
 const lastChangeOfRule = (column: 'actor' | 'client_name') => sql`(
@@ -102,6 +104,7 @@ export function createD1Taste(d1: D1Database): Taste {
     rating: stubs.rating,
     ratedAfterSeason: stubs.ratedAfterSeason,
     reaction: start(stubs.reaction).as('reaction_start'),
+    reasons: stubs.reasons,
     viewingRating: latestRating('rating').mapWith(Number).as('viewing_rating'),
     ratedSeason: latestRating('season_number').mapWith(Number).as('rated_season'),
   };
@@ -140,6 +143,9 @@ export function createD1Taste(d1: D1Database): Taste {
               .mapWith(String)
               .as('viewing_reaction'),
             reactionSeason: latestReaction('season_number').mapWith(Number).as('reaction_season'),
+            viewingReasons: latestReasons('reasons').mapWith(String).as('viewing_reasons'),
+            reasonsSeason: latestReasons('season_number').mapWith(Number).as('reasons_season'),
+            reasonsRating: latestReasons('rating').mapWith(Number).as('reasons_rating'),
           })
           .from(stubs)
           .crossJoin(titles)
@@ -159,6 +165,7 @@ export function createD1Taste(d1: D1Database): Taste {
               completed: viewings.completed,
               rating: viewings.rating,
               reaction: start(viewings.reaction).as('viewing_start'),
+              reasons: viewings.reasons,
             },
           })
           .from(viewings)
@@ -200,7 +207,11 @@ export function createD1Taste(d1: D1Database): Taste {
       return {
         liked: listed(found[0], found[1], readStub),
         disliked: listed(found[2], found[3], readStub),
-        dropped: listed(found[4], found[5], readStub),
+        dropped: listed(found[4], found[5], ({ viewingReasons, ...row }) => ({
+          ...readStub(row),
+          // Null where no viewing has any.
+          viewingReasons: reasonsSchema.parse(JSON.parse(viewingReasons ?? '[]')),
+        })),
         recentViewings: listed(found[6], found[7], ({ title, viewing, ...ofStub }) => ({
           ...ofStub,
           title: titleRefSchema.parse(title),

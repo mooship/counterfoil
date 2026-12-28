@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ratingSchema } from './rating.ts';
+import { reasonsSchema } from './reasons.ts';
 import { idSchema, reactionSchema } from './record.ts';
 import { seenStubSchema } from './stub.ts';
 import { seasonNumberSchema } from './viewing.ts';
@@ -17,6 +18,7 @@ export const editViewingSchema = z
     datePrecision: datePrecisionSchema.optional(),
     rating: ratingSchema.optional(),
     reaction: reactionSchema.nullable().optional(),
+    reasons: reasonsSchema.nullable().optional(),
   })
   .refine(
     ({ watchedOn, datePrecision }) =>
@@ -25,10 +27,8 @@ export const editViewingSchema = z
     { path: ['watchedOn'], error: 'A date needs its precision, and an unknown date is null' },
   )
   .refine(
-    ({ seasonNumber, completed, watchedOn, datePrecision, rating, reaction }) =>
-      [seasonNumber, completed, watchedOn, datePrecision, rating, reaction].some(
-        (value) => value !== undefined,
-      ),
+    ({ viewingId: _viewing, seen: _seen, ...fields }) =>
+      Object.values(fields).some((value) => value !== undefined),
     { error: 'There is nothing to change' },
   );
 export type EditViewing = z.infer<typeof editViewingSchema>;

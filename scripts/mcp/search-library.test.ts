@@ -143,6 +143,7 @@ describe.each(generations)('an app that speaks %s', (generation) => {
           originalLanguage: 'fr',
           status: 'watched',
           rating: 8,
+          reasons: [],
           reaction: 'The foghorn',
           isReactionCut: false,
           tags: ['cosy'],

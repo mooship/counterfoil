@@ -155,7 +155,11 @@ const isMoving =
 /** Fills a table from what was kept for it. */
 const fill = (table: SQLiteTable, list: ExportList, inside?: string) => `
   INSERT INTO ${getTableName(table)} (${columnsOf(table)})
-  SELECT ${columnsOf(table).map((name) => `${inside ? 'own' : 'item'}.value ->> '${name}'`)}
+  SELECT ${columnsOf(table).map((name) => {
+    const value = `${inside ? 'own' : 'item'}.value ->> '${name}'`;
+    // Parts that the version before this one kept have no reasons.
+    return name === 'reasons' ? `coalesce(${value}, '[]')` : value;
+  })}
   FROM ${kept(list, inside)} AND ${isMoving}`;
 
 const name = (table: 'genres' | 'tags', list: ExportList) => `

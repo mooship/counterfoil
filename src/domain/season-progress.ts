@@ -1,3 +1,4 @@
+import { isSameReasons } from './reasons.ts';
 import type { Season } from './season.ts';
 import type { Status } from './status.ts';
 import type { Stub } from './stub.ts';
@@ -129,12 +130,12 @@ export function seasonProgress(input: SeasonProgressInput) {
   };
 }
 
-type Said = Pick<Stub, 'rating' | 'reaction' | 'ratedAfterSeason'>;
+type Said = Pick<Stub, 'rating' | 'reaction' | 'reasons' | 'ratedAfterSeason'>;
 
 /**
- * The latest season that was finished when the overall rating or reaction of a stub was last
- * written as something else, so that neither is taken to speak of later seasons. Clearing
- * one of them keeps it, and clearing both forgets it.
+ * The latest season that was finished when the overall rating, reaction or reasons of a stub
+ * were last written as something else, so that none is taken to speak of later seasons.
+ * Clearing one of them keeps it, and clearing all forgets it.
  */
 export function ratedAfterSeason({
   kind,
@@ -144,14 +145,18 @@ export function ratedAfterSeason({
 }: {
   kind: TitleKind;
   before: Said | null;
-  after: Pick<Stub, 'rating' | 'reaction'>;
+  after: Pick<Stub, 'rating' | 'reaction' | 'reasons'>;
   viewings: readonly Watched[];
 }): number | null {
-  if (after.rating === null && after.reaction === null) return null;
-  // Taking one of the two away says nothing new, so what the other covers stays as it was.
+  if (after.rating === null && after.reaction === null && after.reasons.length === 0) return null;
+  // Taking one of them away says nothing new, so what the other covers stays as it was.
   const isNewlySaid = (field: 'rating' | 'reaction') =>
     after[field] !== null && after[field] !== before?.[field];
-  if (before && !isNewlySaid('rating') && !isNewlySaid('reaction')) return before.ratedAfterSeason;
+  const hasNewReasons =
+    after.reasons.length > 0 && !isSameReasons(after.reasons, before?.reasons ?? []);
+  if (before && !hasNewReasons && !isNewlySaid('rating') && !isNewlySaid('reaction')) {
+    return before.ratedAfterSeason;
+  }
   const highest = Math.max(0, ...finishedSeasons(viewings));
   return kind === 'series' && highest > 0 ? highest : null;
 }

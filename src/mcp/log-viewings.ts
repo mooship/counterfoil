@@ -1,5 +1,6 @@
 import { logViewings } from '#application/log-viewings.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
+import { REASONS_RULE } from './fields.ts';
 import { defineWriteTool, keyField } from './write.ts';
 
 export const logViewingsTool = defineWriteTool({
@@ -8,7 +9,8 @@ export const logViewingsTool = defineWriteTool({
   description: [
     'Records that the owner watched films or seasons, up to 25 in one call, with what they said of each. It takes a titleId: find it with find_title first, and ask the owner if more than one title could be meant.',
     'Ratings and reactions come only from the owner, in their own words. Leave out what they did not say, a rating, a reaction, a date or a season, and never guess one or work it out from their tone.',
-    'A viewing that is there already is not logged twice, and the answer says so. If its rating or reaction is empty and you send one, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved: edit_viewing replaces it, if the owner wants that. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.',
+    REASONS_RULE,
+    'A viewing that is there already is not logged twice, and the answer says so. If its rating, reaction or reasons are empty and you send them, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved: edit_viewing replaces it, if the owner wants that. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.',
     'Then tell the owner what was logged, by the names in the answer.',
   ].join('\n'),
   input: logViewingsSchema.extend(keyField),
@@ -24,6 +26,7 @@ export const logViewingsTool = defineWriteTool({
       'How much of the date the owner gave. "Last night" is a day, and "in March" is a month. "unknown" goes with no date.',
     rating: 'From 1 to 10, only if the owner gave it. For a season, it is of that season.',
     reaction: "The owner's own words, only if they said something.",
+    reasons: 'Why, only as the owner said it. For a season, it is of that season.',
     isRewatch:
       'True only if the owner says that this was another time than one that is logged. It matters only if the day is not known.',
     resultingStatus:

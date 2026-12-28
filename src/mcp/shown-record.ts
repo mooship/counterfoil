@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { LibraryRecord } from '#domain/library-record.ts';
+import { type Reason, reasonSchema } from '#domain/reasons.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
@@ -12,6 +13,12 @@ const stub = stubSchema.shape;
 const suggestion = suggestionSchema.shape;
 const rule = tasteRuleSchema.shape;
 const cutText = z.string().nullable();
+const why = z
+  .array(reasonSchema)
+  .optional()
+  .describe(
+    'Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.',
+  );
 
 /** A record as an answer to a write has it: what tells it from another, and the start of each text. */
 export const shownRecordSchema = z.discriminatedUnion('entity', [
@@ -28,6 +35,7 @@ export const shownRecordSchema = z.discriminatedUnion('entity', [
       .optional()
       .describe(`${RATED_AFTER_SEASON} Absent where that is not known, and for a film.`),
     reaction: cutText,
+    reasons: why,
     whereWatched: cutText.optional().describe('Absent, as the tags are, if there was no room.'),
     tags: z.array(z.string()).optional().describe('The first ones, whole.'),
     tagsLeftOut: z.int().optional().describe('How many more it has. get_stub gives them all.'),
@@ -41,6 +49,7 @@ export const shownRecordSchema = z.discriminatedUnion('entity', [
     completed: z.boolean(),
     rating: stub.rating,
     reaction: cutText,
+    reasons: why,
   }),
   z.object({
     entity: z.literal('suggestion'),
@@ -57,6 +66,9 @@ export const shownRecordSchema = z.discriminatedUnion('entity', [
     active: rule.active,
   }),
 ]);
+
+const reasonsOf = (reasons: readonly Reason[], length: number) =>
+  length > 0 && reasons.length > 0 ? { reasons: [...reasons] } : {};
 
 /** A name is kept longer than other texts, as it tells which title it is. */
 export const shortName = (name: string, length: number) => brief(name, Math.max(length, 40)) ?? '';
@@ -92,13 +104,15 @@ export function shownRecord(
     // The longest answers have room for no text, and these say less than the reaction does.
     if (length === 0) return known;
     const whereWatched = brief(record.whereWatched, length);
-    return { ...known, whereWatched, ...firstTags(record.tags, length) };
+    const said = reasonsOf(record.reasons, length);
+    return { ...known, ...said, whereWatched, ...firstTags(record.tags, length) };
   }
   if (entity === 'viewing') {
     const { seasonNumber, datePrecision, completed, rating } = record;
     const watchedOn = dayOf(record.watchedOn, datePrecision);
     const when = { seasonNumber, watchedOn, datePrecision, completed };
-    return { entity, viewingId: id, ...when, rating, reaction: brief(record.reaction, length) };
+    const said = { rating, reaction: brief(record.reaction, length) };
+    return { entity, viewingId: id, ...when, ...said, ...reasonsOf(record.reasons, length) };
   }
   if (entity === 'suggestion') {
     const said = {

@@ -63,6 +63,7 @@ function listed(end: number, name: string, over: Over = {}) {
       status: over.status ?? ('want' as const),
       rating: over.rating ?? null,
       reaction: null,
+      reasons: [],
       tags: over.tags ?? [],
       colour: null,
     },

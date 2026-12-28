@@ -71,6 +71,12 @@ function reactionWords(before: string | null, after: string | null): string[] {
   return [after === null ? m.did_remove_reaction() : m.did_change_reaction()];
 }
 
+/** What the app read before it was updated has no reasons, which means none. */
+function reasonWords(before: readonly string[], after: readonly string[] = []): string[] {
+  if (isSame(before, after)) return [];
+  return [after.length === 0 ? m.did_remove_reasons() : m.did_change_reasons()];
+}
+
 function titleWords({ before, after }: ChangeTo<'title'>): string[] {
   if (!before) return [m.did_add_title()];
   if (!after) return [m.did_remove_title()];
@@ -85,6 +91,7 @@ function stubWords({ before, after }: ChangeTo<'stub'>): string[] {
     ...(before?.status === after.status ? [] : [marks[after.status]()]),
     ...ratingWords(before?.rating ?? null, after.rating),
     ...reactionWords(before?.reaction ?? null, after.reaction),
+    ...reasonWords(before?.reasons ?? [], after.reasons),
     ...((before?.whereWatched ?? null) === after.whereWatched ? [] : [m.did_change_where()]),
     ...(isSame(before?.tags ?? [], after.tags) ? [] : [m.did_change_tags()]),
     ...((before?.colour ?? null) === after.colour ? [] : [m.did_change_colour()]),
@@ -110,6 +117,7 @@ function loggedWords(viewing: RecordOf<'viewing'>): string[] {
     ...(completed ? [] : [m.did_not_finish()]),
     ...ratingWords(null, rating),
     ...reactionWords(null, reaction),
+    ...reasonWords([], viewing.reasons),
   ];
 }
 

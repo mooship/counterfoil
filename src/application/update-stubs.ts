@@ -12,13 +12,14 @@ import { planStubs, type StubDraft } from './plan-stubs.ts';
 
 function change(
   { stub }: StubDraft,
-  { status, rating, reaction, whereWatched, tags }: UpdateStubs['stubs'][number],
+  { status, rating, reaction, reasons, whereWatched, tags }: UpdateStubs['stubs'][number],
 ): StubDraft['stub'] {
   return {
     ...stub,
     ...(status !== undefined && { status }),
     ...(rating !== undefined && { rating }),
     ...(reaction !== undefined && { reaction }),
+    ...(reasons !== undefined && { reasons: reasons ?? [] }),
     ...(whereWatched !== undefined && { whereWatched }),
     ...(tags !== undefined && { tags: tags ?? [] }),
   };
@@ -32,6 +33,8 @@ function replacesWords(stub: Stub, item: UpdateStubs['stubs'][number]): boolean 
     isReplaced(stub.rating, item.rating) ||
     isReplaced(stub.reaction, item.reaction) ||
     isReplaced(stub.whereWatched, item.whereWatched) ||
+    (stub.reasons.length > 0 &&
+      isReplaced(stub.reasons, item.reasons === null ? [] : item.reasons)) ||
     (stub.tags.length > 0 && isReplaced(stub.tags, item.tags === null ? [] : item.tags))
   );
 }
