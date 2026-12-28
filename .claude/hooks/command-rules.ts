@@ -47,6 +47,15 @@ function parseOptions(words: string[], takesValue: Record<string, string>): Opti
   return { values, positional };
 }
 
+/**
+ * Whether a program would only print its help. The flag must be the last word and the only option:
+ * a later one can undo it, an earlier one can take it as its value, and after `--` it is no flag.
+ */
+function onlyAsksForHelp(words: string[], helpFlags: string[]): boolean {
+  const [flag = '', ...others] = words.filter((word) => word.startsWith('-'));
+  return others.length === 0 && helpFlags.includes(flag) && words.at(-1) === flag;
+}
+
 /** Options of other gh commands whose value could be mistaken for a target. */
 const ghOptions = {
   '-R': '--repo',
@@ -152,7 +161,8 @@ function ghProblem(words: string[]): string | null {
   if (['--version', 'help', 'version'].includes(first)) return null;
 
   const { values, positional } = parseOptions(words, ghOptions);
-  if (values.has('--help')) return null;
+  // To gh, -h can also be --homepage or --host.
+  if (onlyAsksForHelp(words, ['--help'])) return null;
   const [subject = '', action = '', ...targets] = positional;
   const named = [
     ...(values.get('--repo') ?? []),
@@ -227,8 +237,8 @@ function cfReadsTelemetry(words: string[]): boolean {
  * listed here. So only what is known to look something up may run.
  */
 function cfProblem(words: string[]): string | null {
-  const { values, positional } = parseOptions(words, cfOptions);
-  const isHelp = values.has('--help') || values.has('--version') || words.includes('-h');
+  const { positional } = parseOptions(words, cfOptions);
+  const isHelp = onlyAsksForHelp(words, ['--help', '--version', '-h']);
   const [first] = positional;
   const action = positional.find((word) => !cfGroups.test(word)) ?? '';
   if (isHelp || !first || cfTellsAboutItself.includes(first) || cfLooksUp.test(action)) return null;
