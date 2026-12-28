@@ -19,9 +19,11 @@ export type ViewingLine = {
   completed: boolean;
   rating: number | null;
   reaction: string | null;
+  reasons: string[];
   whereWatched: string | null;
   titleRating: number | null;
   titleReaction: string | null;
+  titleReasons: string[];
   tags: string[];
 };
 

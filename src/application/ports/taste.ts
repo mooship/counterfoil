@@ -14,7 +14,7 @@ export type Listed<Item> = { total: number; items: Item[] };
 
 type ProfiledStub = { title: TitleRef } & Pick<
   Stub,
-  'status' | 'rating' | 'reaction' | 'ratedAfterSeason'
+  'status' | 'rating' | 'reaction' | 'reasons' | 'ratedAfterSeason'
 > & {
     /**
      * Of the latest viewing of the stub that has a rating, in the order of `viewingReaction`,
@@ -33,7 +33,15 @@ export type ProfileRecords = {
    * Last changed first, then the newest stub. With each comes the reaction of the latest
    * viewing that has one: of the highest season, then the last date, then the newest.
    */
-  dropped: Listed<ProfiledStub & { viewingReaction: string | null; reactionSeason: number | null }>;
+  dropped: Listed<
+    ProfiledStub & {
+      viewingReaction: string | null;
+      reactionSeason: number | null;
+      /** Those of the latest viewing that has any, in the same order, with its season. */
+      viewingReasons: Stub['reasons'];
+      reasonsSeason: number | null;
+    }
+  >;
   /** Dated viewings only, newest first. */
   recentViewings: Listed<{
     title: TitleRef;
@@ -43,7 +51,13 @@ export type ProfileRecords = {
     ratedAfterSeason: number | null;
     viewing: Pick<
       Viewing,
-      'seasonNumber' | 'watchedOn' | 'datePrecision' | 'completed' | 'rating' | 'reaction'
+      | 'seasonNumber'
+      | 'watchedOn'
+      | 'datePrecision'
+      | 'completed'
+      | 'rating'
+      | 'reaction'
+      | 'reasons'
     >;
   }>;
   /** Active ones, newest first, with who wrote each last. */

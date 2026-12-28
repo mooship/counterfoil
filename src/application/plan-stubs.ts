@@ -44,6 +44,7 @@ function draftOf(entry: LibraryEntry, { at, newId }: Making): StubDraft {
     status: 'want',
     rating: null,
     reaction: null,
+    reasons: [],
     whereWatched: null,
     colour: null,
     ratedAfterSeason: null,

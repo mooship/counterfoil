@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { readTasteProfile } from '#application/read-taste-profile.ts';
 import { actorSchema } from '#domain/change.ts';
 import { ratingSchema } from '#domain/rating.ts';
+import { reasonSchema } from '#domain/reasons.ts';
 import { statusSchema } from '#domain/status.ts';
 import {
   MAX_DISLIKED_RATING,
@@ -13,7 +14,7 @@ import { tasteRuleKindSchema, tasteRuleSchema } from '#domain/taste-rule.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { brief, dayOf } from './brief.ts';
-import { RATED_AFTER_SEASON, titleRefFields } from './fields.ts';
+import { RATED_AFTER_SEASON, REASONS, titleRefFields } from './fields.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
 const cutText = z.string().max(PROFILE_TEXT_LIMIT).nullable();
@@ -21,6 +22,7 @@ const reaction = {
   reaction: cutText.describe("The owner's words, cut if long."),
   isReactionCut: z.boolean(),
 };
+const why = z.array(reasonSchema).optional().describe(`${REASONS} Left out if none.`);
 const stubFields = {
   ...titleRefFields,
   status: statusSchema,
@@ -36,6 +38,7 @@ const stubFields = {
       'Of the latest rated viewing, given if it differs from the title, or a series was dropped.',
     ),
   ratedSeason: z.int().optional().describe('The season that viewingRating is of.'),
+  reasons: why,
   ...reaction,
 };
 
@@ -49,8 +52,14 @@ const output = z.object({
   disliked: listOf(z.object(stubFields)).describe(
     `Rated ${MAX_DISLIKED_RATING} or below, lowest first.`,
   ),
-  dropped: listOf(z.object({ ...stubFields, reactionSeason: seasonNumberSchema })).describe(
-    'With the reason, if one was given. reactionSeason is set if it is of a season.',
+  dropped: listOf(
+    z.object({
+      ...stubFields,
+      reactionSeason: seasonNumberSchema,
+      reasonsSeason: seasonNumberSchema,
+    }),
+  ).describe(
+    'With why, if it was said. reactionSeason and reasonsSeason are set if it is of a season.',
   ),
   recentViewings: listOf(
     z.object({
@@ -65,6 +74,7 @@ const output = z.object({
         .optional()
         .describe('Of the title as a whole, given if it differs.'),
       ratedAfterSeason: stubFields.ratedAfterSeason,
+      reasons: why,
       ...reaction,
     }),
   ).describe('Dated viewings, newest first.'),
@@ -143,7 +153,9 @@ function linesOf({ liked, disliked, dropped, recentViewings, rules, dismissals }
             };
       const said = brief(stub.reaction, SAID);
       const after = ratedAfterSeason === undefined ? {} : { ratedAfterSeason };
-      return { list, titleId, name, year, kind, status, ...rated, ...after, reaction: said };
+      const why = stub.reasons && { reasons: stub.reasons };
+      const what = { list, titleId, name, year, kind, status };
+      return { ...what, ...rated, ...after, ...why, reaction: said };
     }),
   );
   return [
@@ -156,7 +168,8 @@ function linesOf({ liked, disliked, dropped, recentViewings, rules, dismissals }
         titleRating === undefined
           ? { rating }
           : { viewingRating: rating, titleRating, ...(ratedAfterSeason && { ratedAfterSeason }) };
-      const said = { ...rated, reaction: brief(reaction, SAID) };
+      const why = viewing.reasons && { reasons: viewing.reasons };
+      const said = { ...rated, ...why, reaction: brief(reaction, SAID) };
       const season = viewing.seasonNumber === null ? {} : { season: viewing.seasonNumber };
       const what = { titleId, name, year, kind, ...season, watchedOn };
       return { list: 'recentViewings', ...what, ...said };

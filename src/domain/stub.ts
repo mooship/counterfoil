@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ratingSchema } from './rating.ts';
+import { reasonsSchema } from './reasons.ts';
 import { idSchema, nameSetSchema, reactionSchema, recordSchema, textSchema } from './record.ts';
 import { statusSchema } from './status.ts';
 import { stubColourSchema } from './stub-colour.ts';
@@ -9,6 +10,8 @@ export const stubSchema = recordSchema.extend({
   status: statusSchema,
   rating: ratingSchema,
   reaction: reactionSchema.nullable(),
+  /** Why, for the title as a whole. Changes, replies and exports from before have none. */
+  reasons: reasonsSchema.default([]),
   whereWatched: textSchema(200).nullable(),
   colour: stubColourSchema.nullable(),
   /**

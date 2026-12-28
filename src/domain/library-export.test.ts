@@ -31,13 +31,14 @@ const viewing = {
   completed: true,
   rating: 7,
   reaction: null,
+  reasons: ['gripping'],
   watchedOn: '2026-12-01',
   datePrecision: 'day',
 };
 
 const file = {
   format: 'counterfoil-library',
-  version: 2,
+  version: 3,
   exportedAt: '2026-12-24T10:00:00.000Z',
   preferences: { timeZone: 'Europe/Berlin' },
   titles: [
@@ -61,6 +62,7 @@ const file = {
       status: 'watched',
       rating: 7,
       reaction: null,
+      reasons: ['funny'],
       whereWatched: null,
       colour: null,
       ratedAfterSeason: 1,
@@ -147,8 +149,18 @@ test('a file of version 1 is read, with nothing said of what a rating came after
   expect(read.titles).toMatchObject([{ seasonsFrom: { answeredAt: null } }]);
 });
 
+test('a file of version 2 is read, with no reasons given', () => {
+  const stubs = file.stubs.map(({ reasons: _, ...stub }) => stub);
+  const viewings = file.viewings.map(({ reasons: _, ...each }) => each);
+
+  const read = libraryExportSchema.parse({ ...file, version: 2, stubs, viewings });
+
+  expect(read.stubs).toMatchObject([{ reasons: [] }]);
+  expect(read.viewings).toMatchObject([{ reasons: [] }]);
+});
+
 test('a version that is not known is refused, and what is wrong is said', () => {
-  const { error } = libraryExportSchema.safeParse({ ...file, version: 3 });
+  const { error } = libraryExportSchema.safeParse({ ...file, version: 4 });
   expect(error?.issues.map(({ path }) => path)).toEqual([['version']]);
 });
 

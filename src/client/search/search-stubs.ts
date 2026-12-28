@@ -14,7 +14,7 @@ export type Searchable = {
     Title,
     'kind' | 'name' | 'originalName' | 'alternativeNames' | 'genres' | 'originalLanguage'
   >;
-  stub: Pick<Stub, 'id' | 'status' | 'rating' | 'reaction' | 'tags'>;
+  stub: Pick<Stub, 'id' | 'status' | 'rating' | 'reaction' | 'reasons' | 'tags'>;
   lastWatchedOn: string | null;
 };
 

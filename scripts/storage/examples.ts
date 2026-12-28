@@ -48,6 +48,7 @@ export function createExamples() {
     status: 'watched',
     rating: null,
     reaction: null,
+    reasons: [],
     whereWatched: null,
     colour: null,
     ratedAfterSeason: null,
@@ -63,6 +64,7 @@ export function createExamples() {
     completed: true,
     rating: null,
     reaction: null,
+    reasons: [],
     ...(day === null
       ? { watchedOn: null, datePrecision: 'unknown' }
       : { watchedOn: day, datePrecision: 'day' }),

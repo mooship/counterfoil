@@ -20,9 +20,11 @@ const viewing: ViewingLine = {
   completed: true,
   rating: 8,
   reaction: 'Slow, and worth it',
+  reasons: ['gripping', 'too_slow'],
   whereWatched: null,
   titleRating: 9,
   titleReaction: null,
+  titleReasons: [],
   tags: ['sea', 'slow'],
 };
 
@@ -52,7 +54,7 @@ test('a small library is one part', async () => {
   expect(texts).toHaveLength(1);
   expect(JSON.parse(texts.join(''))).toEqual({
     format: 'counterfoil-library',
-    version: 2,
+    version: 3,
     exportedAt: now.toISOString(),
     preferences: null,
     titles: lists.titles,
@@ -85,9 +87,9 @@ test('an empty library makes a whole file too', async () => {
 test('viewings are a table with a heading, a line each, and no formula', async () => {
   expect((await readAll('viewings', 10_000)).join('').split('\r\n')).toEqual([
     '\uFEFF"Title","Kind","Year","Season","Watched on","Date precision","Finished","Rating",' +
-      '"Reaction","Where watched","Title rating","Title reaction","Tags"',
-    '"\'=Silt","series",2023,2,"2024-03","month","yes",8,"Slow, and worth it",,9,,"sea; slow"',
-    '"\'=Silt","series",2023,2,"2024-03","month","no",8,"Slow, and worth it",,9,,',
+      '"Reaction","Reasons","Where watched","Title rating","Title reaction","Title reasons","Tags"',
+    '"\'=Silt","series",2023,2,"2024-03","month","yes",8,"Slow, and worth it","gripping; too_slow",,9,,,"sea; slow"',
+    '"\'=Silt","series",2023,2,"2024-03","month","no",8,"Slow, and worth it","gripping; too_slow",,9,,,',
     '',
   ]);
 });

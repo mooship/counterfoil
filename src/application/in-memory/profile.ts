@@ -42,9 +42,10 @@ function recent({ total, items }: Listed<Dated>) {
   return {
     total,
     items: items.map(({ viewing, ...ofStub }) => {
-      const { seasonNumber, watchedOn, datePrecision, completed, rating, reaction } = viewing;
+      const { seasonNumber, watchedOn, datePrecision, completed, rating, reasons } = viewing;
       const when = { seasonNumber, watchedOn, datePrecision, completed };
-      return { ...ofStub, viewing: { ...when, rating, reaction: kept(reaction) } };
+      const said = { rating, reaction: kept(viewing.reaction), reasons };
+      return { ...ofStub, viewing: { ...when, ...said } };
     }),
   };
 }
@@ -60,9 +61,9 @@ function answered({ total, items }: Listed<{ title: TitleRef; suggestion: Sugges
 }
 
 /** Of the highest season, then the last date, then the newest, of those that have the fact. */
-function latestWith(viewings: readonly Viewing[], fact: 'rating' | 'reaction') {
+function latestWith(viewings: readonly Viewing[], has: (viewing: Viewing) => boolean) {
   const [latest] = first(
-    viewings.filter((viewing) => viewing[fact] !== null),
+    viewings.filter(has),
     ({ seasonNumber, watchedOn, id }) => [seasonNumber ?? -1, watchedOn ?? '', id],
     1,
   ).items;
@@ -70,16 +71,21 @@ function latestWith(viewings: readonly Viewing[], fact: 'rating' | 'reaction') {
 }
 
 function latestRating(viewings: readonly Viewing[]) {
-  const latest = latestWith(viewings, 'rating');
+  const latest = latestWith(viewings, ({ rating }) => rating !== null);
   return { viewingRating: latest?.rating ?? null, ratedSeason: latest?.seasonNumber ?? null };
 }
 
 function latestReaction(viewings: readonly Viewing[]) {
-  const latest = latestWith(viewings, 'reaction');
+  const latest = latestWith(viewings, ({ reaction }) => reaction !== null);
   return {
     viewingReaction: kept(latest?.reaction ?? null),
     reactionSeason: latest?.seasonNumber ?? null,
   };
+}
+
+function latestReasons(viewings: readonly Viewing[]) {
+  const latest = latestWith(viewings, ({ reasons }) => reasons.length > 0);
+  return { viewingReasons: latest?.reasons ?? [], reasonsSeason: latest?.seasonNumber ?? null };
 }
 
 /** Who made the newest change to a record. Change IDs sort by time. */
@@ -110,9 +116,10 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
     const found = stubs.filter(({ stub }) => holds(stub));
     const { total, items } = first(found, ({ stub }) => keysOf(stub), limit);
     const profiled = items.map(({ title, stub }) => {
-      const { status, rating, reaction, ratedAfterSeason } = stub;
+      const { status, rating, reaction, reasons, ratedAfterSeason } = stub;
       const rated = latestRating(viewingsOf(title));
-      return { title, status, rating, ratedAfterSeason, reaction: kept(reaction), ...rated };
+      const said = { rating, ratedAfterSeason, reaction: kept(reaction), reasons };
+      return { title, status, ...said, ...rated };
     });
     return { total, items: profiled };
   };
@@ -156,6 +163,7 @@ export function readProfile(state: InMemoryState, limits: ProfileLimits): Profil
       items: dropped.items.map((item) => ({
         ...item,
         ...latestReaction(viewingsOf(item.title)),
+        ...latestReasons(viewingsOf(item.title)),
       })),
     },
     recentViewings: recent(

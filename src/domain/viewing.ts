@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ratingSchema } from './rating.ts';
+import { reasonsSchema } from './reasons.ts';
 import { idSchema, reactionSchema, recordSchema } from './record.ts';
 import type { TitleKind } from './title.ts';
 import { knownPartOf, viewingDateSchema } from './viewing-date.ts';
@@ -15,6 +16,8 @@ export const viewingSchema = z
     completed: z.boolean(),
     rating: ratingSchema,
     reaction: reactionSchema.nullable(),
+    /** Why, for this occasion. Changes, replies and exports from before have none. */
+    reasons: reasonsSchema.default([]),
   })
   .and(viewingDateSchema);
 type LoggedViewing = z.infer<typeof viewingSchema>;

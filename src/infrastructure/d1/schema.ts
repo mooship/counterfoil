@@ -13,6 +13,7 @@ import type { Scope } from '#domain/access.ts';
 import { type Actor, actorSchema, type ChangeEntity } from '#domain/change.ts';
 import type { ExportList } from '#domain/export-file.ts';
 import { ratingSchema } from '#domain/rating.ts';
+import type { Reason } from '#domain/reasons.ts';
 import type { JobErrorCode, JobName } from '#domain/scheduled-job.ts';
 import { type Status, statusSchema } from '#domain/status.ts';
 import { stubColourSchema } from '#domain/stub-colour.ts';
@@ -178,6 +179,7 @@ export const stubs = sqliteTable(
     status: text('status').$type<Status>().notNull(),
     rating: integer('rating'),
     reaction: text('reaction'),
+    reasons: text('reasons', { mode: 'json' }).$type<Reason[]>().notNull().default([]),
     whereWatched: text('where_watched'),
     colour: integer('colour'),
     /** The latest finished season when the rating or reaction was last written. */
@@ -211,6 +213,7 @@ export const viewings = sqliteTable(
     completed: integer('completed', { mode: 'boolean' }).notNull(),
     rating: integer('rating'),
     reaction: text('reaction'),
+    reasons: text('reasons', { mode: 'json' }).$type<Reason[]>().notNull().default([]),
     ...timestamps(),
   },
   (table) => [

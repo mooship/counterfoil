@@ -2,10 +2,11 @@ import { z } from 'zod';
 import { checkTitles, type TitleCheck } from '#application/check-titles.ts';
 import { checkTitlesSchema } from '#domain/check-titles.ts';
 import { ratingSchema } from '#domain/rating.ts';
+import { reasonSchema } from '#domain/reasons.ts';
 import { suggestionOutcomeSchema, suggestionReasonSchema } from '#domain/suggestion.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { brief } from './brief.ts';
-import { statusOrNone, titleFields } from './fields.ts';
+import { REASONS, statusOrNone, titleFields } from './fields.ts';
 import { dataText, defineTool, withinSize } from './tool.ts';
 
 const { titleId, kind, name, year, runtimeMinutes } = titleFields;
@@ -18,6 +19,7 @@ const reportSchema = z.object({
   isDismissed: z.boolean().describe('Turned down when it was last suggested.'),
   status: statusOrNone,
   rating: ratingSchema,
+  reasons: z.array(reasonSchema).describe(`${REASONS} Of the title as a whole.`),
   seasonsWatched: z.array(seasonNumberSchema.unwrap()),
   lastWatchedOn: z.iso.date().nullable(),
   openSuggestionId: z.string().nullable(),
@@ -66,6 +68,7 @@ function briefly({ titleId, name, year, kind, runtimeMinutes, status, ...report 
   ];
   return {
     ...{ titleId, name, year, kind, runtimeMinutes, status, rating, history },
+    ...(report.reasons.length > 0 && { reasons: report.reasons }),
     ...(seasonsWatched.length > 0 && { seasonsWatched }),
     ...(openSuggestionId !== null && { openSuggestionId }),
     ...(report.isDismissed && { turnedDownBecause: brief(answer?.reason ?? null) }),

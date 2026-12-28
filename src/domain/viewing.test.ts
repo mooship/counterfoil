@@ -89,8 +89,8 @@ test('a viewing may leave out what the owner did not say', () => {
     reaction: null,
   };
 
-  expect(viewingSchema.parse(viewing)).toEqual(viewing);
-  expect(viewingSchema.parse(bare)).toEqual(bare);
+  expect(viewingSchema.parse(viewing)).toEqual({ ...viewing, reasons: [] });
+  expect(viewingSchema.parse(bare)).toEqual({ ...bare, reasons: [] });
 });
 
 test('season 0 holds specials', () => {

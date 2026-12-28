@@ -112,9 +112,19 @@ async function fillLibrary() {
     ],
     refreshedAt: new Date(1_700_000_000_001),
   });
-  const own = stub(series, { rating: 10, reaction: 'Line one\n"Line" two', tags: ['b', 'a'] });
+  const own = stub(series, {
+    rating: 10,
+    reaction: 'Line one\n"Line" two',
+    reasons: ['gripping', 'too_slow'],
+    tags: ['b', 'a'],
+  });
   const watched = [
-    viewing(own, '2024-02-29', { seasonNumber: 1, rating: 1, reaction: 'Weathervane' }),
+    viewing(own, '2024-02-29', {
+      seasonNumber: 1,
+      rating: 1,
+      reaction: 'Weathervane',
+      reasons: ['weak_ending'],
+    }),
     viewing(own, null, { seasonNumber: 0, completed: false }),
   ];
   const film = title({ name: 'Silt', genres: ['Drama'] });
@@ -215,7 +225,7 @@ test('a file of version 1 is imported, with nothing said of what a rating came a
   const file = await exportFrom(from.d1);
   const older = JSON.parse(
     JSON.stringify({ ...file, version: 1 }, (key, value) =>
-      key === 'ratedAfterSeason' || key === 'answeredAt' ? undefined : value,
+      ['ratedAfterSeason', 'answeredAt', 'reasons'].includes(key) ? undefined : value,
     ),
   ) as File;
 
@@ -223,6 +233,22 @@ test('a file of version 1 is imported, with nothing said of what a rating came a
 
   const stubs = (await exportFrom(to.d1)).stubs as { ratedAfterSeason: unknown }[];
   expect(stubs.map(({ ratedAfterSeason }) => ratedAfterSeason)).toEqual(stubs.map(() => null));
+});
+
+test('a file of version 2 is imported, with no reasons given', async () => {
+  await fillLibrary();
+  const file = await exportFrom(from.d1);
+  const older = JSON.parse(
+    JSON.stringify({ ...file, version: 2 }, (key, value) =>
+      key === 'reasons' ? undefined : value,
+    ),
+  ) as File;
+
+  expect(await importInto(older)).toBe(true);
+
+  const read = await exportFrom(to.d1);
+  const records = [...read.stubs, ...read.viewings] as { reasons: unknown }[];
+  expect(records.map(({ reasons }) => reasons)).toEqual(records.map(() => []));
 });
 
 const indexed = `SELECT title_id, names, alternative_names, reactions, tags
@@ -387,7 +413,7 @@ test.for([
   [{ ...about, version: 0 }, none, 'import_unknown_file'],
   [{ ...about, version: '1' }, none, 'import_unknown_file'],
   // A later version may have anything in it.
-  [{ ...about, version: 3, mood: 'wistful' }, {}, 'import_too_new'],
+  [{ ...about, version: 4, mood: 'wistful' }, {}, 'import_too_new'],
   [{ ...about, mood: 'wistful' }, none, 'import_damaged'],
   [{ ...about, preferences: { timeZone: 'Atlantis' } }, none, 'import_damaged'],
   [about, { ...none, changes: undefined }, 'import_damaged'],

@@ -15,6 +15,8 @@ The tokens are the characters divided by four, a usual rule of thumb for English
 
 `scripts/mcp/taste-profile.test.ts` holds both parts to a little more than this. Raising a limit in `src/domain/taste-profile.ts` fails it.
 
+The figures are for a library without reasons. With all eleven on every stub and viewing, which no real choice would be, the answer passes its 40,000 characters and `liked`, `disliked`, `dropped`, `recentViewings` and `dismissals` hold 6 instead of 8, with their totals.
+
 Taste rules are never cut. Fifty of the longest take about all of the 40,000 characters that any answer is held to, and the other lists are then left empty, with their totals. The text then says that the rules took the room and names the tools that give the rest.
 
 ## What a write answers
@@ -25,7 +27,7 @@ No result is ever left out, so in a long answer the texts are cut shorter instea
 
 Each write needs an `idempotencyKey`. It belongs to the app's client ID and lasts 30 days. With the same key and the same request, the first answer comes back and nothing is written.
 
-`update_stubs` refuses, as a conflict, to replace or clear a rating, a reaction, tags or a place unless the assistant sends `seen`, the version of the stub that it read. A new status, and filling in what is empty, need no `seen`. The owner's app shows what is there, so the rule is for assistants only.
+`update_stubs` refuses, as a conflict, to replace or clear a rating, a reaction, reasons, tags or a place unless the assistant sends `seen`, the version of the stub that it read. A new status, and filling in what is empty, need no `seen`. The owner's app shows what is there, so the rule is for assistants only.
 
 `resolve_suggestions` does not take `replace`, which the owner's app has. It would overwrite what the owner said, and the tool says that it is not destructive. An answer is changed by undoing the earlier one first.
 
@@ -51,6 +53,10 @@ If Cloudflare stops a request, either all of it was saved or nothing was. Sent a
 ## Seasons seen
 
 `get_stub` and `search_library` say `isUpToDate` by the same rule as the app (SPEC.md 4.2), and `search_library` can filter by it. A stub of a series gives `ratedAfterSeason`, the latest finished season when its overall rating or reaction was written, so that an assistant does not take them as said of seasons that came later. Where that is not known the field is left out, which keeps long answers within their size. No tool finishes seasons in one step: that is done with `log_viewings`, or in the app.
+
+## Reasons
+
+`log_viewings`, `update_stubs` and `edit_viewing` take `reasons` (SPEC.md 4.3), and their descriptions say to send one only if the owner said so. `get_stub`, `search_library`, `check_titles`, `get_taste_profile` and the answers to writes give them. `search_library` filters by one reason of the title as a whole.
 
 ## Seasons still to come
 

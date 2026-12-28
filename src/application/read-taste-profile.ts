@@ -39,21 +39,32 @@ function viewingRated({
   return { viewingRating, ...(ratedSeason !== null && { ratedSeason }) };
 }
 
-const stubShown = (stub: ProfileRecords['liked']['items'][number]) => ({
+/** Left out where there are none. */
+const why = <List extends readonly string[]>(reasons: List): { reasons?: List } =>
+  reasons.length > 0 ? { reasons } : {};
+
+const stubShown = ({ reasons, ...stub }: ProfileRecords['liked']['items'][number]) => ({
   ...stub.title,
   status: stub.status,
   rating: stub.rating,
   ...covers(stub.ratedAfterSeason),
-  ...viewingRated(stub),
+  ...viewingRated({ ...stub, reasons }),
+  ...why(reasons),
   ...reactionOf(stub.reaction, PROFILE_TEXT_LIMIT),
 });
 
-/** The reason for a drop: what is said of the stub, or else of a viewing, with its season. */
+/** Why it was dropped: what is said of the stub, or else of a viewing, with its season. */
 function dropShown(drop: ProfileRecords['dropped']['items'][number]) {
-  const { reaction, viewingReaction, reactionSeason } = drop;
+  const { viewingReaction, reactionSeason, viewingReasons, reasonsSeason, ...stub } = drop;
+  const hasReasons = stub.reasons.length > 0;
   return {
-    ...stubShown({ ...drop, reaction: reaction ?? viewingReaction }),
-    reactionSeason: reaction === null ? reactionSeason : null,
+    ...stubShown({
+      ...stub,
+      reaction: stub.reaction ?? viewingReaction,
+      reasons: hasReasons ? stub.reasons : viewingReasons,
+    }),
+    reactionSeason: stub.reaction === null ? reactionSeason : null,
+    reasonsSeason: hasReasons ? null : reasonsSeason,
   };
 }
 
@@ -74,7 +85,8 @@ export async function readTasteProfile({ taste }: { taste: Pick<Taste, 'readProf
       const when = { seasonNumber, watchedOn, datePrecision, completed };
       const isDifferent = titleRating !== null && rating !== null && titleRating !== rating;
       const rated = { rating, ...(isDifferent && overallOf(titleRating, ratedAfterSeason)) };
-      return { ...title, ...when, ...rated, ...reactionOf(reaction, PROFILE_TEXT_LIMIT) };
+      const said = { ...rated, ...why(viewing.reasons) };
+      return { ...title, ...when, ...said, ...reactionOf(reaction, PROFILE_TEXT_LIMIT) };
     }),
     rules: each(found.rules, ({ rule: { id, kind, text }, lastWrittenBy }) => {
       return { id, kind, text, lastWrittenBy };

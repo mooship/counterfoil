@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { ratingSchema } from './rating.ts';
+import { reasonsSchema } from './reasons.ts';
 import { idSchema, reactionSchema } from './record.ts';
 import { seenStubSchema } from './stub.ts';
 import { datePrecisionSchema, viewingDateSchema } from './viewing-date.ts';
 
-/** The rating and reaction are of the series as a whole, and go on no viewing. */
+/** The rating, reaction and reasons are of the series as a whole, and go on no viewing. */
 export const logEverySeasonSchema = z
   .strictObject({
     titleId: idSchema,
@@ -12,6 +13,8 @@ export const logEverySeasonSchema = z
     datePrecision: datePrecisionSchema.default('unknown'),
     rating: ratingSchema.default(null),
     reaction: reactionSchema.nullable().default(null),
+    /** Left out, those of the stub stay. Null or none clears them. */
+    reasons: reasonsSchema.nullable().optional(),
     /** The stub that the caller has seen, which it takes to replace what it says. */
     seen: seenStubSchema.optional(),
   })

@@ -4,6 +4,7 @@ import { readTimeZone } from '#application/preferences.ts';
 import { progressOf } from '#application/series-progress.ts';
 import { todayIn } from '#domain/day.ts';
 import { ratingSchema } from '#domain/rating.ts';
+import { reasonSchema } from '#domain/reasons.ts';
 import { idSchema, reactionSchema } from '#domain/record.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
@@ -11,7 +12,7 @@ import { historyOf } from '#domain/title-history.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { dayOf } from './brief.ts';
-import { RATED_AFTER_SEASON, titleFields, UP_TO_DATE } from './fields.ts';
+import { RATED_AFTER_SEASON, REASONS, titleFields, UP_TO_DATE } from './fields.ts';
 import { moreText, nextSchema, pageInput, sliceOf } from './page.ts';
 import { dataText, defineTool, type McpPorts, withinSize } from './tool.ts';
 
@@ -32,6 +33,7 @@ const viewingSchema = z.object({
   completed: z.boolean(),
   rating: ratingSchema,
   reaction: reactionSchema.nullable(),
+  reasons: z.array(reasonSchema).describe(REASONS),
 });
 
 const shownSuggestionSchema = z.object({
@@ -57,6 +59,7 @@ const output = z.object({
         .unwrap()
         .describe(`${RATED_AFTER_SEASON} Null if not known, and for a film.`),
       reaction: stub.reaction.describe("The owner's words on the title as a whole."),
+      reasons: z.array(reasonSchema).describe(`${REASONS} Of the title as a whole.`),
       whereWatched: stub.whereWatched,
       tags: stub.tags,
     })
@@ -90,15 +93,16 @@ function shown(entry: LibraryEntry) {
       rating: own.rating,
       ratedAfterSeason: own.ratedAfterSeason,
       reaction: own.reaction,
+      reasons: own.reasons,
       whereWatched: own.whereWatched,
       tags: own.tags,
     },
     history: historyOf(entry),
     viewings: entry.viewings.toReversed().map((viewing) => {
       const { id: viewingId, seasonNumber, watchedOn, datePrecision } = viewing;
-      const { completed, rating, reaction } = viewing;
+      const { completed, rating, reaction, reasons } = viewing;
       const when = { viewingId, seasonNumber, watchedOn, datePrecision };
-      return { ...when, completed, rating, reaction };
+      return { ...when, completed, rating, reaction, reasons };
     }),
     suggestions: entry.suggestions.toReversed().map((suggestion) => {
       const { id: suggestionId, reason, outcome, outcomeReason, createdAt } = suggestion;
@@ -122,11 +126,14 @@ function linesOf({ title, stub, isUpToDate, viewings, suggestions }: z.input<typ
   const { titleId, name, originalName, year, endYear, kind } = title;
   const { originalLanguage: language, genres, runtimeMinutes } = title;
   const { stubId, version, status = null, rating = null, reaction = null } = stub ?? {};
-  const { tags, whereWatched, ratedAfterSeason = null } = stub ?? {};
+  const { tags, whereWatched, ratedAfterSeason = null, reasons } = stub ?? {};
+  const why = (said: readonly string[] | undefined) =>
+    said && said.length > 0 ? { reasons: said } : {};
   return [
     {
       ...{ titleId, name, originalName, year, endYear, kind, language, genres, runtimeMinutes },
       ...{ stubId, version, status, rating, ratedAfterSeason, reaction, tags, whereWatched },
+      ...why(reasons),
       ...(isUpToDate && { isUpToDate }),
     },
     ...viewings.items.map((viewing) => ({
@@ -136,6 +143,7 @@ function linesOf({ title, stub, isUpToDate, viewings, suggestions }: z.input<typ
       completed: viewing.completed,
       rating: viewing.rating,
       reaction: viewing.reaction,
+      ...why(viewing.reasons),
     })),
     ...suggestions.items.map(({ suggestionId, suggestedAt, outcome, reason, outcomeReason }) => {
       return { suggestionId, suggestedAt, outcome, reason, answer: outcomeReason };
@@ -147,9 +155,9 @@ export const getStubTool = defineTool({
   name: 'get_stub',
   title: 'Read one title',
   description: [
-    "Gives one film or series with the owner's stub, every viewing with its rating and reaction, and what was suggested of it and answered. A stub is the owner's record of one title.",
+    "Gives one film or series with the owner's stub, every viewing with its rating, reaction and reasons, and what was suggested of it and answered. A stub is the owner's record of one title.",
     'It takes a titleId: find it with find_title or search_library first.',
-    'Null means that nothing is recorded: say so, and never infer a rating, a reaction or a date. If `next` is not null there are more viewings or suggestions.',
+    'Null means that nothing is recorded: say so, and never infer a rating, a reaction, a reason or a date. If `next` is not null there are more viewings or suggestions.',
   ].join('\n'),
   scope: 'library:read',
   input,

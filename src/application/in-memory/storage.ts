@@ -63,7 +63,7 @@ function checkedOf({ title, stub, viewings, suggestions }: LibraryEntry): Checke
   const dates = viewings.flatMap(({ watchedOn }) => watchedOn ?? []).sort();
   return {
     title: { id, kind, name, year, endYear, runtimeMinutes },
-    stub: stub && { status: stub.status, rating: stub.rating },
+    stub: stub && { status: stub.status, rating: stub.rating, reasons: stub.reasons },
     watched: {
       times: viewings.length,
       seasons: [...new Set(seasons)].sort((one, other) => one - other),

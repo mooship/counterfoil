@@ -14,10 +14,10 @@ export async function searchLibrary(ports: SearchPorts, input: ListStubs) {
     next,
     items: items.map(({ title, stub, lastWatchedOn, lastWatchedPrecision, isUpToDate }) => {
       const { id: titleId, kind, name, originalName, year, genres, originalLanguage } = title;
-      const { status, rating, reaction, tags, whereWatched } = stub;
+      const { status, rating, reaction, reasons, tags, whereWatched } = stub;
       return {
         ...{ titleId, kind, name, originalName, year, genres, originalLanguage },
-        ...{ status, rating, ...reactionOf(reaction), tags, whereWatched },
+        ...{ status, rating, ...reactionOf(reaction), reasons, tags, whereWatched },
         ...{ lastWatchedOn, lastWatchedPrecision, isUpToDate },
       };
     }),

@@ -19,6 +19,7 @@ const stubbed = (
     status: 'watched' as const,
     rating: over.rating ?? null,
     reaction: over.reaction ?? null,
+    reasons: [],
     tags: over.tags ?? [],
   },
   lastWatchedOn: over.watched ?? null,

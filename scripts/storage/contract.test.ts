@@ -926,7 +926,12 @@ describe.each(implementations)('%s', (_name, create) => {
 
     test('says of each title what a check needs, and no more', async () => {
       const title = make.title({ kind: 'series', name: 'Salt Road', runtimeMinutes: 50 });
-      const stub = make.stub(title, { status: 'watching', rating: 6, reaction: 'Slow' });
+      const stub = make.stub(title, {
+        status: 'watching',
+        rating: 6,
+        reaction: 'Slow',
+        reasons: ['too_slow'],
+      });
       const viewings = [2, 1, 2].map((seasonNumber, place) =>
         make.viewing(stub, place === 2 ? null : `2024-0${place + 1}-06`, { seasonNumber }),
       );
@@ -937,7 +942,7 @@ describe.each(implementations)('%s', (_name, create) => {
       const { outcome, outcomeReason, updatedAt } = suggestion;
       const checked = {
         title: { id, kind, name, year, endYear, runtimeMinutes },
-        stub: { status: 'watching', rating: 6 },
+        stub: { status: 'watching', rating: 6, reasons: ['too_slow'] },
         watched: { times: 3, seasons: [1, 2], lastOn: '2024-02-06' },
         suggestions: [{ id: suggestion.id, outcome, outcomeReason, updatedAt }],
       };
@@ -946,6 +951,40 @@ describe.each(implementations)('%s', (_name, create) => {
         { entries: [checked], isCutShort: false },
         { entries: [], isCutShort: false },
       ]);
+    });
+
+    test('finds stubs by a reason, and profiles the reasons of a drop', async () => {
+      const title = make.title({ kind: 'series', name: 'Salt Road' });
+      const stub = make.stub(title, { status: 'dropped' });
+      const viewings = [1, 2, 3].map((seasonNumber) =>
+        make.viewing(stub, `2024-0${seasonNumber}-06`, {
+          seasonNumber,
+          reasons: seasonNumber === 2 ? ['funny', 'too_slow'] : [],
+        }),
+      );
+      const other = make.title({ name: 'Silt' });
+      const loved = make.stub(other, { rating: 9, reasons: ['funny'] });
+      await save(
+        make.creation({ title, stub, viewings }),
+        make.creation({ title: other, stub: loved }),
+      );
+
+      const found = async (reason: 'funny' | 'gripping') =>
+        (await storage.library.listStubs({ reason }, { limit: 10 }, '2026-12-28')).items.map(
+          (item) => item.title.name,
+        );
+      // Those of viewings are not searched.
+      expect(await found('funny')).toEqual(['Silt']);
+      expect(await found('gripping')).toEqual([]);
+
+      const profile = await storage.taste.readProfile(all);
+      expect(profile.liked.items[0]).toMatchObject({ reasons: ['funny'] });
+      expect(profile.dropped.items[0]).toMatchObject({
+        reasons: [],
+        viewingReasons: ['funny', 'too_slow'],
+        reasonsSeason: 2,
+      });
+      expect(profile.recentViewings.items[1]?.viewing.reasons).toEqual(['funny', 'too_slow']);
     });
 
     test('finds names that hold the words, and no reaction', async () => {
@@ -1023,11 +1062,13 @@ describe.each(implementations)('%s', (_name, create) => {
         status: 'dropped',
         rating: 10,
         reaction: '0',
+        reasons: [],
         viewingRating: null,
         ratedSeason: null,
         ratedAfterSeason: null,
       });
       expect(found.dropped.items[0]).toMatchObject({ viewingReaction: null, reactionSeason: null });
+      expect(found.dropped.items[0]).toMatchObject({ viewingReasons: [], reasonsSeason: null });
       expect(found.recentViewings.total).toBe(9);
       expect(names(found.recentViewings.items)).toEqual([8, 7, 6, 5, 4, 3, 2, 1, 0]);
       const lastWrittenBy = { actor: 'assistant', clientName: 'Example' };

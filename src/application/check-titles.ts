@@ -21,6 +21,7 @@ function reportOf({ title, stub, watched, suggestions }: CheckedEntry) {
     ...historyOf({ stub, viewings: { length: watched.times }, suggestions }),
     status: stub?.status ?? null,
     rating: stub?.rating ?? null,
+    reasons: stub?.reasons ?? [],
     seasonsWatched: watched.seasons,
     lastWatchedOn: watched.lastOn,
     openSuggestionId: suggestions.find(({ outcome }) => outcome === 'open')?.id ?? null,

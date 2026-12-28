@@ -56,7 +56,7 @@ const checkedTitleSchema = titleSchema.pick({
   endYear: true,
   runtimeMinutes: true,
 });
-const checkedStubSchema = stubSchema.pick({ status: true, rating: true });
+const checkedStubSchema = stubSchema.pick({ status: true, rating: true, reasons: true });
 const answerSchema = suggestionSchema.pick({
   id: true,
   outcome: true,
@@ -79,7 +79,12 @@ async function readChecked(db: DrizzleD1Database, titleIds: SQL): Promise<Checke
       .from(titles)
       .where(inArray(titles.id, titleIds)),
     db
-      .select({ titleId: stubs.titleId, status: stubs.status, rating: stubs.rating })
+      .select({
+        titleId: stubs.titleId,
+        status: stubs.status,
+        rating: stubs.rating,
+        reasons: stubs.reasons,
+      })
       .from(stubs)
       .where(inArray(stubs.titleId, titleIds)),
     db

@@ -41,9 +41,11 @@ const viewingColumns: Record<string, (viewing: ViewingLine) => string | number |
   Finished: ({ completed }) => (completed ? 'yes' : 'no'),
   Rating: ({ rating }) => rating,
   Reaction: ({ reaction }) => reaction,
+  Reasons: ({ reasons }) => reasons.join('; ') || null,
   'Where watched': ({ whereWatched }) => whereWatched,
   'Title rating': ({ titleRating }) => titleRating,
   'Title reaction': ({ titleReaction }) => titleReaction,
+  'Title reasons': ({ titleReasons }) => titleReasons.join('; ') || null,
   Tags: ({ tags }) => tags.join('; ') || null,
 };
 

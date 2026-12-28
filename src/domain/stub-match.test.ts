@@ -19,7 +19,12 @@ describe('words', () => {
 
 describe('attributes', () => {
   const title = { kind: 'film' as const, genres: ['Drama'], originalLanguage: 'ja' };
-  const stub = { status: 'watched' as const, rating: 8, tags: ['quiet'] };
+  const stub = {
+    status: 'watched' as const,
+    rating: 8,
+    reasons: ['funny' as const],
+    tags: ['quiet'],
+  };
 
   test.for([
     {},
@@ -27,6 +32,7 @@ describe('attributes', () => {
     { kind: 'film' as const },
     { minRating: 8, maxRating: 8 },
     { genre: 'Drama', tag: 'quiet', language: 'ja' },
+    { reason: 'funny' as const },
   ])('%o fits', (filter) => {
     expect(hasAttributes(title, stub, filter)).toBe(true);
   });
@@ -39,6 +45,7 @@ describe('attributes', () => {
     { genre: 'Comedy' },
     { tag: 'loud' },
     { language: 'fr' },
+    { reason: 'gripping' as const },
   ])('%o does not', (filter) => {
     expect(hasAttributes(title, stub, filter)).toBe(false);
   });
