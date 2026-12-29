@@ -10,7 +10,7 @@ type StubRowProps = {
   status?: string;
   rating?: { value: number | string; outOf: string; label: string } | undefined;
   colour: StubColour;
-  headingLevel: 1 | 2 | 3;
+  headingLevel: 1 | 2 | 3 | 4;
   /** Makes all of the row a link, as it does a whole stub. */
   link?: (cover: { className: string; 'aria-labelledby': string }) => ReactNode;
   /** Keeps to two lines, where columns would be too narrow for their words. */

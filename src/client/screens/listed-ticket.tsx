@@ -45,7 +45,7 @@ export function ListedTicket({
   headingLevel,
   isUpToDate,
   hidesStatus = false,
-}: ListedStub & { layout: ListLayout; headingLevel: 2 | 3; hidesStatus?: boolean }) {
+}: ListedStub & { layout: ListLayout; headingLevel: 2 | 3 | 4; hidesStatus?: boolean }) {
   const { isOpen, ...linkTo } = useTitleLink(title.id);
   // Only a stub that is being opened or closed is named. With all of them named, every change
   // of the list would start a view transition, which holds up typing and moves focus back.

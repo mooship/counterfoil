@@ -5,7 +5,9 @@ import {
   QueryClient,
   queryOptions,
 } from '@tanstack/react-query';
-import type { StubFilter } from '#domain/stub-filter.ts';
+import type { SearchStubs, StubFilter } from '#domain/stub-filter.ts';
+import type { StubOrder } from '#domain/stub-order.ts';
+import type { TitleKind } from '#domain/title.ts';
 import { isSignedIn } from '../sign-in/requests.ts';
 import { type Answer, api, ask } from './api.ts';
 import { clearDevice } from './device.ts';
@@ -61,7 +63,9 @@ export async function answered<Body>(request: Promise<Answer<Body>>) {
 }
 
 /** A search is a POST with everything in its body, as none of it belongs in an address. */
-const stubsPage = (filter: StubFilter, after: string | null, signal: AbortSignal) =>
+type Listed = StubFilter & Pick<SearchStubs, 'order'>;
+
+const stubsPage = (filter: Listed, after: string | null, signal: AbortSignal) =>
   answered(
     ask(
       api.stubs.search.$post(
@@ -74,7 +78,7 @@ const stubsPage = (filter: StubFilter, after: string | null, signal: AbortSignal
 
 export type ListedStub = Awaited<ReturnType<typeof stubsPage>>['items'][number];
 
-export const pagesOf = (filter: StubFilter) => ({
+export const pagesOf = (filter: Listed) => ({
   queryFn: ({ pageParam, signal }: { pageParam: string | null; signal: AbortSignal }) =>
     stubsPage(filter, pageParam, signal),
   initialPageParam: null as string | null,
@@ -96,11 +100,38 @@ export const searchQuery = (filter: StubFilter) =>
     gcTime: 5 * 60 * 1000,
   });
 
-/** Asked for on its own, as what is being watched may be far down a long library. */
-export const watchingQuery = queryOptions({
-  queryKey: ['stubs', 'watching'],
-  queryFn: ({ signal }) => stubsPage({ statuses: ['watching'], isUpToDate: false }, null, signal),
-});
+const within = (kind: TitleKind | undefined) => kind && { kind };
+
+/**
+ * What is being watched or paused, read to its end, as it is split into three sections and may
+ * be far down a long library.
+ */
+export const activeQuery = (kind?: TitleKind) =>
+  queryOptions({
+    queryKey: ['stubs', 'active', kind ?? 'all'],
+    queryFn: async ({ signal }) => {
+      const filter: Listed = { statuses: ['watching', 'paused'], ...within(kind) };
+      let page = await stubsPage(filter, null, signal);
+      const items = [...page.items];
+      while (page.next !== null) {
+        page = await stubsPage(filter, page.next, signal);
+        items.push(...page.items);
+      }
+      return { items };
+    },
+  });
+
+export const watchedQuery = (kind: TitleKind | undefined, order: StubOrder) =>
+  infiniteQueryOptions({
+    queryKey: ['stubs', 'watched', kind ?? 'all', order],
+    ...pagesOf({ statuses: ['watched'], ...within(kind), order }),
+  });
+
+export const gaveUpQuery = (kind?: TitleKind) =>
+  infiniteQueryOptions({
+    queryKey: ['stubs', 'gave-up', kind ?? 'all'],
+    ...pagesOf({ statuses: ['dropped'], ...within(kind), order: 'latest' }),
+  });
 
 export const labelsQuery = queryOptions({
   queryKey: ['stubs', 'labels'],

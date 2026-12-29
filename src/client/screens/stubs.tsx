@@ -1,8 +1,10 @@
-import { useInfiniteQuery, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
+import type { StubOrder } from '#domain/stub-order.ts';
+import type { TitleKind } from '#domain/title.ts';
 import { button } from '../components/button.css.ts';
 import { Button } from '../components/button.tsx';
 import { Chips } from '../components/chips.tsx';
@@ -16,32 +18,30 @@ import { useSettled } from '../frame/use-settled.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
-import {
-  itemsOf,
-  type ListedStub,
-  searchQuery,
-  stubsQuery,
-  watchingQuery,
-} from '../server/queries.ts';
+import { itemsOf, type ListedStub, searchQuery, stubsQuery } from '../server/queries.ts';
 import { StaleNotice } from '../states/states.tsx';
 import { chipsOf, type Filters } from './filters.ts';
-import { keepLayout, type ListLayout, readLayout } from './list-layout.ts';
+import { keepLayout, keepOrder, type ListLayout, readLayout, readOrder } from './list-layout.ts';
 import { loadFilterSheet } from './load-filter-sheet.ts';
 import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
+import { useSections } from './sections.ts';
 import { StubList } from './stub-list.tsx';
+import { StubSections } from './stub-sections.tsx';
 import * as styles from './stubs.css.ts';
 
 /** How long typing has to pause before the server is asked, and before a number is read out. */
 const ASK_AFTER = 300;
 const SAY_AFTER = 800;
 
-const filterFor = (text: string, filters: Filters): StubFilter => ({
+const filterFor = (text: string, filters: Filters, kind: TitleKind | undefined): StubFilter => ({
   ...filters,
   ...(text.trim() !== '' && { text: text.trim() }),
+  ...(kind && { kind }),
 });
 
-const narrows = (filter: StubFilter) => Object.keys(filter).length > 0;
+/** A kind alone keeps the sections, and anything else gives one list. */
+const narrows = (filter: StubFilter) => Object.keys(filter).some((key) => key !== 'kind');
 
 const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
   one.length === other.length && one.every((item, at) => item === other[at]);
@@ -50,78 +50,61 @@ const isSame = (one: readonly ListedStub[], other: readonly ListedStub[]) =>
  * Makes the stubs that have arrived ready to search, before anything is typed. An effect
  * runs once they are drawn, so it holds nothing up.
  */
-function usePrepared(data: { pages: { items: ListedStub[] }[] } | undefined) {
-  useEffect(() => prepareStubs(itemsOf(data, ({ stub }) => stub.id)), [data]);
+function usePrepared(items: readonly ListedStub[]) {
+  useEffect(() => prepareStubs(items));
 }
 
 const loadSheet = async () => (await loadFilterSheet()).FilterSheet;
 
 /**
  * What fits: at once from what is on the device, and then from the server, whose answer is
- * the whole of it. What is typed stays in this screen, never in the address or in storage.
+ * the whole of it, with what is only in Up next. What is typed stays in this screen, never in
+ * the address or in storage.
  */
-function useFound(text: string, filters: Filters) {
-  const library = useSuspenseInfiniteQuery(stubsQuery);
-  const loaded = itemsOf(library.data, ({ stub }) => stub.id);
-  const isWhole = !library.hasNextPage;
-  const watched = useQuery({ ...watchingQuery, enabled: !isWhole }).data;
-  usePrepared(watched && { pages: [watched] });
+function useFound(
+  text: string,
+  filters: Filters,
+  kind: TitleKind | undefined,
+  loaded: readonly ListedStub[],
+) {
+  usePrepared(loaded);
 
   // Typing comes first, and the list follows when there is time.
-  const shown = filterFor(useDeferredValue(text), useDeferredValue(filters));
-  const asked = filterFor(useSettled(text, ASK_AFTER), filters);
-  // With the whole library here, only words need the server: it also searches each viewing.
-  const needsServer = (filter: StubFilter) =>
-    narrows(filter) && (!isWhole || filter.text !== undefined);
-  const search = useInfiniteQuery({ ...searchQuery(asked), enabled: needsServer(asked) });
-  usePrepared(library.data);
-  usePrepared(search.data);
-
-  const isAsked = JSON.stringify(asked) === JSON.stringify(shown);
+  const shown = filterFor(useDeferredValue(text), useDeferredValue(filters), kind);
+  const asked = filterFor(useSettled(text, ASK_AFTER), filters, kind);
+  const search = useInfiniteQuery({ ...searchQuery(asked), enabled: narrows(asked) });
   const fromServer = itemsOf(search.data, ({ stub }) => stub.id);
+  usePrepared(fromServer);
+
+  const isNarrowed = narrows(shown);
+  const isAsked = JSON.stringify(asked) === JSON.stringify(shown);
   const answer =
-    needsServer(shown) && isAsked && search.data && !search.isPlaceholderData
-      ? fromServer
-      : undefined;
+    isNarrowed && isAsked && search.data && !search.isPlaceholderData ? fromServer : undefined;
   const hasFailed = isAsked && search.isError && answer === undefined;
   const isPaused = isAsked && search.fetchStatus === 'paused' && answer === undefined;
-  const isWaiting = needsServer(shown) && answer === undefined && !hasFailed && !isPaused;
+  const isWaiting = isNarrowed && answer === undefined && !hasFailed && !isPaused;
 
-  const local = narrows(shown)
-    ? searchStubs(unite(loaded, watched?.items ?? [], fromServer), shown)
-    : loaded;
   // Until there is something to show for what is typed now, what was there stays.
-  const found = answer ?? local;
+  const found =
+    answer ?? (isNarrowed ? searchStubs(unite([...loaded], fromServer), shown) : ([] as const));
   const isBlank = found.length === 0 && isWaiting;
-  const [last, setLast] = useState({ items: found, isNarrowed: narrows(shown) });
-  if (!isBlank && (last.isNarrowed !== narrows(shown) || !isSame(last.items, found)))
-    setLast({ items: found, isNarrowed: narrows(shown) });
-  const { items, isNarrowed: isListNarrowed } = isBlank
-    ? last
-    : { items: found, isNarrowed: narrows(shown) };
-
-  // Caught up, there is nothing to be watching now.
-  const isNow = ({ stub, isUpToDate }: ListedStub) => stub.status === 'watching' && !isUpToDate;
-  const watching = isWhole ? loaded.filter(isNow) : (watched?.items ?? loaded.filter(isNow));
-
-  const paging = narrows(shown) ? (answer ? search : undefined) : library;
+  const [last, setLast] = useState({ items: found, isNarrowed });
+  if (!isBlank && (last.isNarrowed !== isNarrowed || !isSame(last.items, found)))
+    setLast({ items: found, isNarrowed });
+  const list = isBlank ? last : { items: found, isNarrowed };
 
   return {
-    library,
     search,
-    loaded,
-    items,
-    watching,
-    isNarrowed: narrows(shown),
+    items: list.items,
+    isNarrowed,
     /** Whether what is listed is what was narrowed, which lags while there is nothing yet. */
-    isListNarrowed,
+    isListNarrowed: list.isNarrowed,
     isWaiting,
     /** The server could not be asked, so only what is on the device was searched. */
-    isPartial: needsServer(shown) && (hasFailed || isPaused),
+    isPartial: isNarrowed && (hasFailed || isPaused),
     canRetry: hasFailed,
     isSettled: isAsked && !isWaiting,
-    paging,
-    hasMore: paging?.hasNextPage ?? false,
+    hasMore: isNarrowed && answer !== undefined && search.hasNextPage,
   };
 }
 
@@ -129,15 +112,19 @@ export function StubsScreen() {
   const [text, setText] = useState('');
   const [filters, setFilters] = useState<Filters>({});
   const [layout, setLayout] = useState(readLayout);
+  const [kind, setKind] = useState<TitleKind>();
+  const [order, setOrder] = useState(readOrder);
   const sheet = useSheet('filters');
   const filtersButton = useRef<HTMLDivElement>(null);
-  const found = useFound(text, filters);
-  const { library, items, watching, isNarrowed, isWaiting, hasMore, paging } = found;
+  const library = useSections({ kind, order });
+  const found = useFound(text, filters, kind, library.items);
+  const { isNarrowed, isWaiting } = found;
 
-  const count = items.length;
+  const count = isNarrowed ? found.items.length : library.items.length;
+  const hasMore = isNarrowed ? found.hasMore : library.hasMore;
   const countText = !isNarrowed
     ? hasMore
-      ? m.stubs_first({ count })
+      ? m.stubs_so_far({ count })
       : m.stubs_count({ count })
     : isWaiting
       ? m.searching()
@@ -153,9 +140,20 @@ export function StubsScreen() {
   // Fetched only when Filters is about to be used, so that it does not weigh on the library.
   const filterSheet = useFetched(sheet.open, loadSheet);
 
+  // Sections with nothing in them may mean an empty library, or one with titles only in Up next.
+  const hasNothing = !isNarrowed && text === '' && count === 0 && !hasMore;
+  const all = useInfiniteQuery({ ...stubsQuery, enabled: hasNothing });
+  const isEmpty =
+    hasNothing && library.shown.kind === undefined && all.data?.pages[0]?.items.length === 0;
+
   function choose(chosen: ListLayout) {
     keepLayout(chosen);
     setLayout(chosen);
+  }
+
+  function sort(chosen: StubOrder) {
+    keepOrder(chosen);
+    setOrder(chosen);
   }
 
   function clear(from: Element) {
@@ -164,22 +162,20 @@ export function StubsScreen() {
     setFilters({});
   }
 
-  if (!isNarrowed && text === '' && found.loaded.length === 0 && !hasMore) {
+  const stale = <StaleNotice isStale={library.isStale} onRetry={library.refetch} />;
+
+  if (isEmpty) {
     return (
       <>
-        <StaleNotice isStale={library.isRefetchError} onRetry={() => library.refetch()} />
+        {stale}
         <EmptyLibrary />
       </>
     );
   }
 
-  const watchingIds = new Set(watching.map(({ stub }) => stub.id));
-  const isSplit = !found.isListNarrowed && watching.length > 0;
-  const rest = isSplit ? items.filter(({ stub }) => !watchingIds.has(stub.id)) : items;
-
   return (
     <>
-      <StaleNotice isStale={library.isRefetchError} onRetry={() => library.refetch()} />
+      {stale}
       <search className={styles.tools}>
         <div className={styles.search}>
           <TextField
@@ -192,6 +188,21 @@ export function StubsScreen() {
             maxLength={MAX_SEARCH_LENGTH}
             value={text}
             onValueChange={setText}
+          />
+        </div>
+        <div className={styles.kind}>
+          <Segmented<TitleKind | 'all'>
+            label={m.filter_kind()}
+            labelHidden
+            compact
+            name="kind"
+            options={[
+              { value: 'all', label: m.kind_all() },
+              { value: 'film', label: m.filter_films() },
+              { value: 'series', label: m.filter_series() },
+            ]}
+            value={kind ?? 'all'}
+            onValueChange={(chosen) => setKind(chosen === 'all' ? undefined : chosen)}
           />
         </div>
         <div ref={filtersButton}>
@@ -270,23 +281,35 @@ export function StubsScreen() {
           </Button>
         )}
       </div>
-      {isSplit ? (
-        <>
-          <section className={styles.section}>
-            <h2 className={styles.heading}>{m.watching_heading()}</h2>
-            <StubList items={watching} layout={layout} headingLevel={3} />
-          </section>
-          {rest.length > 0 && (
-            <section className={styles.section}>
-              <h2 className={styles.heading}>{m.rest_heading()}</h2>
-              <StubList items={rest} layout={layout} headingLevel={3} />
-            </section>
-          )}
-        </>
+      <div className={library.hasFailed ? styles.notice : visuallyHidden}>
+        <p role="status" className={styles.quiet}>
+          {library.hasFailed && m.list_change_failed()}
+        </p>
+        {library.hasFailed && (
+          <Button
+            kind="quiet"
+            onClick={(event) => {
+              focusPageHeading(event.currentTarget);
+              library.retry();
+            }}
+          >
+            {m.try_again()}
+          </Button>
+        )}
+      </div>
+      {found.isListNarrowed ? (
+        <StubList items={found.items} layout={layout} headingLevel={2} />
       ) : (
-        <StubList items={items} layout={layout} headingLevel={2} />
+        <StubSections
+          sections={library.sections}
+          layout={layout}
+          order={library.shown.order}
+          wantedOrder={order}
+          onOrder={sort}
+        />
       )}
-      {count === 0 && !isWaiting && (
+      {hasNothing && !all.isPending && <NothingWatched kind={library.shown.kind} />}
+      {isNarrowed && count === 0 && !isWaiting && (
         <div className={styles.card}>
           <BlankStub>
             <div className={styles.nothing}>
@@ -299,23 +322,49 @@ export function StubsScreen() {
           </BlankStub>
         </div>
       )}
-      <LoadMore
-        key={isNarrowed ? 'found' : 'library'}
-        hasMore={hasMore}
-        isLoading={paging?.isFetching ?? false}
-        hasFailed={paging?.isFetchNextPageError ?? false}
-        onLoad={() => paging?.fetchNextPage({ cancelRefetch: false })}
-      />
+      {isNarrowed ? (
+        <LoadMore
+          key="found"
+          hasMore={found.hasMore}
+          isLoading={found.search.isFetching}
+          hasFailed={found.search.isFetchNextPageError}
+          onLoad={() => found.search.fetchNextPage({ cancelRefetch: false })}
+        />
+      ) : (
+        <LoadMore key="library" {...library.more} />
+      )}
       {filterSheet.value && (
         <filterSheet.value
           {...sheet}
           filters={filters}
           onChange={setFilters}
-          loaded={found.loaded}
+          loaded={library.items}
           count={isWaiting || hasMore || !isNarrowed ? undefined : count}
         />
       )}
     </>
+  );
+}
+
+const nothingWatched = {
+  all: m.nothing_watched,
+  film: m.nothing_watched_films,
+  series: m.nothing_watched_series,
+};
+
+/** A library, or a kind in it, of which nothing has been started or finished. */
+function NothingWatched({ kind }: { kind: TitleKind | undefined }) {
+  return (
+    <div className={styles.card}>
+      <BlankStub>
+        <div className={styles.nothing}>
+          <h2 className={styles.heading}>{nothingWatched[kind ?? 'all']()}</h2>
+          <Link to="/up-next" className={button({ kind: 'quiet' })}>
+            {m.nothing_watched_link()}
+          </Link>
+        </div>
+      </BlankStub>
+    </div>
   );
 }
 

@@ -15,7 +15,7 @@ type StubProps = {
   colour: StubColour;
   /** A ticket is torn once its title has been watched. Changing this to true plays the tear. */
   torn: boolean;
-  headingLevel: 1 | 2 | 3;
+  headingLevel: 1 | 2 | 3 | 4;
   /** The larger size, for a title's own page. */
   prominent?: boolean;
   headingProps?: Omit<ComponentProps<'h1'>, 'className' | 'children'>;

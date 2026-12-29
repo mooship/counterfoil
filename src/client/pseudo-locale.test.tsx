@@ -172,14 +172,23 @@ const settingsAnswers: Record<string, object> = {
   },
 };
 
+/** As the server does, so that each section gets only its own. */
+function inSection<Item extends { stub: { status: string } }>(
+  items: readonly Item[],
+  init?: RequestInit,
+) {
+  const { statuses } = JSON.parse(String(init?.body ?? '{}')) as { statuses?: string[] };
+  return items.filter(({ stub }) => statuses?.includes(stub.status) ?? true);
+}
+
 async function open(address: string, { session = true, library = items } = {}) {
-  vi.stubGlobal('fetch', async (path: string) => {
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     if (path === '/api/sessions' && !session) return new Response(null, { status: 401 });
     const answer = settingsAnswers[path.split('?')[0] ?? ''];
     if (answer) return Response.json(answer);
     // There are no seasons and no suggestions, which the stubs are not.
     const isStubs = path === '/api/stubs/search';
-    return Response.json({ items: isStubs ? library : [], next: null });
+    return Response.json({ items: isStubs ? inSection(library, init) : [], next: null });
   });
   const history = createMemoryHistory({ initialEntries: [address] });
   return render(<App router={createAppRouter({ history })} queryClient={createQueryClient()} />);

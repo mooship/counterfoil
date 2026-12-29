@@ -36,6 +36,15 @@ afterEach(async () => {
 
 const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, '0')}`;
 
+/** As the server does, so that each section gets only its own. */
+function inSection<Item extends { stub: { status: string } }>(
+  items: readonly Item[],
+  init?: RequestInit,
+) {
+  const { statuses } = JSON.parse(String(init?.body ?? '{}')) as { statuses?: string[] };
+  return items.filter(({ stub }) => statuses?.includes(stub.status) ?? true);
+}
+
 /** Twelve invented films, each with a page. */
 function serve() {
   const items = Array.from({ length: 12 }, (_, index) => ({
@@ -56,7 +65,7 @@ function serve() {
     },
     stub: {
       id: id(index + 101),
-      status: 'want',
+      status: 'watched',
       rating: null,
       reaction: null,
       reasons: [],
@@ -64,14 +73,23 @@ function serve() {
     },
     lastWatchedOn: null,
   }));
-  vi.stubGlobal('fetch', async (path: string) => {
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     if (path === '/api/sessions') return Response.json({});
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
-    if (path === '/api/stubs/search') return Response.json({ items, next: null });
+    if (path === '/api/stubs/search')
+      return Response.json({ items: inSection(items, init), next: null });
     const found = items.find(({ title }) => path === `/api/titles/${title.id}`);
     return Response.json(
       found
-        ? { ...found, viewings: [], suggestions: [], seasons: [], credits: [] }
+        ? {
+            ...found,
+            // Its page offers “Watched it”, which opens the sheet.
+            stub: { ...found.stub, status: 'want' },
+            viewings: [],
+            suggestions: [],
+            seasons: [],
+            credits: [],
+          }
         : { items: [], next: null },
     );
   });
@@ -340,7 +358,7 @@ test('a ticket that moves stays under what was saved, on a wide screen', async (
   ticket.querySelector('a')?.click();
 
   await expect.poll(() => held.length).toBe(1);
-  const now = ticketNow(Number(ticket.querySelector('h2')?.textContent?.split(' ')[1]));
+  const now = ticketNow(Number(ticket.querySelector('h4')?.textContent?.split(' ')[1]));
   expect(now.top < place.top && now.bottom > place.top && now.right > place.left).toBe(true);
   expect(await difference(await painted(place), still)).toBeNull();
 });

@@ -73,8 +73,8 @@ export const drawn = styleVariants({
       maxWidth: size.sheet,
       height: size.target,
       borderRadius: radius.control,
-      // The row under the search, which on a wide screen is beside it.
-      marginBottom: `calc(${space.xs} + ${size.target} + 2 * ${size.border} + ${toFirstStub})`,
+      // The two rows under the search, which on a wide screen are beside it.
+      marginBottom: `calc(2 * (${space.xs} + ${size.target} + 2 * ${size.border}) + ${toFirstStub})`,
     },
     '::after': blank,
     '@media': {

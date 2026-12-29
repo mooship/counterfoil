@@ -1,8 +1,11 @@
 import { useId } from 'react';
+import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import * as styles from './text-field.css.ts';
 
 type SelectFieldProps = {
   label: string;
+  /** Where the choices say enough by themselves, the label is only read out. */
+  labelHidden?: boolean;
   name: string;
   options: { value: string; label: string }[];
   value: string;
@@ -10,12 +13,19 @@ type SelectFieldProps = {
 };
 
 /** One of many, in the list that the device itself draws, which a phone does best. */
-export function SelectField({ label, name, options, value, onValueChange }: SelectFieldProps) {
+export function SelectField({
+  label,
+  labelHidden = false,
+  name,
+  options,
+  value,
+  onValueChange,
+}: SelectFieldProps) {
   const id = useId();
 
   return (
     <div className={styles.field}>
-      <label htmlFor={id} className={styles.label}>
+      <label htmlFor={id} className={labelHidden ? visuallyHidden : styles.label}>
         {label}
       </label>
       <span className={styles.frame}>

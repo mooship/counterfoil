@@ -1,10 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { MAX_RATING, MIN_RATING } from '#domain/bounds.ts';
 import type { Status } from '#domain/status.ts';
-import type { TitleKind } from '#domain/title.ts';
 import { Button } from '../components/button.tsx';
 import { CheckGroup } from '../components/check-group.tsx';
-import { Segmented } from '../components/segmented.tsx';
 import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
@@ -63,17 +61,6 @@ export function FilterSheet({
         options={everyStatus.map((value) => ({ value, label: statuses[value]() }))}
         value={filters.statuses ?? []}
         onValueChange={(chosen) => change({ statuses: chosen })}
-      />
-      <Segmented<TitleKind | 'any'>
-        label={m.filter_kind()}
-        name="kind"
-        options={[
-          { value: 'any', label: m.filter_any() },
-          { value: 'film', label: m.filter_films() },
-          { value: 'series', label: m.filter_series() },
-        ]}
-        value={filters.kind ?? 'any'}
-        onValueChange={(kind) => change({ kind: kind === 'any' ? undefined : kind })}
       />
       <div className={styles.pair}>
         <SelectField
