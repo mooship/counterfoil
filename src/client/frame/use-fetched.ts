@@ -16,7 +16,7 @@ export function mayReload(): boolean {
 }
 
 /** How long a fetch may take before that is said. */
-const SLOW_AFTER = 500;
+export const SLOW_AFTER = 500;
 
 /**
  * Code that is not fetched until it is about to be used, so that it does not weigh on showing

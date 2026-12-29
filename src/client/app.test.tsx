@@ -47,7 +47,7 @@ function listed(end: number, name: string, over: { status?: string; rating?: num
     },
     stub: {
       id: id(end + 100),
-      status: over.status ?? 'want',
+      status: over.status ?? 'watched',
       rating: over.rating ?? null,
       reaction: null,
       tags: [],
@@ -69,10 +69,19 @@ type Server = {
   library?: (() => Response | Promise<Response>) | undefined;
 };
 
+/** As the server does, so that each section gets only its own. */
+function inSection<Item extends { stub: { status: string } }>(
+  items: readonly Item[],
+  init?: RequestInit,
+) {
+  const { statuses } = JSON.parse(String(init?.body ?? '{}')) as { statuses?: string[] };
+  return items.filter(({ stub }) => statuses?.includes(stub.status) ?? true);
+}
+
 /** A server that knows whether there is a session, and holds these stubs. */
 function serve(server: Server = {}) {
   const state = { session: true, items: [], next: null, ...server };
-  const fetch = vi.fn(async (path: string, _init?: RequestInit) => {
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === '/api/sessions') {
       return state.sessions?.() ?? (state.session ? Response.json({}) : signedOut());
     }
@@ -93,7 +102,15 @@ function serve(server: Server = {}) {
     const isStubs = path === '/api/stubs/search';
     return (
       state.library?.() ??
-      Response.json(isStubs ? { items: state.items, next: state.next } : { items: [], next: null })
+      Response.json(
+        isStubs
+          ? {
+              items: inSection(state.items, init),
+              // What is watched or paused is read to its end, so it must have one.
+              next: String(init?.body).includes('"watched"') ? state.next : null,
+            }
+          : { items: [], next: null },
+      )
     );
   });
   vi.stubGlobal('fetch', fetch);
@@ -334,7 +351,7 @@ test('a library that was refused is asked for again after signing in', async () 
 
   await screen.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
+  await expect.element(screen.getByRole('heading', { level: 4, name: 'Silt' })).toBeVisible();
 });
 
 test('signing out leaves nothing of the library, and then signs in again', async () => {
@@ -375,37 +392,44 @@ test('signing out works even if the session has already ended', async () => {
 
 test('the library shows its stubs, with status and rating in words', async () => {
   serve({
-    items: [listed(1, 'Silt', { status: 'watched', rating: 8 }), listed(2, 'The Lamp Room')],
+    items: [
+      listed(1, 'Silt', { status: 'watched', rating: 8 }),
+      listed(2, 'The Lamp Room', { status: 'watching' }),
+    ],
   });
 
   const { screen } = await open('/');
 
-  await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
+  await expect.element(screen.getByRole('heading', { level: 4, name: 'Silt' })).toBeVisible();
   await expect.element(screen.getByText('2 titles').first()).toBeVisible();
   await expect.element(screen.getByText('Watched', { exact: true })).toBeVisible();
   await expect.element(screen.getByText('Rated 8 out of 10')).toBeInTheDocument();
   await expect.element(screen.getByText('Film, 1998').first()).toBeVisible();
   // Torn once watched, and only then.
   const torn = [...document.querySelectorAll('article')].map((stub) => 'torn' in stub.dataset);
-  expect(torn).toEqual([true, false]);
+  // What is being watched comes first.
+  expect(torn).toEqual([false, true]);
 });
 
 test('a library with more than a page says that it shows the newest', async () => {
   // Held back, so that the count stays as it is before the next page arrives.
   let pages = 0;
-  serve({
-    library: () => {
-      pages += 1;
-      return pages === 1
-        ? Response.json({ items: [listed(1, 'Silt')], next: 'more' })
-        : new Promise(() => {});
-    },
+  const { fetch } = serve();
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (!String(init?.body).includes('"watched"')) {
+      return (answer as NonNullable<typeof answer>)(path, init);
+    }
+    pages += 1;
+    return pages === 1
+      ? Response.json({ items: [listed(1, 'Silt')], next: 'more' })
+      : new Promise<Response>(() => {});
   });
 
   const { screen } = await open('/');
 
   await expect
-    .element(screen.getByText('The newest 1 title', { exact: true }).first())
+    .element(screen.getByText('More than 1 title', { exact: true }).first())
     .toBeVisible();
 });
 
@@ -487,7 +511,7 @@ test('a screen that fails says why, keeps the tabs, and tries again', async () =
   state.library = undefined;
   await screen.getByRole('button', { name: 'Try again' }).click();
 
-  await expect.element(screen.getByRole('heading', { level: 2, name: 'Silt' })).toBeVisible();
+  await expect.element(screen.getByRole('heading', { level: 4, name: 'Silt' })).toBeVisible();
   // The button that had focus is gone.
   await expect.element(heading(screen, 'Stubs')).toHaveFocus();
 });
@@ -524,7 +548,7 @@ test('trying again keeps what another tab has loaded, though it could not be ref
 
   await screen.getByRole('button', { name: 'Try again' }).click();
 
-  expect(queryClient.getQueryData(['stubs'])).toBeDefined();
+  expect(queryClient.getQueryData(['stubs', 'active', 'all'])).toBeDefined();
 });
 
 test('with no network from the start, says that it is offline', async () => {
@@ -1101,6 +1125,8 @@ test.for(['pointer down', 'hover', 'focus'] as const)(
     serve();
     const { screens, fetched } = watchTabs();
     const { screen } = await open('/', screens);
+    // Or the link to add a title could appear while the tab of the same name is looked for.
+    await expect.element(screen.getByText('Your library is empty')).toBeVisible();
     await expect.element(tabLink(screen, 'Add')).toBeVisible();
     const link = tabLink(screen, 'Add').element() as HTMLElement;
 

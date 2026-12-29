@@ -3,11 +3,8 @@ import { formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import { statuses } from './stub-face.ts';
 
-/** What the sheet narrows the library by. The words that are typed are kept apart. */
-export type Filters = Pick<
-  StubFilter,
-  'statuses' | 'kind' | 'minRating' | 'maxRating' | 'genre' | 'tag'
->;
+/** What the sheet narrows the library by. The words that are typed, and the kind, are kept apart. */
+export type Filters = Pick<StubFilter, 'statuses' | 'minRating' | 'maxRating' | 'genre' | 'tag'>;
 
 /** Leaves out what narrows nothing, so that no filter at all is an empty object. */
 export function tidied(filters: { [Key in keyof Filters]: Filters[Key] | undefined }): Filters {
@@ -30,7 +27,7 @@ function ratingChip(min: number | undefined, max: number | undefined): string {
 
 /** One chip for each thing that narrows the list, which takes only that away. */
 export function chipsOf(filters: Filters, onChange: (filters: Filters) => void) {
-  const { statuses: chosen = [], kind, minRating, maxRating, genre, tag } = filters;
+  const { statuses: chosen = [], minRating, maxRating, genre, tag } = filters;
   const without = (change: Parameters<typeof tidied>[0]) => () =>
     onChange(tidied({ ...filters, ...change }));
   return [
@@ -39,15 +36,6 @@ export function chipsOf(filters: Filters, onChange: (filters: Filters) => void) 
       label: statuses[status](),
       onRemove: without({ statuses: chosen.filter((each) => each !== status) }),
     })),
-    ...(kind
-      ? [
-          {
-            key: 'kind',
-            label: kind === 'film' ? m.filter_films() : m.filter_series(),
-            onRemove: without({ kind: undefined }),
-          },
-        ]
-      : []),
     ...(minRating === undefined && maxRating === undefined
       ? []
       : [

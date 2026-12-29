@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { acceptedIn, createUseCases, owner } from '#application/in-memory/use-cases.ts';
 import type { Write } from '#application/ports/library.ts';
 import type { Cursor } from '#domain/page.ts';
+import type { Stub } from '#domain/stub.ts';
 import { readLibrary } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
 import {
@@ -342,13 +343,17 @@ test('a row that breaks the rules of the domain is not passed on', async () => {
   await expect(storage.changeLog.findChange(id)).rejects.toThrow();
 });
 
+const statuses = ['watched', 'watching', 'want', 'dropped'] as const;
+
 /** Titles with up to three viewings, some undated, as a library of a few years would have. */
-async function addTitles(count: number): Promise<void> {
-  const statuses = ['watched', 'watching', 'want', 'dropped'] as const;
+async function addTitles(
+  count: number,
+  statusOf = (place: number): Stub['status'] => statuses[place % 4] ?? 'watched',
+): Promise<void> {
   const writes = Array.from({ length: count }, (_, place) => {
     const title = make.title({ name: `Title ${place}`, genres: [`Genre ${place % 10}`] });
     const stub = make.stub(title, {
-      status: statuses[place % 4] ?? 'watched',
+      status: statusOf(place),
       rating: (place % 10) + 1,
       tags: [`tag ${place % 7}`],
     });
@@ -408,6 +413,16 @@ test('a page of any list reads a small part of a library of 2,000 titles', async
   expect(others).toEqual([]);
   expect(await rowsRead(titlesOf)).toBeLessThan(1000);
 
+  // A sorted list has to read all that fits to sort it: about ten rows for each stub, with what
+  // is printed on it. That is a few hundred pages a day of the free plan at this size.
+  for (const order of ['latest', 'rating', 'name'] as const) {
+    watched.ran.length = 0;
+    const first = await library.listStubs({}, { ...page, order }, '2026-12-27');
+    expect(first.items).toHaveLength(50);
+    await library.listStubs({}, { ...page, order, after: first.next ?? undefined }, '2026-12-27');
+    for (const query of watched.ran) expect(await rowsRead(query)).toBeLessThan(25_000);
+  }
+
   // Counting labels has to read them all, so it is for when the filters are opened.
   watched.ran.length = 0;
   await library.countLabels();
@@ -431,6 +446,31 @@ test('a page of any list reads a small part of a library of 2,000 titles', async
     expect((await library.listStubs({ text }, page, '2026-12-27')).items).toHaveLength(count);
     for (const query of watched.ran) expect(await rowsRead(query)).toBeLessThan(100);
   }
+}, 60_000);
+
+test('what is being watched or paused is found by its status, in a large library', async () => {
+  await addTitles(2000, (place) =>
+    place % 400 === 0 ? 'watching' : place === 1 ? 'paused' : 'watched',
+  );
+  watched.ran.length = 0;
+
+  const { items } = await storage.library.listStubs(
+    { statuses: ['watching', 'paused'] },
+    { limit: 50 },
+    '2026-12-27',
+  );
+
+  expect(items).toHaveLength(6);
+  let rows = 0;
+  for (const { sql, values } of watched.ran) {
+    rows += (
+      await local.d1
+        .prepare(sql)
+        .bind(...values)
+        .run()
+    ).meta.rows_read;
+  }
+  expect(rows).toBeLessThan(200);
 }, 60_000);
 
 /** Changes are append-only, so the trigger that says so is taken away while they are aged. */

@@ -3,7 +3,7 @@ import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, size, space, text } = tokens;
+const { color, font, size, space, text } = tokens;
 
 export const heading = style(sectionHeading);
 
@@ -21,7 +21,8 @@ export const search = style({
 });
 
 export const count = style({
-  flex: '1 1 0',
+  // On a phone wide enough to go to the next line, where the layout stands beside it.
+  flex: '1 1 50%',
   minWidth: 'min-content',
   fontSize: text.sm,
   color: color.muted,
@@ -52,6 +53,28 @@ export const section = style({
   gap: space.sm,
   marginBlockStart: space.xs,
   selectors: { '& + &': { marginBlockStart: space.md } },
+});
+
+/** The sort control beside the heading of what it sorts. */
+export const sorted = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: space.sm,
+});
+
+export const group = style({
+  display: 'grid',
+  gap: space.sm,
+  selectors: { '& + &': { marginBlockStart: space.xs } },
+});
+
+export const groupHeading = style({
+  fontSize: text.sm,
+  fontWeight: font.weightStrong,
+  color: color.muted,
+  fontVariantNumeric: 'tabular-nums',
 });
 
 const bare = { display: 'grid', margin: 0, padding: 0, listStyle: 'none' } as const;

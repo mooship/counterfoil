@@ -1,6 +1,13 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { type MouseEvent, useEffect, useRef, useState, ViewTransition } from 'react';
+import {
+  type MouseEvent,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  ViewTransition,
+} from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { button } from '../components/button.css.ts';
 import { Button } from '../components/button.tsx';
@@ -139,16 +146,20 @@ export function TitleScreen({ params }: TitleScreenProps) {
   );
 }
 
-/** A title as any list has it: the library, what is being watched, or what a search found. */
+/** A title as any list has it: the library, a section of it, or what a search found. */
 function useListed(id: string): ListedStub | undefined {
-  // Watched, so that a library which arrives after the page does is printed from too.
-  useInfiniteQuery({ ...stubsQuery, enabled: false });
+  const client = useQueryClient();
   type Held = { pages?: { items: ListedStub[] }[]; items?: ListedStub[] };
 
-  return useQueryClient()
-    .getQueriesData<Held>({ queryKey: stubsQuery.queryKey })
-    .flatMap(([, held]) => held?.pages?.flatMap((page) => page.items) ?? held?.items ?? [])
-    .find((item) => item.title.id === id);
+  // Watched, so that a list which arrives after the page does is printed from too.
+  return useSyncExternalStore(
+    (changed) => client.getQueryCache().subscribe(changed),
+    () =>
+      client
+        .getQueriesData<Held>({ queryKey: stubsQuery.queryKey })
+        .flatMap(([, held]) => held?.pages?.flatMap((page) => page.items) ?? held?.items ?? [])
+        .find((item) => item.title.id === id),
+  );
 }
 
 /** Back to where one came from, which on a wide screen is beside this already. */

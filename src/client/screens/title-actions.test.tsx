@@ -482,7 +482,9 @@ test('why the form opened stands clear of the buttons', async () => {
   await expect.element(dialog).not.toBeInTheDocument();
 
   const group = actions(screen).element().getBoundingClientRect();
-  const note = screen.getByText(/does not say which this is/).element();
+  const note = screen
+    .getByText('We can’t tell which season you finished, so pick it here.')
+    .element();
   const above = Number.parseFloat(getComputedStyle(note).paddingTop);
   expect(note.getBoundingClientRect().top + above - group.bottom).toBeGreaterThanOrEqual(8);
 });

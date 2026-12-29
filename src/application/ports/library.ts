@@ -2,6 +2,7 @@ import type { Change } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
+import type { StubOrder } from '#domain/stub-order.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
 import type { ExternalId, Title, TitleKind } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
@@ -124,10 +125,16 @@ export type Library = {
     limit: number,
   ): Promise<NameMatches<Pick<LibraryEntry, 'title' | 'stub'>>>;
   /**
-   * By newest viewing, then those with no dated viewing, newest stub first. `today` is the day
-   * where the owner is, which says which series are up to date.
+   * By newest viewing, then those with no dated viewing, newest stub first. With an `order`,
+   * as `sortedBy` says, then by name and then by ID, and a cursor holds no name: it is looked
+   * up by the ID, which is a stub's. `today` is the day where the owner is, which says which
+   * series are up to date.
    */
-  listStubs(filter: StubFilter, page: PageRequest, today: string): Promise<Page<ListedStub>>;
+  listStubs(
+    filter: StubFilter,
+    page: PageRequest & { order?: StubOrder | undefined },
+    today: string,
+  ): Promise<Page<ListedStub>>;
   /** The most used first, then by name, and at most `MAX_LABELS` of each kind. */
   countLabels(): Promise<Labels>;
   /** Dated viewings only, newest first. */

@@ -142,12 +142,21 @@ const listedFrom = ({ title, stub }: Entry) => ({
   lastWatchedPrecision: 'unknown',
 });
 
+/** As the server does, so that each section gets only its own. */
+function inSection<Item extends { stub: { status: string } | null }>(
+  items: readonly Item[],
+  init?: RequestInit,
+) {
+  const { statuses } = JSON.parse(String(init?.body ?? '{}')) as { statuses?: string[] };
+  return items.filter(({ stub }) => statuses?.includes(stub?.status ?? '') ?? true);
+}
+
 function serve(entries: readonly Entry[], answer?: () => Response | Promise<Response>) {
-  const fetch = vi.fn(async (path: string) => {
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === '/api/sessions') return Response.json({});
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') {
-      return Response.json({ items: entries.map(listedFrom), next: null });
+      return Response.json({ items: inSection(entries.map(listedFrom), init), next: null });
     }
     if (answer) return answer();
     const found = entries.find(({ title }) => path === `/api/titles/${title.id}`);
@@ -341,8 +350,9 @@ test('a poster that fails to load leaves its place, and says so', async () => {
 });
 
 test('each stub in the list is one link, and can be tapped anywhere', async () => {
-  await phone();
-  serve([entry(1), entry(1000, { name: 'Silt', status: 'want', kind: 'film' })]);
+  // Tall enough that neither stub is under the bar.
+  await page.viewport(430, 1000);
+  serve([entry(1), entry(1000, { name: 'Silt', status: 'watched', kind: 'film' })]);
   const { screen, history } = await open('/');
   await expect.element(screen.getByRole('link', { name: 'Silt' })).toBeVisible();
 

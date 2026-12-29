@@ -5,6 +5,7 @@ import type { JobState } from '#application/ports/jobs.ts';
 import type { KeyedRequest, SaveResult, Write } from '#application/ports/library.ts';
 import type { RefreshedSeries } from '#application/ports/seasons.ts';
 import type { Change } from '#domain/change.ts';
+import type { Cursor } from '#domain/page.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
 import type { TasteRule } from '#domain/taste-rule.ts';
@@ -499,6 +500,67 @@ test('both versions find the same words in any script', async () => {
         expect(found[1]).toEqual(found[0]);
       },
     ),
+    { numRuns: 100 },
+  );
+}, 120_000);
+
+test('both versions sort names in any script the same way', async () => {
+  const letters = fc.constantFrom(
+    ...['a', 'B', 'z', 'é', 'É', 'Å', 'ø', 'Œ', 'ß', 'İ', 'ı', 'ǅ', 'ẞ', 'ệ'],
+    ...[
+      'и',
+      'Й',
+      'Ё',
+      'Σ',
+      'ς',
+      'Ά',
+      'か',
+      '東',
+      '𝔸',
+      '😀',
+      '\uff21',
+      '7',
+      ' ',
+      '"',
+      "'",
+      '$',
+      '.',
+    ],
+  );
+  const name = fc.array(letters, { minLength: 1, maxLength: 4 }).map((parts) => parts.join(''));
+
+  await fc.assert(
+    fc.asyncProperty(fc.array(name, { minLength: 2, maxLength: 12 }), async (written) => {
+      await local.empty();
+      const make = createExamples();
+      const writes = written
+        .filter((each) => each.trim() !== '')
+        .map((each) => {
+          const title = make.title({ name: each });
+          return make.creation({ title, stub: make.stub(title) });
+        });
+      const found = [];
+      for (const { library } of [
+        createInMemoryStorage(createTestIds()),
+        createD1Storage(local.d1),
+      ]) {
+        await saveAll(library, writes);
+        const names = [];
+        let after: Cursor | undefined;
+        do {
+          const page = await library.listStubs(
+            {},
+            { limit: 3, after, order: 'name' },
+            '2026-12-27',
+          );
+          names.push(...page.items.map(({ title }) => title.name));
+          after = page.next ?? undefined;
+        } while (after);
+        expect(names).toHaveLength(writes.length);
+        found.push(names);
+      }
+      expect(found[1]).toEqual(found[0]);
+    }),
     { numRuns: 100 },
   );
 }, 120_000);

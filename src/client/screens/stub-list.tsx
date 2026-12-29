@@ -11,7 +11,7 @@ export function StubList({
 }: {
   items: readonly ListedStub[];
   layout: ListLayout;
-  headingLevel: 2 | 3;
+  headingLevel: 2 | 3 | 4;
   /** For a list in which all have the same one. */
   hidesStatus?: boolean;
 }) {

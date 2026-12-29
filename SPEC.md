@@ -579,8 +579,12 @@ On phones, four bottom tabs: **Stubs**, **Up next**, **Add**, **Settings**. From
 ### 9.2 Stubs (home)
 
 - Search field at the top, results as you type, working offline (after 1.0.0, W25).
-- "Watching now" first, then everything, newest viewing first. A series that is up to date (4.2) is not in it, and says "Up to date" wherever its status is shown.
-- Filters for status, kind, rating, genre and tag in a sheet, with active filters shown as removable chips.
+- A switch at the top for All, Films and Series. By itself it keeps the sections, and the count follows it.
+- Sections, in this order, each left out when empty: Watching now, Up to date, Taking a break, Watched, Gave up. A series that is up to date (4.2) is in the second and not the first, and says "Up to date" wherever its status is shown. A ticket does not repeat what its section's heading says.
+- Watched can be sorted by latest (the default), highest rated or A to Z, by a control beside its heading, and the choice is kept on the device until sign-out. Small headings go with each: the year and "No date", the score and "No rating", or the letter and "#". Under latest, titles without a date come last, best rated first. Ties go by name. A to Z ignores case and accents, with names that start with anything else after Z. The order is that of the whole library, and no date watched is in an address.
+- Gave up is shown once Watched is loaded to its end, so that nothing on the screen moves down. A change of order or kind keeps the old list until the new one is there.
+- Titles only saved for later are in Up next, and not in the sections. With nothing else, Stubs says that nothing is watched yet and links there.
+- Filters for status, rating, genre and tag in a sheet, with active filters shown as removable chips. A search or a filter gives one flat list with statuses, within the kind chosen, which finds titles in Up next too.
 - A dense list and a stub grid; the choice is remembered.
 - Long lists use `content-visibility: auto` first. Add virtualisation only if measurements demand it, and without breaking keyboard or screen-reader use.
 

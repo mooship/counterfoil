@@ -96,7 +96,7 @@ export function testTheInstalledApp(
       await add({ kind: 'film', name: 'Invented Lantern', year: 1998 }, owner);
       const titleId = await DB.prepare('SELECT id FROM titles').first('id');
       // Only a title with something said of it has a stub.
-      await update([{ titleId, status: 'want' }], owner);
+      await update([{ titleId, status: 'watching' }], owner);
       await page.getByRole('button', { name: 'Sign in' }).click();
       await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
       // Not `waitForFunction`, which the content policy refuses to run from text.

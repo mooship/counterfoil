@@ -6,6 +6,7 @@ import type { Page, PageRequest } from '#application/ports/page.ts';
 import { readTasteProfile } from '#application/read-taste-profile.ts';
 import { MAX_PAGE_SIZE } from '#domain/page.ts';
 import { idSchema } from '#domain/record.ts';
+import { STUB_ORDERS, type StubOrder } from '#domain/stub-order.ts';
 import { PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import type { Title } from '#domain/title.ts';
 import { createExamples, saveAll } from './examples.ts';
@@ -1148,6 +1149,95 @@ describe.each(implementations)('%s', (_name, create) => {
         null,
       ]);
       expect(next).toBeNull();
+    });
+
+    test('are sorted as asked, by the whole library, across page ends', async () => {
+      const add = async (name: string, rating: number | null, ...days: (string | null)[]) => {
+        const title = make.title({ name });
+        const stub = make.stub(title, { rating });
+        const viewings = days.map((day) => make.viewing(stub, day));
+        await save(make.creation({ title, stub, viewings }));
+        return name;
+      };
+      await add('écho', 7, '2024-05-06');
+      await add('Echo 2', null, '2024-05-06', '2019-01-01');
+      await add('Delta', 9, '2024-05-06');
+      await add('Old', 10, '2020-01-01');
+      await add('Zulu', 8);
+      await add('Ångström', 8, null);
+      await add('1917', 8);
+      await add('"Quoted"', null);
+      await add('Мир', 2);
+      await add('amber', null);
+      await add('Øst', 2, '2025-01-01');
+      // Two of one name, which only the ID can tell apart.
+      await add('Twin', 5);
+      await add('Twin', 5);
+
+      const names = async (order: StubOrder, limit: number) =>
+        (
+          await readAll(
+            (page) => storage.library.listStubs({}, { ...page, order }, '2026-12-27'),
+            limit,
+          )
+        ).map(({ title }) => title.name);
+      const expected: Record<StubOrder, string[]> = {
+        latest: [
+          ...['Øst', 'Delta', 'écho', 'Echo 2', 'Old'],
+          ...['Ångström', 'Zulu', '1917', 'Twin', 'Twin', 'Мир', 'amber', '"Quoted"'],
+        ],
+        rating: [
+          ...['Old', 'Delta', 'Ångström', 'Zulu', '1917', 'écho', 'Twin', 'Twin'],
+          ...['Øst', 'Мир', 'amber', 'Echo 2', '"Quoted"'],
+        ],
+        name: [
+          ...['amber', 'Ångström', 'Delta', 'écho', 'Echo 2', 'Old', 'Øst', 'Twin', 'Twin'],
+          ...['Zulu', '"Quoted"', '1917', 'Мир'],
+        ],
+      };
+
+      for (const order of STUB_ORDERS) {
+        for (const limit of [1, 2, 3, 5, 50]) {
+          expect([order, limit, await names(order, limit)]).toEqual([
+            order,
+            limit,
+            expected[order],
+          ]);
+        }
+      }
+    });
+
+    test('a sorted page goes on from the start of its group if its last stub has gone', async () => {
+      for (const name of ['Alpha', 'Bravo', 'Charlie']) {
+        const title = make.title({ name });
+        await save(make.creation({ title, stub: make.stub(title, { rating: 6 }) }));
+      }
+      const gone = { sortedBy: 6, id: make.title().id };
+
+      const { items } = await storage.library.listStubs(
+        {},
+        { limit: 5, after: gone, order: 'rating' },
+        '2026-12-27',
+      );
+
+      expect(items.map(({ title }) => title.name)).toEqual(['Alpha', 'Bravo', 'Charlie']);
+    });
+
+    test('a sorted list is filtered like any other', async () => {
+      const film = make.title({ name: 'Beacon' });
+      const series = make.title({ name: 'Anchor', kind: 'series' });
+      await save(
+        make.creation({ title: film, stub: make.stub(film) }),
+        make.creation({ title: series, stub: make.stub(series, { status: 'paused' }) }),
+      );
+
+      const { items } = await storage.library.listStubs(
+        { statuses: ['watched'], kind: 'film' },
+        { limit: 5, order: 'name' },
+        '2026-12-27',
+      );
+
+      expect(items.map(({ title }) => title.name)).toEqual(['Beacon']);
     });
 
     test('a stub says how exact the date of its newest viewing is', async () => {

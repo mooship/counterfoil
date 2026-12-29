@@ -149,7 +149,7 @@
       }
     }
   ],
-  "stubs_first": [
+  "stubs_more_than": [
     {
       "declarations": [
         "input count",
@@ -158,8 +158,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "The newest {shown} title",
-        "countPlural=*": "The newest {shown} titles"
+        "countPlural=one": "More than {shown} title",
+        "countPlural=*": "More than {shown} titles"
       }
     }
   ],
@@ -198,7 +198,17 @@
   "nothing_hint": "Try fewer words, or take a filter away.",
   "nothing_clear": "Clear search and filters",
   "watching_heading": "Watching now",
-  "rest_heading": "Everything else",
+  "kind_all": "All",
+  "order_label": "Sort watched titles",
+  "order_latest": "Latest",
+  "order_rating": "Highest rated",
+  "order_name": "A to Z",
+  "group_no_date": "No date",
+  "nothing_watched": "Nothing watched yet",
+  "nothing_watched_films": "No films watched yet",
+  "nothing_watched_series": "No series watched yet",
+  "nothing_watched_link": "Go to Up next",
+  "list_change_failed": "The list could not be changed.",
   "layout_label": "Layout",
   "layout_grid": "Grid",
   "layout_list": "List",
@@ -843,6 +853,6 @@
   "said_paused": "{name} is paused.",
   "said_dropped": "{name} is dropped.",
   "said_picked_up": "Watching {name} again.",
-  "season_in_form": "The list of seasons does not say which this is, so choose it in the form.",
+  "season_in_form": "We can’t tell which season you finished, so pick it here.",
   "status_up_to_date": "Up to date"
 }

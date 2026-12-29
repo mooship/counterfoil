@@ -37,10 +37,10 @@ globalStyle('body, [data-theme]', {
   lineHeight: tokens.font.leadingBody,
 });
 
-globalStyle('h1, h2, h3, p, dl, dd', { margin: 0 });
+globalStyle('h1, h2, h3, h4, p, dl, dd', { margin: 0 });
 
 // No word is left alone on a last line.
-globalStyle('h1, h2, h3', { textWrap: 'balance' });
+globalStyle('h1, h2, h3, h4', { textWrap: 'balance' });
 globalStyle('p, dd, li, blockquote', { textWrap: 'pretty' });
 
 globalStyle('button, input, textarea, select', { font: 'inherit', color: 'inherit' });

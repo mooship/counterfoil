@@ -1,0 +1,123 @@
+import {
+  useInfiniteQuery,
+  usePrefetchInfiniteQuery,
+  usePrefetchQuery,
+  useQuery,
+  useSuspenseInfiniteQuery,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
+import { useState } from 'react';
+import type { StubOrder } from '#domain/stub-order.ts';
+import type { TitleKind } from '#domain/title.ts';
+import { SLOW_AFTER } from '../frame/use-fetched.ts';
+import { useSettled } from '../frame/use-settled.ts';
+import {
+  activeQuery,
+  gaveUpQuery,
+  itemsOf,
+  type ListedStub,
+  watchedQuery,
+} from '../server/queries.ts';
+
+/** What the sections are of: a kind, and the order of what was watched. */
+export type View = { kind: TitleKind | undefined; order: StubOrder };
+
+const stubId = ({ stub }: ListedStub) => stub.id;
+
+/** What has become of a change to another view, as far as the screen says it. */
+export type Change = { isSlow: boolean; hasFailed: boolean; retry: () => void };
+
+/**
+ * Whether another view than the shown one is wanted and has arrived. Until then the shown one
+ * stays, and with it where the list was. What was kept from before is asked for again, as a
+ * write may have made it out of date, and it must not change under whoever reads it.
+ */
+function useNextView(wanted: View, shown: View): Change & { isReady: boolean } {
+  const isOtherKind = wanted.kind !== shown.kind;
+  const isChanging = isOtherKind || wanted.order !== shown.order;
+  const active = useQuery({ ...activeQuery(wanted.kind), enabled: isOtherKind });
+  const watched = useInfiniteQuery({
+    ...watchedQuery(wanted.kind, wanted.order),
+    enabled: isChanging,
+  });
+  const isToItsEnd = watched.data !== undefined && !watched.hasNextPage;
+  const gaveUp = useInfiniteQuery({
+    ...gaveUpQuery(wanted.kind),
+    enabled: isOtherKind && isToItsEnd,
+  });
+  // A change of order alone asks for nothing but what is sorted.
+  const needed = [
+    watched,
+    ...(isOtherKind ? [active] : []),
+    ...(isOtherKind && isToItsEnd ? [gaveUp] : []),
+  ];
+  // Without a network a query waits, and says nothing of having failed.
+  const failed = needed.filter(
+    ({ fetchStatus, isError }) => fetchStatus === 'paused' || (fetchStatus === 'idle' && isError),
+  );
+  const isReady =
+    isChanging &&
+    needed.every(
+      ({ data, fetchStatus, isError }) => data !== undefined && fetchStatus === 'idle' && !isError,
+    );
+  const hasFailed = isChanging && failed.length > 0;
+  const waiting = isChanging && !isReady && !hasFailed ? `${wanted.kind} ${wanted.order}` : '';
+  const isSlow = useSettled(waiting, SLOW_AFTER) === waiting && waiting !== '';
+  return {
+    isReady,
+    isSlow,
+    hasFailed,
+    retry: () => {
+      for (const query of failed) query.refetch();
+    },
+  };
+}
+
+export function useSections(wanted: View) {
+  const [shown, setShown] = useState(wanted);
+  // Both at once, as the first of the two below would otherwise hold the second back.
+  usePrefetchQuery(activeQuery(shown.kind));
+  usePrefetchInfiniteQuery(watchedQuery(shown.kind, shown.order));
+  const active = useSuspenseQuery(activeQuery(shown.kind));
+  const watched = useSuspenseInfiniteQuery(watchedQuery(shown.kind, shown.order));
+  // Asked for once nothing is to come above it, so that nothing on the screen moves down.
+  const gaveUp = useInfiniteQuery({
+    ...gaveUpQuery(shown.kind),
+    enabled: !watched.hasNextPage,
+  });
+  const next = useNextView(wanted, shown);
+  if (next.isReady) setShown(wanted);
+
+  const { items } = active.data;
+  const being = (status: string) => items.filter(({ stub }) => stub.status === status);
+  const sections = {
+    watching: being('watching').filter(({ isUpToDate }) => !isUpToDate),
+    upToDate: being('watching').filter(({ isUpToDate }) => isUpToDate),
+    paused: being('paused'),
+    watched: itemsOf(watched.data, stubId),
+    gaveUp: watched.hasNextPage ? [] : itemsOf(gaveUp.data, stubId),
+  };
+
+  return {
+    shown,
+    sections,
+    items: Object.values(sections).flat(),
+    hasMore: watched.hasNextPage || gaveUp.data === undefined || gaveUp.hasNextPage,
+    more: {
+      hasMore: watched.hasNextPage || gaveUp.hasNextPage || gaveUp.isError,
+      isLoading: watched.isFetching || gaveUp.isFetching,
+      hasFailed: watched.isFetchNextPageError || gaveUp.isError,
+      onLoad: () => {
+        if (watched.hasNextPage) watched.fetchNextPage({ cancelRefetch: false });
+        else if (gaveUp.hasNextPage) gaveUp.fetchNextPage({ cancelRefetch: false });
+        else gaveUp.refetch();
+      },
+    },
+    isStale: active.isRefetchError || watched.isRefetchError,
+    refetch: () => {
+      active.refetch();
+      watched.refetch();
+    },
+    change: { isSlow: next.isSlow, hasFailed: next.hasFailed, retry: next.retry },
+  };
+}

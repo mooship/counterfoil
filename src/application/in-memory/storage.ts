@@ -22,6 +22,7 @@ import { findRepeat, save } from './save.ts';
 import { createInMemoryJobs, createInMemorySeasons, refreshOf } from './seasons.ts';
 import { byId, entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
+import { orderedPageOf } from './stub-order.ts';
 
 /** By day, and of one day by ID. */
 const sortKey = ({ watchedOn, id }: Viewing) => `${watchedOn} ${id}`;
@@ -149,18 +150,21 @@ export function createInMemoryStorage(newId: NewId): {
       const entries = found.slice(0, limit).map(({ title, stub }) => ({ title, stub }));
       return { entries, isCutShort: found.length > limit };
     },
-    listStubs: async (filter, page, today) =>
-      pageOf(
-        entriesIn(state)
-          .filter((entry) => passes(entry, filter))
-          .flatMap((entry) => {
-            const isUpToDate = isUpToDateIn(state, entry, today);
-            const isWanted = filter.isUpToDate ?? isUpToDate;
-            return isWanted === isUpToDate ? listed(entry, isUpToDate) : [];
-          }),
+    listStubs: async (filter, page, today) => {
+      const found = entriesIn(state)
+        .filter((entry) => passes(entry, filter))
+        .flatMap((entry) => {
+          const isUpToDate = isUpToDateIn(state, entry, today);
+          const isWanted = filter.isUpToDate ?? isUpToDate;
+          return isWanted === isUpToDate ? listed(entry, isUpToDate) : [];
+        });
+      if (page.order) return orderedPageOf(state, found, page.order, page);
+      return pageOf(
+        found,
         ({ stub, lastWatchedOn }) => ({ sortedBy: lastWatchedOn, id: stub.id }),
         page,
-      ),
+      );
+    },
     countLabels: async () => {
       const listing = entriesIn(state).filter(({ stub }) => stub !== null);
       const count = (namesOf: (entry: LibraryEntry) => readonly string[]) => {

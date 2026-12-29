@@ -5,12 +5,13 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { StubFilter } from '#domain/stub-filter.ts';
+import type { StubOrder } from '#domain/stub-order.ts';
 import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { reloadPage } from '../frame/reload.ts';
 import { createAppRouter } from '../frame/routes.tsx';
 import { isPrepared, searchStubs } from '../search/search-stubs.ts';
-import { createQueryClient, stubsQuery } from '../server/queries.ts';
+import { createQueryClient, watchedQuery } from '../server/queries.ts';
 import { loadFilterSheet } from './load-filter-sheet.ts';
 
 // Watched, not replaced: each test says if a fetch of the sheet is to fail.
@@ -40,6 +41,9 @@ type Over = {
   rating?: number;
   genres?: string[];
   tags?: string[];
+  isUpToDate?: boolean;
+  /** The day of its newest viewing. */
+  on?: string;
   /** A reaction to one viewing, which only the server can search. */
   viewing?: string;
 };
@@ -67,7 +71,8 @@ function listed(end: number, name: string, over: Over = {}) {
       tags: over.tags ?? [],
       colour: null,
     },
-    lastWatchedOn: null,
+    lastWatchedOn: over.on ?? null,
+    isUpToDate: over.isUpToDate ?? false,
     viewing: over.viewing,
   };
 }
@@ -79,11 +84,11 @@ const library: Listed[] = [
   listed(9, 'Shōgun Winter', { kind: 'series', status: 'watched', rating: 9, genres: ['Drama'] }),
   listed(8, 'The Lamp Room', { status: 'watched', rating: 6, tags: ['quiet'] }),
   listed(7, 'Vuurtoring', { kind: 'series', status: 'watching', genres: ['Mystery'] }),
-  listed(6, 'Silt', { viewing: 'The harbour scene stayed with me' }),
+  listed(6, 'Silt', { status: 'want', viewing: 'The harbour scene stayed with me' }),
   listed(5, 'Counterclock', { status: 'dropped', rating: 3 }),
 ];
 
-type Search = StubFilter & { after?: string };
+type Search = StubFilter & { after?: string; order?: StubOrder };
 
 type Server = {
   items?: Listed[];
@@ -91,11 +96,28 @@ type Server = {
   size?: number;
   /** In place of the answer to a search with words or filters. */
   search?: ((filter: Search) => Promise<Response | undefined> | Response | undefined) | undefined;
+  /** In place of the answer to what a section asks for. */
+  section?: ((filter: Search) => Promise<Response | undefined> | Response | undefined) | undefined;
 };
 
-function answerFor(items: Listed[], { after, ...filter }: Search, size: number): Response {
+const sectionStatuses = ['watching,paused', 'watched', 'dropped'];
+
+/** Only a section asks in one of these ways, with an order where it is sorted. */
+const isSectionRequest = ({ statuses, order }: Search) =>
+  sectionStatuses.includes(String(statuses)) &&
+  (order !== undefined || String(statuses) === 'watching,paused');
+
+/** The fixture is in the order of "latest" already. */
+function sortedAs(items: Listed[], order: StubOrder | undefined): Listed[] {
+  if (order === 'name') return items.toSorted((a, b) => a.title.name.localeCompare(b.title.name));
+  if (order === 'rating')
+    return items.toSorted((a, b) => (b.stub.rating ?? 0) - (a.stub.rating ?? 0));
+  return items;
+}
+
+function answerFor(items: Listed[], { after, order, ...filter }: Search, size: number): Response {
   const { text, ...rest } = filter;
-  const fitting = searchStubs(items, rest).filter(
+  const fitting = sortedAs(searchStubs(items, rest), order).filter(
     (item) =>
       text === undefined ||
       searchStubs([item], { text }).length > 0 ||
@@ -124,8 +146,9 @@ function serve(server: Server = {}) {
     }
     const body = JSON.parse(String(init?.body)) as Search;
     searches.push(body);
-    const { after: _, ...filter } = body;
-    const instead = Object.keys(filter).length > 0 ? await state.search?.(body) : undefined;
+    // What a section asks for is no search: those have a status and perhaps a kind and order.
+    const isSection = body.text === undefined && isSectionRequest(body);
+    const instead = isSection ? await state.section?.(body) : await state.search?.(body);
     return instead ?? answerFor(state.items, body, state.size);
   });
   vi.stubGlobal('fetch', fetch);
@@ -154,43 +177,459 @@ async function open(address = '/') {
 type Screen = Awaited<ReturnType<typeof open>>['screen'];
 
 const names = () =>
-  [...document.querySelectorAll('main article h2, main article h3')].map((h) => h.textContent);
+  [...document.querySelectorAll('main article :is(h2, h3, h4)')].map((h) => h.textContent);
 const searchBox = (screen: Screen) =>
   screen.getByRole('searchbox', { name: 'Search your library' });
 const button = (screen: Screen, name: string | RegExp) => screen.getByRole('button', { name });
 const asked = (searches: Search[]) => searches.filter(({ text }) => text !== undefined);
+const headings = () =>
+  [...document.querySelectorAll('main h2, main h3:not(article h3)')]
+    .filter((heading) => !heading.closest('article, [role=dialog]'))
+    .map((heading) => `${heading.tagName} ${heading.textContent}`);
+/** Waited for before anything is done, as it shows that the sections have arrived. */
+const arrived = (screen: Screen) =>
+  // What was given up comes last.
+  expect.element(screen.getByRole('heading', { name: 'Counterclock' })).toBeVisible();
+const kindSwitch = (screen: Screen, name: string) =>
+  screen.getByRole('radiogroup', { name: 'Kind' }).getByRole('radio', { name });
+const sortControl = (screen: Screen) =>
+  screen.getByRole('combobox', { name: 'Sort watched titles' });
 
-test('what is being watched comes first under its own heading, then the rest', async () => {
-  serve();
+/** One title or more for each section, and each heading of the sort within Watched. */
+const sectioned: Listed[] = [
+  listed(20, 'Tidewater', { kind: 'series', status: 'watching', isUpToDate: true }),
+  listed(19, 'Vuurtoring', { kind: 'series', status: 'watching' }),
+  listed(18, 'Halfway', { status: 'paused' }),
+  listed(17, 'Ember', { status: 'watched', rating: 7, on: '2026-03-01' }),
+  listed(16, 'Old Harbour', { kind: 'series', status: 'watched', rating: 5, on: '2024-03-01' }),
+  listed(15, 'Amber Field', { status: 'watched', rating: 9 }),
+  listed(14, '1917 Lanterns', { status: 'watched' }),
+  listed(13, 'Counterclock', { status: 'dropped' }),
+  listed(12, 'Silt', { status: 'want' }),
+];
+
+test('each status has its section, in order, and a ticket does not repeat its heading', async () => {
+  serve({ items: sectioned });
 
   const { screen } = await open();
 
-  await expect.element(screen.getByRole('heading', { name: 'Watching now' })).toBeVisible();
-  await expect.element(screen.getByRole('heading', { name: 'Everything else' })).toBeVisible();
-  expect(names()).toEqual(['Vuurtoring', 'Shōgun Winter', 'The Lamp Room', 'Silt', 'Counterclock']);
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+  expect(headings()).toEqual([
+    'H2 Watching now',
+    'H2 Up to date',
+    'H2 Taking a break',
+    'H2 Watched',
+    'H3 2026',
+    'H3 2024',
+    'H3 No date',
+    'H2 Gave up',
+  ]);
+  expect(names()).toEqual([
+    'Vuurtoring',
+    'Tidewater',
+    'Halfway',
+    'Ember',
+    'Old Harbour',
+    'Amber Field',
+    '1917 Lanterns',
+    'Counterclock',
+  ]);
+  const level = (name: string) =>
+    screen.getByRole('heading', { name, exact: true }).element().tagName;
+  expect([level('Halfway'), level('Ember'), level('Counterclock')]).toEqual(['H3', 'H4', 'H3']);
+  for (const article of document.querySelectorAll('main article')) {
+    expect(article.textContent).not.toMatch(/Watching|Watched|Paused|Dropped|Up to date|Up next/);
+  }
+  await expect.element(screen.getByText('8 titles').first()).toBeVisible();
 });
 
-test('what is being watched is asked for when it may be further down', async () => {
+test('an empty section has no heading', async () => {
+  serve({ items: sectioned.filter(({ title }) => title.name === 'Halfway') });
+
+  const { screen } = await open();
+
+  await expect.element(screen.getByRole('heading', { name: 'Halfway' })).toBeVisible();
+  expect(headings()).toEqual(['H2 Taking a break']);
+});
+
+test('what is being watched or paused is read to its end', async () => {
+  const { searches } = serve({ items: sectioned, size: 1 });
+
+  const { screen } = await open();
+
+  await expect.element(screen.getByRole('heading', { name: 'Halfway' })).toBeVisible();
+  expect(searches.filter(({ statuses }) => String(statuses) === 'watching,paused')).toHaveLength(3);
+});
+
+test('what was given up is asked for once all that was watched is shown', async () => {
   holdTheEnd();
-  const { searches } = serve({ size: 2 });
-
+  const { searches } = serve({ items: sectioned, size: 3 });
   const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Ember' })).toBeVisible();
+  expect(searches.filter(({ statuses }) => String(statuses) === 'dropped')).toEqual([]);
+  await expect.element(screen.getByText('More than 6 titles').first()).toBeVisible();
 
-  await expect.element(screen.getByRole('heading', { name: 'Vuurtoring' })).toBeVisible();
-  expect(names()).toEqual(['Vuurtoring', 'Shōgun Winter', 'The Lamp Room']);
-  expect(searches).toContainEqual({ statuses: ['watching'], isUpToDate: false });
+  await button(screen, 'Load more titles').click();
+
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+  await expect.element(screen.getByText('8 titles').first()).toBeVisible();
 });
 
-test('a series that is up to date says so, and is not being watched now', async () => {
-  const caughtUp = { ...listed(10, 'Tidewater', { kind: 'series', status: 'watching' }) };
-  serve({ items: [{ ...caughtUp, isUpToDate: true } as Listed, ...library] });
+test.for([
+  ['Films', ['Halfway', 'Ember', 'Amber Field', '1917 Lanterns', 'Counterclock'], '5 titles'],
+  ['Series', ['Vuurtoring', 'Tidewater', 'Old Harbour'], '3 titles'],
+] as const)(
+  'the switch to %s keeps the sections and the focus, and the count follows',
+  async ([choice, expected, count]) => {
+    serve({ items: sectioned });
+    const { screen } = await open();
+    await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+    await kindSwitch(screen, choice).click();
+
+    await expect.poll(names).toEqual(expected);
+    await expect.element(kindSwitch(screen, choice)).toHaveFocus();
+    await expect.element(screen.getByText(count).first()).toBeVisible();
+    expect(headings()).toContain('H2 Watched');
+    expect(screen.getByRole('button', { name: /Remove filter/ }).elements()).toEqual([]);
+  },
+);
+
+test('what was watched is sorted as chosen, under headings to match, and the focus stays', async () => {
+  const { searches } = serve({ items: sectioned });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+  const inWatched = () => headings().filter((heading) => heading.startsWith('H3'));
+
+  sortControl(screen).element().focus();
+  await sortControl(screen).selectOptions('Highest rated');
+
+  await expect.poll(inWatched).toEqual(['H3 Rated 9', 'H3 Rated 7', 'H3 Rated 5', 'H3 No rating']);
+  await expect.element(sortControl(screen)).toHaveFocus();
+  expect(searches).toContainEqual({ statuses: ['watched'], order: 'rating' });
+
+  await sortControl(screen).selectOptions('A to Z');
+
+  await expect.poll(inWatched).toEqual(['H3 #', 'H3 A', 'H3 E', 'H3 O']);
+  await expect.element(sortControl(screen)).toHaveFocus();
+});
+
+test('the order is remembered on the device, until sign-out', async () => {
+  serve({ items: sectioned });
+  const first = await open();
+  await sortControl(first.screen).selectOptions('A to Z');
+  await expect.element(first.screen.getByRole('heading', { name: '#' })).toBeVisible();
+  await first.screen.unmount();
+
+  const again = await open();
+  await expect.element(sortControl(again.screen)).toHaveValue('name');
+
+  await again.screen.getByRole('link', { name: 'Settings' }).click();
+  await again.screen.getByRole('button', { name: 'Sign out' }).click();
+  await expect.poll(() => localStorage.length).toBe(0);
+});
+
+test.for([
+  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z'), sortControl],
+  [
+    'the kind',
+    (screen: Screen) => kindSwitch(screen, 'Films').click(),
+    (screen: Screen) => screen.getByRole('radio', { name: 'Films' }),
+  ],
+] as const)(
+  'when a change of %s fails, the old list stays, and can be asked for again',
+  async ([, change]) => {
+    let fails = true;
+    serve({
+      items: sectioned,
+      section: ({ kind, order }) =>
+        fails && (kind !== undefined || order === 'name')
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : undefined,
+    });
+    const { screen } = await open();
+    await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+    const before = names();
+
+    await change(screen);
+
+    await expect.element(screen.getByText('The list could not be changed.')).toBeVisible();
+    expect(names()).toEqual(before);
+    fails = false;
+    await button(screen, 'Try again').click();
+    await expect.poll(names).not.toEqual(before);
+  },
+);
+
+test('the old list stays until the new one is there', async () => {
+  serve({
+    items: sectioned,
+    section: ({ order }) => (order === 'name' ? new Promise<Response>(() => {}) : undefined),
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+  const before = headings();
+
+  await sortControl(screen).selectOptions('A to Z');
+
+  await expect.element(sortControl(screen)).toHaveValue('name');
+  expect(headings()).toEqual(before);
+});
+
+test('with titles only in Up next, it says that nothing is watched yet and links there', async () => {
+  serve({ items: [listed(1, 'Silt', { status: 'want' })] });
 
   const { screen } = await open();
 
-  await expect.element(screen.getByRole('heading', { name: 'Everything else' })).toBeVisible();
-  expect(names()[0]).toBe('Vuurtoring');
-  expect(names()).toContain('Tidewater');
-  await expect.element(screen.getByText('Up to date')).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Nothing watched yet' })).toBeVisible();
+  await expect
+    .element(screen.getByRole('link', { name: 'Go to Up next' }))
+    .toHaveAttribute('href', '/up-next');
+  await searchBox(screen).fill('silt');
+  await expect.poll(names).toEqual(['Silt']);
+  await expect.element(screen.getByText('Up next').first()).toBeVisible();
+});
+
+test('a kind with nothing watched says so, and keeps the switch', async () => {
+  serve({ items: sectioned.filter(({ title }) => title.kind === 'film') });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  await kindSwitch(screen, 'Series').click();
+
+  await expect
+    .element(screen.getByRole('heading', { name: 'No series watched yet' }))
+    .toBeVisible();
+  await expect.element(kindSwitch(screen, 'Series')).toHaveFocus();
+});
+
+test('the first stub is in sight on a phone', async () => {
+  serve({ items: sectioned });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Vuurtoring' })).toBeVisible();
+
+  const first = document.querySelector('main article') as Element;
+
+  expect(first.getBoundingClientRect().bottom).toBeLessThan(932);
+});
+
+test('a watched title takes no more room than one of another section', async () => {
+  serve({ items: sectioned.map((item) => ({ ...item, stub: { ...item.stub, rating: 8 } })) });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  const gaps = [...document.querySelectorAll('main article :is(h3, h4)')].map(
+    (heading) => getComputedStyle(heading).marginBlock,
+  );
+
+  expect(new Set(gaps)).toEqual(new Set(['0px']));
+});
+
+/** So many that the Watched heading is far down the page. */
+const farDown: Listed[] = [
+  ...Array.from({ length: 12 }, (_, at) =>
+    listed(100 + at, `Paused ${at + 1}`, { status: 'paused' }),
+  ),
+  ...sectioned,
+];
+
+const saying = (screen: Screen, text: string) =>
+  statuses(screen).filter((status) => status.textContent === text);
+
+test('a failed sort is said beside the control, and trying again keeps the place', async () => {
+  let fails = true;
+  serve({
+    items: farDown,
+    section: ({ order }) =>
+      fails && order === 'name' ? Promise.reject(new TypeError('Failed to fetch')) : undefined,
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+  sortControl(screen).element().focus({ preventScroll: true });
+  sortControl(screen).element().scrollIntoView({ block: 'center' });
+  const place = () => Math.round(sortControl(screen).element().getBoundingClientRect().top);
+  const before = place();
+
+  await sortControl(screen).selectOptions('A to Z');
+
+  const notice = screen.getByText('The list could not be changed.');
+  await expect.element(notice).toBeVisible();
+  expect(Math.abs(boxOf(notice.element()).top - before)).toBeLessThan(150);
+  expect(saying(screen, 'The list could not be changed.')).toHaveLength(1);
+  expect(place()).toBe(before);
+  fails = false;
+  await button(screen, 'Try again').click();
+  await expect.element(screen.getByRole('heading', { name: '#' })).toBeInTheDocument();
+  await expect.element(sortControl(screen)).toHaveFocus();
+  expect(place()).toBe(before);
+});
+
+test('a failed change of kind is said at the top', async () => {
+  serve({
+    items: sectioned,
+    section: ({ kind }) =>
+      kind === undefined ? undefined : Promise.reject(new TypeError('Failed to fetch')),
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  await kindSwitch(screen, 'Films').click();
+
+  const notice = screen.getByText('The list could not be changed.');
+  await expect.element(notice).toBeVisible();
+  const first = screen.getByRole('heading', { name: 'Watching now' }).element();
+  expect(boxOf(notice.element()).bottom).toBeLessThanOrEqual(boxOf(first).top);
+});
+
+test.for([
+  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z'), sortControl],
+  [
+    'the kind',
+    (screen: Screen) => kindSwitch(screen, 'Films').click(),
+    (screen: Screen) => screen.getByRole('radio', { name: 'Films' }),
+  ],
+] as const)(
+  'with the network gone, a change of %s says that it could not be made',
+  async ([, change, control]) => {
+    serve({ items: sectioned });
+    const { screen } = await open();
+    await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+    const before = names();
+    onlineManager.setOnline(false);
+
+    await change(screen);
+
+    await expect.element(screen.getByText('The list could not be changed.')).toBeVisible();
+    expect(names()).toEqual(before);
+    (button(screen, 'Try again').element() as HTMLElement).focus();
+    onlineManager.setOnline(true);
+    await expect.poll(names).not.toEqual(before);
+    // The button went by itself, and its focus is not lost with it.
+    await expect.element(control(screen)).toHaveFocus();
+    expect(screen.getByText('The list could not be changed.').elements()).toEqual([]);
+  },
+);
+
+test.for([
+  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z'), sortControl],
+  [
+    'the kind',
+    (screen: Screen) => kindSwitch(screen, 'Films').click(),
+    (screen: Screen) => kindSwitch(screen, 'Films'),
+  ],
+] as const)('a change of %s that takes long says so near it', async ([, change, control]) => {
+  serve({
+    items: sectioned,
+    section: ({ kind, order }) =>
+      kind !== undefined || order === 'name' ? new Promise<Response>(() => {}) : undefined,
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  await change(screen);
+
+  const loading = screen.getByText('Loading.');
+  await expect.element(loading).toBeVisible();
+  expect(saying(screen, 'Loading.')).toHaveLength(1);
+  const gap = boxOf(loading.element()).top - boxOf(control(screen).element()).bottom;
+  expect(Math.abs(gap)).toBeLessThan(150);
+});
+
+test('nothing is counted aloud while titles are loading and none is known', async () => {
+  const { searches } = serve({
+    items: [listed(1, 'Counterclock', { status: 'dropped' })],
+    section: ({ statuses }) =>
+      String(statuses) === 'dropped' ? new Promise<Response>(() => {}) : undefined,
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { screen } = await open();
+  // Not with `expect.poll`, which moves a faked clock on at each try.
+  while (!searches.some(({ statuses }) => String(statuses) === 'dropped')) {
+    await vi.advanceTimersByTimeAsync(10);
+    await frame();
+  }
+
+  await vi.advanceTimersByTimeAsync(1000);
+  await frame();
+  await frame();
+
+  expect(statuses(screen).map((status) => status.textContent)).not.toContain('More than 0 titles');
+});
+
+test('going back to an order waits for what is new, and does not change it afterwards', async () => {
+  let held: (() => void) | undefined;
+  let holds = false;
+  const { state } = serve({
+    items: sectioned,
+    section: async ({ order }) => {
+      if (holds && order === 'latest') await new Promise<void>((done) => (held = done));
+      return undefined as Response | undefined;
+    },
+  });
+  const { screen, queryClient } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+  await sortControl(screen).selectOptions('A to Z');
+  await expect.element(screen.getByRole('heading', { name: '#' })).toBeVisible();
+  // A title changed elsewhere, which makes what was fetched before out of date.
+  state.items = sectioned.map((item) =>
+    item.title.name === 'Ember' ? { ...item, title: { ...item.title, name: 'Cinder' } } : item,
+  );
+  await queryClient.invalidateQueries({ queryKey: ['stubs'] });
+  await expect.element(screen.getByRole('heading', { name: 'Cinder' })).toBeVisible();
+  holds = true;
+
+  await sortControl(screen).selectOptions('Latest');
+
+  await expect.poll(() => held).toBeDefined();
+  expect(screen.getByRole('heading', { name: 'Ember' }).elements()).toEqual([]);
+  await expect.element(screen.getByRole('heading', { name: '#' })).toBeVisible();
+  held?.();
+  await expect.element(screen.getByRole('heading', { name: '2026' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Ember' }).elements()).toEqual([]);
+});
+
+test('what was given up leaves while there is more watched to come above it', async () => {
+  holdTheEnd();
+  const { state } = serve({ items: sectioned, size: 4 });
+  const { screen, queryClient } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  state.items = [listed(30, 'Newcomer', { status: 'watched' }), ...sectioned];
+  await queryClient.invalidateQueries({ queryKey: ['stubs'] });
+
+  await expect.element(screen.getByRole('heading', { name: 'Newcomer' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Gave up' }).elements()).toEqual([]);
+});
+
+test('what is in Up next is found on the device before the server answers', async () => {
+  serve({ search: () => new Promise<Response>(() => {}) });
+  const { screen, queryClient } = await open();
+  await arrived(screen);
+  const silt = library.find(({ title }) => title.name === 'Silt');
+  // As after a visit to Up next.
+  queryClient.setQueryData(['stubs', 'want'], { pages: [{ items: [silt] }], pageParams: [null] });
+
+  await searchBox(screen).fill('silt');
+
+  await expect.poll(names).toEqual(['Silt']);
+});
+
+test('what is loaded wins over an older copy from Up next', async () => {
+  serve({ search: () => new Promise<Response>(() => {}) });
+  const { screen, queryClient } = await open();
+  await arrived(screen);
+  const lamp = library.find(({ title }) => title.name === 'The Lamp Room');
+  if (!lamp) throw new Error('The fixture has no such title.');
+  const older = { ...lamp, stub: { ...lamp.stub, status: 'want' } };
+  queryClient.setQueryData(['stubs', 'want'], { pages: [{ items: [older] }], pageParams: [null] });
+
+  await searchBox(screen).fill('lamp');
+
+  await expect.poll(names).toEqual(['The Lamp Room']);
+  expect(document.querySelector('main article')?.textContent).not.toContain('Up next');
 });
 
 test('typing narrows the list at once, and the answer completes it', async () => {
@@ -225,7 +664,7 @@ test('typing narrows the list at once, and the answer completes it', async () =>
 test('the server is asked for what only it can search', async () => {
   const { searches } = serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   // At once. Letter by letter, a slow computer pauses between two, and is right to ask.
   await searchBox(screen).fill('harbour');
@@ -234,27 +673,41 @@ test('the server is asked for what only it can search', async () => {
   expect(asked(searches)).toEqual([{ text: 'harbour' }]);
 });
 
-test('with the whole library here, filters need no server', async () => {
+test('a filter gives one list, from the server, which has what is in Up next too', async () => {
   const { searches } = serve();
   const { screen, history } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   await button(screen, 'Filters').click();
-  await screen.getByRole('dialog').getByText('Watched', { exact: true }).click();
-  await screen.getByRole('button', { name: 'Show 2 titles' }).click();
+  await screen.getByRole('dialog').getByText('Up next', { exact: true }).click();
+  await screen.getByRole('button', { name: 'Show 1 title' }).click();
 
-  await expect.poll(names).toEqual(['Shōgun Winter', 'The Lamp Room']);
+  await expect.poll(names).toEqual(['Silt']);
   await expect.poll(() => history.location.state.sheet).toBeUndefined();
-  expect(searches).toEqual([{}]);
+  expect(searches).toContainEqual({ statuses: ['want'] });
+});
+
+test('a search stays within the kind chosen', async () => {
+  const { searches } = serve();
+  const { screen } = await open();
+  await arrived(screen);
+  await kindSwitch(screen, 'Films').click();
+
+  await searchBox(screen).fill('s');
+
+  await expect.poll(names).toEqual(['Silt']);
+  expect(asked(searches)).toContainEqual({ text: 's', kind: 'film' });
 });
 
 test('every page is prepared for searching as it arrives, before anything is typed', async () => {
   holdTheEnd();
-  serve({ size: 3 });
+  serve({ items: many.slice(0, 5), size: 3 });
   const { screen, queryClient } = await open();
   const loaded = () =>
-    queryClient.getQueryData(stubsQuery.queryKey)?.pages.flatMap((each) => each.items) ?? [];
-  await expect.element(screen.getByText('The newest 3 titles').first()).toBeVisible();
+    queryClient
+      .getQueryData(watchedQuery(undefined, 'latest').queryKey)
+      ?.pages.flatMap((each) => each.items) ?? [];
+  await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
   await expect.poll(() => loaded().every(isPrepared)).toBe(true);
 
   await button(screen, 'Load more titles').click();
@@ -266,7 +719,7 @@ test('every page is prepared for searching as it arrives, before anything is typ
 test('what is typed stays out of the address, and out of storage', async () => {
   const { fetch } = serve();
   const { screen, history } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   await searchBox(screen).fill('lamp');
   await expect
@@ -282,12 +735,11 @@ test('what is typed stays out of the address, and out of storage', async () => {
 test('the sheet filters by status, kind, rating, genre and tag, as removable chips', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await button(screen, 'Filters').click();
   const sheet = screen.getByRole('dialog');
 
   await sheet.getByText('Watched', { exact: true }).click();
-  await sheet.getByRole('radio', { name: 'Series' }).click();
   await userEvent.selectOptions(sheet.getByRole('combobox', { name: 'Lowest rating' }), '7');
   await userEvent.selectOptions(sheet.getByRole('combobox', { name: 'Genre' }), 'Drama');
   await userEvent.selectOptions(sheet.getByRole('combobox', { name: 'Tag' }), 'quiet');
@@ -296,25 +748,24 @@ test('the sheet filters by status, kind, rating, genre and tag, as removable chi
   await sheet.getByRole('button', { name: 'Show 1 title' }).click();
 
   await expect.poll(names).toEqual(['Shōgun Winter']);
-  for (const chip of ['Watched', 'Series', 'Rated 7 or more', 'Genre: Drama']) {
+  for (const chip of ['Watched', 'Rated 7 or more', 'Genre: Drama']) {
     await expect.element(button(screen, `Remove filter: ${chip}`)).toBeVisible();
   }
-  await expect.element(button(screen, 'Filters (4)')).toBeVisible();
+  await expect.element(button(screen, 'Filters (3)')).toBeVisible();
 
-  await button(screen, 'Remove filter: Series').click();
   await button(screen, 'Remove filter: Genre: Drama').click();
   await button(screen, 'Remove filter: Rated 7 or more').click();
   await expect.poll(names).toEqual(['Shōgun Winter', 'The Lamp Room']);
 
   await button(screen, 'Clear all').click();
-  await expect.poll(names).toHaveLength(5);
+  await expect.poll(names).toHaveLength(4);
   await expect.element(button(screen, 'Filters')).toHaveFocus();
 });
 
 test('a highest rating below the lowest takes the lowest down with it', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await button(screen, 'Filters').click();
   const sheet = screen.getByRole('dialog');
 
@@ -327,45 +778,47 @@ test('a highest rating below the lowest takes the lowest down with it', async ()
 test('Back closes the sheet, and keeps what was chosen', async () => {
   serve();
   const { screen, history } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await button(screen, 'Filters').click();
-  await screen.getByRole('dialog').getByRole('radio', { name: 'Films' }).click();
+  await screen.getByRole('dialog').getByText('Watched', { exact: true }).click();
 
   history.back();
 
   await expect.poll(() => screen.getByRole('dialog').elements()).toEqual([]);
-  await expect.element(button(screen, 'Remove filter: Films')).toBeVisible();
+  await expect.element(button(screen, 'Remove filter: Watched')).toBeVisible();
 });
 
 test('when nothing fits, says so and offers a way out', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   await searchBox(screen).fill('zzz');
 
   await expect.element(screen.getByRole('heading', { name: 'Nothing fits' })).toBeVisible();
   await button(screen, 'Clear search and filters').click();
-  await expect.poll(names).toHaveLength(5);
+  await expect.poll(names).toHaveLength(4);
   await expect.element(searchBox(screen)).toHaveValue('');
 });
 
 test('what was there stays while there is nothing yet to show', async () => {
-  serve({ search: () => new Promise(() => {}) });
+  serve({ search: () => new Promise<Response>(() => {}) });
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   await searchBox(screen).fill('harbour');
 
   await expect.element(screen.getByText('Searching.')).toBeVisible();
-  expect(names()).toHaveLength(5);
+  expect(names()).toHaveLength(4);
   expect(screen.getByRole('heading', { name: 'Nothing fits' }).elements()).toEqual([]);
 });
 
 test('what a filter has ruled out does not come back while the server is asked', async () => {
-  serve({ search: () => new Promise(() => {}) });
+  serve({
+    search: ({ text }) => (text === undefined ? undefined : new Promise<Response>(() => {})),
+  });
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await button(screen, 'Filters').click();
   await screen.getByRole('dialog').getByText('Paused', { exact: true }).click();
   await screen.getByRole('button', { name: 'Back to the list' }).click();
@@ -390,7 +843,7 @@ const toBeReadOut = (screen: Screen, text: string) =>
 test('the number that fit is read out once typing has paused', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   await searchBox(screen).fill('lamp');
   await expect.element(screen.getByText('1 title found').first()).toBeVisible();
@@ -403,22 +856,22 @@ test('the number that fit is read out once typing has paused', async () => {
 test('the number is read out again when a search is cleared, and only once', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await searchBox(screen).fill('lamp');
   await toBeReadOut(screen, '1 title found');
 
   await searchBox(screen).fill('');
-  await toBeReadOut(screen, '5 titles');
+  await toBeReadOut(screen, '4 titles');
 
   // The number that is drawn is not read as well.
-  const drawn = screen.getByText('5 titles').elements();
+  const drawn = screen.getByText('4 titles').elements();
   expect(drawn.filter((element) => !element.closest('[aria-hidden]'))).toHaveLength(1);
 });
 
 test('that only part was searched is said in a place that was there before', async () => {
   serve({ search: () => Promise.reject(new TypeError('Failed to fetch')) });
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   const before = statuses(screen);
 
   await searchBox(screen).fill('lamp');
@@ -433,23 +886,23 @@ test('that only part was searched is said in a place that was there before', asy
 });
 
 test('what was there keeps its sections while there is nothing yet to show', async () => {
-  serve({ search: () => new Promise(() => {}) });
+  serve({ search: () => new Promise<Response>(() => {}) });
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   const before = names();
 
   await searchBox(screen).fill('harbour');
 
   await expect.element(screen.getByText('Searching.').first()).toBeVisible();
   await expect.element(screen.getByRole('heading', { name: 'Watching now' })).toBeVisible();
-  await expect.element(screen.getByRole('heading', { name: 'Everything else' })).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Watched', exact: true })).toBeVisible();
   expect(names()).toEqual(before);
 });
 
 test('the sheet says in words that nothing fits', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await button(screen, 'Filters').click();
   const sheet = screen.getByRole('dialog');
 
@@ -466,24 +919,28 @@ const onOneLine = (...elements: Element[]) => {
   return Math.max(...boxes.map(({ top }) => top)) < Math.min(...boxes.map(({ bottom }) => bottom));
 };
 
-test.for([320, 430])('the number stands on the line with Filters at %ipx', async (width) => {
+test.for([320, 430])('the controls stand in two pairs under the search at %ipx', async (width) => {
   await page.viewport(width, 800);
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
-  const count = screen.getByText('5 titles').elements()[0] as Element;
+  const count = screen.getByText('4 titles').elements()[0] as Element;
+  const kinds = screen.getByRole('radiogroup', { name: 'Kind' }).element();
+  const layouts = screen.getByRole('radiogroup', { name: 'Layout' }).element();
 
-  expect(onOneLine(button(screen, 'Filters').element(), count)).toBe(true);
+  expect(onOneLine(kinds, button(screen, 'Filters').element())).toBe(true);
+  expect(onOneLine(count, layouts)).toBe(true);
+  expect(boxOf(kinds).bottom).toBeLessThanOrEqual(boxOf(count).top);
 });
 
 test('on a desktop the controls are one row, as wide as the stubs', async () => {
   await page.viewport(1440, 900);
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   const box = searchBox(screen).element();
-  const layouts = screen.getByRole('radiogroup').element();
+  const layouts = screen.getByRole('radiogroup', { name: 'Layout' }).element();
   const list = document.querySelector('main ul') as Element;
 
   expect(onOneLine(box, button(screen, 'Filters').element(), layouts)).toBe(true);
@@ -497,7 +954,7 @@ test.for([
 ] as const)('when %s, what is here is still searched, and it says so', async ([, search]) => {
   const { state } = serve({ search });
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   await searchBox(screen).fill('lamp');
 
@@ -511,7 +968,7 @@ test.for([
 test('offline, what is here is searched, and it says so', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   onlineManager.setOnline(false);
 
   await searchBox(screen).fill('lamp');
@@ -520,7 +977,9 @@ test('offline, what is here is searched, and it says so', async () => {
   expect(names()).toEqual(['The Lamp Room']);
 });
 
-const many = Array.from({ length: 30 }, (_, index) => listed(60 - index, `Invented ${index + 1}`));
+const many = Array.from({ length: 30 }, (_, index) =>
+  listed(60 - index, `Invented ${index + 1}`, { status: 'watched' }),
+);
 
 test('the next page loads as the end comes near', async () => {
   vi.stubGlobal('IntersectionObserver', RealObserver);
@@ -544,7 +1003,7 @@ test('a button loads the next page too, and keeps its focus to the end', async (
   holdTheEnd();
   serve({ items: many.slice(0, 5), size: 3 });
   const { screen } = await open();
-  await expect.element(screen.getByText('The newest 3 titles').first()).toBeVisible();
+  await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
 
   button(screen, 'Load more titles').element().focus();
   await userEvent.keyboard('{Enter}');
@@ -564,6 +1023,14 @@ test('a page that fails to load is asked for again only by hand', async () => {
   );
   const { screen } = await open();
 
+  // Near the end, where the next page is asked for.
+  await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
+  await expect
+    .poll(() => {
+      window.scrollTo(0, document.body.scrollHeight);
+      return screen.getByRole('alert').elements().length;
+    })
+    .toBe(1);
   await expect
     .element(screen.getByRole('alert'))
     .toHaveTextContent('More titles could not be loaded.');
@@ -577,7 +1044,7 @@ test('a search with more than a page loads the next of what it found', async () 
   holdTheEnd();
   serve({ items: many.slice(0, 5), size: 3 });
   const { screen } = await open();
-  await expect.element(screen.getByText('The newest 3 titles').first()).toBeVisible();
+  await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
 
   await searchBox(screen).fill('invented');
   await expect.element(screen.getByText('3 titles found so far').first()).toBeVisible();
@@ -589,15 +1056,17 @@ test('a search with more than a page loads the next of what it found', async () 
 test('the dense list says what the grid says, and the choice is remembered', async () => {
   serve();
   const first = await open();
-  await expect.element(first.screen.getByText('Silt')).toBeVisible();
+  await expect.element(first.screen.getByText('The Lamp Room')).toBeVisible();
 
-  await first.screen.getByRole('radio', { name: 'List' }).click();
+  await first.screen.getByRole('radio', { name: 'List', exact: true }).click();
 
-  expect(names()).toHaveLength(5);
+  expect(names()).toHaveLength(4);
   expect(document.querySelector('[data-trace]')).toBeNull();
   await first.screen.unmount();
   const again = await open();
-  await expect.element(again.screen.getByRole('radio', { name: 'List' })).toBeChecked();
+  await expect
+    .element(again.screen.getByRole('radio', { name: 'List', exact: true }))
+    .toBeChecked();
   expect(document.querySelector('[data-trace]')).toBeNull();
 
   await again.screen.getByRole('link', { name: 'Settings' }).click();
@@ -611,10 +1080,7 @@ test('search, filters and scroll survive a change of tab', async () => {
   const { screen } = await open();
   await expect.element(screen.getByText('Invented 1', { exact: true })).toBeVisible();
   await searchBox(screen).fill('invented');
-  await button(screen, 'Filters').click();
-  await screen.getByRole('dialog').getByRole('radio', { name: 'Films' }).click();
-  await screen.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-  await expect.poll(() => screen.getByRole('dialog').elements()).toEqual([]);
+  await kindSwitch(screen, 'Films').click();
   await expect.element(screen.getByText('30 titles found').first()).toBeVisible();
   window.scrollTo(0, 1500);
   await expect.poll(() => window.scrollY).toBe(1500);
@@ -625,7 +1091,7 @@ test('search, filters and scroll survive a change of tab', async () => {
   await screen.getByRole('link', { name: 'Stubs' }).click();
 
   await expect.element(searchBox(screen)).toHaveValue('invented');
-  await expect.element(button(screen, 'Remove filter: Films')).toBeInTheDocument();
+  await expect.element(kindSwitch(screen, 'Films')).toBeChecked();
   await expect.poll(() => window.scrollY).toBe(1500);
 });
 
@@ -647,14 +1113,14 @@ test.for(['light', 'dark'])(
     document.documentElement.setAttribute('data-theme', theme);
     serve();
     const { screen } = await open();
-    await expect.element(screen.getByText('Silt')).toBeVisible();
+    await arrived(screen);
     expect(await violations()).toEqual([]);
 
     await button(screen, 'Filters').click();
     await screen.getByRole('dialog').getByText('Watched', { exact: true }).click();
     expect(await violations()).toEqual([]);
     await screen.getByRole('button', { name: 'Show 2 titles' }).click();
-    await screen.getByRole('radio', { name: 'List' }).click();
+    await screen.getByRole('radio', { name: 'List', exact: true }).click();
     await expect.poll(names).toHaveLength(2);
     expect(await violations()).toEqual([]);
 
@@ -670,14 +1136,14 @@ test('large text fits a 320 pixel screen, in both layouts and in the sheet', asy
   serve({
     items: [
       listed(2, 'Donaudampfschifffahrtsgesellschaft', { status: 'watching', rating: 10 }),
-      listed(1, 'Silt'),
+      listed(1, 'Silt', { status: 'watched' }),
     ],
   });
   const { screen } = await open();
   await expect.element(screen.getByText('Silt')).toBeVisible();
   expect(await settled()).toBeLessThanOrEqual(320);
 
-  await screen.getByRole('radio', { name: 'List' }).click();
+  await screen.getByRole('radio', { name: 'List', exact: true }).click();
   expect(await settled()).toBeLessThanOrEqual(320);
 
   await button(screen, 'Filters').click();
@@ -699,18 +1165,20 @@ test('large text fits a 320 pixel screen, in both layouts and in the sheet', asy
 test('a keyboard can search, choose a layout and open the filters', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   searchBox(screen).element().focus();
   await userEvent.keyboard('lamp');
   await userEvent.tab();
   // The browser's own button that empties the field.
   if (document.activeElement === searchBox(screen).element()) await userEvent.tab();
+  await expect.element(kindSwitch(screen, 'All')).toHaveFocus();
+  await userEvent.tab();
   await expect.element(button(screen, 'Filters')).toHaveFocus();
   await userEvent.tab();
   await expect.element(screen.getByRole('radio', { name: 'Grid' })).toHaveFocus();
   await userEvent.keyboard('{ArrowRight}');
-  await expect.element(screen.getByRole('radio', { name: 'List' })).toBeChecked();
+  await expect.element(screen.getByRole('radio', { name: 'List', exact: true })).toBeChecked();
   await userEvent.tab({ shift: true });
   await userEvent.keyboard('{Enter}');
   await expect.element(screen.getByRole('dialog')).toBeVisible();
@@ -723,7 +1191,7 @@ test('the filters are not fetched until they are about to be used', async () => 
   // The pointer of the test before may rest where Filters is about to be drawn.
   await page.elementLocator(document.documentElement).hover({ position: { x: 1, y: 1 } });
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   expect(loadFilterSheet).not.toHaveBeenCalled();
 
   await button(screen, 'Filters').hover();
@@ -738,7 +1206,7 @@ test('filters that do not load are said there, can be tried again, and lose noth
   const failed = () => Promise.reject(new TypeError('Failed to fetch'));
   vi.mocked(loadFilterSheet).mockImplementation(failed);
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await searchBox(screen).fill('silt');
 
   await button(screen, 'Filters').click();
@@ -761,7 +1229,7 @@ test('filters that fail a second time are got by reloading, when that is pressed
   const confirm = vi.spyOn(window, 'confirm');
   onTestFinished(() => confirm.mockRestore());
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   await button(screen, 'Filters').click();
   await button(screen, 'Try again').click();
@@ -780,7 +1248,7 @@ test('filters that are slow to come are said to be loading', async () => {
   serve();
   vi.mocked(loadFilterSheet).mockImplementation(() => new Promise(() => {}));
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
 
   await button(screen, 'Filters').click();
 
@@ -791,7 +1259,7 @@ test('filters that are slow to come are said to be loading', async () => {
 test('a highest rating chosen first is raised by a lowest rating above it', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await button(screen, 'Filters').click();
   const sheet = screen.getByRole('dialog');
   const rating = (which: string) => sheet.getByRole('combobox', { name: `${which} rating` });
@@ -808,7 +1276,7 @@ const frame = () => new Promise((done) => requestAnimationFrame(done));
 test('nothing is asked until typing pauses, and what is shown is for what is typed now', async () => {
   const { searches } = serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await searchBox(screen).fill('lamp');
   await expect.poll(() => asked(searches)).toHaveLength(1);
   await expect.poll(names).toEqual(['The Lamp Room']);
@@ -819,11 +1287,11 @@ test('nothing is asked until typing pauses, and what is shown is for what is typ
 
   // Not with `fill`, which moves a faked clock on for as long as the browser takes over it.
   (searchBox(screen).element() as HTMLInputElement).select();
-  await userEvent.keyboard('silt');
+  await userEvent.keyboard('wint');
 
   // The answer for the old words is still the only one there is, and is not shown for the new.
   // Not with `expect.poll`, which moves a faked clock on at each try.
-  while (names().join() !== 'Silt') await frame();
+  while (names().join() !== 'Shōgun Winter') await frame();
   vi.advanceTimersByTime(299);
   // Or a request made too soon would not have been sent yet when it is counted.
   await frame();
@@ -835,24 +1303,24 @@ test('nothing is asked until typing pauses, and what is shown is for what is typ
 
 test('the answer to other words, kept while the next is asked, is not shown as theirs', async () => {
   const { searches } = serve({
-    search: (filter) => (filter.text === 'silt' ? new Promise<Response>(() => {}) : undefined),
+    search: (filter) => (filter.text === 'winter' ? new Promise<Response>(() => {}) : undefined),
   });
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await searchBox(screen).fill('lamp');
   await expect.poll(() => asked(searches)).toHaveLength(1);
   await expect.poll(names).toEqual(['The Lamp Room']);
 
-  await searchBox(screen).fill('silt');
+  await searchBox(screen).fill('winter');
   await expect.poll(() => asked(searches)).toHaveLength(2);
 
-  await expect.poll(names).toEqual(['Silt']);
+  await expect.poll(names).toEqual(['Shōgun Winter']);
 });
 
 test('a search that has been overtaken is called off', async () => {
   const { fetch, searches } = serve({ search: () => new Promise<Response>(() => {}) });
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await searchBox(screen).fill('lamp');
   await expect.poll(() => asked(searches)).toHaveLength(1);
   const signal = fetch.mock.calls.findLast(([, init]) => String(init?.body).includes('lamp'))?.[1]
@@ -865,22 +1333,30 @@ test('a search that has been overtaken is called off', async () => {
 });
 
 test('a stub that two pages both hold is listed once', async () => {
+  holdTheEnd();
   serve();
   const fetch = vi.mocked(window.fetch).getMockImplementation();
   vi.mocked(window.fetch).mockImplementation(async (path, init) => {
-    if (path !== '/api/stubs/search' || String(init?.body).includes('statuses'))
+    if (path !== '/api/stubs/search' || !String(init?.body).includes('"watched"'))
       return fetch?.(path, init) as Promise<Response>;
     const isSecond = String(init?.body).includes('after');
     return Response.json({
-      items: isSecond ? library.slice(1, 4) : library.slice(0, 2),
+      items: isSecond ? library.slice(1, 2) : library.slice(0, 2),
       next: isSecond ? null : 'more',
     });
   });
 
   const { screen } = await open();
 
-  await expect.element(screen.getByText('Silt')).toBeVisible();
-  expect(names().toSorted()).toEqual(['Shōgun Winter', 'Silt', 'The Lamp Room', 'Vuurtoring']);
+  await button(screen, 'Load more titles').click();
+
+  await arrived(screen);
+  expect(names().toSorted()).toEqual([
+    'Counterclock',
+    'Shōgun Winter',
+    'The Lamp Room',
+    'Vuurtoring',
+  ]);
 });
 
 test('what the server found is searched again while the next answer is on its way', async () => {
@@ -904,13 +1380,13 @@ test('what the server found is searched again while the next answer is on its wa
 test('narrowing the list starts no view transition, which would hold up typing', async () => {
   serve();
   const { screen } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   const started = vi.spyOn(document, 'startViewTransition');
 
   await searchBox(screen).fill('lamp');
   await expect.poll(names).toEqual(['The Lamp Room']);
   await searchBox(screen).fill('');
-  await expect.poll(() => names().length).toBe(5);
+  await expect.poll(() => names().length).toBe(4);
 
   expect(started).not.toHaveBeenCalled();
 });
@@ -924,7 +1400,7 @@ test.for([
     await page.viewport(width, 900);
     serve();
     const { screen } = await open();
-    await expect.element(screen.getByText('Silt')).toBeVisible();
+    await arrived(screen);
     await button(screen, 'Filters').click();
     await screen.getByRole('dialog').getByText('Watched', { exact: true }).click();
     await screen.getByRole('button', { name: 'Show 2 titles' }).click();
@@ -946,8 +1422,8 @@ test('the row of the open title is marked, and the whole row is the link', async
   await page.viewport(1200, 900);
   serve();
   const { screen } = await open();
-  await screen.getByRole('radio', { name: 'List' }).click();
-  const link = screen.getByRole('link', { name: 'Silt' });
+  await screen.getByRole('radio', { name: 'List', exact: true }).click();
+  const link = screen.getByRole('link', { name: 'The Lamp Room' });
 
   await link.click();
 
@@ -965,7 +1441,7 @@ test('the row of the open title is marked, and the whole row is the link', async
 test('closing a title that no longer fits the filter leaves focus on the heading', async () => {
   const { state } = serve();
   const { screen, queryClient } = await open();
-  await expect.element(screen.getByText('Silt')).toBeVisible();
+  await arrived(screen);
   await button(screen, 'Filters').click();
   await screen.getByRole('dialog').getByText('Watched', { exact: true }).click();
   await screen.getByRole('button', { name: 'Show 2 titles' }).click();
@@ -978,7 +1454,7 @@ test('closing a title that no longer fits the filter leaves focus on the heading
       ? { ...item, stub: { ...item.stub, status: 'dropped' } }
       : item,
   );
-  await queryClient.invalidateQueries({ queryKey: stubsQuery.queryKey });
+  await queryClient.invalidateQueries({ queryKey: ['stubs'] });
   await screen.getByRole('link', { name: 'Back' }).click();
 
   await expect.element(screen.getByRole('heading', { name: 'Stubs', level: 1 })).toHaveFocus();
@@ -991,9 +1467,9 @@ test.for([900, 1200, 1440])(
   async (width) => {
     await page.viewport(width, 800);
     holdTheEnd();
-    serve({ size: 3 });
+    serve({ items: many.slice(0, 5), size: 3 });
     const { screen } = await open();
-    await expect.element(screen.getByText('The newest 3 titles').first()).toBeVisible();
+    await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
     await screen.getByRole('main').getByRole('link').first().click();
     await expect.element(screen.getByRole('link', { name: 'Close' })).toBeVisible();
 
@@ -1002,7 +1478,8 @@ test.for([900, 1200, 1440])(
     for (const control of [
       searchBox(screen).element(),
       button(screen, 'Filters').element(),
-      screen.getByRole('radiogroup').element(),
+      screen.getByRole('radiogroup', { name: 'Layout' }).element(),
+      screen.getByRole('radiogroup', { name: 'Kind' }).element(),
       ...document.querySelectorAll('main ul article'),
     ]) {
       const box = control.getBoundingClientRect();
@@ -1011,7 +1488,7 @@ test.for([900, 1200, 1440])(
     }
     expect(list.right).toBeLessThan(pane.left);
     // A short number is not broken in two while the search could give it room.
-    const count = screen.getByText('The newest 3 titles').first().element() as HTMLElement;
+    const count = screen.getByText('More than 3 titles').first().element() as HTMLElement;
     expect(count.offsetHeight).toBeLessThan(
       2 * Number.parseFloat(getComputedStyle(count).lineHeight),
     );
@@ -1023,8 +1500,8 @@ test('in a narrow list beside a title, no word of a row is broken', async () => 
   await page.viewport(900, 900);
   serve();
   const { screen } = await open();
-  await screen.getByRole('radio', { name: 'List' }).click();
-  await screen.getByRole('link', { name: 'Silt' }).click();
+  await screen.getByRole('radio', { name: 'List', exact: true }).click();
+  await screen.getByRole('link', { name: 'The Lamp Room' }).click();
   await expect.element(screen.getByRole('link', { name: 'Close' })).toBeVisible();
 
   const words = [...document.querySelectorAll('main ul article h2 ~ p, main ul article h3 ~ p')];
@@ -1046,7 +1523,7 @@ test('in forced colours the mark of the open title differs from focus in more th
   });
   serve();
   const { screen } = await open();
-  const link = screen.getByRole('link', { name: 'Silt' });
+  const link = screen.getByRole('link', { name: 'The Lamp Room' });
   await link.click();
   await expect.element(link).toHaveAttribute('aria-current', 'page');
   const outline = () => getComputedStyle(link.element()).outlineStyle;

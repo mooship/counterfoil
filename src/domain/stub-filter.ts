@@ -4,6 +4,7 @@ import { pageFields } from './page.ts';
 import { reasonSchema } from './reasons.ts';
 import { textSchema } from './record.ts';
 import { statusSchema } from './status.ts';
+import { STUB_ORDERS } from './stub-order.ts';
 import { titleKindSchema } from './title.ts';
 
 const ratingBoundSchema = z.int().min(MIN_RATING).max(MAX_RATING);
@@ -35,3 +36,10 @@ export type StubFilter = z.infer<typeof stubFilterSchema>;
 
 export const listStubsSchema = stubFilterSchema.extend(pageFields);
 export type ListStubs = z.infer<typeof listStubsSchema>;
+
+/**
+ * A list as the app asks for it. An assistant cannot choose the order, so this is not in
+ * the schema that its tools are made from.
+ */
+export const searchStubsSchema = listStubsSchema.extend({ order: z.enum(STUB_ORDERS).optional() });
+export type SearchStubs = z.infer<typeof searchStubsSchema>;

@@ -35,7 +35,7 @@ import { cursorText, pageInAddressSchema } from '#domain/page.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
 import { listNewSeasonsSchema } from '#domain/season.ts';
 import { setTasteRuleSchema } from '#domain/set-taste-rule.ts';
-import { listStubsSchema } from '#domain/stub-filter.ts';
+import { searchStubsSchema } from '#domain/stub-filter.ts';
 import { tasteRulesInAddressSchema } from '#domain/taste-rule.ts';
 import { undoSchema } from '#domain/undo-change.ts';
 import { updateStubsSchema } from '#domain/update-stubs.ts';
@@ -71,7 +71,7 @@ export function libraryRoutes(ports: LibraryPorts) {
       const found = await findInCatalogues(ports, context.req.valid('json'), signal);
       return context.json(found, 200);
     })
-    .post('/stubs/search', body(listStubsSchema), async (context) => {
+    .post('/stubs/search', body(searchStubsSchema), async (context) => {
       const page = await listStubs(ports, context.req.valid('json'));
       return context.json(pageOf(page, withShownTitle), 200);
     })
