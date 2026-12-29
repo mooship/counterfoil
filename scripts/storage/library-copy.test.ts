@@ -297,6 +297,8 @@ const at = (file: unknown, path: string) =>
 const leftOut: Rows = {
   // A restored or imported library must not claim a backup that it never had.
   backup_records: { id: 'weekly', taken_at: 5581, created_at: 5582, updated_at: 5583 },
+  // Nor must it have copies removed for a deletion that it does not know of.
+  deletions: { id: 'secret 26', deleted_at: 5584 },
   passkeys: {
     id: 'secret 1',
     name: 'secret 2',

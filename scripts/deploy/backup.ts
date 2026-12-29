@@ -38,6 +38,8 @@ export const leftOut = [
   'import_parts',
   // A restored library must not claim a backup that it never had.
   'backup_records',
+  // A restored library must not have copies removed for a deletion that it does not know of.
+  'deletions',
   // The database makes these again by itself as titles are put back.
   'title_search_rows',
 ] as const;
@@ -81,6 +83,19 @@ const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const manifestKey = (name: string) => `${name}/manifest`;
 const changedKey = (name: string) => `${name}/changed`;
 const checkedKey = (name: string) => `${name}/checked`;
+
+/**
+ * The database's own clock, in milliseconds. It times what is deleted, so it times the copies
+ * too: a runner whose clock is ahead would make an old copy look like a newer one.
+ */
+export const DATABASE_TIME = "SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER) AS now";
+
+export async function databaseTime(query: Query): Promise<Date> {
+  const [row] = await query(DATABASE_TIME);
+  const now = row?.['now'];
+  if (typeof now !== 'number') throw new Stopped('The database did not say what time it is.');
+  return new Date(now);
+}
 
 export function queryLocally(d1: D1Database): Query {
   return async (sql, parameters = []) => {
@@ -314,6 +329,40 @@ export async function listCheckedWeekly(storage: Storage): Promise<string[]> {
 /** Keeps the latest that are known to be right, which others cannot push out. */
 export const removeOldWeekly = (storage: Storage): Promise<void> =>
   removeOld(storage, 'weekly', (whole, keys) => checkedOnly(whole, keys).slice(-WEEKLY_KEPT));
+
+/** The start of a name that says when its backup was taken. */
+const TIMED = /^(?:backup|weekly)\/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d(?:\.\d+)?Z-/;
+
+/**
+ * Removes every backup of both kinds, whole or not, that was taken no later than `upTo`, but
+ * never `made`. Safe to run again, and after being cut off.
+ */
+export async function removeTakenUpTo(
+  storage: Storage,
+  upTo: Date,
+  made: string,
+): Promise<{ removed: number; untimed: number }> {
+  let removed = 0;
+  let untimed = 0;
+  for (const kind of ['backup', 'weekly'] as const) {
+    const backups = new Map<string, string[]>();
+    for (const key of await storage.list(`${kind}/`)) {
+      const name = key.slice(0, key.lastIndexOf('/'));
+      backups.set(name, [...(backups.get(name) ?? []), key]);
+    }
+    for (const [name, keys] of backups) {
+      const takenAt = TIMED.test(name) ? takenAtOf(name).getTime() : Number.NaN;
+      if (Number.isNaN(takenAt)) untimed += 1;
+      if (name === made || !(takenAt <= upTo.getTime())) continue;
+      // First what makes it count as whole, so that one that is half removed never does.
+      const whole = [manifestKey(name), checkedKey(name)];
+      const order = [...keys].sort((a, b) => Number(whole.includes(b)) - Number(whole.includes(a)));
+      for (const key of order) await storage.remove(key);
+      removed += 1;
+    }
+  }
+  return { removed, untimed };
+}
 
 /** When a backup was taken, to the millisecond, which its name says. */
 export function takenAtOf(name: string): Date {

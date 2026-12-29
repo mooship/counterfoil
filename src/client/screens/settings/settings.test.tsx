@@ -272,6 +272,7 @@ const sections = [
   ['Export', '/settings/export'],
   ['Import', '/settings/import'],
   ['About', '/settings/about'],
+  ['Delete everything', '/settings/delete'],
 ] as const;
 
 test.for(sections)('%s has a page of its own, and a way back', async ([name, address]) => {

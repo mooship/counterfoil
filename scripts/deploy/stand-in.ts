@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { D1Database } from '@cloudflare/workers-types';
 import { securityHeaders } from '#api/security-headers.ts';
 import { statementsIn } from '../migrations/sql.ts';
-import { queryLocally } from './backup.ts';
+import { DATABASE_TIME, queryLocally } from './backup.ts';
 
 export type Binding = { name: string; type: string; text?: string; [key: string]: unknown };
 
@@ -68,6 +68,8 @@ type Options = {
   origin: string;
   /** The IDs of what exists in the account. */
   resources: string[];
+  /** What the database says the time is. */
+  now?: () => number;
 };
 
 /**
@@ -75,7 +77,8 @@ type Options = {
  * in it. It answers what this deployment asks and what `cf` asks. Whatever else is asked for is
  * refused, so a `cf` that begins to do more is noticed.
  */
-export function createStandIn({ d1, token, worker, origin, resources }: Options) {
+export function createStandIn(options: Options) {
+  const { d1, token, worker, origin, resources, now = Date.now } = options;
   const query = queryLocally(d1);
   const kv = new Map<string, string>();
   const versions: Version[] = [];
@@ -194,7 +197,9 @@ export function createStandIn({ d1, token, worker, origin, resources }: Options)
     const { sql, params } = (await request.json()) as { sql: string; params?: unknown[] };
     if (params) {
       await faults.duringRead(sql);
-      return json([{ results: await query(sql, params), success: true }]);
+      // A test moves the clock, which the database's own would not follow.
+      const results = sql === DATABASE_TIME ? [{ now: now() }] : await query(sql, params);
+      return json([{ results, success: true }]);
     }
     try {
       const all = await d1.batch(statementsIn(sql).map(({ text }) => d1.prepare(text)));

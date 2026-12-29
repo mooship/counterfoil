@@ -136,13 +136,21 @@ GitHub can stop a run for reasons of its own, even just after the new version we
 
 ## The weekly backup
 
-Every Sunday night a run copies your library to `counterfoil-backups`, without anybody doing anything. It reads the copy back, loads it into an empty database and compares every row. Only then does it remove the oldest, so that the last 12 good ones are kept. It only reads your library. The one thing it writes to your database is when the good copy was taken, which Settings shows under **Backups**. Settings warns there if that is 14 days ago or more, or if none is recorded, as after a restore until the next run.
+Every Sunday night a run copies your library to `counterfoil-backups`, without anybody doing anything. It reads the copy back, loads it into an empty database and compares every row. Only then does it remove the oldest, so that the last 12 good ones are kept. It only reads your library, and after you have [deleted everything](#deleting-everything) it also removes the copies from before that. The one thing it writes to your database is when the good copy was taken, which Settings shows under **Backups**. Settings warns there if that is 14 days ago or more, or if none is recorded, as after a restore until the next run.
 
 - **To see them**, open **Actions** → **Weekly backup**. A green run means that there is a new backup. If it warns that the time could not be recorded, the backup is still good, and only Settings does not show it. The next run tries again. The first run after the update that adds **Backups** fills it in.
 - **To make one now**, choose **Run workflow** there. It counts as one of the 12, so 12 in a day would push out all the earlier ones.
 - **To use one**, see [Restore a backup](#restore-a-backup).
 
-A backup holds your library and its history of changes, but no passkeys, sessions or connected apps. What you delete in the app stays in the backups from before that, for about 12 weeks.
+A backup holds your library and its history of changes, but no passkeys, sessions or connected apps. What you delete in the app, one record at a time, stays in the backups from before that, for about 12 weeks.
+
+### Deleting everything
+
+**Settings** → **Delete everything** empties the app: the library, its history, connected apps and every session. Passkeys stay. It does not touch the backups, which the app cannot reach. The first weekly run at least 7 days later removes every backup from before that, of both kinds, so until then you can still [restore one](#restore-a-backup). D1's own recovery copies go after 7 days on the free plan, and after 30 on a paid one.
+
+**If the weekly workflow does not run, the backups stay for good**: it is [switched off](#when-it-stops-without-failing), [paused](#work-is-paused) or failing. A run that could not remove them warns, and the next one tries again. To remove them by hand, open the Cloudflare dashboard, go to **Storage & Databases** → **Workers KV** → `counterfoil-backups`, and delete every key that begins with `weekly/` or `backup/` and has a date before the deletion in its name. Leave the key `passed`, and any other.
+
+A restore puts back a library as it was, and with it no record of a deletion. So no run removes copies for a deletion that was made in the database before it.
 
 A run and a deployment never work at the same time: whichever comes second waits. A backup that fails does not hold deployments back.
 

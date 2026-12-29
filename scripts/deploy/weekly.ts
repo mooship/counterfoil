@@ -1,7 +1,14 @@
 import { join } from 'node:path';
 import configuration from '../../cloudflare.config.ts';
 import { readMigrations } from '../migrations/history.ts';
-import { markChecked, newestWeekly, removeOldWeekly, takenAtOf } from './backup.ts';
+import {
+  databaseTime,
+  markChecked,
+  newestWeekly,
+  removeOldWeekly,
+  removeTakenUpTo,
+  takenAtOf,
+} from './backup.ts';
 import { type Cloudflare, createCloudflare, type Query, type Storage } from './cloudflare.ts';
 import { appliedMigrations, copyLibrary, requireKnown } from './database.ts';
 import { workInPublic } from './in-public.ts';
@@ -15,6 +22,8 @@ type Surroundings = Pick<World, 'environment' | 'repository' | 'fetch' | 'wait' 
 const DAY = 24 * 60 * 60_000;
 /** One week, and a day in case GitHub is late. */
 const DAYS_BETWEEN = 8;
+/** As "Delete everything" says to the owner: for this long, at least, the copies stay. */
+const DAYS_COPIES_STAY = 7;
 
 /** An old database would give a good copy of the wrong library, every week. */
 async function requireLiveDatabase(cloudflare: Cloudflare, databaseId: string): Promise<void> {
@@ -43,8 +52,36 @@ async function recordBackup(query: Query, takenAt: Date, now: Date): Promise<voi
 }
 
 /**
+ * What the Worker cannot do when everything is deleted, as it cannot reach the backups. It only
+ * records when. Seven days later, every copy from before then goes. A missing or impossible
+ * record removes nothing.
+ */
+async function removeDeleted(
+  query: Query,
+  storage: Storage,
+  made: string,
+  say: (line: string) => void,
+): Promise<void> {
+  // A live version from before this has no such table.
+  const table = await query("SELECT name FROM sqlite_master WHERE name = 'deletions'");
+  if (table.length === 0) return;
+  const now = await databaseTime(query);
+  const [row] = await query(
+    `SELECT max(deleted_at) AS deleted_at FROM deletions
+     WHERE typeof(deleted_at) = 'integer' AND deleted_at >= 0 AND deleted_at <= ?`,
+    [now.getTime() - DAYS_COPIES_STAY * DAY],
+  );
+  const deletedAt = row?.['deleted_at'];
+  if (typeof deletedAt !== 'number') return;
+  const { removed, untimed } = await removeTakenUpTo(storage, new Date(deletedAt), made);
+  if (removed > 0) say('Copies from before everything was deleted were removed.');
+  if (untimed > 0) say('::warning::Some stored names say no time, so those were left.');
+}
+
+/**
  * Copies the library to the owner's own storage, checks the copy, records when it was taken,
- * and then removes the oldest. That record is all that it writes to the database. Whatever
+ * and then removes the copies from before a deletion, and the oldest. That record is all that
+ * it writes to the database. Whatever
  * keeps it from making a copy is a failure, so that a green run always means that there is one.
  */
 export function backUpWeekly(world: Surroundings): Promise<Outcome> {
@@ -70,17 +107,23 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
     const source = { world, settings, say, cloudflare, storage, commit, migrations };
     const name = await copyLibrary(source, 'weekly', applied);
     await markChecked(storage, name);
-    // The backup is there and good, whether or not this works.
-    await recordBackup(query, takenAtOf(name), world.now()).catch((error: unknown) => {
+    // The backup is there and good, whether or not the rest works.
+    const warn = (what: string) => (error: unknown) => {
       // On one line, or the warning would end at the first break. Redacted before that, while whole.
       const cause = quote(error instanceof Error ? error.message : String(error)).replace(
         /\s+/g,
         ' ',
       );
-      say(
-        `::warning::The backup is good, but its time could not be recorded, so Settings will not show it. ${cause}`,
-      );
-    });
+      say(`::warning::The backup is good, but ${what} ${cause}`);
+    };
+    await recordBackup(query, takenAtOf(name), world.now()).catch(
+      warn('its time could not be recorded, so Settings will not show it.'),
+    );
+    await removeDeleted(query, storage, name, say).catch(
+      warn(
+        'copies from before everything was deleted could not be removed. The next weekly backup tries again.',
+      ),
+    );
     await removeOldWeekly(storage).catch(() =>
       say('Old backups could not be removed. The next weekly backup tries again.'),
     );

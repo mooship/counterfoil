@@ -27,6 +27,7 @@ const sections = [
   { to: '/settings/export', name: m.export_title, detail: m.export_detail },
   { to: '/settings/import', name: m.import_title, detail: m.import_detail },
   { to: '/settings/about', name: m.about_title, detail: m.about_detail },
+  { to: '/settings/delete', name: m.delete_title, detail: m.delete_detail },
 ];
 
 export function SettingsScreen() {

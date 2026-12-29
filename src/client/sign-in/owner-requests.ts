@@ -59,3 +59,13 @@ async function end(path: string): Promise<void> {
 export const endSession = (id: string) => end(`/api/sessions/${id}`);
 
 export const disconnectApp = (id: string) => end(`/api/connected-apps/${id}`);
+
+/** Removes the library and all that hangs on it. `onProved` is told when it is on its way. */
+export async function deleteEverything(onProved: () => void): Promise<void> {
+  const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
+    '/api/delete-everything/options',
+  );
+  const proof = await startAuthentication({ optionsJSON });
+  onProved();
+  await send('POST', '/api/delete-everything', { proof });
+}

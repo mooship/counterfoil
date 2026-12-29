@@ -290,6 +290,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `changes` | `actor` (`owner`, `assistant`), `client_id`, `client_name`, `operation`, `entity`, `entity_id`, `before`, `after`, `undone_at`, `write_id`; append-only |
 | `idempotency_keys` | `key`, `request_hash`, `response`, `expires_at` |
 | `backup_records` | `taken_at`: one row at most, when the last weekly backup that passed its checks was taken. In no export or backup |
+| `deletions` | `deleted_at`: one row for each time that everything was deleted, by the database's clock. Like the changes, it never changes, and it has no other column. In no export or backup |
 | `preferences` | `time_zone`: one row at most, for what the owner chose in Settings for the whole instance. Null leaves it to the environment |
 | `passkeys`, `sessions`, `used_challenges`, `used_setup_tokens`, `setup_reopenings` | See section 7 |
 | `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash`, `connected_at`, `last_used_at`, `expires_at` |
@@ -806,7 +807,7 @@ The app has no privacy page. It is made for one person, and [docs/deploying.md](
 
 | What | Where | For how long |
 |---|---|---|
-| The library, and a history of every change with which app made it, so that it can be undone | D1 | Until the owner removes it. The history keeps words since edited or deleted, and the name and ID of an app that changed something |
+| The library, and a history of every change with which app made it, so that it can be undone | D1 | Until the owner removes it, one record at a time or all of it (15.4). The history keeps words since edited or deleted, and the name and ID of an app that changed something |
 | Passkey names and public keys, never a fingerprint or face | D1 | Until removed |
 | Sessions, as scrambled codes | D1 | 30 unused days, 90 days at most |
 | Setup codes that were used, scrambled | D1 | For good |
@@ -815,12 +816,18 @@ The app has no privacy page. It is made for one person, and [docs/deploying.md](
 | Catalogue answers and posters | Cloudflare's cache | Up to 30 days |
 | Logs, traces and errors (14.2) | Cloudflare | Logs and traces up to 7 days. Cloudflare states no period for Workers Issues |
 | D1's recovery copies | Cloudflare | Deleted data can be restored for up to 30 days, depending on the plan |
-| Weekly backups (15.4) | A private KV namespace | What was deleted stays for about 12 weeks |
+| Weekly backups (15.4) | A private KV namespace | What was deleted stays for about 12 weeks. After "Delete everything", for at least 7 days, until a later weekly run |
+| Backups that deployments make (17.2) | The same namespace | The latest five of each sort. After "Delete everything", as for weekly ones |
 | When the last good weekly backup was taken | D1 | Until the next one replaces it |
+| When everything was deleted | D1 | For good |
 
 All of it is in the owner's Cloudflare account. The app does not choose a country for it.
 
-In a browser there is one cookie, which keeps the owner signed in, and a chosen light or dark look. Signing out removes both, but a chosen look stays if a session simply runs out. While an app is being connected, the browser also holds that request, until the tab is closed or the owner signs out.
+In a browser there is one cookie, which keeps the owner signed in, and these, which signing out and "Delete everything" remove:
+
+- A mark that this device was signed in, which says nothing about the library or the owner. It also goes when a session ends.
+- A chosen light or dark look, the layout of the list (whole stubs or rows) and the order of what was watched. These stay if a session simply runs out.
+- While an app is being connected, that request, which also goes when the tab is closed.
 
 A visitor cannot sign up, and adds nothing to the library. Cloudflare sees their network address and what their browser asks for. Attempts to sign in or connect are counted by address, a minute at a time, and the app does not save the address.
 
@@ -851,9 +858,12 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 - D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. So a scheduled GitHub workflow backs the library up every week, with the code, the storage and the checks of a deployment's own backup (17.2). It keeps the last 12 that passed those checks. They are in a private KV namespace that the Worker cannot reach. KV needs no billing details, and R2 may.
 - The weekly backup never runs beside a deployment. It reads the database, and writes one thing to it: after a copy has passed every check, when that copy was taken. The time never goes back, unless the stored one lies in the future. If it cannot be written, the backup still counts, and the run warns that Settings will not show it. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.
 - Settings shows when the last good weekly backup was taken, and warns after 14 days without one, or when none is recorded. The Worker cannot read the backups, so it knows only that time, and no name or detail of where they are kept. A restored library records none until its next backup.
-- Backups contain no passkeys, sessions or tokens. What is deleted in the app stays in the earlier weekly backups until they are removed, after about 12 weeks.
+- Backups contain no passkeys, sessions or tokens. What is deleted in the app, one record at a time, stays in the earlier weekly backups until they are removed, after about 12 weeks.
 - A restore into an empty instance is an automated test. An untested backup does not count.
-- "Delete everything" removes library data, backups, grants and sessions. It is not built yet, and until then the owner can do this through their Cloudflare account. How it removes the backups is still open, because the Worker cannot reach them. D1's point-in-time recovery may keep it for a limited period.
+- "Delete everything", in Settings, takes a fresh passkey check, and offers an export first. In one step, done as a whole or not at all, it removes the library, the history of changes, what was on its way in, the time zone, connected apps and every session. Passkeys stay, so that the owner can sign in to an empty app. The history's trigger is dropped and made again inside that step. No tool of the MCP server can do it.
+- A connection stands only while D1 has it, so an app's tokens are refused at once. What is left of them in KV expires as after a disconnection (15.1).
+- The Worker cannot reach the backups, and only records when everything was deleted. The first weekly run at least 7 days later removes every copy from before that time, weekly ones and those of deployments, and never a newer one. A copy's time is taken from the database's clock before it is read. If the weekly workflow does not run, the copies stay.
+- D1's point-in-time recovery may keep what was deleted for up to 7 days on the free plan, and longer on a paid one (15.1).
 
 ---
 

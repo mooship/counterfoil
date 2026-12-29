@@ -3,7 +3,7 @@ import type { Page } from './routes.tsx';
 import { loadSettings, screenOf } from './tabs.ts';
 
 /**
- * By way of the screen of Settings, which the first load can already name. What the seven pages
+ * By way of the screen of Settings, which the first load can already name. What the eight pages
  * import is then listed with that screen, and not in the first load. The first page of Settings
  * fetches them all, so that they then work offline.
  */
@@ -53,5 +53,11 @@ export const settingsPages: readonly Page[] = [
     name: m.about_title,
     under,
     ...screenOf(async () => (await screens()).AboutScreen),
+  },
+  {
+    path: 'settings/delete',
+    name: m.delete_title,
+    under,
+    ...screenOf(async () => (await screens()).DeleteScreen),
   },
 ];

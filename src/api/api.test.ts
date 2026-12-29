@@ -45,6 +45,7 @@ function exampleApi({
           settings: { ...ports, jobs, backups: { readTakenAt: async () => null } },
           copy: createInMemoryCopy().copy,
           imports: createClosedImport(),
+          deletion: { deleteEverything: async () => false },
           images: createInMemoryImages(),
           oauth: { answer: async () => new Response(null) },
           loadPage: async () => '',

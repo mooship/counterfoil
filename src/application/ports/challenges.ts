@@ -1,6 +1,6 @@
 /** Actions that need the owner's passkey again, however recently they signed in. */
 export type ConfirmedAction =
-  'add_passkey' | 'delete_passkey' | 'connect_app' | 'export' | 'import';
+  'add_passkey' | 'delete_passkey' | 'connect_app' | 'export' | 'import' | 'delete_everything';
 
 /** What a challenge is for. It is of no use for anything else, or in another session. */
 export type ChallengeReason = {

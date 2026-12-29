@@ -44,6 +44,7 @@ async function setUp(stored: Parameters<typeof createInMemoryImages>[0] = { [add
       health: {} as HealthPorts,
       copy: createInMemoryCopy().copy,
       imports: createClosedImport(),
+      deletion: { deleteEverything: async () => false },
       images: createInMemoryImages(stored),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',

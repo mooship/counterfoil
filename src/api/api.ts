@@ -7,6 +7,7 @@ import type { LoggedCode } from '#application/error.ts';
 import type { HealthPorts } from '#application/ports/health.ts';
 import type { Images } from '#application/ports/images.ts';
 import type { LibraryCopy } from '#application/ports/library-copy.ts';
+import type { LibraryDeletion } from '#application/ports/library-deletion.ts';
 import type { LibraryImport } from '#application/ports/library-import.ts';
 import {
   limitAttempts,
@@ -22,6 +23,7 @@ import { connectedAppRoutes } from './connect/app-routes.ts';
 import { consentRoutes } from './connect/consent-routes.ts';
 import { sendOAuthFailure } from './connect/oauth-failure.ts';
 import { type LoadPage, sendProblem } from './connect/page.ts';
+import { deletionRoutes } from './delete/routes.ts';
 import { exportRoutes } from './export/routes.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
 import { imageRoutes } from './image/routes.ts';
@@ -63,6 +65,8 @@ type Instance = {
   copy: LibraryCopy;
   /** Where such a copy waits until it becomes the library. */
   imports: LibraryImport;
+  /** What removes everything but the way back in. */
+  deletion: LibraryDeletion;
   /** What the providers' images are read through. */
   images: Images;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
@@ -138,7 +142,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
   if (instance) {
     const { instanceName, publicOrigin, ports, library, settings, oauth, loadPage } = instance;
-    const { allowAttempt, allowMcpRequest, copy, imports, images } = instance;
+    const { allowAttempt, allowMcpRequest, copy, imports, deletion, images } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
     api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
@@ -153,6 +157,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.route('/api', settingsRoutes(settings));
     api.route('/api', exportRoutes(ports, { copy, ...settings }));
     api.route('/api', importRoutes({ ...ports, imports }));
+    api.route('/api', deletionRoutes({ ...ports, deletion }, cookie));
     api.route('/api', libraryRoutes(library));
     api.route('/api/image', imageRoutes({ library: library.library, images }));
 

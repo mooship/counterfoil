@@ -1,9 +1,10 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { BlankStub } from '../components/stub.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
 import * as styles from './page.css.ts';
+import { forgetParting, readParting } from './parting.ts';
 import { signIn } from './passkeys.ts';
 import { useAttempt } from './use-attempt.ts';
 
@@ -28,6 +29,10 @@ export function SignInPage({
   const { failure, isPending, attempt } = useAttempt();
   const [isUnfinished, setIsUnfinished] = useState(false);
   const prompt = hasEnded ? m.sign_in_again() : m.sign_in_prompt();
+  // Said once. The heading is described by it, so that it is read as the focus arrives.
+  const [parting] = useState(readParting);
+  const partingId = useId();
+  useEffect(() => forgetParting, []);
 
   // The page it stands in place of left its own name on the window.
   useLayoutEffect(() => {
@@ -68,9 +73,17 @@ export function SignInPage({
           </>
         }
       >
-        <h1 className={styles.wordmark} tabIndex={-1} ref={takesFocus ? focus : undefined}>
+        <h1
+          className={styles.wordmark}
+          tabIndex={-1}
+          ref={takesFocus ? focus : undefined}
+          aria-describedby={parting && partingId}
+        >
           {m.app_name()}
         </h1>
+        {parting && (
+          <p id={partingId}>{parting === 'deleted' ? m.delete_done() : m.delete_done_unclear()}</p>
+        )}
         <p role="status">{isPending ? m.device_prompt() : prompt}</p>
       </BlankStub>
     </main>

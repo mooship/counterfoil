@@ -226,6 +226,7 @@ test('longer words fit a small phone on every screen', async () => {
     ['/settings/export', []],
     ['/settings/import', []],
     ['/settings/about', ['TVmaze', 'www.tvmaze.com']],
+    ['/settings/delete', []],
   ] as const) {
     screen = await open(address);
     await expect
