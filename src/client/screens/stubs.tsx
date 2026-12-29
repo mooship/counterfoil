@@ -100,8 +100,9 @@ function useFound(
     (isNarrowed
       ? searchStubs(
           unite(
-            [...loaded],
+            // First, as it may be older than the rest, and the last of two is kept.
             itemsOf(later, ({ stub }) => stub.id),
+            [...loaded],
             fromServer,
           ),
           shown,
@@ -138,6 +139,7 @@ export function StubsScreen() {
   const [used, setUsed] = useState<'kind' | 'order'>('kind');
   const sheet = useSheet('filters');
   const filtersButton = useRef<HTMLDivElement>(null);
+  const kindSwitch = useRef<HTMLDivElement>(null);
   const library = useSections({ kind, order });
   const found = useFound(text, filters, kind, library.items);
   const { isNarrowed, isWaiting } = found;
@@ -219,7 +221,7 @@ export function StubsScreen() {
             onValueChange={setText}
           />
         </div>
-        <div>
+        <div ref={kindSwitch}>
           <Segmented<TitleKind | 'all'>
             label={m.filter_kind()}
             labelHidden
@@ -315,10 +317,7 @@ export function StubsScreen() {
       </div>
       <ChangeNotice
         {...(isAtSort ? NO_CHANGE : library.change)}
-        onRetry={() => {
-          if (document.activeElement) focusPageHeading(document.activeElement);
-          library.change.retry();
-        }}
+        control={() => kindSwitch.current?.querySelector('input:checked')}
       />
       {found.isListNarrowed ? (
         <StubList items={found.items} layout={layout} headingLevel={2} />

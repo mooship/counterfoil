@@ -330,8 +330,12 @@ test('the order is remembered on the device, until sign-out', async () => {
 });
 
 test.for([
-  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z')],
-  ['the kind', (screen: Screen) => kindSwitch(screen, 'Films').click()],
+  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z'), sortControl],
+  [
+    'the kind',
+    (screen: Screen) => kindSwitch(screen, 'Films').click(),
+    (screen: Screen) => screen.getByRole('radio', { name: 'Films' }),
+  ],
 ] as const)(
   'when a change of %s fails, the old list stays, and can be asked for again',
   async ([, change]) => {
@@ -478,11 +482,15 @@ test('a failed change of kind is said at the top', async () => {
 });
 
 test.for([
-  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z')],
-  ['the kind', (screen: Screen) => kindSwitch(screen, 'Films').click()],
+  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z'), sortControl],
+  [
+    'the kind',
+    (screen: Screen) => kindSwitch(screen, 'Films').click(),
+    (screen: Screen) => screen.getByRole('radio', { name: 'Films' }),
+  ],
 ] as const)(
   'with the network gone, a change of %s says that it could not be made',
-  async ([, change]) => {
+  async ([, change, control]) => {
     serve({ items: sectioned });
     const { screen } = await open();
     await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
@@ -493,8 +501,11 @@ test.for([
 
     await expect.element(screen.getByText('The list could not be changed.')).toBeVisible();
     expect(names()).toEqual(before);
+    (button(screen, 'Try again').element() as HTMLElement).focus();
     onlineManager.setOnline(true);
     await expect.poll(names).not.toEqual(before);
+    // The button went by itself, and its focus is not lost with it.
+    await expect.element(control(screen)).toHaveFocus();
     expect(screen.getByText('The list could not be changed.').elements()).toEqual([]);
   },
 );
@@ -604,6 +615,21 @@ test('what is in Up next is found on the device before the server answers', asyn
   await searchBox(screen).fill('silt');
 
   await expect.poll(names).toEqual(['Silt']);
+});
+
+test('what is loaded wins over an older copy from Up next', async () => {
+  serve({ search: () => new Promise<Response>(() => {}) });
+  const { screen, queryClient } = await open();
+  await arrived(screen);
+  const lamp = library.find(({ title }) => title.name === 'The Lamp Room');
+  if (!lamp) throw new Error('The fixture has no such title.');
+  const older = { ...lamp, stub: { ...lamp.stub, status: 'want' } };
+  queryClient.setQueryData(['stubs', 'want'], { pages: [{ items: [older] }], pageParams: [null] });
+
+  await searchBox(screen).fill('lamp');
+
+  await expect.poll(names).toEqual(['The Lamp Room']);
+  expect(document.querySelector('main article')?.textContent).not.toContain('Up next');
 });
 
 test('typing narrows the list at once, and the answer completes it', async () => {
