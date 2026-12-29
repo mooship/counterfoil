@@ -100,6 +100,7 @@ export function SettingsScreen() {
         )}
       </section>
       {timeZone.value && <timeZone.value.InstallSteps />}
+      {timeZone.value && <timeZone.value.Backups />}
       <section className={styles.section}>
         <h2 className={styles.heading}>{m.account_heading()}</h2>
         <p>{m.account_description()}</p>

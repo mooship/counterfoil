@@ -136,9 +136,9 @@ GitHub can stop a run for reasons of its own, even just after the new version we
 
 ## The weekly backup
 
-Every Sunday night a run copies your library to `counterfoil-backups`, without anybody doing anything. It reads the copy back, loads it into an empty database and compares every row. Only then does it remove the oldest, so that the last 12 good ones are kept. It only reads your database.
+Every Sunday night a run copies your library to `counterfoil-backups`, without anybody doing anything. It reads the copy back, loads it into an empty database and compares every row. Only then does it remove the oldest, so that the last 12 good ones are kept. It only reads your library. The one thing it writes to your database is when the good copy was taken, which Settings shows under **Backups**. Settings warns there if that is 14 days ago or more, or if none is recorded, as after a restore until the next run.
 
-- **To see them**, open **Actions** → **Weekly backup**. A green run means that there is a new backup.
+- **To see them**, open **Actions** → **Weekly backup**. A green run means that there is a new backup. If it warns that the time could not be recorded, the backup is still good, and only Settings does not show it. The next run tries again. The first run after the update that adds **Backups** fills it in.
 - **To make one now**, choose **Run workflow** there. It counts as one of the 12, so 12 in a day would push out all the earlier ones.
 - **To use one**, see [Restore a backup](#restore-a-backup).
 

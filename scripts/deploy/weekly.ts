@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import configuration from '../../cloudflare.config.ts';
 import { readMigrations } from '../migrations/history.ts';
-import { markChecked, newestWeekly, removeOldWeekly } from './backup.ts';
-import { type Cloudflare, createCloudflare, type Storage } from './cloudflare.ts';
+import { markChecked, newestWeekly, removeOldWeekly, takenAtOf } from './backup.ts';
+import { type Cloudflare, createCloudflare, type Query, type Storage } from './cloudflare.ts';
 import { appliedMigrations, copyLibrary, requireKnown } from './database.ts';
 import { workInPublic } from './in-public.ts';
 import type { Outcome, World } from './job.ts';
@@ -29,12 +29,26 @@ async function requireLiveDatabase(cloudflare: Cloudflare, databaseId: string): 
 }
 
 /**
- * Copies the library to the owner's own storage, checks the copy, and then removes the oldest.
- * It only reads the database. Whatever keeps it from making a copy is a failure, so that a
- * green run always means that there is one.
+ * What Settings shows, as the Worker cannot reach the backups. It never goes back, but for a
+ * time that is still to come, which would otherwise keep out every later one.
+ */
+async function recordBackup(query: Query, takenAt: Date, now: Date): Promise<void> {
+  await query(
+    `INSERT INTO backup_records (id, taken_at, created_at, updated_at) VALUES ('weekly', ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET taken_at = excluded.taken_at, updated_at = excluded.updated_at
+     WHERE excluded.taken_at > backup_records.taken_at
+       OR backup_records.taken_at > excluded.updated_at`,
+    [takenAt.getTime(), now.getTime(), now.getTime()],
+  );
+}
+
+/**
+ * Copies the library to the owner's own storage, checks the copy, records when it was taken,
+ * and then removes the oldest. That record is all that it writes to the database. Whatever
+ * keeps it from making a copy is a failure, so that a green run always means that there is one.
  */
 export function backUpWeekly(world: Surroundings): Promise<Outcome> {
-  return workInPublic(world, async ({ say }) => {
+  return workInPublic(world, async ({ say, quote }) => {
     const settings = requireReady(readBackupSettings(world.environment));
     const cloudflare = createCloudflare(
       { accountId: settings.CLOUDFLARE_ACCOUNT_ID, token: settings.CLOUDFLARE_API_TOKEN },
@@ -42,7 +56,8 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
     );
     const storage = cloudflare.storage(settings.BACKUPS_KV_ID);
     const migrations = readMigrations(join(world.repository.folder, 'migrations'));
-    const applied = await appliedMigrations(cloudflare.database(settings.D1_DATABASE_ID).query);
+    const { query } = cloudflare.database(settings.D1_DATABASE_ID);
+    const applied = await appliedMigrations(query);
     if (applied.length === 0) {
       throw new Stopped(
         'No migration was ever applied to this database. Either nothing was deployed yet, or D1_DATABASE_ID points at the wrong database.',
@@ -53,7 +68,19 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
 
     const commit = world.repository.head();
     const source = { world, settings, say, cloudflare, storage, commit, migrations };
-    await markChecked(storage, await copyLibrary(source, 'weekly', applied));
+    const name = await copyLibrary(source, 'weekly', applied);
+    await markChecked(storage, name);
+    // The backup is there and good, whether or not this works.
+    await recordBackup(query, takenAtOf(name), world.now()).catch((error: unknown) => {
+      // On one line, or the warning would end at the first break. Redacted before that, while whole.
+      const cause = quote(error instanceof Error ? error.message : String(error)).replace(
+        /\s+/g,
+        ' ',
+      );
+      say(
+        `::warning::The backup is good, but its time could not be recorded, so Settings will not show it. ${cause}`,
+      );
+    });
     await removeOldWeekly(storage).catch(() =>
       say('Old backups could not be removed. The next weekly backup tries again.'),
     );

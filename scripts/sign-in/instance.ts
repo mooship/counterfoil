@@ -8,6 +8,7 @@ import { createChallenges } from '#infrastructure/auth/challenges.ts';
 import { createPasskeyCeremony } from '#infrastructure/auth/passkey-ceremony.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { systemClock } from '#infrastructure/catalogue/system-clock.ts';
+import { createD1BackupRecords } from '#infrastructure/d1/backup-records.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
 import { createD1DatabaseProbe } from '#infrastructure/d1/database-probe.ts';
@@ -113,7 +114,11 @@ export function createInstance(
       instanceName: 'Stubs',
       publicOrigin: origin,
       library,
-      settings: { ...library, jobs: createD1JobStore(d1) },
+      settings: {
+        ...library,
+        jobs: createD1JobStore(d1),
+        backups: createD1BackupRecords(d1),
+      },
       health: { database: createD1DatabaseProbe(d1), timer: systemClock },
       copy: createD1LibraryCopy(d1),
       imports: createD1LibraryImport(d1, newId),

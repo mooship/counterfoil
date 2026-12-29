@@ -466,6 +466,20 @@ export const preferences = sqliteTable(
 );
 
 /**
+ * One row at most: when the last weekly backup that passed its checks was taken. The weekly
+ * run writes it, and the Worker, which cannot reach the backups, only reads it.
+ */
+export const backupRecords = sqliteTable(
+  'backup_records',
+  {
+    id: id(),
+    takenAt: integer('taken_at', { mode: 'timestamp_ms' }).notNull(),
+    ...timestamps(),
+  },
+  (table) => [check('backup_records_id', oneOf(table.id, ['weekly']))],
+);
+
+/**
  * One row for each kind of scheduled work: its last run, or the one that is under way.
  * It says how much was done and never on what.
  */

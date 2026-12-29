@@ -42,7 +42,7 @@ function exampleApi({
               tvmaze: createInMemoryCatalogue([], { id: 'tvmaze' }),
             },
           },
-          settings: { ...ports, jobs },
+          settings: { ...ports, jobs, backups: { readTakenAt: async () => null } },
           copy: createInMemoryCopy().copy,
           imports: createClosedImport(),
           images: createInMemoryImages(),

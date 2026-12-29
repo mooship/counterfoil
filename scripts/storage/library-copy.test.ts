@@ -295,6 +295,8 @@ const at = (file: unknown, path: string) =>
 
 /** Who may get in, and what is of no use anywhere else. */
 const leftOut: Rows = {
+  // A restored or imported library must not claim a backup that it never had.
+  backup_records: { id: 'weekly', taken_at: 5581, created_at: 5582, updated_at: 5583 },
   passkeys: {
     id: 'secret 1',
     name: 'secret 2',
