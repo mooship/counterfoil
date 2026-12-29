@@ -420,4 +420,9 @@ test.for([
   slow.release(answer);
 
   await expect.element(alert(said)).toBeVisible();
+  // Where it can be seen, and not under the tabs that lie over the foot of the page.
+  const tabs = page.getByRole('navigation').element();
+  await expect
+    .poll(() => alert(said).element().getBoundingClientRect().bottom)
+    .toBeLessThanOrEqual(tabs.getBoundingClientRect().top);
 });

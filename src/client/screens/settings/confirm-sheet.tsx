@@ -5,6 +5,7 @@ import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { explain, type Failure } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
+import { FailureNotice } from './failure-notice.tsx';
 import * as styles from './settings.css.ts';
 
 /** Asks before something that cannot be undone. `name` is the sheet's own in the history. */
@@ -88,11 +89,7 @@ export function ConfirmSheet({
           </Button>
         </div>
       </Sheet>
-      {!sheet.open && sentFailure && (
-        <p role="alert" className={styles.failure}>
-          {sentFailure.message}
-        </p>
-      )}
+      <FailureNotice>{sheet.open ? undefined : sentFailure?.message}</FailureNotice>
     </>
   );
 }
