@@ -51,7 +51,7 @@ export function NewSeasons({ list }: { list: List<NewSeason> }) {
       ) : (
         <ul className={stubs.list.list}>
           {items.map((item) => (
-            <li key={keyOf(item)} className={stubs.entry.list}>
+            <li key={keyOf(item)} className={`${stubs.entry} ${stubs.farDown.list}`}>
               <Arrival item={item} />
             </li>
           ))}

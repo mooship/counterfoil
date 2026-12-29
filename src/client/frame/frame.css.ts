@@ -1,4 +1,4 @@
-import { globalStyle, style } from '@vanilla-extract/css';
+import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 import { aboveTickets } from '../design/above-tickets.ts';
 import { pageHeading } from '../design/headings.ts';
 import { hover, media } from '../design/media.ts';
@@ -222,6 +222,12 @@ export const heading = style({
 
 /** A ticket is no wider than it reads well. */
 export const ticket = style({ maxWidth: size.sheet });
+
+/** The room of the link that a page with its own heading has above it, until that is there. */
+export const linkRoom = styleVariants({
+  alone: { minHeight: size.target, marginBlockEnd: `calc(-1 * ${space.sm})` },
+  beside: { minHeight: size.target, marginBlock: `calc(-1 * ${space.xs})` },
+});
 
 /** The way back from a page that belongs to a tab, as an installed app has no button for it. */
 export const above = style({

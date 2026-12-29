@@ -1,4 +1,4 @@
-import { keyframes, style, styleVariants } from '@vanilla-extract/css';
+import { globalStyle, keyframes, style, styleVariants } from '@vanilla-extract/css';
 import { aboveTickets } from '../design/above-tickets.ts';
 import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
@@ -54,35 +54,20 @@ const part = {
   },
 } as const;
 
-/** From the end of the search in the library to the first stub: a gap, the heading and its gap. */
-const toFirstStub = `${space.md} + ${space.xs} + min(${text.xl}, ${size.headline}) * ${font.leadingDisplay} + ${space.sm}`;
-
 /**
  * A part of a page has one. A list of unknown length keeps what is under it off the screen, or
- * that would jump down when the list arrives. The library has its search first, and its stubs
- * where they will be.
+ * that would jump down when the list arrives. The library's are elements of its own
+ * (library-blanks.tsx), placed where its search and stubs will be.
  */
 export const drawn = styleVariants({
   page: { ...drawing, '::before': blank, '::after': blank },
   library: {
-    ...drawing,
-    gap: 0,
-    '::before': {
-      ...blank,
-      gridColumn: '1 / -1',
-      maxWidth: size.sheet,
-      height: size.target,
-      borderRadius: radius.control,
-      // The two rows under the search, which on a wide screen are beside it.
-      marginBottom: `calc(2 * (${space.xs} + ${size.target} + 2 * ${size.border}) + ${toFirstStub})`,
-    },
-    '::after': blank,
-    '@media': {
-      ...drawing['@media'],
-      [media.wide]: {
-        '::before': { marginBottom: `calc(2 * ${size.border} + ${toFirstStub})` },
-      },
-    },
+    ...patient,
+    position: 'relative',
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    // As between the parts of a page.
+    gap: space.md,
   },
   part,
   list: {
@@ -92,6 +77,29 @@ export const drawn = styleVariants({
     '@media': { ...part['@media'], [narrow]: { alignContent: 'start', minHeight: size.screen } },
   },
 });
+
+/** The shape of what will be there, with its border where forced colours leave no other. */
+export const surface = style({
+  backgroundColor: color.surface,
+  borderWidth: size.border,
+  borderStyle: 'solid',
+  borderColor: 'transparent',
+});
+
+/** The search field itself, with nothing in it and no line round it. */
+export const blankField = style({});
+
+// Over what a field has of its own.
+globalStyle(`div${blankField}`, { borderColor: 'transparent' });
+
+/** Takes its room and is not seen. */
+export const unseen = style({ visibility: 'hidden' });
+
+// The shape's own border stands for these, or what is built inside it would be that much higher.
+globalStyle(`${surface} > ${unseen}`, { borderBlockWidth: 0 });
+
+/** As large as its words, which are not in the page as text. */
+export const ghost = style({ '::before': { content: 'attr(data-words)' } });
 
 export const quiet = style({ color: color.muted });
 

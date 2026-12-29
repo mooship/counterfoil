@@ -21,14 +21,17 @@ export const search = style({
 });
 
 export const count = style({
-  // On a phone wide enough to go to the next line, where the layout stands beside it.
-  flex: '1 1 50%',
-  minWidth: 'min-content',
+  // A fixed room whatever it says, and before it says anything, so that no number moves what is
+  // beside or under it. On a phone it takes the rest of its line, where the layout stands too.
+  flex: `1 1 calc(${size.tab} * 2)`,
+  minWidth: 0,
+  minHeight: `calc(${text.sm} * ${font.leadingBody})`,
+  overflowWrap: 'anywhere',
   fontSize: text.sm,
   color: color.muted,
   fontVariantNumeric: 'tabular-nums',
-  // Beside the search, which can give up room, a short number is not broken in two.
-  '@media': { [media.wide]: { flexBasis: 'auto', minWidth: 'max-content' } },
+  // Beside the search, which takes what is left.
+  '@media': { [media.wide]: { flexGrow: 0 } },
 });
 
 export const layout = style({ marginInlineStart: 'auto' });
@@ -91,17 +94,21 @@ export const list = styleVariants({
 /** Room round each for a focus ring, which what is not drawn until needed would cut off. */
 const room = `calc(${size.focus} * 2)`;
 
-/** What is far off the screen is not drawn, and is taken to be about this tall until it is. */
-const unseen = {
-  // So that the stub fills it, and those side by side end on one line.
+// So that the stub fills it, and those side by side end on one line.
+export const entry = style({
   display: 'grid',
-  contentVisibility: 'auto',
   minWidth: 0,
   padding: room,
   margin: `calc(-1 * ${room})`,
-} as const;
+});
 
-export const entry = styleVariants({
+/**
+ * What is far off the screen is not drawn, and is taken to be about this tall until it is. Not
+ * for what can be on the first screen: it would be laid out at that height first, and then move.
+ */
+const unseen = { contentVisibility: 'auto' } as const;
+
+export const farDown = styleVariants({
   grid: { ...unseen, containIntrinsicSize: `auto calc(${size.target} * 3.5)` },
   list: { ...unseen, containIntrinsicSize: `auto calc(${size.target} * 1.6)` },
 });

@@ -23,6 +23,9 @@ globalStyle('html', {
   WebkitTextSizeAdjust: '100%',
   // What is pressed says so itself, below, and not by a box drawn over it.
   WebkitTapHighlightColor: 'transparent',
+  // On a desktop room is kept for a scrollbar, or one that comes with the library would move
+  // the page. A phone's lies over the page, and a narrow window keeps all of its width.
+  '@media': { [media.wide]: { scrollbarGutter: 'stable' } },
 });
 
 globalStyle('body', { margin: 0 });
@@ -76,3 +79,30 @@ globalStyle(
   `:root[data-pointer] :focus-visible:not(${field}, article [aria-current="page"]), :root[data-pointer] label:has(:focus-visible)`,
   { outline: 'none', boxShadow: 'none' },
 );
+
+/*
+ * The bar of the frame, with nothing on it, while the scripts are on their way to a device that
+ * was signed in (public/theme.js). Where and how large it is must match `foot` and `nav` in
+ * frame/frame.css.ts. React takes it away by drawing into the page.
+ */
+const { border } = tokens.size;
+const line = `${border} solid ${tokens.color.divider}`;
+globalStyle(':root[data-outline] #root:empty::before', {
+  content: '',
+  position: 'fixed',
+  bottom: 0,
+  insetInline: 0,
+  height: `calc(${tokens.size.target} + ${tokens.space.xs} + ${border} + max(env(safe-area-inset-bottom), ${tokens.space.sm}) - ${tokens.space.sm})`,
+  backgroundColor: tokens.color.surface,
+  borderTop: line,
+  '@media': {
+    [media.wide]: {
+      top: 0,
+      insetInlineEnd: 'auto',
+      width: `calc(${tokens.size.rail} + env(safe-area-inset-left))`,
+      height: tokens.size.screen,
+      borderTop: 0,
+      borderInlineEnd: line,
+    },
+  },
+});

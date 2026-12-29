@@ -5,6 +5,7 @@ import { BlankStub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
+import { LibraryBlanks } from './library-blanks.tsx';
 import * as styles from './states.css.ts';
 
 /** Whether the browser believes that it has a connection. */
@@ -18,6 +19,13 @@ export function useIsOnline(): boolean {
 /** How far the last one had come, for one that takes its place at once. */
 let carried = 0;
 
+/** As the app opens on a device that was signed in: what waits is there with the frame. */
+let isOpening = false;
+
+export function setOpening(now: boolean): void {
+  isOpening = now;
+}
+
 /**
  * A page that arrives may have parts that wait in turn. What is drawn for them goes on from what
  * was drawn for the page, and does not go away to come back.
@@ -25,7 +33,8 @@ let carried = 0;
 function carryOn(status: HTMLElement | null) {
   const appearing = status?.getAnimations()[0];
   if (!appearing) return;
-  if (carried > 0) appearing.currentTime = carried;
+  if (isOpening) appearing.finish();
+  else if (carried > 0) appearing.currentTime = carried;
   return () => {
     carried = Number(appearing.currentTime);
     // React puts the next in place in the same go. Anything later is a wait of its own.
@@ -41,10 +50,13 @@ function carryOn(status: HTMLElement | null) {
  * that instead.
  */
 export function Waiting({ drawn }: { drawn?: keyof typeof styles.drawn }) {
+  // Which holds elements, as a paragraph may not.
+  const Status = drawn === 'library' ? 'div' : 'p';
   return useIsOnline() ? (
-    <p ref={carryOn} role="status" className={drawn ? styles.drawn[drawn] : styles.waiting}>
+    <Status ref={carryOn} role="status" className={drawn ? styles.drawn[drawn] : styles.waiting}>
       <span className={drawn && visuallyHidden}>{m.loading()}</span>
-    </p>
+      {drawn === 'library' && <LibraryBlanks />}
+    </Status>
   ) : (
     <p role="status" className={styles.quiet}>
       {m.offline_nothing()}
