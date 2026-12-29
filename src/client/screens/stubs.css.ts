@@ -21,7 +21,8 @@ export const search = style({
 });
 
 export const count = style({
-  flex: '1 1 0',
+  // On a phone wide enough to go to the next line, where the layout stands beside it.
+  flex: '1 1 50%',
   minWidth: 'min-content',
   fontSize: text.sm,
   color: color.muted,
@@ -74,12 +75,6 @@ export const groupHeading = style({
   fontWeight: font.weightStrong,
   color: color.muted,
   fontVariantNumeric: 'tabular-nums',
-});
-
-/** The switch between films and series, on a line of its own where there is no room. */
-export const kind = style({
-  flex: '1 1 100%',
-  '@media': { [media.wide]: { flex: '0 0 auto' } },
 });
 
 const bare = { display: 'grid', margin: 0, padding: 0, listStyle: 'none' } as const;

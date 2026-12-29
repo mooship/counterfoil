@@ -267,7 +267,7 @@ test('what was given up is asked for once all that was watched is shown', async 
   const { screen } = await open();
   await expect.element(screen.getByRole('heading', { name: 'Ember' })).toBeVisible();
   expect(searches.filter(({ statuses }) => String(statuses) === 'dropped')).toEqual([]);
-  await expect.element(screen.getByText('6 titles so far').first()).toBeVisible();
+  await expect.element(screen.getByText('More than 6 titles').first()).toBeVisible();
 
   await button(screen, 'Load more titles').click();
 
@@ -409,6 +409,18 @@ test('the first stub is in sight on a phone', async () => {
   expect(first.getBoundingClientRect().bottom).toBeLessThan(932);
 });
 
+test('a watched title takes no more room than one of another section', async () => {
+  serve({ items: sectioned.map((item) => ({ ...item, stub: { ...item.stub, rating: 8 } })) });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  const gaps = [...document.querySelectorAll('main article :is(h3, h4)')].map(
+    (heading) => getComputedStyle(heading).marginBlock,
+  );
+
+  expect(new Set(gaps)).toEqual(new Set(['0px']));
+});
+
 test('typing narrows the list at once, and the answer completes it', async () => {
   let answer = () => {};
   const held = new Promise<void>((resolve) => {
@@ -484,7 +496,7 @@ test('every page is prepared for searching as it arrives, before anything is typ
     queryClient
       .getQueryData(watchedQuery(undefined, 'latest').queryKey)
       ?.pages.flatMap((each) => each.items) ?? [];
-  await expect.element(screen.getByText('3 titles so far').first()).toBeVisible();
+  await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
   await expect.poll(() => loaded().every(isPrepared)).toBe(true);
 
   await button(screen, 'Load more titles').click();
@@ -696,15 +708,19 @@ const onOneLine = (...elements: Element[]) => {
   return Math.max(...boxes.map(({ top }) => top)) < Math.min(...boxes.map(({ bottom }) => bottom));
 };
 
-test.for([320, 430])('the number stands on the line with Filters at %ipx', async (width) => {
+test.for([320, 430])('the controls stand in two pairs under the search at %ipx', async (width) => {
   await page.viewport(width, 800);
   serve();
   const { screen } = await open();
   await arrived(screen);
 
   const count = screen.getByText('4 titles').elements()[0] as Element;
+  const kinds = screen.getByRole('radiogroup', { name: 'Kind' }).element();
+  const layouts = screen.getByRole('radiogroup', { name: 'Layout' }).element();
 
-  expect(onOneLine(button(screen, 'Filters').element(), count)).toBe(true);
+  expect(onOneLine(kinds, button(screen, 'Filters').element())).toBe(true);
+  expect(onOneLine(count, layouts)).toBe(true);
+  expect(boxOf(kinds).bottom).toBeLessThanOrEqual(boxOf(count).top);
 });
 
 test('on a desktop the controls are one row, as wide as the stubs', async () => {
@@ -776,7 +792,7 @@ test('a button loads the next page too, and keeps its focus to the end', async (
   holdTheEnd();
   serve({ items: many.slice(0, 5), size: 3 });
   const { screen } = await open();
-  await expect.element(screen.getByText('3 titles so far').first()).toBeVisible();
+  await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
 
   button(screen, 'Load more titles').element().focus();
   await userEvent.keyboard('{Enter}');
@@ -797,7 +813,7 @@ test('a page that fails to load is asked for again only by hand', async () => {
   const { screen } = await open();
 
   // Near the end, where the next page is asked for.
-  await expect.element(screen.getByText('3 titles so far').first()).toBeVisible();
+  await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
   await expect
     .poll(() => {
       window.scrollTo(0, document.body.scrollHeight);
@@ -817,7 +833,7 @@ test('a search with more than a page loads the next of what it found', async () 
   holdTheEnd();
   serve({ items: many.slice(0, 5), size: 3 });
   const { screen } = await open();
-  await expect.element(screen.getByText('3 titles so far').first()).toBeVisible();
+  await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
 
   await searchBox(screen).fill('invented');
   await expect.element(screen.getByText('3 titles found so far').first()).toBeVisible();
@@ -1242,7 +1258,7 @@ test.for([900, 1200, 1440])(
     holdTheEnd();
     serve({ items: many.slice(0, 5), size: 3 });
     const { screen } = await open();
-    await expect.element(screen.getByText('3 titles so far').first()).toBeVisible();
+    await expect.element(screen.getByText('More than 3 titles').first()).toBeVisible();
     await screen.getByRole('main').getByRole('link').first().click();
     await expect.element(screen.getByRole('link', { name: 'Close' })).toBeVisible();
 
@@ -1261,7 +1277,7 @@ test.for([900, 1200, 1440])(
     }
     expect(list.right).toBeLessThan(pane.left);
     // A short number is not broken in two while the search could give it room.
-    const count = screen.getByText('3 titles so far').first().element() as HTMLElement;
+    const count = screen.getByText('More than 3 titles').first().element() as HTMLElement;
     expect(count.offsetHeight).toBeLessThan(
       2 * Number.parseFloat(getComputedStyle(count).lineHeight),
     );

@@ -124,7 +124,7 @@ export function StubsScreen() {
   const hasMore = isNarrowed ? found.hasMore : library.hasMore;
   const countText = !isNarrowed
     ? hasMore
-      ? m.stubs_so_far({ count })
+      ? m.stubs_more_than({ count })
       : m.stubs_count({ count })
     : isWaiting
       ? m.searching()
@@ -190,7 +190,7 @@ export function StubsScreen() {
             onValueChange={setText}
           />
         </div>
-        <div className={styles.kind}>
+        <div>
           <Segmented<TitleKind | 'all'>
             label={m.filter_kind()}
             labelHidden

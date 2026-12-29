@@ -149,7 +149,7 @@
       }
     }
   ],
-  "stubs_so_far": [
+  "stubs_more_than": [
     {
       "declarations": [
         "input count",
@@ -158,8 +158,8 @@
       ],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{shown} title so far",
-        "countPlural=*": "{shown} titles so far"
+        "countPlural=one": "More than {shown} title",
+        "countPlural=*": "More than {shown} titles"
       }
     }
   ],

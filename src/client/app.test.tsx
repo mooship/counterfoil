@@ -428,7 +428,9 @@ test('a library with more than a page says that it shows the newest', async () =
 
   const { screen } = await open('/');
 
-  await expect.element(screen.getByText('1 title so far', { exact: true }).first()).toBeVisible();
+  await expect
+    .element(screen.getByText('More than 1 title', { exact: true }).first())
+    .toBeVisible();
 });
 
 test('an empty library offers to add something, or to connect Claude', async () => {
