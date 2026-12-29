@@ -19,6 +19,8 @@ export type Sender = {
   /** What the audit trail shows. Two clients may have the same. */
   clientName: string | null;
   key?: string | undefined;
+  /** When its request began. What a deletion overtook is not written. */
+  begunAt?: Date | undefined;
 };
 
 export type RequestResult =
@@ -112,7 +114,7 @@ export async function answerRequest(
   plan: (make: Making) => Promise<PlannedItem[]>,
 ): Promise<RequestResult> {
   const { operation, input, sender } = request;
-  const { actor, clientId, clientName, key } = sender;
+  const { actor, clientId, clientName, key, begunAt } = sender;
   const at = now();
   const identity = key !== undefined && {
     // Two clients may both count their requests from one.
@@ -154,6 +156,7 @@ export async function answerRequest(
           reply: JSON.stringify(kept),
         }
       : undefined,
+    begunAt ?? at,
   );
   if (saved.outcome !== 'done') return repeated(saved);
   return { ok: true, isRepeat: false, items: settled(kept, saved.results, []) };

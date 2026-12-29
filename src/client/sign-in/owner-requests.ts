@@ -4,6 +4,7 @@ import {
   type RegistrationResponseJSON,
   startAuthentication,
   startRegistration,
+  WebAuthnAbortService,
 } from '@simplewebauthn/browser';
 import { m } from '../paraglide/messages.js';
 import { askFor } from './passkeys.ts';
@@ -61,11 +62,20 @@ export const endSession = (id: string) => end(`/api/sessions/${id}`);
 export const disconnectApp = (id: string) => end(`/api/connected-apps/${id}`);
 
 /** Removes the library and all that hangs on it. `onProved` is told when it is on its way. */
-export async function deleteEverything(onProved: () => void): Promise<void> {
+export async function deleteEverything(signal: AbortSignal, onProved: () => void): Promise<void> {
   const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
     '/api/delete-everything/options',
+    undefined,
+    signal,
   );
-  const proof = await startAuthentication({ optionsJSON });
+  signal.throwIfAborted();
+  const takeAway = () => WebAuthnAbortService.cancelCeremony();
+  signal.addEventListener('abort', takeAway);
+  const proof = await startAuthentication({ optionsJSON }).finally(() =>
+    signal.removeEventListener('abort', takeAway),
+  );
+  // Not every device stops when it is told to.
+  signal.throwIfAborted();
   onProved();
   await send('POST', '/api/delete-everything', { proof });
 }

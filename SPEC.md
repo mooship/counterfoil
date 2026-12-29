@@ -823,11 +823,13 @@ The app has no privacy page. It is made for one person, and [docs/deploying.md](
 
 All of it is in the owner's Cloudflare account. The app does not choose a country for it.
 
-In a browser there is one cookie, which keeps the owner signed in, and these, which signing out and "Delete everything" remove:
+In a browser there is one cookie, which keeps the owner signed in, and these, which signing out and "Delete everything" remove in the browser where it is done, and in its open tabs:
 
 - A mark that this device was signed in, which says nothing about the library or the owner. It also goes when a session ends.
 - A chosen light or dark look, the layout of the list (whole stubs or rows) and the order of what was watched. These stay if a session simply runs out.
 - While an app is being connected, that request, which also goes when the tab is closed.
+
+Another browser or device only sees its session end, so it keeps all but the mark.
 
 A visitor cannot sign up, and adds nothing to the library. Cloudflare sees their network address and what their browser asks for. Attempts to sign in or connect are counted by address, a minute at a time, and the app does not save the address.
 

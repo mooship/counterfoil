@@ -45,6 +45,14 @@ END`;
 
 const isOpen = 'EXISTS (SELECT 1 FROM sessions WHERE id = ?1 AND expires_at > ?2)';
 
+/**
+ * A row if the library was emptied at or after the time that is bound, which is when a
+ * request began. What such a request still writes would fill the empty library again, so the
+ * statements that could say this, in the batch that writes. The time of the deletion is the
+ * database's and that of the request the Worker's, and Cloudflare keeps both right.
+ */
+export const emptiedSince = 'SELECT 1 FROM deletions WHERE deleted_at >= ?';
+
 export function createD1LibraryDeletion(d1: D1Database): LibraryDeletion {
   return withSafeErrors<LibraryDeletion>({
     async deleteEverything(id, { sessionId, now }) {

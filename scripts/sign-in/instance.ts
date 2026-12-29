@@ -44,6 +44,7 @@ const tables = [
   'used_challenges',
   'used_setup_tokens',
   'setup_reopenings',
+  'deletions',
 ];
 
 export async function openDatabase() {
@@ -182,6 +183,8 @@ export function createInstance(
   return {
     logs,
     attempts,
+    /** The library that the API and the MCP server write to, for a test to watch. */
+    library: library.library,
     /** What the MCP server was told of each app that got through to it. */
     callers,
     kv,

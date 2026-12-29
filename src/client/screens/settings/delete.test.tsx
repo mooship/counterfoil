@@ -54,7 +54,14 @@ function serve() {
   vi.stubGlobal('fetch', async (address: string, init: RequestInit = {}) => {
     const route = `${init.method ?? 'GET'} ${new URL(address, location.origin).pathname}`;
     sent.push({ route, body: init.body ? JSON.parse(String(init.body)) : {} });
-    return instead[route]?.shift()?.() ?? routes[route]?.() ?? Response.json({ items: [] });
+    const answer = instead[route]?.shift()?.() ?? routes[route]?.() ?? Response.json({ items: [] });
+    // As the browser does, a request that is given up is no longer waited for.
+    return Promise.race([
+      answer,
+      new Promise<never>((_, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      }),
+    ]);
   });
   return {
     sent,
@@ -116,8 +123,11 @@ test('it says what goes, what stays and what is kept elsewhere before it offers 
     'at least 7 days',
     'later weekly backup run',
     'point-in-time recovery',
-    'up to 7 days',
+    'up to 7 days on its free plan',
+    'up to 30 days on a paid one',
     'cannot be undone',
+    'very large library',
+    'until midnight UTC',
     'export everything first',
   ].map((part) => text.indexOf(part));
   expect(order).not.toContain(-1);
@@ -157,6 +167,13 @@ test('after a yes and a passkey all of it goes, and the sign-in page says so onc
 
   await button('Sign in').click();
   await expect.element(page.getByRole('navigation')).toBeVisible();
+  expect(page.getByRole('dialog').elements()).toEqual([]);
+  // The entry of the sheet was replaced, so that going back does not open it again.
+  history.back();
+  await expect
+    .element(page.getByRole('heading', { level: 1, name: 'Delete everything' }))
+    .toBeVisible();
+  expect(history.location.state).not.toHaveProperty('sheet');
   expect(page.getByRole('dialog').elements()).toEqual([]);
   // Said once, and not when the next session ends.
   endSession();
@@ -269,4 +286,119 @@ test('a second try that finds the session still open can be cancelled or done', 
 
   await confirm().click();
   await expect.element(signInHeading()).toHaveAccessibleDescription('Everything was deleted.');
+});
+
+/** A promise that the test settles when it wants to. */
+function held<Value>() {
+  let release!: (value: Value) => void;
+  const answer = new Promise<Value>((resolve) => {
+    release = resolve;
+  });
+  return { answer, release };
+}
+
+const close = async () => {
+  await button('Close').click();
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+};
+/** Lets everything that would follow an answer happen, as there is nothing to wait for. */
+const settle = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+test.for([
+  ['the sheet is closed', close],
+  [
+    'the screen is left',
+    async (history: ReturnType<typeof createMemoryHistory>) => {
+      history.push('/settings');
+      await expect.element(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    },
+  ],
+] as const)('if %s before the passkey is asked for, it is not asked for', async ([, leave]) => {
+  const { instead, deletions } = serve();
+  const passkey = usePasskey();
+  const slow = held<Response>();
+  instead['POST /api/delete-everything/options'] = [() => slow.answer];
+  const { history } = await open();
+  await ask();
+
+  await leave(history);
+  slow.release(options());
+  await settle();
+
+  expect(passkey).not.toHaveBeenCalled();
+  expect(deletions()).toEqual([]);
+});
+
+test('closing the sheet takes the passkey prompt away', async () => {
+  const { deletions } = serve();
+  let prompt: AbortSignal | null | undefined;
+  vi.spyOn(navigator.credentials, 'get').mockImplementation((asked) => {
+    prompt = asked?.signal;
+    return new Promise((_, reject) => {
+      prompt?.addEventListener('abort', () => reject(prompt?.reason));
+    });
+  });
+  await open();
+  await ask();
+  await expect.poll(() => prompt).toBeDefined();
+
+  await close();
+
+  expect(prompt?.aborted).toBe(true);
+  expect(deletions()).toEqual([]);
+});
+
+test('a passkey used after the sheet was closed deletes nothing', async () => {
+  const { deletions } = serve();
+  const used = held<Credential>();
+  // A device that goes on although it was told to stop.
+  const passkey = vi.spyOn(navigator.credentials, 'get').mockReturnValue(used.answer);
+  await open();
+  await ask();
+  await expect.poll(() => passkey.mock.calls.length).toBe(1);
+
+  await close();
+  used.release(proof);
+  await settle();
+
+  expect(deletions()).toEqual([]);
+});
+
+test('once it is sent, the sheet says that closing will not stop it, and it does not', async () => {
+  const { instead } = serve();
+  usePasskey();
+  const slow = held<Response>();
+  instead['POST /api/delete-everything'] = [() => slow.answer];
+  await open();
+  await ask();
+  await expect
+    .element(page.getByRole('status').filter({ hasText: 'Closing this will not stop it.' }))
+    .toBeVisible();
+
+  await close();
+  slow.release(noContent());
+
+  await expect.element(signInHeading()).toHaveAccessibleDescription('Everything was deleted.');
+});
+
+test('opened again, the sheet starts afresh', async () => {
+  const { instead } = serve();
+  usePasskey();
+  instead['POST /api/delete-everything/options'] = [lost, () => new Promise<Response>(() => {})];
+  await open();
+  await ask();
+  await expect.element(alert('Nothing was deleted.')).toBeVisible();
+
+  await close();
+  await button('Delete everything').click();
+  await expect.element(page.getByRole('dialog')).toBeVisible();
+  expect(words()).not.toContain('Nothing was deleted.');
+
+  // Nor is it still at a try that was given up.
+  await confirm().click();
+  await close();
+  await button('Delete everything').click();
+  await expect.element(confirm()).toBeEnabled();
+  await expect.element(confirm()).not.toHaveAttribute('aria-disabled', 'true');
+  expect(words()).not.toContain('Nothing was deleted.');
 });

@@ -23,7 +23,8 @@ export function settingsRoutes(ports: SettingsPorts) {
     )
     .put('/preferences', body(preferencesSchema), async (context) => {
       const chosen = context.req.valid('json');
-      await savePreferences(ports, chosen);
+      // Saved as of when it was asked for, which is not kept if a deletion came after.
+      await savePreferences({ ...ports, now: () => context.var.begunAt }, chosen);
       return context.json(chosen, 200);
     })
     .get('/settings/backup', noQuery, async (context) => {

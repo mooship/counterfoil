@@ -81,8 +81,8 @@ async function removeDeleted(
 /**
  * Copies the library to the owner's own storage, checks the copy, records when it was taken,
  * and then removes the copies from before a deletion, and the oldest. That record is all that
- * it writes to the database. Whatever
- * keeps it from making a copy is a failure, so that a green run always means that there is one.
+ * it writes to the database. Whatever keeps it from making a copy is a failure, so that a
+ * green run always means that there is one.
  */
 export function backUpWeekly(world: Surroundings): Promise<Outcome> {
   return workInPublic(world, async ({ say, quote }) => {

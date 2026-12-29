@@ -11,11 +11,15 @@ import { RequestFailed, send } from './requests.ts';
 
 // Apart from the other requests, so that showing the library does not fetch what passkeys need.
 
-export async function askFor<Options>(path: string, body?: object): Promise<Options> {
+export async function askFor<Options>(
+  path: string,
+  body?: object,
+  signal?: AbortSignal,
+): Promise<Options> {
   if (!browserSupportsWebAuthn()) {
     throw new RequestFailed({ message: m.failure_no_passkey_support() });
   }
-  const response = await send('POST', path, body);
+  const response = await send('POST', path, body, signal);
   return ((await response.json()) as { options: Options }).options;
 }
 

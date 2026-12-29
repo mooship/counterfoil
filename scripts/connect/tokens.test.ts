@@ -89,6 +89,7 @@ test('an app finds its way from a refusal to its tokens, and renews them', async
       clientId: expect.any(String),
       clientName: 'Example assistant',
       scopes: ['library:read', 'library:write'],
+      begunAt: expect.any(Date),
     },
   ]);
 

@@ -72,7 +72,7 @@ type Instance = {
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
   oauth: {
     /** `note` is told why a tool refused, which an app is told in an answer with status 200. */
-    answer(request: Request, note: (code: LoggedCode) => void): Promise<Response>;
+    answer(request: Request, note: (code: LoggedCode) => void, begunAt: Date): Promise<Response>;
   };
   /** The HTML of the app, which the consent page is made from. */
   loadPage: LoadPage;
@@ -95,6 +95,8 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
   api.use(async (context, next) => {
     const startedAt = now();
+    // Read before anything is checked: a session that a deletion ends was open before it.
+    context.set('begunAt', new Date(startedAt));
     await next();
     const route = matchedRoutes(context).findLast(({ path }) => !path.endsWith('/*'))?.path;
     const errorCode = context.get('errorCode');
@@ -166,7 +168,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
     // An app calls these from servers of its own, so they have no session, cookie or origin.
     const answerApp = (context: Context<ApiEnvironment>) =>
-      oauth.answer(context.req.raw, (code) => context.set('errorCode', code));
+      oauth.answer(context.req.raw, (code) => context.set('errorCode', code), context.var.begunAt);
     api.all('/token', limitAttempts(allowAttempt, 'token'), answerApp);
     api.all('/register', limitAttempts(allowAttempt, 'register'), answerApp);
     api.all('/mcp', limitAttempts(allowMcpRequest, 'mcp'), answerApp);

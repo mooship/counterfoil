@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
@@ -26,8 +26,16 @@ export function ConfirmSheet({
   onConfirm: () => Promise<void>;
 }) {
   const sheet = useSheet(name);
-  const { failure, isPending, attempt } = useAttempt();
+  const { failure, isPending, attempt, clear } = useAttempt();
   const isDone = useRef(false);
+
+  // What failed is said until the sheet is opened again. Set while rendering, as React has it
+  // for state that goes by a change.
+  const [wasOpen, setWasOpen] = useState(sheet.open);
+  if (wasOpen !== sheet.open) {
+    setWasOpen(sheet.open);
+    if (sheet.open) clear();
+  }
 
   // Closed without doing it the next time, focus goes back to the button.
   useEffect(() => {

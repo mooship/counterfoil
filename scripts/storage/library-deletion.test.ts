@@ -1,16 +1,18 @@
 import { readFileSync } from 'node:fs';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import type { ImportAbout } from '#application/ports/library-import.ts';
 import { createD1LibraryDeletion } from '#infrastructure/d1/library-deletion.ts';
+import { createD1LibraryImport } from '#infrastructure/d1/library-import.ts';
 import { backedUp } from '../deploy/backup.ts';
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
 import { applySql, tablesIn } from '../migrations/library.ts';
 import { createExamples, saveAll } from './examples.ts';
-import { createD1Storage } from './storage-under-test.ts';
+import { createD1Storage, createTestIds } from './storage-under-test.ts';
 import { watch } from './watched-d1.ts';
 
-const names = ['SEEDED', 'REFUSED', 'BROKEN', 'LARGE'] as const;
+const names = ['SEEDED', 'REFUSED', 'BROKEN', 'LARGE', 'LATE'] as const;
 let local: Awaited<ReturnType<typeof openLocalDatabases<(typeof names)[number]>>>;
 
 beforeAll(async () => {
@@ -155,3 +157,56 @@ test('a large library goes in one step, with fewer queries than a request may ma
   const found = "SELECT count(*) AS n FROM title_search WHERE title_search MATCH 'title'";
   expect(await d1.prepare(found).first('n')).toBe(0);
 }, 60_000);
+
+/** A save, as a request that began at `begunAt` makes it. */
+function lateSave(d1: D1Database, begunAt: Date, key?: string) {
+  const make = createExamples();
+  const title = make.title({ name: 'Too late', genres: ['Late'] });
+  const stub = make.stub(title, { tags: ['late'] });
+  const writes = [make.creation({ title, stub, tasteRules: [make.tasteRule()] })];
+  const request = key
+    ? {
+        key,
+        requestHash: 'hash',
+        reply: '[]',
+        createdAt: begunAt,
+        expiresAt: new Date(begunAt.getTime() + 60_000),
+      }
+    : undefined;
+  return createD1Storage(d1).library.save(writes, request, begunAt);
+}
+
+test('what a request that began before a deletion writes after it is not kept', async () => {
+  const d1 = await seeded('LATE');
+  const begunAt = new Date();
+  expect(await createD1LibraryDeletion(d1).deleteEverything('gone', mine)).toBe(true);
+  const emptied = await everything(d1);
+  const deletedAt = await d1
+    .prepare("SELECT deleted_at FROM deletions WHERE id = 'gone'")
+    .first<number>('deleted_at');
+
+  for (const [at, key] of [
+    [begunAt, 'late'],
+    [begunAt, undefined],
+    // In the same millisecond it cannot be told which came first.
+    [new Date(Number(deletedAt)), 'same'],
+  ] as const) {
+    await expect(lateSave(d1, at, key)).rejects.toThrow(/emptied/);
+  }
+  const { preferences } = createD1Storage(d1);
+  await preferences.save({ timeZone: 'Europe/London' }, begunAt);
+  const imports = createD1LibraryImport(d1, createTestIds());
+  await imports.start('late', {} as ImportAbout, begunAt);
+
+  expect(await everything(d1)).toEqual(emptied);
+
+  const after = new Date(Number(deletedAt) + 1);
+  expect(await lateSave(d1, after, 'new')).toMatchObject({
+    outcome: 'done',
+    results: [{ saved: true }],
+  });
+  await preferences.save({ timeZone: 'Europe/London' }, after);
+  expect(await preferences.read()).toEqual({ timeZone: 'Europe/London' });
+  await imports.start('new', {} as ImportAbout, after);
+  expect((await imports.find()).waiting).toBe('new');
+});

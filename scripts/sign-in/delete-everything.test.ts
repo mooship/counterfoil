@@ -119,6 +119,9 @@ test('afterwards a passkey signs in to an empty app, which takes an export file 
   const file = await exportLibrary(cookie);
 
   expect((await remove({ proof: phone.prove(await ask()) })).status).toBe(204);
+  // The database keeps the true time, and the requests of this test go by another.
+  await database.d1.prepare('UPDATE deletions SET deleted_at = ?').bind(instance.now()).run();
+  instance.pass(1000);
   const again = await instance.signIn(phone);
 
   const listed = await post('/api/stubs/search', {}, again);

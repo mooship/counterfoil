@@ -144,15 +144,17 @@ Every Sunday night a run copies your library to `counterfoil-backups`, without a
 
 A backup holds your library and its history of changes, but no passkeys, sessions or connected apps. What you delete in the app, one record at a time, stays in the backups from before that, for about 12 weeks.
 
+A run and a deployment never work at the same time: whichever comes second waits. A backup that fails does not hold deployments back.
+
 ### Deleting everything
 
 **Settings** → **Delete everything** empties the app: the library, its history, connected apps and every session. Passkeys stay. It does not touch the backups, which the app cannot reach. The first weekly run at least 7 days later removes every backup from before that, of both kinds, so until then you can still [restore one](#restore-a-backup). D1's own recovery copies go after 7 days on the free plan, and after 30 on a paid one.
 
+A deletion writes more than a dozen rows for each title, and the free plan lets an account write 100,000 rows a day. So a very large library may have to wait for the next day, or may use up the day's writes, after which this app and others on the same account may save nothing until midnight UTC. It is done as a whole or not at all, so one that is refused has deleted nothing.
+
 **If the weekly workflow does not run, the backups stay for good**: it is [switched off](#when-it-stops-without-failing), [paused](#work-is-paused) or failing. A run that could not remove them warns, and the next one tries again. To remove them by hand, open the Cloudflare dashboard, go to **Storage & Databases** → **Workers KV** → `counterfoil-backups`, and delete every key that begins with `weekly/` or `backup/` and has a date before the deletion in its name. Leave the key `passed`, and any other.
 
 A restore puts back a library as it was, and with it no record of a deletion. So no run removes copies for a deletion that was made in the database before it.
-
-A run and a deployment never work at the same time: whichever comes second waits. A backup that fails does not hold deployments back.
 
 ### When it fails
 

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
-import { DATABASE_TIME } from './backup.ts';
+import { DATABASE_TIME, removeTakenUpTo } from './backup.ts';
 import { changeOneRow, openRehearsal, type Rehearsal } from './rehearsal.ts';
 
 // Each backup starts a database of its own, which takes seconds on a busy machine.
@@ -223,4 +223,22 @@ test('a deployment removes nothing for a deletion', async () => {
   expect(await world.deploy()).toEqual({ ok: true });
 
   expect(isThere(old)).toBe(true);
+});
+
+// The last line of defence: a run that read a wrong time of deletion still keeps its own copy.
+test('the backup that the run has just made is never removed, however old it looks', async () => {
+  const made = 'weekly/2026-12-01T00-00-00.000Z-abc1234';
+  const other = 'weekly/2026-12-02T00-00-00.000Z-abc1234';
+  const held = new Set([`${made}/manifest`, `${other}/manifest`]);
+  const storage = {
+    list: async (prefix: string) => [...held].filter((key) => key.startsWith(prefix)),
+    remove: async (key: string) => {
+      held.delete(key);
+    },
+  } as unknown as Parameters<typeof removeTakenUpTo>[0];
+
+  const done = await removeTakenUpTo(storage, new Date('2027-01-01T00:00:00.000Z'), made);
+
+  expect(done).toEqual({ removed: 1, untimed: 0 });
+  expect([...held]).toEqual([`${made}/manifest`]);
 });

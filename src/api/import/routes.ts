@@ -28,7 +28,8 @@ export function importRoutes(ports: SignInPorts & ImportPorts) {
     .post('/import', async (context) => {
       const file = await readJsonBody(context, startImportSchema);
       if (!file) return failure(context, 'invalid_input');
-      const started = await startImport(ports, file);
+      // As of when it was asked for, which is not kept if a deletion came after.
+      const started = await startImport({ ...ports, now: () => context.var.begunAt }, file);
       return started.ok ? context.json({ id: started.id }) : failure(context, started.code);
     })
     .post('/import/part', async (context) => {

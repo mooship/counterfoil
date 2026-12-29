@@ -5,6 +5,7 @@ import type { NewId } from '#application/ports/new-id.ts';
 import { recordIdOf } from '#domain/change.ts';
 import { type ExportList, exportLists, MAX_IMPORT_BYTES } from '#domain/export-file.ts';
 import type { ImportPart } from '#domain/library-import.ts';
+import { emptiedSince } from './library-deletion.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import {
   changes,
@@ -227,11 +228,13 @@ export function createD1LibraryImport(d1: D1Database, newId: NewId): LibraryImpo
 
     async start(id, about, now) {
       const content = JSON.stringify(about);
+      // Nothing of either, if the library was deleted at or after `now`.
+      const stillThere = `NOT EXISTS (${emptiedSince})`;
       await d1.batch([
-        d1.prepare('DELETE FROM import_parts'),
+        d1.prepare(`DELETE FROM import_parts WHERE ${stillThere}`).bind(now.getTime()),
         d1
-          .prepare("INSERT INTO import_parts VALUES (?, 0, 'open', ?, ?, ?)")
-          .bind(id, content.length, now.getTime(), content),
+          .prepare(`INSERT INTO import_parts SELECT ?, 0, 'open', ?, ?, ? WHERE ${stillThere}`)
+          .bind(id, content.length, now.getTime(), content, now.getTime()),
       ]);
     },
 

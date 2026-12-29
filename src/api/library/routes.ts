@@ -51,7 +51,11 @@ export type LibraryPorts = UndoPorts &
 /** Apart from every connected app, each of which has a client ID, so that their keys never meet. */
 const owner = { actor: 'owner', clientId: null, clientName: null } as const satisfies Sender;
 
-const ownerWith = ({ key }: { key: string }): Sender => ({ ...owner, key });
+const ownerWith = ({ key }: { key: string }, begunAt: Date): Sender => ({
+  ...owner,
+  key,
+  begunAt,
+});
 
 const pageOf = <Item, Shown>({ items, next }: Page<Item>, shown: (item: Item) => Shown) => ({
   items: items.map(shown),
@@ -83,21 +87,21 @@ export function libraryRoutes(ports: LibraryPorts) {
       context.json(await library.countLabels(), 200),
     )
     .patch('/stubs', requestKey, body(updateStubsSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItems(context, await updateStubs(ports, context.req.valid('json'), sender));
     })
     .post('/titles', requestKey, body(addTitleSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItem(context, await addTitle(ports, context.req.valid('json'), sender));
     })
     .post('/titles/from-catalogues', requestKey, body(addFromCataloguesSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       const { signal } = context.req.raw;
       const input = context.req.valid('json');
       return answerItem(context, await addFromCatalogues(ports, input, sender, signal));
     })
     .post('/titles/link', requestKey, body(linkTitleSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       const { signal } = context.req.raw;
       return answerItem(context, await linkTitle(ports, context.req.valid('json'), sender, signal));
     })
@@ -107,23 +111,23 @@ export function libraryRoutes(ports: LibraryPorts) {
       return context.json(withShownTitle(read), 200);
     })
     .post('/viewings/finished-season', requestKey, body(finishSeasonSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItem(context, await finishSeason(ports, context.req.valid('json'), sender));
     })
     .post('/viewings/every-season', requestKey, body(logEverySeasonSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItem(context, await logEverySeason(ports, context.req.valid('json'), sender));
     })
     .post('/viewings', requestKey, body(logViewingsSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItems(context, await logViewings(ports, context.req.valid('json'), sender));
     })
     .patch('/viewings', requestKey, body(editViewingSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItem(context, await editViewing(ports, context.req.valid('json'), sender));
     })
     .delete('/viewings', requestKey, body(deleteViewingSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItem(context, await deleteViewing(ports, context.req.valid('json'), sender));
     })
     .get('/suggestions/open', query(pageInAddressSchema), async (context) => {
@@ -131,7 +135,7 @@ export function libraryRoutes(ports: LibraryPorts) {
       return context.json(pageOf(page, withShownTitle), 200);
     })
     .patch('/suggestions', requestKey, body(resolveSuggestionsSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       const input = context.req.valid('json');
       return answerItems(context, await resolveSuggestions(ports, input, sender));
     })
@@ -140,7 +144,7 @@ export function libraryRoutes(ports: LibraryPorts) {
       return context.json(pageOf(await taste.listTasteRules({ active }, page), asItIs), 200);
     })
     .post('/taste-rules', requestKey, body(setTasteRuleSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItem(context, await setTasteRule(ports, context.req.valid('json'), sender));
     })
     .get('/changes', query(pageInAddressSchema), async (context) => {
@@ -148,7 +152,7 @@ export function libraryRoutes(ports: LibraryPorts) {
       return context.json(pageOf(page, shownChange), 200);
     })
     .post('/changes/undo', requestKey, body(undoSchema), async (context) => {
-      const sender = ownerWith(context.req.valid('header'));
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
       return answerItem(context, await undoChange(ports, context.req.valid('json'), sender));
     });
 }

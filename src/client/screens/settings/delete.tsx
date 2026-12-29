@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
@@ -22,6 +22,13 @@ export function DeleteScreen() {
   const [step, setStep] = useState(m.device_prompt);
   /** Whether the answer to a deletion that was sent was lost, so that nothing here may deny it. */
   const isUnclear = useRef(false);
+  /** Gives up the try that is under way, as far as that can still be done. */
+  const underWay = useRef<AbortController>(null);
+
+  // Closing the sheet, or leaving the screen, is taking back the yes.
+  useEffect(() => {
+    if (sheet.open) return () => underWay.current?.abort();
+  }, [sheet.open]);
 
   async function leave(parting: Parting) {
     keepParting(parting);
@@ -33,8 +40,10 @@ export function DeleteScreen() {
   async function remove() {
     let isSent = false;
     setStep(m.device_prompt());
+    const stop = new AbortController();
+    underWay.current = stop;
     try {
-      await deleteEverything(() => {
+      await deleteEverything(stop.signal, () => {
         isSent = true;
         setStep(m.delete_pending());
       });
@@ -42,6 +51,8 @@ export function DeleteScreen() {
       const refused = error instanceof RequestFailed ? error.failure.code : undefined;
       // Signed out since an answer was lost: by the deletion, as likely as not.
       if (isUnclear.current && refused === 'not_signed_in') return leave('maybe_deleted');
+      // Given up before it was sent. Nothing is said, as the sheet is gone.
+      if (!isSent && stop.signal.aborted) throw error;
       // What a passkey's refusal carries. The device was asked, so the session was still open.
       const code = (error as { code?: unknown }).code;
       if (typeof code === 'string' && code.startsWith('ERROR_')) {
@@ -80,6 +91,7 @@ export function DeleteScreen() {
         <p>
           <strong>{m.delete_final()}</strong>
         </p>
+        <p>{m.delete_over_daily()}</p>
         <p>{m.delete_export_first()}</p>
         <Link to={exportPage} className={styles.standingLink}>
           {m.delete_export_link()}
