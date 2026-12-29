@@ -18,6 +18,13 @@ export function useIsOnline(): boolean {
 /** How far the last one had come, for one that takes its place at once. */
 let carried = 0;
 
+/** As the app opens on a device that was signed in: what waits is there with the frame. */
+let isOpening = false;
+
+export function setOpening(now: boolean): void {
+  isOpening = now;
+}
+
 /**
  * A page that arrives may have parts that wait in turn. What is drawn for them goes on from what
  * was drawn for the page, and does not go away to come back.
@@ -25,7 +32,8 @@ let carried = 0;
 function carryOn(status: HTMLElement | null) {
   const appearing = status?.getAnimations()[0];
   if (!appearing) return;
-  if (carried > 0) appearing.currentTime = carried;
+  if (isOpening) appearing.finish();
+  else if (carried > 0) appearing.currentTime = carried;
   return () => {
     carried = Number(appearing.currentTime);
     // React puts the next in place in the same go. Anything later is a wait of its own.

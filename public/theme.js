@@ -10,3 +10,12 @@ try {
 } catch {
   // A browser that keeps nothing follows the system.
 }
+
+// On a device that was signed in, the outline of the frame stands until the app is there
+// (global.css.ts). server/device.ts writes the mark.
+try {
+  if (localStorage.getItem('signed-in') === 'yes' && location.pathname === '/' && navigator.onLine)
+    document.documentElement.setAttribute('data-outline', '');
+} catch {
+  // No mark, no outline.
+}

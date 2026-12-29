@@ -107,20 +107,24 @@ export function StubSections({
 }) {
   const sorting = useRef<HTMLDivElement>(null);
 
+  const { watching, upToDate, paused, watched } = sections;
+  const inProgress = watching.length + upToDate.length + paused.length;
+  const groups = groupsOf(watched, order);
+
   // What a heading says of all under it, a ticket does not repeat.
-  const plain = (heading: string, items: readonly ListedStub[]) =>
+  const plain = (heading: string, items: readonly ListedStub[], before: number) =>
     items.length > 0 && (
       <section className={styles.section}>
         <h2 className={styles.heading}>{heading}</h2>
-        <StubList items={items} layout={layout} headingLevel={3} hidesStatus />
+        <StubList items={items} layout={layout} headingLevel={3} hidesStatus before={before} />
       </section>
     );
 
   return (
     <>
-      {plain(m.watching_heading(), sections.watching)}
-      {plain(m.status_up_to_date(), sections.upToDate)}
-      {plain(m.taking_a_break(), sections.paused)}
+      {plain(m.watching_heading(), watching, 0)}
+      {plain(m.status_up_to_date(), upToDate, watching.length)}
+      {plain(m.taking_a_break(), paused, watching.length + upToDate.length)}
       {sections.watched.length > 0 && (
         <section className={styles.section}>
           <div ref={sorting} className={styles.sorted}>
@@ -141,15 +145,21 @@ export function StubSections({
             </div>
           </div>
           <ChangeNotice {...change} control={() => sorting.current?.querySelector('select')} />
-          {groupsOf(sections.watched, order).map(([heading, items]) => (
+          {groups.map(([heading, items], at) => (
             <section key={heading} className={styles.group}>
               <h3 className={styles.groupHeading}>{heading}</h3>
-              <StubList items={items} layout={layout} headingLevel={4} hidesStatus />
+              <StubList
+                items={items}
+                layout={layout}
+                headingLevel={4}
+                hidesStatus
+                before={inProgress + groups.slice(0, at).flatMap(([, above]) => above).length}
+              />
             </section>
           ))}
         </section>
       )}
-      {plain(m.gave_up(), sections.gaveUp)}
+      {plain(m.gave_up(), sections.gaveUp, inProgress + watched.length)}
     </>
   );
 }

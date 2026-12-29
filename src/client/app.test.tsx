@@ -1381,3 +1381,377 @@ test('is compiled by React Compiler', () => {
   // The compiler keeps what a component made in a cache of this kind.
   expect(App.toString()).toMatch(/_c\(\d+\)/);
 });
+
+/* Opening on a device that was signed in last time. */
+
+const MARK = 'signed-in';
+const markDevice = () => localStorage.setItem(MARK, 'yes');
+
+/** An answer about the session that comes when the test says. */
+function heldCheck() {
+  let answer: (response: Response) => void = () => {};
+  let lose: () => void = () => {};
+  const sessions = () =>
+    new Promise<Response>((resolve, reject) => {
+      answer = resolve;
+      lose = () => reject(new TypeError('Failed to fetch'));
+    });
+  return {
+    sessions,
+    yes: () => answer(Response.json({})),
+    no: () => answer(signedOut()),
+    lose: () => lose(),
+  };
+}
+
+/** Everything that is drawn from now on, however soon it goes again. */
+function watchDrawn() {
+  const drawn: string[] = [];
+  const note = () => {
+    drawn.push(document.body.textContent ?? '');
+    // The sign-in page has an empty one, ready for what may go wrong there.
+    if (document.querySelector('[role="alert"]:not(:empty)')) drawn.push('an alert');
+  };
+  const observer = new MutationObserver(note);
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  onTestFinished(() => observer.disconnect());
+  return () => drawn.join(' ');
+}
+
+const stubRequests = (fetch: ReturnType<typeof serve>['fetch']) =>
+  fetch.mock.calls.filter(([path]) => path === '/api/stubs/search').length;
+
+/** Long enough for an answer that is not held to have been drawn. */
+const settle = () => new Promise((done) => setTimeout(done, 50));
+
+const silt = [listed(1, 'Silt', { status: 'watching' })];
+
+test('a device that was signed in shows the frame at once, and nothing of the library until the server says so', async () => {
+  markDevice();
+  const check = heldCheck();
+  const { fetch } = serve({ sessions: check.sessions, items: silt });
+  const drawn = watchDrawn();
+
+  const { screen, queryClient } = await open('/');
+
+  await expect.element(heading(screen, 'Stubs')).toBeVisible();
+  const bar = screen.getByRole('navigation').element();
+  // There with the frame, not after a moment.
+  const tickets = screen.getByText('Loading.').element().parentElement as Element;
+  expect(getComputedStyle(tickets).opacity).toBe('1');
+  await expect.poll(() => stubRequests(fetch)).toBeGreaterThan(0);
+  await settle();
+  expect(drawn()).not.toContain('Silt');
+  expect(queryClient.getQueryData(['stubs', 'active', 'all'])).toBeUndefined();
+
+  check.yes();
+
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  expect(screen.getByRole('navigation').element()).toBe(bar);
+  expect(localStorage.getItem(MARK)).toBe('yes');
+});
+
+test('a wait after the opening is patient again', async () => {
+  markDevice();
+  serve();
+  const Never = lazy(() => new Promise<never>(() => {}));
+  const { screen } = await open('/', withScreen('/up-next', Never));
+  await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+
+  await goTo(screen, 'Up next');
+
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  const waiting = screen.getByText('Loading.').element().parentElement as Element;
+  expect(getComputedStyle(waiting).opacity).toBe('0');
+});
+
+test('a device without the mark waits as before, and gets the mark once the server says yes', async () => {
+  const check = heldCheck();
+  const { fetch } = serve({ sessions: check.sessions, items: silt });
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByText('Checking whether you are signed in.')).toBeInTheDocument();
+  expect(screen.getByRole('navigation').elements()).toEqual([]);
+  expect(stubRequests(fetch)).toBe(0);
+  expect(localStorage.getItem(MARK)).toBeNull();
+  check.yes();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+  expect(localStorage.getItem(MARK)).toBe('yes');
+});
+
+test('a visitor is shown no frame, and leaves no mark', async () => {
+  serve({ session: false });
+  const drawn = watchDrawn();
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(drawn()).not.toContain('Up next');
+  expect(localStorage.getItem(MARK)).toBeNull();
+});
+
+test.for(['before', 'after'] as const)(
+  'a session that expired leads from the frame to sign-in, with the library refused %s the check answers',
+  async (when) => {
+    markDevice();
+    usePasskey();
+    const check = heldCheck();
+    const { state } = serve({ sessions: check.sessions, items: silt, session: false });
+    const drawn = watchDrawn();
+    const { screen, queryClient } = await open('/');
+    await expect.element(screen.getByRole('navigation')).toBeVisible();
+    if (when === 'before') await settle();
+
+    check.no();
+
+    await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect.element(heading(screen, 'Counterfoil')).toHaveFocus();
+    await settle();
+    expect(drawn()).not.toContain('Silt');
+    expect(drawn()).not.toContain('an alert');
+    expect(drawn()).not.toContain('Your session has ended');
+    expect(localStorage.getItem(MARK)).toBeNull();
+    expect(queryClient.getQueryData(['stubs', 'active', 'all'])).toBeUndefined();
+
+    state.sessions = undefined;
+    await screen.getByRole('button', { name: 'Sign in' }).click();
+
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+    expect(localStorage.getItem(MARK)).toBe('yes');
+  },
+);
+
+test('a session that ends between the check and the library leads to sign-in', async () => {
+  markDevice();
+  const check = heldCheck();
+  serve({ sessions: check.sessions, session: false });
+  const { screen } = await open('/');
+  await settle();
+
+  check.yes();
+
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect.element(screen.getByText(/Your session has ended/)).toBeVisible();
+  expect(localStorage.getItem(MARK)).toBeNull();
+});
+
+test.for(['Try again', 'the network returns'] as const)(
+  'offline from the start, a marked device says that the server cannot be reached, until %s',
+  async (way) => {
+    markDevice();
+    const { state } = serve({
+      sessions: () => Promise.reject(new TypeError('Failed to fetch')),
+      items: silt,
+    });
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const drawn = watchDrawn();
+    const { screen } = await open('/');
+    await expect
+      .element(screen.getByRole('heading', { name: 'The server cannot be reached' }))
+      .toBeVisible();
+    expect(drawn()).not.toContain('Up next');
+
+    onLine.mockReturnValue(true);
+    state.sessions = undefined;
+    if (way === 'the network returns') onlineManager.setOnline(true);
+    else await screen.getByRole('button', { name: 'Try again' }).click();
+
+    await expect.element(heading(screen, 'Stubs')).toBeVisible();
+    onlineManager.setOnline(true);
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+  },
+);
+
+test.for(['Try again', 'the network returns'] as const)(
+  'a check that fails late keeps the mark, drops the library, and asks afresh on %s',
+  async (way) => {
+    markDevice();
+    const check = heldCheck();
+    const { state, fetch } = serve({ sessions: check.sessions, items: silt });
+    const drawn = watchDrawn();
+    const { screen, queryClient } = await open('/');
+    await expect.poll(() => stubRequests(fetch)).toBeGreaterThan(0);
+    await settle();
+
+    check.lose();
+
+    await expect
+      .element(screen.getByRole('heading', { name: 'The server cannot be reached' }))
+      .toHaveFocus();
+    expect(screen.getByRole('navigation').elements()).toEqual([]);
+    await settle();
+    expect(drawn()).not.toContain('Silt');
+    expect(drawn()).not.toContain('an alert');
+    expect(queryClient.getQueryData(['stubs', 'active', 'all'])).toBeUndefined();
+    expect(localStorage.getItem(MARK)).toBe('yes');
+
+    const before = stubRequests(fetch);
+    state.sessions = undefined;
+    state.items = [listed(2, 'Kite', { status: 'watching' })];
+    if (way === 'Try again') await screen.getByRole('button', { name: 'Try again' }).click();
+    else {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    }
+
+    await expect.element(screen.getByText('Kite')).toBeVisible();
+    expect(stubRequests(fetch)).toBeGreaterThan(before);
+  },
+);
+
+test.for(['here', 'in another tab'] as const)(
+  'signing out %s while the check is on its way wins over its yes',
+  async (where) => {
+    markDevice();
+    const check = heldCheck();
+    serve({ sessions: check.sessions, items: silt });
+    const drawn = watchDrawn();
+    const { screen, queryClient } = await open('/settings');
+    await expect.element(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
+
+    if (where === 'here') await screen.getByRole('button', { name: 'Sign out' }).click();
+    else {
+      const other = new BroadcastChannel(CHANNEL);
+      other.postMessage('signed-out');
+      other.close();
+    }
+    await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    check.yes();
+    await settle();
+
+    await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    expect(screen.getByRole('navigation').elements()).toEqual([]);
+    expect(queryClient.getQueryData(['session'])).toBe('out');
+    expect(queryClient.isFetching()).toBe(0);
+    expect(localStorage.getItem(MARK)).toBeNull();
+    expect(drawn()).not.toContain('Silt');
+  },
+);
+
+test('signing out while the check is on its way leaves sign-in working, whatever the check then says', async () => {
+  markDevice();
+  usePasskey();
+  const check = heldCheck();
+  const { state } = serve({ sessions: check.sessions, items: silt });
+  const { screen } = await open('/settings');
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+
+  // Before the old check has answered, and it then says no.
+  state.sessions = undefined;
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+  check.no();
+
+  await expect.element(heading(screen, 'Settings')).toBeVisible();
+});
+
+test('the mark goes when a session ends, and when the device is cleared', async () => {
+  const { state } = serve();
+  const { screen } = await open('/add', withScreen('/add', Draft));
+  await expect.element(screen.getByLabelText('Note')).toBeVisible();
+  expect(localStorage.getItem(MARK)).toBe('yes');
+
+  state.session = false;
+  await screen.getByRole('button', { name: 'Ask' }).click();
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect.poll(() => localStorage.getItem(MARK)).toBeNull();
+
+  await screen.getByRole('button', { name: 'Clear this device' }).click();
+  await expect
+    .element(screen.getByRole('button', { name: 'Clear this device' }))
+    .not.toBeInTheDocument();
+  expect(localStorage.getItem(MARK)).toBeNull();
+});
+
+/** As the page is before the app's scripts have run, on a device that asks for the outline. */
+async function outlineAt(address: string) {
+  const before = location.href;
+  history.replaceState(null, '', address);
+  await loadThemeScript();
+  history.replaceState(null, '', before);
+  return document.documentElement.hasAttribute('data-outline');
+}
+
+test.for([
+  ['a marked device at /', '/', true, true],
+  ['a device without the mark', '/', false, false],
+  ['the setup page', '/setup', true, false],
+  ['the consent page', '/authorize?client_id=example', true, false],
+  ['another page', '/add', true, false],
+] as const)(
+  'the outline of the frame is asked for: %s',
+  async ([, address, isMarked, expected]) => {
+    onTestFinished(() => document.documentElement.removeAttribute('data-outline'));
+    if (isMarked) markDevice();
+
+    expect(await outlineAt(address)).toBe(expected);
+  },
+);
+
+test('an offline device is given no outline', async () => {
+  onTestFinished(() => document.documentElement.removeAttribute('data-outline'));
+  markDevice();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+  expect(await outlineAt('/')).toBe(false);
+});
+
+test.for([
+  [430, 932, 'light'],
+  [430, 932, 'dark'],
+  [1440, 900, 'light'],
+  [1440, 900, 'dark'],
+] as const)(
+  'at %i by %i in the %s theme the outline is where the bar will be',
+  async ([width, height, theme]) => {
+    await page.viewport(width, height);
+    document.documentElement.setAttribute('data-theme', theme);
+    serve();
+    const { screen } = await open('/');
+    await expect.element(screen.getByText('Your library is empty')).toBeVisible();
+    const nav = screen.getByRole('navigation').element();
+    const bar = nav.getBoundingClientRect();
+    const look = getComputedStyle(nav);
+
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.append(root);
+    document.documentElement.setAttribute('data-outline', '');
+    onTestFinished(() => {
+      root.remove();
+      document.documentElement.removeAttribute('data-outline');
+    });
+    const outline = getComputedStyle(root, '::before');
+
+    expect(outline.position).toBe('fixed');
+    expect(Number.parseFloat(outline.width)).toBe(bar.width);
+    expect(Number.parseFloat(outline.height)).toBe(bar.height);
+    expect(Number.parseFloat(outline.left)).toBe(bar.left);
+    expect(Number.parseFloat(outline.top)).toBe(bar.top);
+    expect(outline.backgroundColor).toBe(look.backgroundColor);
+    const side = width < 900 ? 'borderTop' : 'borderRight';
+    expect(outline[`${side}Width`]).toBe(look[`${side}Width`]);
+    expect(outline[`${side}Color`]).toBe(look[`${side}Color`]);
+    // Gone once there is anything in the page.
+    root.append('x');
+    expect(getComputedStyle(root, '::before').content).toBe('none');
+  },
+);
+
+test('the tickets that can be on the first screen are drawn, and those far down wait', async () => {
+  const watching = [1, 2, 3].map((end) => listed(end, `Now ${end}`, { status: 'watching' }));
+  const watched = Array.from({ length: 30 }, (_, index) => listed(index + 10, `Seen ${index}`));
+  serve({ items: [...watching, ...watched] });
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Seen 29')).toBeInTheDocument();
+  const visibility = () =>
+    [...document.querySelectorAll('article')].map(
+      (ticket) => getComputedStyle(ticket.closest('li') as Element).contentVisibility,
+    );
+
+  for (const layout of ['Grid', 'List']) {
+    if (layout === 'List') await screen.getByText(layout, { exact: true }).click();
+    await expect.poll(visibility).toEqual([...Array(24).fill('visible'), ...Array(9).fill('auto')]);
+  }
+});

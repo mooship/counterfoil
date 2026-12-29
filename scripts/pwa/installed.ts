@@ -260,6 +260,41 @@ export function testTheInstalledApp(
       },
     );
 
+    test.for([
+      ['light', 'rgb(255, 255, 255)'],
+      ['dark', undefined],
+    ] as const)(
+      'a device that was signed in has the outline of the bar before the scripts, in the %s theme',
+      async ([colorScheme, surface]) => {
+        const context = await browser.newContext({ serviceWorkers: 'block', colorScheme });
+        await context.addInitScript("localStorage.setItem('signed-in', 'yes')");
+        const early = await context.newPage();
+        // The app never comes, so the page stays as it was first drawn.
+        await early.route('**/assets/*.js', (route) => route.abort());
+        const outline = async (path: string) => {
+          await early.goto(`${server.origin}${path}`);
+          return early.evaluate<{ content: string; position: string; colour: string }>(
+            `(({ content, position, backgroundColor }) => ({ content, position, colour: backgroundColor }))(
+              getComputedStyle(document.getElementById('root'), '::before'))`,
+          );
+        };
+
+        const drawn = await outline('/');
+
+        expect(drawn).toMatchObject({ content: '""', position: 'fixed' });
+        const background = await early.evaluate<string>(
+          'getComputedStyle(document.body).backgroundColor',
+        );
+        expect(drawn.colour).not.toBe(background);
+        if (surface) expect(drawn.colour).toBe(surface);
+        else expect(drawn.colour).not.toBe('rgb(255, 255, 255)');
+        for (const path of ['/setup', '/authorize?client_id=example']) {
+          expect(await outline(path)).toMatchObject({ content: 'none' });
+        }
+        await context.close();
+      },
+    );
+
     // Last of those that need the worker.
     test('the worker that ADR 6 gives for switching off removes itself and what it kept', async () => {
       await open('/');

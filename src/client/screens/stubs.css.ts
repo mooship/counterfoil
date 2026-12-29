@@ -91,17 +91,21 @@ export const list = styleVariants({
 /** Room round each for a focus ring, which what is not drawn until needed would cut off. */
 const room = `calc(${size.focus} * 2)`;
 
-/** What is far off the screen is not drawn, and is taken to be about this tall until it is. */
-const unseen = {
-  // So that the stub fills it, and those side by side end on one line.
+// So that the stub fills it, and those side by side end on one line.
+export const entry = style({
   display: 'grid',
-  contentVisibility: 'auto',
   minWidth: 0,
   padding: room,
   margin: `calc(-1 * ${room})`,
-} as const;
+});
 
-export const entry = styleVariants({
+/**
+ * What is far off the screen is not drawn, and is taken to be about this tall until it is. Not
+ * for what can be on the first screen: it would be laid out at that height first, and then move.
+ */
+const unseen = { contentVisibility: 'auto' } as const;
+
+export const farDown = styleVariants({
   grid: { ...unseen, containIntrinsicSize: `auto calc(${size.target} * 3.5)` },
   list: { ...unseen, containIntrinsicSize: `auto calc(${size.target} * 1.6)` },
 });
