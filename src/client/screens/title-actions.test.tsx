@@ -58,7 +58,7 @@ function entry(over: Over = {}) {
             whereWatched: null,
             colour: null,
             tags: [],
-            reasons: [],
+            reasons: [] as string[],
             ratedAfterSeason: null,
             version: 3,
           },
