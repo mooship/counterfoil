@@ -6,7 +6,7 @@ import type { Page, PageRequest } from '#application/ports/page.ts';
 import { readTasteProfile } from '#application/read-taste-profile.ts';
 import { MAX_PAGE_SIZE } from '#domain/page.ts';
 import { idSchema } from '#domain/record.ts';
-import { type StubOrder, stubOrderSchema } from '#domain/stub-order.ts';
+import { STUB_ORDERS, type StubOrder } from '#domain/stub-order.ts';
 import { PROFILE_TEXT_LIMIT } from '#domain/taste-profile.ts';
 import type { Title } from '#domain/title.ts';
 import { createExamples, saveAll } from './examples.ts';
@@ -1196,7 +1196,7 @@ describe.each(implementations)('%s', (_name, create) => {
         ],
       };
 
-      for (const order of stubOrderSchema.options) {
+      for (const order of STUB_ORDERS) {
         for (const limit of [1, 2, 3, 5, 50]) {
           expect([order, limit, await names(order, limit)]).toEqual([
             order,

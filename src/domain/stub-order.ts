@@ -1,8 +1,11 @@
-import { z } from 'zod';
+/*
+ * The screen draws its headings with this file, so it stays free of the schema library, which
+ * the first load does without.
+ */
 
 /** How a list of stubs may be sorted, where it is not by newest viewing as it stands. */
-export const stubOrderSchema = z.enum(['latest', 'rating', 'name']);
-export type StubOrder = z.infer<typeof stubOrderSchema>;
+export const STUB_ORDERS = ['latest', 'rating', 'name'] as const;
+export type StubOrder = (typeof STUB_ORDERS)[number];
 
 /*
  * One table folds letters for the SQL, the library in memory and the headings alike, so that
