@@ -35,8 +35,8 @@ export function SettingsScreen() {
   const client = useQueryClient();
   const { failure, isPending, attempt } = useAttempt();
 
-  // Fetched when this page is first shown, and the other pages of Settings with it. The steps
-  // to install, under the time zone, come along to keep them out of the first load.
+  // Fetched when this page is first shown, and the other pages of Settings with it. How to
+  // install, under the time zone, comes along to keep it out of the first load.
   const timeZone = useFetched(true, loadTimeZone);
   const timeZoneHeading = useRef<HTMLHeadingElement>(null);
 
@@ -100,7 +100,7 @@ export function SettingsScreen() {
           </div>
         )}
       </section>
-      {timeZone.value && <timeZone.value.InstallSteps />}
+      {timeZone.value && <timeZone.value.InstallApp />}
       {timeZone.value && <timeZone.value.Backups />}
       <section className={styles.section}>
         <h2 className={styles.heading}>{m.account_heading()}</h2>

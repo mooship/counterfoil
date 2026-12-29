@@ -6,7 +6,7 @@ export { Backups } from './backups.tsx';
 export { DeleteScreen } from './delete.tsx';
 export { ExportScreen } from './export.tsx';
 export { ImportScreen } from './import.tsx';
-export { InstallSteps } from './install-steps.tsx';
+export { InstallApp } from './install-app.tsx';
 export { PasskeysScreen } from './passkeys.tsx';
 export { TasteRulesScreen } from './taste-rules.tsx';
 export { TimeZone } from './time-zone.tsx';

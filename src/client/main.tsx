@@ -5,7 +5,11 @@ import { readConsent } from './connect/consent.ts';
 import { reloadPage } from './frame/reload.ts';
 import { languageTag } from './i18n/locale.ts';
 import { m } from './paraglide/messages.js';
+import { watchForInstallPrompt } from './pwa/install-prompt.ts';
 import { UnreachablePage } from './sign-in/unreachable-page.tsx';
+
+// Before anything is drawn or fetched, as the browser says it only once.
+watchForInstallPrompt();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('index.html has no #root element');
