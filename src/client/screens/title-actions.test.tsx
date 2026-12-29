@@ -427,6 +427,27 @@ test('a title just given up has one way to the verdict', async () => {
   expect(toVerdict(screen)).toEqual(['Say why']);
 });
 
+test('saying why leaves the focus on the main action', async () => {
+  const { state } = serve(entry(), ({ request, body }) => {
+    const [change] = (body['stubs'] ?? []) as { reasons?: string[] }[];
+    if (request !== 'PATCH /api/stubs' || !change?.reasons) return undefined;
+    const { stub } = state.entry;
+    state.entry = { ...state.entry, stub: stub && { ...stub, ...change } };
+    return Response.json({ items: [{ writeId: id(903), records: [] }] });
+  });
+  const screen = await open();
+  await button(screen, 'Gave up').click();
+  await screen.getByRole('button', { name: 'Say why' }).click();
+  const dialog = screen.getByRole('dialog', { name: 'Your verdict' });
+  await dialog.getByText('3', { exact: true }).click();
+  await dialog.getByRole('checkbox', { name: 'Too slow' }).click();
+
+  await dialog.getByRole('button', { name: 'Save verdict' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(button(screen, 'Pick it up again')).toHaveFocus();
+});
+
 test.for<[string, object, string[]]>([
   ['nothing said', {}, []],
   ['a rating', { rating: 7 }, ['Change rating and note']],

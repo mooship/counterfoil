@@ -119,7 +119,13 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
     const { stub } = entry.data as TitleEntry;
     // Only a title with a stub offers it.
     return (
-      stub && <VerdictSheet sheet={props.sheet} entry={{ ...(entry.data as TitleEntry), stub }} />
+      stub && (
+        <VerdictSheet
+          sheet={props.sheet}
+          entry={{ ...(entry.data as TitleEntry), stub }}
+          returnFocus={props.returnFocus}
+        />
+      )
     );
   }
   return <Form request={request} start={entry.data} zone={zone} {...props} />;

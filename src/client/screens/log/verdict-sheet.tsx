@@ -29,9 +29,11 @@ const valuesOfStub = ({ rating, reasons, reaction }: Stub): Values => ({
 export function VerdictSheet({
   sheet,
   entry,
+  returnFocus,
 }: {
   sheet: { open: boolean; onOpenChange: (open: boolean) => void };
   entry: TitleEntry & { stub: Stub };
+  returnFocus?: (() => HTMLElement | null) | undefined;
 }) {
   const [initial, setInitial] = useState(() => valuesOfStub(entry.stub));
   const [values, setValues] = useState(initial);
@@ -92,6 +94,7 @@ export function VerdictSheet({
       title={m.verdict_heading()}
       closeLabel={m.close()}
       initialFocus={() => firstField(body.current)}
+      {...(returnFocus && { returnFocus })}
     >
       <form
         className={styles.form}
