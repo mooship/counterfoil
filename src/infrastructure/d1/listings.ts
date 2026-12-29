@@ -75,10 +75,12 @@ function upToDate(today: string): SQL {
 }
 
 /**
- * Only a series that is being watched can be up to date, and there are few of those in any
- * library. So a list of them starts from the index on the status, and sorts what it finds.
+ * Little of any library is being watched or paused, and only a series that is being watched can
+ * be up to date. So a list of those starts from the index on the status, and sorts what it finds.
  */
-const startsFromWatching = ({ isUpToDate }: StubFilter) => isUpToDate === true;
+const startsFromStatus = ({ isUpToDate, statuses }: StubFilter) =>
+  isUpToDate === true ||
+  (statuses?.every((status) => status === 'watching' || status === 'paused') ?? false);
 
 /** All but the text, which the callers place where it saves the most work. */
 function matching(filter: StubFilter, today: string): SQL | undefined {
@@ -106,7 +108,7 @@ function matching(filter: StubFilter, today: string): SQL | undefined {
       : sql`exists (select 1 from json_each(stubs.reasons) where value = ${reason})`,
     wasWatched(filter),
     // Said apart from the rule below, as SQLite takes no index from inside that.
-    startsFromWatching(filter) ? eq(stubs.status, 'watching') : undefined,
+    filter.isUpToDate === true ? eq(stubs.status, 'watching') : undefined,
     isUpToDate === undefined
       ? undefined
       : sql`${upToDate(today)} = ${isUpToDate ? sql`1` : sql`0`}`,
@@ -115,7 +117,7 @@ function matching(filter: StubFilter, today: string): SQL | undefined {
 
 /**
  * Reads viewings along the index on their date, so a page costs no more in a larger library.
- * A list of what is up to date starts from the stubs instead, as above.
+ * A list of what is being watched or paused starts from the stubs instead, as above.
  */
 function stubsByNewestViewing(
   db: DrizzleD1Database,
@@ -131,7 +133,7 @@ function stubsByNewestViewing(
     isUpToDate: upToDate(today).mapWith(Boolean),
   });
   // SQLite keeps to the order of a cross join, and would otherwise sort every stub.
-  const joined = startsFromWatching(filter)
+  const joined = startsFromStatus(filter)
     ? selected.from(stubs).crossJoin(viewings)
     : selected.from(viewings).crossJoin(stubs);
   return joined
@@ -160,7 +162,7 @@ function stubsWithoutDate(
   after: string | undefined,
 ) {
   // With the plus sign SQLite does not read every stub in the order of its ID.
-  const id = startsFromWatching(filter) ? sql`+${stubs.id}` : sql`${stubs.id}`;
+  const id = startsFromStatus(filter) ? sql`+${stubs.id}` : sql`${stubs.id}`;
   return db
     .select({
       title: titleColumns,
