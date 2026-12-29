@@ -636,7 +636,7 @@ Theme, time zone, the last backup, taste rules, connected apps with setup steps,
 
 - Installable, standalone display, maskable and Apple touch icons, manifest generated using `INSTANCE_NAME`.
 - Built for the installed iPhone app first: `viewport-fit=cover`, safe-area insets, `dvh` units, keyboard-aware sheets, controlled overscroll, tap targets at least 44 by 44px.
-- iOS offers no install prompt event, so Settings shows short written steps.
+- Settings has an Install button where the browser offers a prompt, and otherwise one line saying how this browser installs, as iOS and Safari offer none.
 - The browser's back gesture must always work. Open sheets close on back.
 
 ### 10.1 Offline

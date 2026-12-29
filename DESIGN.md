@@ -121,11 +121,11 @@ Built for an iPhone first. The icon is a stub with its perforation: two bars for
 
 The bar above the app takes the theme's `bg`, also when a theme is chosen over the system's. A sheet stands on the on-screen keyboard. The page does not bounce past its ends.
 
-"Update ready" is said at the foot of a phone, above the tabs, and under the name in the rail. It is a line in the bar and no box of its own. It takes nothing over, and nothing is reloaded until it is pressed. With words typed and not saved, pressing it asks first. Settings says in four steps how to install, and says nothing once installed.
+"Update ready" is said at the foot of a phone, above the tabs, and under the name in the rail. It is a line in the bar and no box of its own. It takes nothing over, and nothing is reloaded until it is pressed. With words typed and not saved, pressing it asks first. Settings has one Install button where the browser offers to install, and otherwise says in one line how this browser does it. It says nothing once installed.
 
-| Home screen icon                                                            | Update ready                                                                     | Install steps                                                                           |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| ![The icon at every size, from 16 to 512 pixels](docs/screenshots/icon.png) | ![Update ready above the tabs](docs/screenshots/iphone-16-plus-update-light.png) | ![The steps to install, in Settings](docs/screenshots/iphone-16-plus-install-light.png) |
+| Home screen icon                                                            | Update ready                                                                     | Installing                                                                                     |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| ![The icon at every size, from 16 to 512 pixels](docs/screenshots/icon.png) | ![Update ready above the tabs](docs/screenshots/iphone-16-plus-update-light.png) | ![How to install, in Settings on an iPhone](docs/screenshots/iphone-16-plus-install-light.png) |
 
 ## Up next
 

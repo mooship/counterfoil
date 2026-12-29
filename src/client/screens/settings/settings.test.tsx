@@ -1482,17 +1482,15 @@ test('if the time zone cannot be fetched that is said, and the rest of Settings 
   await expect.element(screen.getByText('Time zone now: Pacific/Auckland')).toBeVisible();
 });
 
-test('the steps to install are a section of their own, as far off as the others', async () => {
+test('installing the app is a section of their own, as far off as the others', async () => {
   serve();
   const { screen } = await open('/settings');
   const sectionOf = (name: string) =>
     screen.getByRole('heading', { name, exact: true }).element().closest('section');
-  await expect
-    .element(screen.getByRole('heading', { name: 'Install on your iPhone' }))
-    .toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Install the app' })).toBeVisible();
 
   const zone = sectionOf('Time zone')?.getBoundingClientRect();
-  const install = sectionOf('Install on your iPhone')?.getBoundingClientRect();
+  const install = sectionOf('Install the app')?.getBoundingClientRect();
 
   expect((install?.top ?? 0) - (zone?.bottom ?? 0)).toBeGreaterThanOrEqual(32);
 });

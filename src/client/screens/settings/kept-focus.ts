@@ -4,10 +4,15 @@ import { pageHeading } from './confirm-sheet.tsx';
 /**
  * For a part of a page whose buttons come and go. A button that goes leaves the focus nowhere,
  * and it is then put on the button in `first`, or on the heading of the page if that has gone
- * too. What is said beside a button pushes it down, under the bar of tabs, so with each new
+ * too. A part with a heading
+ * of its own, in `heading`, has it put there instead. What is said beside a button pushes it down, under the bar of tabs, so with each new
  * `news` it is brought back into view. Whoever has gone on elsewhere is left there.
  */
-export function useKeptFocus(first: RefObject<HTMLElement | null>, news: string | undefined) {
+export function useKeptFocus(
+  first: RefObject<HTMLElement | null>,
+  news: string | undefined,
+  heading?: RefObject<HTMLElement | null>,
+) {
   const part = useRef<HTMLDivElement>(null);
   const isInside = useRef(false);
 
@@ -15,7 +20,7 @@ export function useKeptFocus(first: RefObject<HTMLElement | null>, news: string 
   useEffect(() => {
     if (!isInside.current || document.activeElement !== document.body) return;
     isInside.current = false;
-    (first.current?.querySelector('button') ?? pageHeading())?.focus();
+    (first.current?.querySelector('button') ?? heading?.current ?? pageHeading())?.focus();
   });
 
   useEffect(() => {
