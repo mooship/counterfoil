@@ -100,7 +100,7 @@ function createExample() {
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze', isDown: true }),
         },
       },
-      settings: { ...owned.ports, jobs: owned.jobs },
+      settings: { ...owned.ports, jobs: owned.jobs, backups: { readTakenAt: async () => null } },
       health: {} as HealthPorts,
       copy: createInMemoryCopy().copy,
       imports: createClosedImport(),
@@ -216,7 +216,7 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
 
 const lists = ['GET /api/suggestions/open', 'GET /api/taste-rules', 'GET /api/changes'];
 const reads = [...lists, 'GET /api/stubs/labels', 'GET /api/titles/:id'];
-const aboutTheInstance = ['GET /api/preferences', 'GET /api/about'];
+const aboutTheInstance = ['GET /api/preferences', 'GET /api/about', 'GET /api/settings/backup'];
 /** Tested with signing in, connecting apps and images: scripts/sign-in, scripts/connect, ../image. */
 const testedElsewhere =
   /^\/api\/(export|import|auth|passkeys|sessions|sign-out|connected-apps|image)(\/|$)/;
@@ -857,6 +857,13 @@ describe('settings', () => {
     expect((await example.send('GET /api/about')).reply['jobs']).toEqual([
       JSON.parse(JSON.stringify(run)),
     ]);
+  });
+
+  test('the last backup is told as a time and whether it is overdue, and nothing else', async () => {
+    const { status, reply } = await example.send('GET /api/settings/backup');
+
+    expect(status).toBe(200);
+    expect(reply).toEqual({ takenAt: null, isOverdue: true });
   });
 
   test.each(aboutTheInstance)('%s takes nothing in its address', async (route) => {

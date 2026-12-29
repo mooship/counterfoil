@@ -36,6 +36,8 @@ export const leftOut = [
   'scheduled_jobs',
   // A file on its way in, which is no part of the library until it is all there.
   'import_parts',
+  // A restored library must not claim a backup that it never had.
+  'backup_records',
   // The database makes these again by itself as titles are put back.
   'title_search_rows',
 ] as const;
@@ -312,6 +314,13 @@ export async function listCheckedWeekly(storage: Storage): Promise<string[]> {
 /** Keeps the latest that are known to be right, which others cannot push out. */
 export const removeOldWeekly = (storage: Storage): Promise<void> =>
   removeOld(storage, 'weekly', (whole, keys) => checkedOnly(whole, keys).slice(-WEEKLY_KEPT));
+
+/** When a backup was taken, to the millisecond, which its name says. */
+export function takenAtOf(name: string): Date {
+  const [day, time = ''] = name.slice(name.indexOf('/') + 1).split('T');
+  const [hours, minutes, seconds = ''] = time.split('-');
+  return new Date(`${day}T${hours}:${minutes}:${seconds}`);
+}
 
 /** The day on which the newest weekly backup that is known to be right was taken, in UTC. */
 export async function newestWeekly(storage: Storage): Promise<Date | undefined> {

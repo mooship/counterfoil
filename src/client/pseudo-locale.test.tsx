@@ -79,6 +79,7 @@ const spokenTime = expect.any(String);
 /** What Settings shows, all of it invented. */
 const settingsAnswers: Record<string, object> = {
   '/api/preferences': { timeZone: 'UTC' },
+  '/api/settings/backup': { takenAt: '2026-12-01T18:30:00.000Z', isOverdue: true },
   '/api/import': { isLibraryEmpty: true, waiting: 'left-behind', finished: null },
   '/api/about': {
     version: '0.0.0',

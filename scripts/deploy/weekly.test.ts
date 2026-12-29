@@ -9,7 +9,7 @@ import { Refusal } from './stand-in.ts';
 // Each backup starts a database of its own, which takes seconds on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
 
-const names = Array.from({ length: 24 }, (_, index) => `PRODUCTION_${index}`);
+const names = Array.from({ length: 32 }, (_, index) => `PRODUCTION_${index}`);
 let databases: Awaited<ReturnType<typeof openLocalDatabases>>;
 const open = () => {
   const next = databases.databases[names.pop() ?? ''];
@@ -47,7 +47,7 @@ function addEarlier(count: number, marks = ['checked']): string[] {
 }
 const left = (earlier: string[]) => earlier.filter((name) => world.kv.has(`${name}/manifest`));
 
-test('it only reads the database, and asks for nothing but that and the storage', async () => {
+test('it writes only the time of the backup, and asks for nothing but that and the storage', async () => {
   const asked: string[] = [];
   world.faults.duringRead = async (sql) => {
     asked.push(sql);
@@ -58,7 +58,9 @@ test('it only reads the database, and asks for nothing but that and the storage'
   expect(whole('weekly')).toHaveLength(1);
   expect(whole('backup')).toEqual([]);
   expect(asked.length).toBeGreaterThan(0);
-  expect(asked.filter((sql) => !/^(SELECT|PRAGMA table_(list|info))\b/.test(sql))).toEqual([]);
+  expect(asked.filter((sql) => !/^(SELECT|PRAGMA table_(list|info))\b/.test(sql))).toEqual([
+    expect.stringMatching(/^INSERT INTO backup_records .+ ON CONFLICT/s),
+  ]);
   const paths = [
     `POST /d1/database/${secrets.D1_DATABASE_ID}/query`,
     `GET /d1/database/${secrets.D1_DATABASE_ID}/time_travel/bookmark`,
@@ -72,6 +74,93 @@ test('it only reads the database, and asks for nothing but that and the storage'
     ),
   ).toEqual([]);
   expect(world.environmentsSeen).toEqual([]);
+});
+
+const recorded = async () =>
+  (await world.query('SELECT id, taken_at FROM backup_records')).map((row) => ({ ...row }));
+/** The library starts with an invented time on record, long ago. */
+const seeded = [{ id: 'weekly', taken_at: 1 }];
+
+/** When the only backup says that it was taken. */
+function takenAt(): number {
+  const [key = ''] = whole('weekly');
+  return Date.parse(JSON.parse(world.kv.get(key) ?? '{}').takenAt);
+}
+
+test('a backup that passed records when it was taken, and not when that was written down', async () => {
+  world.faults.changeStored = (key, value) => {
+    if (key.endsWith('/manifest')) world.pass(3_600_000);
+    return value;
+  };
+
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+
+  expect(takenAt()).toBeLessThanOrEqual(world.now() - 3_600_000);
+  expect(await recorded()).toEqual([{ id: 'weekly', taken_at: takenAt() }]);
+  expect(said()).not.toContain('::warning::');
+});
+
+test('a later backup replaces the time, and the time never goes back', async () => {
+  await world.backUpWeekly();
+  const first = takenAt();
+  world.pass(week);
+  await world.backUpWeekly();
+  const [{ taken_at: second } = {}] = await recorded();
+  expect(Number(second)).toBeGreaterThan(first);
+
+  const later = world.now() + week;
+  await world.query('UPDATE backup_records SET taken_at = ?', [later]);
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+  expect(await recorded()).toEqual([{ id: 'weekly', taken_at: later }]);
+});
+
+test.for([
+  [
+    'has no table for it',
+    async () => {
+      await world.query('DROP TABLE backup_records');
+    },
+  ],
+  [
+    'refuses it',
+    async () => {
+      world.faults.duringRead = async (sql) => {
+        if (sql.startsWith('INSERT')) throw new Refusal(400, 7500, 'Not possible');
+      };
+    },
+  ],
+  [
+    'cannot be reached',
+    async () => {
+      world.faults.duringRead = async (sql) => {
+        if (sql.startsWith('INSERT')) throw new TypeError('fetch failed');
+      };
+    },
+  ],
+] as const)('a good backup stays good if the database %s', async ([, spoil]) => {
+  const earlier = addEarlier(14);
+  await spoil();
+
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+
+  expect(world.printed.filter((line) => line.startsWith('::warning::'))).toEqual([
+    '::warning::The backup is good, but its time could not be recorded, so Settings will not show it.',
+  ]);
+  expect(whole('weekly')).toHaveLength(12);
+  expect(left(earlier)).toEqual(earlier.slice(3));
+  const added = [...world.kv.keys()].filter((key) => key.startsWith('weekly/2026-12-'));
+  expect(added).toContainEqual(expect.stringMatching(/\/checked$/));
+});
+
+test('a backup that fails a check records nothing', async () => {
+  world.faults.changeStored = changeOneRow;
+  expect(await world.backUpWeekly()).toEqual({ ok: false });
+
+  world.faults.changeStored = (_, value) => value;
+  world.faults.storePart = (key) => key.endsWith('/checked');
+  expect(await world.backUpWeekly()).toEqual({ ok: false });
+
+  expect(await recorded()).toEqual(seeded);
 });
 
 test('the owner restores a weekly backup into an empty database, and it is the same library', async () => {

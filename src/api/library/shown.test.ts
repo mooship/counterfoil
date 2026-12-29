@@ -50,7 +50,7 @@ function setUp() {
           tvmaze: createInMemoryCatalogue([record], { id: 'tvmaze' }),
         },
       },
-      settings: { ...owned.ports, jobs: owned.jobs },
+      settings: { ...owned.ports, jobs: owned.jobs, backups: { readTakenAt: async () => null } },
       health: {} as HealthPorts,
       copy: createInMemoryCopy().copy,
       imports: createClosedImport(),

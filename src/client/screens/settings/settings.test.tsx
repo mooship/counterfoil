@@ -116,6 +116,7 @@ function library() {
     changes: [changed('newest', 1), changed('older', 30, byOwner)],
     next: null as string | null,
     jobs: [] as object[],
+    backup: { takenAt: ago(48) as string | null, isOverdue: false },
   };
 }
 
@@ -133,6 +134,7 @@ function serve(over: Partial<ReturnType<typeof library>> = {}) {
 
   const reads: Record<string, () => object> = {
     '/api/preferences': () => ({ timeZone: state.timeZone }),
+    '/api/settings/backup': () => state.backup,
     '/api/import': () => ({ isLibraryEmpty: true, waiting: 'left-behind', finished: null }),
     '/api/passkeys': () => ({ passkeys: state.passkeys }),
     '/api/sessions': () => ({ sessions: state.sessions }),
@@ -1117,6 +1119,72 @@ test('a rule that changed meanwhile is shown, and replaced only if that is asked
 
   await expect.element(screen.getByText('The rule is saved.')).toBeVisible();
   expect(sent.at(-1)?.body).toMatchObject({ seen: { text: 'no short heists' } });
+});
+
+const overdue = /^Warning: there has been no good backup for 14 days or more/;
+const unrecorded = /^Warning: no good backup is recorded/;
+
+test.for([
+  [
+    'a recent one',
+    { takenAt: ago(48), isOverdue: false },
+    [/22 December 2026/],
+    [overdue, unrecorded],
+  ],
+  [
+    'an old one',
+    { takenAt: ago(480), isOverdue: true },
+    [/4 December 2026/, overdue],
+    [unrecorded],
+  ],
+  ['none', { takenAt: null, isOverdue: true }, [unrecorded], [overdue, /Last good backup/]],
+] as const)('Settings tells of the last backup, with %s', async ([, backup, said, unsaid]) => {
+  serve({ backup });
+
+  const { screen } = await open('/settings');
+
+  await expect.element(screen.getByRole('heading', { name: 'Backups' })).toBeVisible();
+  for (const words of said) await expect.element(screen.getByText(words)).toBeVisible();
+  for (const words of unsaid) expect(screen.getByText(words).elements()).toEqual([]);
+  // It is a fact of the page, and interrupts nobody.
+  for (const alert of screen.getByRole('alert').elements()) expect(alert.textContent).toBe('');
+});
+
+test('the last backup waits, fails, goes stale and is offline in words', async () => {
+  const { instead } = serve();
+  const request = 'GET /api/settings/backup';
+  let answer: ((response: Response) => void) | undefined;
+  instead.set(request, () => new Promise((resolve) => (answer = resolve)));
+  const { screen, queryClient } = await open('/settings');
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  await expect.poll(() => answer).toBeDefined();
+  answer?.(refuse(500, { code: 'internal', message: 'No.' }));
+  await expect.element(screen.getByText('Something went wrong on the server.')).toBeVisible();
+
+  instead.clear();
+  await button(screen, 'Try again').click();
+  await expect.element(screen.getByText(/^Last good backup/)).toBeVisible();
+  await expect.element(screen.getByRole('heading', { name: 'Backups' })).toHaveFocus();
+
+  instead.set(request, () => Promise.reject(new TypeError('Failed to fetch')));
+  await queryClient.refetchQueries({ queryKey: ['last-backup'] });
+  await expect.element(screen.getByText(/could not be refreshed/)).toBeVisible();
+  await expect.element(screen.getByText(/^Last good backup/)).toBeVisible();
+
+  onlineManager.setOnline(false);
+  await expect.element(screen.getByText(/What you see may be out of date/)).toBeVisible();
+  await expect.element(screen.getByText(/^Last good backup/)).toBeVisible();
+});
+
+test('offline with nothing loaded, the last backup says so', async () => {
+  const { instead } = serve();
+  instead.set('GET /api/settings/backup', () => new Promise(() => {}));
+  const { screen } = await open('/settings');
+  await expect.element(screen.getByRole('heading', { name: 'Backups' })).toBeVisible();
+
+  onlineManager.setOnline(false);
+
+  await expect.element(screen.getByText(/this has not been loaded yet/)).toBeVisible();
 });
 
 const run = { name: 'season_refresh', startedAt: ago(30), done: 12, failed: 0, errorCode: null };

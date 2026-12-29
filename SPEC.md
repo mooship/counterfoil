@@ -289,6 +289,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `taste_rules` | `kind` (`avoid`, `prefer`), `text`, `active` |
 | `changes` | `actor` (`owner`, `assistant`), `client_id`, `client_name`, `operation`, `entity`, `entity_id`, `before`, `after`, `undone_at`, `write_id`; append-only |
 | `idempotency_keys` | `key`, `request_hash`, `response`, `expires_at` |
+| `backup_records` | `taken_at`: one row at most, when the last weekly backup that passed its checks was taken. In no export or backup |
 | `preferences` | `time_zone`: one row at most, for what the owner chose in Settings for the whole instance. Null leaves it to the environment |
 | `passkeys`, `sessions`, `used_challenges`, `used_setup_tokens`, `setup_reopenings` | See section 7 |
 | `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash`, `connected_at`, `last_used_at`, `expires_at` |
@@ -619,7 +620,7 @@ The watchlist, a "New seasons" section for series the owner has watched, and a "
 
 ### 9.6 Settings
 
-Theme, time zone, taste rules, connected apps with setup steps, passkeys and sessions, activity with undo, export, import, sources and credits, version, delete everything.
+Theme, time zone, the last backup, taste rules, connected apps with setup steps, passkeys and sessions, activity with undo, export, import, sources and credits, version, delete everything.
 
 ### 9.7 States and words
 
@@ -815,6 +816,7 @@ The app has no privacy page. It is made for one person, and [docs/deploying.md](
 | Logs, traces and errors (14.2) | Cloudflare | Logs and traces up to 7 days. Cloudflare states no period for Workers Issues |
 | D1's recovery copies | Cloudflare | Deleted data can be restored for up to 30 days, depending on the plan |
 | Weekly backups (15.4) | A private KV namespace | What was deleted stays for about 12 weeks |
+| When the last good weekly backup was taken | D1 | Until the next one replaces it |
 
 All of it is in the owner's Cloudflare account. The app does not choose a country for it.
 
@@ -847,8 +849,8 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 - A file is fetched in parts, because a large library takes more CPU time than one request has. If anything was written between the first part and the last, the export starts again.
 - JSON can be imported into another instance after validation and a dry-run summary. Only an empty library takes a file: one with no titles, taste rules or changes. The parts of the file wait in a table of their own, and one transaction makes them the library or changes nothing. An import reads every older version of the file.
 - D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. So a scheduled GitHub workflow backs the library up every week, with the code, the storage and the checks of a deployment's own backup (17.2). It keeps the last 12 that passed those checks. They are in a private KV namespace that the Worker cannot reach. KV needs no billing details, and R2 may.
-- The weekly backup only reads the database, and never runs beside a deployment. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.
-- Settings shows the last successful backup and warns after 14 days without one. This is not built yet. The Worker cannot read the backups, so it has to be told of them in some other way.
+- The weekly backup never runs beside a deployment. It reads the database, and writes one thing to it: after a copy has passed every check, when that copy was taken. The time never goes back. If it cannot be written, the backup still counts, and the run warns that Settings will not show it. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.
+- Settings shows when the last good weekly backup was taken, and warns after 14 days without one, or when none is recorded. The Worker cannot read the backups, so it knows only that time, and no name or detail of where they are kept. A restored or imported library records none until its next backup.
 - Backups contain no passkeys, sessions or tokens. What is deleted in the app stays in the earlier weekly backups until they are removed, after about 12 weeks.
 - A restore into an empty instance is an automated test. An untested backup does not count.
 - "Delete everything" removes library data, backups, grants and sessions. It is not built yet, and until then the owner can do this through their Cloudflare account. How it removes the backups is still open, because the Worker cannot reach them. D1's point-in-time recovery may keep it for a limited period.

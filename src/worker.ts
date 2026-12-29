@@ -14,6 +14,7 @@ import { systemClock } from '#infrastructure/catalogue/system-clock.ts';
 import { createTvmazeCatalogue } from '#infrastructure/catalogue/tvmaze.ts';
 import { createWikidataCatalogue } from '#infrastructure/catalogue/wikidata.ts';
 import { type Configuration, readConfiguration } from '#infrastructure/configuration.ts';
+import { createD1BackupRecords } from '#infrastructure/d1/backup-records.ts';
 import { createD1ChangeLog } from '#infrastructure/d1/change-log.ts';
 import { createD1ConnectedAppStore } from '#infrastructure/d1/connected-app-store.ts';
 import { createD1DatabaseProbe } from '#infrastructure/d1/database-probe.ts';
@@ -105,7 +106,11 @@ function createInstance(configuration: Configuration) {
       now,
     },
     library,
-    settings: { ...library, jobs: createD1JobStore(env.DB) },
+    settings: {
+      ...library,
+      jobs: createD1JobStore(env.DB),
+      backups: createD1BackupRecords(env.DB),
+    },
     health: { database: createD1DatabaseProbe(env.DB), timer: systemClock },
     copy: createD1LibraryCopy(env.DB),
     imports: createD1LibraryImport(env.DB, newId),
