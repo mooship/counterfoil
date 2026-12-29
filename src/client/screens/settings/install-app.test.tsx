@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -57,7 +58,7 @@ test.for([
     'iPhone',
     'Apple Computer, Inc.',
     5,
-    /Share, then “Add to Home Screen”, leaving “Open as Web App” on/,
+    /Share.*three dots.*“Add to Home Screen”.*If there is “Open as Web App”, leave it on/,
   ],
   ['Safari on a Mac', 'Macintosh', 'Apple Computer, Inc.', 0, /File, then “Add to Dock”.*macOS 14/],
   ['Firefox on Windows', 'Windows Firefox/143.0', '', 0, /web app icon in the address bar.*143/],
@@ -96,25 +97,100 @@ test('offers the button when the prompt comes while the screen is open', async (
   await expect.element(button()).toBeVisible();
 });
 
-test('asks once, and has nothing more to say when the app is accepted', async () => {
+const installing = () => page.getByText('Your browser is installing it.');
+const installed = () => page.getByText('Installed.');
+
+test('asks once, and says that the browser is installing when the app is accepted', async () => {
   const { prompt, choose } = offer();
   await render(
-    // As the frame draws a page, whose heading takes the focus of what goes.
+    // Room to scroll, so that going back to the top would show.
     <div data-page>
       <h1 tabIndex={-1}>Settings</h1>
+      <div style={{ height: '150vh' }} />
       <InstallApp />
+      <div style={{ height: '150vh' }} />
     </div>,
   );
+  button().element().scrollIntoView({ block: 'center' });
+  const scrolled = window.scrollY;
 
   await button().click();
   await expect.element(button()).toHaveAttribute('aria-busy', 'true');
   await button().click({ force: true });
   choose('accepted');
 
-  await expect.element(heading()).not.toBeInTheDocument();
-  await expect.element(page.getByRole('heading', { name: 'Settings' })).toHaveFocus();
+  await expect
+    .element(page.getByRole('status'))
+    .toHaveTextContent('Your browser is installing it.');
+  await expect.element(button()).not.toBeInTheDocument();
+  await expect.element(heading()).toHaveFocus();
+  await expect.element(otherLine()).not.toBeInTheDocument();
+  expect(window.scrollY).toBe(scrolled);
   expect(prompt).toHaveBeenCalledOnce();
+
+  dispatchEvent(new Event('appinstalled'));
+
+  await expect.element(installed()).toBeVisible();
+  await expect.element(installing()).not.toBeInTheDocument();
 });
+
+test.for([
+  ['only accepted', false],
+  ['installed', true],
+] as const)('claims no more than is known on the next visit, once %s', async ([, isHeard]) => {
+  const { choose } = offer();
+  const first = await render(<InstallApp />);
+  await button().click();
+  choose('accepted');
+  await expect.element(installing()).toBeVisible();
+  if (isHeard) dispatchEvent(new Event('appinstalled'));
+  await first.unmount();
+
+  await render(<InstallApp />);
+
+  await expect.element(installing()).not.toBeInTheDocument();
+  await expect.element(installed()).not.toBeInTheDocument();
+  // Known to be installed, there is nothing to offer. Otherwise it is how this browser does it.
+  expect(heading().elements()).toHaveLength(isHeard ? 0 : 1);
+  expect(otherLine().elements()).toHaveLength(isHeard ? 0 : 1);
+});
+
+test('starts a new visit when its tab is left and returned to', async () => {
+  const { choose } = offer();
+  const view = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <InstallApp />
+    </Activity>
+  );
+  const screen = await render(view('visible'));
+  await button().click();
+  choose('accepted');
+  await expect.element(installing()).toBeVisible();
+
+  await screen.rerender(view('hidden'));
+  await screen.rerender(view('visible'));
+
+  await expect.element(otherLine()).toBeVisible();
+  await expect.element(installing()).not.toBeInTheDocument();
+});
+
+test.for(['accepted', 'dismissed'] as const)(
+  'keeps to having been installed when the prompt then answers %s',
+  async (outcome) => {
+    const { choose } = offer();
+    await render(<InstallApp />);
+    await button().click();
+
+    dispatchEvent(new Event('appinstalled'));
+    await expect.element(installed()).toBeVisible();
+    choose(outcome);
+    // The answer is read a turn later.
+    await new Promise((resolve) => setTimeout(resolve));
+
+    await expect.element(installed()).toBeVisible();
+    await expect.element(otherLine()).not.toBeInTheDocument();
+  },
+);
 
 test('falls back to the line when the prompt is dismissed, and keeps the focus there', async () => {
   const { choose } = offer();
@@ -127,7 +203,7 @@ test('falls back to the line when the prompt is dismissed, and keeps the focus t
   await expect.element(button()).not.toBeInTheDocument();
   await expect.element(heading()).toHaveFocus();
   await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
-  await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+  await expect.element(page.getByRole('status')).toHaveTextContent('');
 });
 
 test('falls back to the line when the browser will not show the prompt', async () => {
@@ -141,14 +217,15 @@ test('falls back to the line when the browser will not show the prompt', async (
   await expect.element(button()).not.toBeInTheDocument();
 });
 
-test('goes when the app is installed by the browser’s own means', async () => {
+test('says that it is installed when the browser does it by its own means', async () => {
   offer();
   await render(<InstallApp />);
   await expect.element(button()).toBeVisible();
 
   dispatchEvent(new Event('appinstalled'));
 
-  await expect.element(heading()).not.toBeInTheDocument();
+  await expect.element(installed()).toBeVisible();
+  await expect.element(button()).not.toBeInTheDocument();
 });
 
 test('says nothing in the installed app, as the display mode tells it', async () => {

@@ -22,7 +22,7 @@ A passkey also needs a device, password manager or security key that the browser
 
 Some things are only for newer browsers, and nothing is lost without them, such as the ticket that moves from a list to its page.
 
-Settings says how to install, where the browser can. Where it cannot, as in Firefox on macOS and Linux, everything works in the tab.
+Settings says how to install, where the browser can. Where it cannot, as in Firefox on macOS and Linux, everything works in the tab. Firefox for Android asking for desktop sites is also told that the app cannot be installed, as it then describes itself as Firefox on Linux.
 
 ## What was tested
 
@@ -40,6 +40,7 @@ In December 2026 the main screens were also looked at by hand, in both themes, w
 - Safe areas were set through Chromium's developer tools. WebKit and Firefox had none.
 - The browser's offer to install was made up, as the test browser makes none.
 - The maskable icon was measured: its drawing is within the circle that any cut leaves.
+- The ticket's move, focus, the date field and going back with a sheet open were looked at in these builds, without a fault found.
 
 ## Not tested
 

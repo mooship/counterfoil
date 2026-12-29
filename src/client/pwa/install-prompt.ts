@@ -9,7 +9,8 @@ type PromptEvent = Event & {
   userChoice: Promise<{ outcome: string }>;
 };
 
-type InstallOffer = 'none' | 'offered' | 'asking' | 'installed';
+// Accepted is only that the browser was told to go ahead. Installed is that it says it has.
+type InstallOffer = 'none' | 'offered' | 'asking' | 'accepted' | 'installed';
 
 let kept: PromptEvent | undefined;
 let offer: InstallOffer = 'none';
@@ -63,5 +64,5 @@ export async function askToInstall(): Promise<void> {
     // A prompt that cannot be shown is as good as one turned down.
   }
   // Unless the browser has said something newer meanwhile.
-  if (readInstallOffer() === 'asking') become(outcome === 'accepted' ? 'installed' : 'none');
+  if (readInstallOffer() === 'asking') become(outcome === 'accepted' ? 'accepted' : 'none');
 }
