@@ -21,15 +21,17 @@ export const search = style({
 });
 
 export const count = style({
-  // On a phone wide enough to go to the next line, where the layout stands beside it.
-  flex: '1 1 50%',
-  minWidth: 'min-content',
+  // A fixed room whatever it says, and before it says anything, so that no number moves what is
+  // beside or under it. On a phone it takes the rest of its line, where the layout stands too.
+  flex: `1 1 calc(${size.tab} * 2)`,
+  minWidth: 0,
+  minHeight: `calc(${text.sm} * ${font.leadingBody})`,
+  overflowWrap: 'anywhere',
   fontSize: text.sm,
   color: color.muted,
   fontVariantNumeric: 'tabular-nums',
-  // Beside the search, which can give up room, a short number is not broken in two. From no
-  // width, so that the search is as wide whatever the number is, and before there is one.
-  '@media': { [media.wide]: { flexBasis: 0, minWidth: 'max-content' } },
+  // Beside the search, which takes what is left.
+  '@media': { [media.wide]: { flexGrow: 0 } },
 });
 
 export const layout = style({ marginInlineStart: 'auto' });

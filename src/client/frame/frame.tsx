@@ -42,11 +42,18 @@ export function Frame({
   tabs,
   entries,
   entranceRef,
+  isUnchecked,
 }: {
   tabs: readonly Tab[];
   /** How often the owner has signed in since the frame was made. */
   entries: number;
   entranceRef: RefObject<boolean>;
+  /**
+   * The server has not yet said that there is a session. Only the library is then drawn, which
+   * has nothing to use until its answers are let in. Elsewhere something could be typed, or
+   * sent, and be lost if the answer is no.
+   */
+  isUnchecked: boolean;
 }) {
   const router = useRouter();
   // Deferred, so that React renders a change of page as a transition. That is what the
@@ -138,7 +145,12 @@ export function Frame({
           <ShownPathContext value={path}>
             {opened.map((each) => (
               <Activity key={each.path} mode={each === current ? 'visible' : 'hidden'}>
-                <Page path={each.path} name={each.name()} entries={entries}>
+                <Page
+                  path={each.path}
+                  name={each.name()}
+                  entries={entries}
+                  isHeld={isUnchecked && each.path !== '/'}
+                >
                   <ListTabContext value={each.path}>
                     <each.Screen />
                   </ListTabContext>
@@ -152,6 +164,7 @@ export function Frame({
                 name={name}
                 above={above}
                 entries={entries}
+                isHeld={isUnchecked}
                 isBeside={beside !== undefined}
                 awaitedRef={route?.options.staticData?.ownHeading ? awaitedRef : undefined}
               >
@@ -236,6 +249,7 @@ function Page({
   name,
   above,
   entries,
+  isHeld,
   isBeside = false,
   awaitedRef,
   children,
@@ -245,6 +259,8 @@ function Page({
   /** The tab that the page is under. */
   above?: Tab | undefined;
   entries: number;
+  /** Drawn as blank tickets, under its heading, until the session is known. */
+  isHeld: boolean;
   isBeside?: boolean;
   /** Given for a page that draws its own heading. */
   awaitedRef?: RefObject<string | null> | undefined;
@@ -319,8 +335,17 @@ function Page({
             </>
           }
         >
-          <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
-          <WorkerStart />
+          {isHeld ? (
+            <>
+              {ownHeading && heading}
+              <Waiting drawn="page" />
+            </>
+          ) : (
+            <>
+              <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
+              <WorkerStart />
+            </>
+          )}
         </Suspense>
       </CatchBoundary>
     </Element>

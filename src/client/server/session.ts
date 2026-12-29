@@ -19,7 +19,10 @@ let held: Promise<void> | null = null;
 export function holdingAnswers(check: Promise<boolean>): Promise<boolean> {
   const verdict = new Promise<void>((resolve) => {
     const settled = (isYes: boolean) => {
-      if (held === verdict) held = null;
+      // A check that was given up, or has been followed by another, releases nothing: a late yes
+      // would let an old refusal end a session that has begun since.
+      if (held !== verdict) return;
+      held = null;
       // A turn later, so that the session is known to be in before an answer is met, and one
       // that says it has since ended is heard.
       if (isYes) setTimeout(resolve);

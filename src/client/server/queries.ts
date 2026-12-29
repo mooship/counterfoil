@@ -17,9 +17,17 @@ import { holdingAnswers, stopHolding } from './session.ts';
 /** `out` until someone signs in, and `ended` when the server stops knowing who did. */
 export type Session = 'in' | 'out' | 'ended';
 
+const SESSION_KEY = ['session'] as const;
+
 export const sessionQuery = queryOptions({
-  queryKey: ['session'],
-  queryFn: async (): Promise<Session> => ((await holdingAnswers(isSignedIn())) ? 'in' : 'out'),
+  queryKey: SESSION_KEY,
+  queryFn: async ({ client }): Promise<Session> => {
+    const check = holdingAnswers(isSignedIn());
+    // What was asked for beside a check that failed is never answered, so it is dropped as the
+    // next one starts, and asked for again. Here, as that may be before anything is drawn.
+    if (client.getQueryData(SESSION_KEY) === undefined) dropLibrary(client);
+    return (await check) ? 'in' : 'out';
+  },
   // Changed only by signing in, signing out and a refusal, never by asking again.
   staleTime: Number.POSITIVE_INFINITY,
   // Asked even offline, so that the page does not wait for a connection to show anything.

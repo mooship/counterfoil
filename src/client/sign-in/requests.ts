@@ -17,13 +17,8 @@ export class RequestFailed extends Error {
   }
 }
 
-export async function send(
-  method: string,
-  path: string,
-  body?: object,
-  request = fetchWithSession,
-): Promise<Response> {
-  const response = await request(path, {
+export async function send(method: string, path: string, body?: object): Promise<Response> {
+  const response = await fetchWithSession(path, {
     method,
     ...(body && {
       headers: { 'Content-Type': 'application/json' },
@@ -53,8 +48,7 @@ export async function checkConnection(): Promise<void> {
 
 export async function signOut(): Promise<void> {
   try {
-    // Its answer says nothing of the library, and must not wait for a check that is under way.
-    await send('POST', '/api/sign-out', undefined, fetch);
+    await send('POST', '/api/sign-out');
   } catch (error) {
     // The session ended by itself or was revoked, which is what was asked for.
     if (!(error instanceof RequestFailed && error.failure.code === 'not_signed_in')) throw error;

@@ -38,16 +38,13 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
   if (isIn && !hasBeenIn) setHasBeenIn(true);
   useSessionWatch();
   useKeptMark(session);
-  // Refused or unanswered, so that nothing of it is met after signing in or trying again.
-  const isFailed = session === undefined && !isFetching;
-  useEffect(() => {
-    if (session === 'out' || isFailed) dropLibrary(client);
-  }, [client, session, isFailed]);
   // Whoever is signed in does not wait for it.
   const signInPage = useFetched(session === 'out' || session === 'ended', loadSignInPage);
 
   function enter() {
     entranceRef.current = true;
+    // After a no, what was asked for beside the check is still there, and will not be answered.
+    if (session === 'out') dropLibrary(client);
     resetFailed(client);
     setEntries((count) => count + 1);
     client.setQueryData(sessionQuery.queryKey, 'in');
@@ -71,7 +68,11 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
         title={m.unreachable_title()}
         message={m.unreachable()}
         takesFocus={hasBeenIn}
-        onRetry={() => refetch()}
+        onRetry={() => {
+          // The button goes, and the heading of the page takes the focus it had.
+          entranceRef.current = true;
+          refetch();
+        }}
       />
     );
   }
@@ -80,7 +81,12 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
     <>
       {(isIn || session === 'ended') && (
         <Activity mode={isIn ? 'visible' : 'hidden'}>
-          <Frame tabs={tabs} entries={entries} entranceRef={entranceRef} />
+          <Frame
+            tabs={tabs}
+            entries={entries}
+            entranceRef={entranceRef}
+            isUnchecked={session === undefined}
+          />
         </Activity>
       )}
       {!isIn &&

@@ -1,4 +1,4 @@
-import { onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { focusManager, onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { lazy, type ReactNode, useEffect, useState } from 'react';
@@ -65,8 +65,8 @@ type Server = {
   next?: string | null;
   /** In place of the answer about the session. */
   sessions?: (() => Response | Promise<Response>) | undefined;
-  /** In place of the library's answer. */
-  library?: (() => Response | Promise<Response>) | undefined;
+  /** In place of the library's answer, or nothing for the usual one. */
+  library?: ((init?: RequestInit) => Response | Promise<Response> | undefined) | undefined;
 };
 
 /** As the server does, so that each section gets only its own. */
@@ -101,7 +101,7 @@ function serve(server: Server = {}) {
     // The library's stubs are no seasons and no suggestions, of which there are none here.
     const isStubs = path === '/api/stubs/search';
     return (
-      state.library?.() ??
+      state.library?.(init) ??
       Response.json(
         isStubs
           ? {
@@ -485,47 +485,80 @@ const boxOf = (element: Element) => {
   return { x, y, width, height };
 };
 
+/** The search field, and where the first stubs are. */
+function firstScreen(search: Element | null, stubs: readonly Element[]) {
+  return [search as Element, ...stubs.slice(0, 3)].map(boxOf);
+}
+
+function expectAt(now: readonly ReturnType<typeof boxOf>[], then: typeof now, when: string) {
+  for (const [at, box] of now.entries()) {
+    for (const side of ['x', 'y', 'width', 'height'] as const) {
+      expect
+        .soft(Math.abs(box[side] - (then[at]?.[side] ?? 0)), `${when}: ${side} of ${at}`)
+        .toBeLessThan(1.5);
+    }
+  }
+}
+
 test.for([
-  [430, 932, 'light', 3],
-  [430, 932, 'dark', 3],
-  [1440, 900, 'light', 3],
-  [1440, 900, 'dark', 3],
+  [320, '200%', 'grid'],
+  [430, '', 'grid'],
+  [700, '', 'grid'],
+  [900, '', 'grid'],
+  [940, '', 'grid'],
+  [980, '', 'grid'],
+  [1050, '', 'grid'],
+  [1100, '', 'grid'],
+  [1170, '', 'grid'],
+  [1440, '', 'grid'],
+  [320, '200%', 'list'],
+  [430, '', 'list'],
+  [1440, '', 'list'],
 ] as const)(
-  'at %i by %i in the %s theme the library is drawn where its search and stubs will be',
-  async ([width, height, theme, inTheFirstRows]) => {
-    await page.viewport(width, height);
-    document.documentElement.setAttribute('data-theme', theme);
-    const items = ['Silt', 'Kite', 'Lantern Bay'].map((name, at) =>
+  'at %ipx %s as a %s the search and first stubs stay where they are drawn',
+  async ([width, fontSize, layout]) => {
+    await page.viewport(width, 900);
+    document.documentElement.style.fontSize = fontSize;
+    localStorage.setItem('layout', layout);
+    const items = ['Silt', 'Kite', 'Dune'].map((name, at) =>
       listed(at + 1, name, { status: 'watching' }),
     );
-    // As on a device that was signed in, with more to come, so that the count is a long one.
+    let finish = () => {};
+    const rest = new Promise<void>((done) => {
+      finish = done;
+    });
+    // As on a device that was signed in, with more to come until what was given up on is known.
     markDevice();
     const check = heldCheck();
-    serve({ sessions: check.sessions, items, next: 'more' });
+    serve({
+      sessions: check.sessions,
+      items,
+      next: null,
+      library: (init) =>
+        String(init?.body).includes('"dropped"')
+          ? rest.then(() => Response.json({ items: [], next: null }))
+          : undefined,
+    });
     const { screen } = await open('/');
     await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
     await document.fonts.ready;
     const waiting = screen.getByText('Loading.').element().parentElement as Element;
-    const search = boxOf(waiting.querySelector('[data-blank="search"]') as Element);
-    const blanks = [...waiting.querySelectorAll('[data-blank="stub"]')].map(boxOf);
-    expect(
-      blanks.filter(({ y, height: tall }) => y + tall < innerHeight).length,
-    ).toBeGreaterThanOrEqual(inTheFirstRows);
+    const blanks = firstScreen(waiting.querySelector('[data-blank="search"]'), [
+      ...waiting.querySelectorAll('[data-blank="stub"]'),
+    ]);
+    const real = () =>
+      firstScreen(screen.getByRole('searchbox').element(), screen.getByRole('article').elements());
+    const count = () => document.querySelector('search > p')?.textContent;
 
     check.yes();
+    await expect.poll(count).toBe('More than 3 titles');
+    await expect.element(screen.getByRole('heading', { name: 'Silt' })).toBeVisible();
+    expectAt(blanks, real(), 'blank to first answer');
+    const first = real();
 
-    await expect.element(screen.getByRole('heading', { name: 'Silt' }).first()).toBeVisible();
-    const field = screen.getByRole('searchbox').element();
-    const near = (blank: ReturnType<typeof boxOf>, real: ReturnType<typeof boxOf>) => {
-      for (const side of ['x', 'y', 'width', 'height'] as const) {
-        expect
-          .soft(Math.abs(blank[side] - real[side]), `${side} of ${JSON.stringify([blank, real])}`)
-          .toBeLessThan(1.5);
-      }
-    };
-    near(search, boxOf(field));
-    const stubs = screen.getByRole('article').elements().slice(0, 3).map(boxOf);
-    for (const [at, real] of stubs.entries()) near(blanks[at] as ReturnType<typeof boxOf>, real);
+    finish();
+    await expect.poll(count).toBe('3 titles');
+    expectAt(first, real(), 'first answer to final');
   },
 );
 
@@ -1634,42 +1667,41 @@ test.for(['Try again', 'the network returns'] as const)(
   },
 );
 
-test.for(['here', 'in another tab'] as const)(
-  'signing out %s while the check is on its way wins over its yes',
-  async (where) => {
-    markDevice();
-    const check = heldCheck();
-    serve({ sessions: check.sessions, items: silt });
-    const drawn = watchDrawn();
-    const { screen, queryClient } = await open('/settings');
-    await expect.element(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
+function signOutElsewhere() {
+  const other = new BroadcastChannel(CHANNEL);
+  other.postMessage('signed-out');
+  other.close();
+}
 
-    if (where === 'here') await screen.getByRole('button', { name: 'Sign out' }).click();
-    else {
-      const other = new BroadcastChannel(CHANNEL);
-      other.postMessage('signed-out');
-      other.close();
-    }
-    await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
-    check.yes();
-    await settle();
+test('signing out in another tab while the check is on its way wins over its yes', async () => {
+  markDevice();
+  const check = heldCheck();
+  serve({ sessions: check.sessions, items: silt });
+  const drawn = watchDrawn();
+  const { screen, queryClient } = await open('/');
+  await expect.element(screen.getByRole('navigation')).toBeVisible();
 
-    await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
-    expect(screen.getByRole('navigation').elements()).toEqual([]);
-    expect(queryClient.getQueryData(['session'])).toBe('out');
-    expect(queryClient.isFetching()).toBe(0);
-    expect(localStorage.getItem(MARK)).toBeNull();
-    expect(drawn()).not.toContain('Silt');
-  },
-);
+  signOutElsewhere();
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  check.yes();
+  await settle();
+
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(screen.getByRole('navigation').elements()).toEqual([]);
+  expect(queryClient.getQueryData(['session'])).toBe('out');
+  expect(queryClient.isFetching()).toBe(0);
+  expect(localStorage.getItem(MARK)).toBeNull();
+  expect(drawn()).not.toContain('Silt');
+});
 
 test('signing out while the check is on its way leaves sign-in working, whatever the check then says', async () => {
   markDevice();
   usePasskey();
   const check = heldCheck();
   const { state } = serve({ sessions: check.sessions, items: silt });
-  const { screen } = await open('/settings');
-  await screen.getByRole('button', { name: 'Sign out' }).click();
+  const { screen } = await open('/');
+  await expect.element(screen.getByRole('navigation')).toBeVisible();
+  signOutElsewhere();
   await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
   // Before the old check has answered, and it then says no.
@@ -1677,8 +1709,83 @@ test('signing out while the check is on its way leaves sign-in working, whatever
   await screen.getByRole('button', { name: 'Sign in' }).click();
   check.no();
 
-  await expect.element(heading(screen, 'Settings')).toBeVisible();
+  await expect.element(screen.getByText('Silt')).toBeVisible();
 });
+
+test.for([
+  ['the Add tab', '/add', 'Add'],
+  ['another tab', '/up-next', 'Up next'],
+  ['a page', '/notes', 'Notes'],
+] as const)('%s waits under its heading until the server says yes', async ([, address, name]) => {
+  markDevice();
+  const check = heldCheck();
+  const { fetch } = serve({ sessions: check.sessions });
+  const screens = tabs.map((tab) => (tab.path === '/' ? tab : { ...tab, Screen: Draft }));
+  const notes: Page = { path: 'notes', name: () => 'Notes', Screen: Draft };
+  const { screen } = await open(address, screens, [notes]);
+
+  await expect.element(heading(screen, name)).toBeVisible();
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  await settle();
+  const title = heading(screen, name).element();
+  // Nothing to type into or to press, and so nothing that a failing check could take away.
+  expect(screen.getByRole('textbox').elements()).toEqual([]);
+  expect(screen.getByRole('button').elements()).toEqual([]);
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/sessions']);
+
+  check.yes();
+
+  await expect.element(screen.getByLabelText('Note')).toBeVisible();
+  expect(heading(screen, name).element()).toBe(title);
+});
+
+test.for(['the tab takes focus', 'the network returns'] as const)(
+  'a check that fails as another starts, when %s, leaves no screen waiting for ever',
+  async (trigger) => {
+    markDevice();
+    const check = heldCheck();
+    const { state, fetch } = serve({ sessions: check.sessions, items: silt });
+    const { screen, queryClient } = await open('/');
+    await expect.poll(() => stubRequests(fetch)).toBeGreaterThan(0);
+    // At once, before anything is drawn of the failure.
+    const stop = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'error') return;
+      if (event.query.queryKey[0] !== 'session') return;
+      stop();
+      state.sessions = undefined;
+      const source = trigger === 'the network returns' ? onlineManager : focusManager;
+      const set = (to: boolean) =>
+        source === onlineManager ? onlineManager.setOnline(to) : focusManager.setFocused(to);
+      set(false);
+      set(true);
+    });
+    onTestFinished(() => focusManager.setFocused(undefined));
+
+    check.lose();
+
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+  },
+);
+
+test.for([true, false])(
+  'after trying again, focus is at the heading of the page: marked %s',
+  async (isMarked) => {
+    if (isMarked) markDevice();
+    const { state } = serve({
+      sessions: () => Promise.reject(new TypeError('Failed to fetch')),
+      items: silt,
+    });
+    const { screen } = await open('/');
+    const again = screen.getByRole('button', { name: 'Try again' });
+    await expect.element(again).toBeVisible();
+
+    state.sessions = undefined;
+    await again.click();
+
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+    await expect.element(heading(screen, 'Stubs')).toHaveFocus();
+  },
+);
 
 test('the mark goes when a session ends, and when the device is cleared', async () => {
   const { state } = serve();
