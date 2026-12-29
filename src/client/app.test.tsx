@@ -1739,6 +1739,39 @@ test.for([
   expect(heading(screen, name).element()).toBe(title);
 });
 
+test.for([
+  ['a phone', 430],
+  ['a wide screen', 1440],
+] as const)('a title that is opened first does not move on %s', async ([, width]) => {
+  await page.viewport(width, 900);
+  onTestFinished(() => page.viewport(430, 932));
+  markDevice();
+  const check = heldCheck();
+  const title = new Promise<Response>(() => {});
+  const { fetch } = serve({ sessions: check.sessions });
+  const answer = fetch.getMockImplementation();
+  fetch.mockImplementation(async (path, init) =>
+    path.startsWith('/api/titles/') ? title : (answer?.(path, init) ?? signedOut()),
+  );
+  const { screen } = await open('/titles/silt');
+  const blank = () => {
+    const pages = [...document.querySelectorAll('[data-page]')];
+    const status = pages.at(-1)?.querySelector('[role="status"]:not(:empty)');
+    return status && boxOf(status);
+  };
+  await expect.element(heading(screen, 'Title')).toBeInTheDocument();
+  await settle();
+  const before = blank();
+
+  check.yes();
+
+  await expect
+    .element(screen.getByRole('link', { name: width === 430 ? 'Back' : 'Close', exact: true }))
+    .toBeVisible();
+  expect(before).toBeTruthy();
+  expect(blank()).toEqual(before);
+});
+
 test.for(['the tab takes focus', 'the network returns'] as const)(
   'a check that fails as another starts, when %s, leaves no screen waiting for ever',
   async (trigger) => {

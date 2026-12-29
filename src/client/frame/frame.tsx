@@ -289,6 +289,17 @@ function Page({
     </h1>
   );
 
+  // A page with its own heading then draws a link and a part, so its blanks are there already.
+  const waiting = ownHeading ? (
+    <>
+      {heading}
+      <div className={styles.linkRoom[isBeside ? 'beside' : 'alone']} />
+      <Waiting drawn="part" />
+    </>
+  ) : (
+    <Waiting drawn={path === '/' ? 'library' : 'page'} />
+  );
+
   // A pane beside a list is a region of its own, named by its heading.
   const Element = isBeside ? 'section' : 'div';
 
@@ -327,19 +338,9 @@ function Page({
           </>
         )}
       >
-        <Suspense
-          fallback={
-            <>
-              {ownHeading && heading}
-              <Waiting drawn={path === '/' ? 'library' : 'page'} />
-            </>
-          }
-        >
+        <Suspense fallback={waiting}>
           {isHeld ? (
-            <>
-              {ownHeading && heading}
-              <Waiting drawn="page" />
-            </>
+            waiting
           ) : (
             <>
               <PageFrameContext value={{ headingProps, isBeside }}>{children}</PageFrameContext>
