@@ -146,7 +146,12 @@ describe('updating a stub', () => {
     'needs the version seen by an assistant to make them %j',
     async (reasons) => {
       await update(filmId, { status: 'watched', reasons: ['funny'] });
-      const assistant = { actor: 'assistant', clientId: 'example', clientName: 'Example' } as const;
+      const assistant = {
+        actor: 'assistant',
+        clientId: 'example',
+        clientName: 'Example',
+        begunAt: new Date(0),
+      } as const;
 
       expect(codesIn(await update(filmId, { reasons }, assistant))).toEqual(['conflict']);
       const seen = await seenOf(filmId);

@@ -89,6 +89,7 @@ test('an app finds its way from a refusal to its tokens, and renews them', async
       clientId: expect.any(String),
       clientName: 'Example assistant',
       scopes: ['library:read', 'library:write'],
+      begunAt: expect.any(Date),
     },
   ]);
 
@@ -612,4 +613,20 @@ test('Claude is sent back to its own address', async () => {
   expect(location.origin + location.pathname).toBe(claudeCallback);
   expect(location.searchParams.get('state')).toBe(app.state);
   expect(location.searchParams.get('iss')).toBe(publicOrigin);
+});
+
+test('deleting everything refuses an app’s access token and its refresh token at once', async () => {
+  const app = await registeredApp(instance);
+  const tokens = await app.connect(cookie, owner);
+  expect(await statusWith(tokens.access_token)).toBe(200);
+
+  const options = await instance.askFor('/api/delete-everything/options', { cookie });
+  const deleted = await instance.send('POST', '/api/delete-everything', {
+    cookie,
+    body: { proof: owner.prove(options) },
+  });
+
+  expect(deleted.status).toBe(204);
+  expect(await statusWith(tokens.access_token)).toBe(401);
+  expect(await errorIn(await app.refresh(tokens.refresh_token))).toEqual([400, 'invalid_grant']);
 });

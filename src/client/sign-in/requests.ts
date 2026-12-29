@@ -17,9 +17,16 @@ export class RequestFailed extends Error {
   }
 }
 
-export async function send(method: string, path: string, body?: object): Promise<Response> {
+export async function send(
+  method: string,
+  path: string,
+  body?: object,
+  /** Gives the request up, which only helps for one that changes nothing. */
+  signal?: AbortSignal,
+): Promise<Response> {
   const response = await fetchWithSession(path, {
     method,
+    ...(signal && { signal }),
     ...(body && {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

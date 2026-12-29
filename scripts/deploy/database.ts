@@ -4,6 +4,7 @@ import { findDestructiveSql } from '../migrations/destructive-sql.ts';
 import type { MigrationFiles } from '../migrations/history.ts';
 import {
   type BackupKind,
+  databaseTime,
   differences,
   loadRows,
   markChanged,
@@ -37,7 +38,7 @@ const only = (migrations: MigrationFiles, names: readonly string[]): MigrationFi
 
 /** What copying the library needs, of a deployment or of anything else. */
 type Source = Pick<Job, 'say' | 'cloudflare' | 'storage' | 'commit' | 'migrations'> & {
-  world: Pick<World, 'now' | 'wait'>;
+  world: Pick<World, 'wait'>;
   settings: Pick<Job['settings'], 'D1_DATABASE_ID'>;
 };
 
@@ -58,14 +59,10 @@ export async function copyLibrary(
   if (applied.length === 0 && (await tablesPresent(query)).length > 0) {
     throw new Stopped('The database has tables, but no record of the migrations that made them.');
   }
+  // Before the first row, so that a copy of what is deleted while it is read never looks newer.
+  const now = await databaseTime(query);
   const lines = await readLibraryRows(query);
-  const about = {
-    kind,
-    commit,
-    bookmark: await bookmark(),
-    migrations: [...applied],
-    now: world.now(),
-  };
+  const about = { kind, commit, bookmark: await bookmark(), migrations: [...applied], now };
   const name = await writeBackup(storage, lines, about);
   const backup = await readBackup(storage, name, world.wait);
 

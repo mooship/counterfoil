@@ -1,6 +1,7 @@
 import { getTableName } from 'drizzle-orm';
 import type { KeyedRequest } from '#application/ports/library.ts';
 import type { ChangeEntity } from '#domain/change.ts';
+import { emptiedSince } from './library-deletion.ts';
 import { columnNames, type Items, tables } from './write-items.ts';
 
 /*
@@ -130,11 +131,11 @@ function outOfDate({ audit, undone }: Items): Step[] {
  * Uses up the key of a request, whatever becomes of its writes, unless an earlier
  * request holds it. `response` holds the new write IDs, so it also tells whose key it is.
  */
-export function claimKey(d1: D1Database, request: KeyedRequest, response: string) {
+export function claimKey(d1: D1Database, request: KeyedRequest, response: string, begunAt?: Date) {
   return d1
     .prepare(
       `INSERT INTO idempotency_keys (key, request_hash, response, expires_at, created_at)
-      VALUES (?, ?, ?, ?, ?)
+      SELECT ?, ?, ?, ?, ? WHERE ${begunAt ? `NOT EXISTS (${emptiedSince})` : 'true'}
       ON CONFLICT (key) DO NOTHING
       RETURNING key AS claimed`,
     )
@@ -144,6 +145,7 @@ export function claimKey(d1: D1Database, request: KeyedRequest, response: string
       response,
       request.expiresAt.getTime(),
       request.createdAt.getTime(),
+      ...(begunAt ? [begunAt.getTime()] : []),
     );
 }
 
@@ -152,7 +154,11 @@ export function forgetExpired(d1: D1Database, { createdAt }: KeyedRequest) {
 }
 
 /** Records the writes that are to be made, and returns the ID of each. */
-export function decide(d1: D1Database, items: Items, claim?: { key: string; response: string }) {
+export function decide(
+  d1: D1Database,
+  items: Items,
+  { claim, begunAt }: { claim?: { key: string; response: string } | undefined; begunAt?: Date },
+) {
   const refused = needed([
     stale(items, 'title'),
     stale(items, 'stub'),
@@ -168,6 +174,8 @@ export function decide(d1: D1Database, items: Items, claim?: { key: string; resp
   if (claim) {
     conditions.push('EXISTS (SELECT 1 FROM idempotency_keys WHERE key = ? AND response = ?)');
   }
+  // Every later step goes by the rows that this one adds, so this holds for all of them.
+  if (begunAt) conditions.push(`NOT EXISTS (${emptiedSince})`);
   return d1
     .prepare(
       `INSERT INTO changes
@@ -185,6 +193,7 @@ export function decide(d1: D1Database, items: Items, claim?: { key: string; resp
       JSON.stringify(items.audit),
       ...refused.map(({ list }) => JSON.stringify(list)),
       ...(claim ? [claim.key, claim.response] : []),
+      ...(begunAt ? [begunAt.getTime()] : []),
     );
 }
 

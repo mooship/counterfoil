@@ -62,7 +62,7 @@ async function callWith(scopes: CallingApp['scopes'], name: string) {
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name } }),
     }),
-    { clientId: 'app', clientName: 'App', scopes },
+    { clientId: 'app', clientName: 'App', begunAt: new Date(0), scopes },
     (code) => noted.push(code),
   );
   return { text: await response.text(), noted };
@@ -147,7 +147,7 @@ async function answer(body: string, ports: object = {}) {
       },
       body,
     }),
-    { clientId: 'app', clientName: 'App', scopes: ['library:read'] },
+    { clientId: 'app', clientName: 'App', begunAt: new Date(0), scopes: ['library:read'] },
     (code) => noted.push(code),
   );
   // As it stands once the answer is ready, which is when the log line is written.

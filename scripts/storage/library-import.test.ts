@@ -31,7 +31,7 @@ afterAll(() => Promise.all([from.close(), to.close()]));
 beforeEach(() => Promise.all([from.empty(), to.empty()]));
 
 const now = new Date('2026-12-24T12:34:56.789Z');
-const owner = { actor: 'owner', clientId: null, clientName: null } as const;
+const owner = { actor: 'owner', clientId: null, clientName: null, begunAt: new Date(0) } as const;
 
 type Lists = Record<ExportList, Record<string, unknown>[]>;
 type File = { format: string; version: number; exportedAt: string; preferences: unknown } & Lists;

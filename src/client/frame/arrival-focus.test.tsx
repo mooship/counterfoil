@@ -150,7 +150,7 @@ test('a choice that is focused after a press is not ringed round', async () => {
 test.for([
   ['first', /^Taste rules/, { top: true, bottom: false }],
   ['middle', /^Claude and other apps/, { top: false, bottom: false }],
-  ['last', /^About/, { top: false, bottom: true }],
+  ['last', /^Delete everything/, { top: false, bottom: true }],
 ] as const)(
   'the ring of the %s row is inside it, and follows its corners',
   async ([, name, rounded]) => {

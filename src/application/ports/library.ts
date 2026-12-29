@@ -150,8 +150,11 @@ export type Library = {
    *
    * The key of a request is used up whatever becomes of its writes. A save with no
    * writes is allowed, and uses up the key too.
+   *
+   * `begunAt` is when the request began that asks for this. If the whole library was deleted
+   * at or after that time, nothing is written, the key is not used up, and this throws.
    */
-  save(writes: readonly Write[], request?: KeyedRequest): Promise<SaveResult>;
+  save(writes: readonly Write[], request?: KeyedRequest, begunAt?: Date): Promise<SaveResult>;
   /** What `save` would answer if this request came before, and null if it is new. */
   findRepeat(
     request: Pick<KeyedRequest, 'key' | 'requestHash' | 'createdAt'>,

@@ -7,6 +7,7 @@ import type { LoggedCode } from '#application/error.ts';
 import type { HealthPorts } from '#application/ports/health.ts';
 import type { Images } from '#application/ports/images.ts';
 import type { LibraryCopy } from '#application/ports/library-copy.ts';
+import type { LibraryDeletion } from '#application/ports/library-deletion.ts';
 import type { LibraryImport } from '#application/ports/library-import.ts';
 import {
   limitAttempts,
@@ -22,6 +23,7 @@ import { connectedAppRoutes } from './connect/app-routes.ts';
 import { consentRoutes } from './connect/consent-routes.ts';
 import { sendOAuthFailure } from './connect/oauth-failure.ts';
 import { type LoadPage, sendProblem } from './connect/page.ts';
+import { deletionRoutes } from './delete/routes.ts';
 import { exportRoutes } from './export/routes.ts';
 import { type ApiEnvironment, failure } from './failure.ts';
 import { imageRoutes } from './image/routes.ts';
@@ -63,12 +65,14 @@ type Instance = {
   copy: LibraryCopy;
   /** Where such a copy waits until it becomes the library. */
   imports: LibraryImport;
+  /** What removes everything but the way back in. */
+  deletion: LibraryDeletion;
   /** What the providers' images are read through. */
   images: Images;
   /** Answers at the addresses that apps use, which OAuth and MCP lay down. */
   oauth: {
     /** `note` is told why a tool refused, which an app is told in an answer with status 200. */
-    answer(request: Request, note: (code: LoggedCode) => void): Promise<Response>;
+    answer(request: Request, note: (code: LoggedCode) => void, begunAt: Date): Promise<Response>;
   };
   /** The HTML of the app, which the consent page is made from. */
   loadPage: LoadPage;
@@ -91,6 +95,8 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
   api.use(async (context, next) => {
     const startedAt = now();
+    // Read before anything is checked: a session that a deletion ends was open before it.
+    context.set('begunAt', new Date(startedAt));
     await next();
     const route = matchedRoutes(context).findLast(({ path }) => !path.endsWith('/*'))?.path;
     const errorCode = context.get('errorCode');
@@ -138,7 +144,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
   if (instance) {
     const { instanceName, publicOrigin, ports, library, settings, oauth, loadPage } = instance;
-    const { allowAttempt, allowMcpRequest, copy, imports, images } = instance;
+    const { allowAttempt, allowMcpRequest, copy, imports, deletion, images } = instance;
     const cookie = createSessionCookie(publicOrigin);
     const needsSession = requireSession(ports, cookie);
     api.use('/api/*', refuseOtherSites, requireOwnOrigin(publicOrigin));
@@ -153,6 +159,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.route('/api', settingsRoutes(settings));
     api.route('/api', exportRoutes(ports, { copy, ...settings }));
     api.route('/api', importRoutes({ ...ports, imports }));
+    api.route('/api', deletionRoutes({ ...ports, deletion }, cookie));
     api.route('/api', libraryRoutes(library));
     api.route('/api/image', imageRoutes({ library: library.library, images }));
 
@@ -161,7 +168,7 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
 
     // An app calls these from servers of its own, so they have no session, cookie or origin.
     const answerApp = (context: Context<ApiEnvironment>) =>
-      oauth.answer(context.req.raw, (code) => context.set('errorCode', code));
+      oauth.answer(context.req.raw, (code) => context.set('errorCode', code), context.var.begunAt);
     api.all('/token', limitAttempts(allowAttempt, 'token'), answerApp);
     api.all('/register', limitAttempts(allowAttempt, 'register'), answerApp);
     api.all('/mcp', limitAttempts(allowMcpRequest, 'mcp'), answerApp);

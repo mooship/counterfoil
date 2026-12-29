@@ -98,7 +98,9 @@ export function createOAuth({
   now,
   hash,
   answerMcp,
-}: OAuthParts): Authorisation & { answer(request: Request, note: Note): Promise<Response> } {
+}: OAuthParts): Authorisation & {
+  answer(request: Request, note: Note, begunAt: Date): Promise<Response>;
+} {
   const env: Env = { OAUTH_KV: kv };
   /**
    * For requests to connect, which any site can have the owner's browser make. The library
@@ -168,7 +170,7 @@ export function createOAuth({
     },
   });
 
-  const mcp = new OAuthResourceServer<Env & { note: Note }, { app: ConnectedApp }>({
+  const mcp = new OAuthResourceServer<Env & { note: Note; begunAt: Date }, { app: ConnectedApp }>({
     resourceMetadata: { resource, authorization_servers: [publicOrigin] },
     // What an app is told to ask for. The owner may still grant less.
     requiredScopes: scopeSchema.options,
@@ -180,11 +182,11 @@ export function createOAuth({
       return { ...checked, props: { app } };
     },
     handler: {
-      fetch: (request, { note }, { auth, props: { app } }) => {
+      fetch: (request, { note, begunAt }, { auth, props: { app } }) => {
         const scopes = app.scopes.filter((scope) => auth.scope.includes(scope));
         return answerMcp(
           request,
-          { clientId: app.clientId, clientName: app.clientName, scopes },
+          { clientId: app.clientId, clientName: app.clientName, scopes, begunAt },
           note,
         );
       },
@@ -326,7 +328,7 @@ export function createOAuth({
       }
     },
 
-    async answer(request, note) {
+    async answer(request, note, begunAt) {
       const { pathname, search } = new URL(request.url);
       // Read here, because the library answers a body cut off for its size as if it were broken.
       const body = request.body ? await request.text() : null;
@@ -337,7 +339,7 @@ export function createOAuth({
         body,
       });
       if (pathname === '/mcp' || pathname.startsWith('/.well-known/oauth-protected-resource'))
-        return mcp.fetch(asked, { ...env, note }, context());
+        return mcp.fetch(asked, { ...env, note, begunAt }, context());
       if (pathname === '/register') {
         const response = await registrar.fetch(asked, env, context());
         // Only the limit on registrations answers with this status.

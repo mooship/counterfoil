@@ -379,7 +379,12 @@ test('today is the day where the owner is', async () => {
   const library = createTestLibrary();
   const { id: titleId } = await library.addTitle();
   const viewings = [{ titleId, watchedOn: '2026-12-25', datePrecision: 'day' }];
-  const app = { clientId: 'app', clientName: 'App', scopes: ['library:write' as const] };
+  const app = {
+    clientId: 'app',
+    clientName: 'App',
+    begunAt: new Date(0),
+    scopes: ['library:write' as const],
+  };
   const log = async (timeZone: string) => {
     await library.ports.preferences.save({ timeZone }, new Date(0));
     const ports = library.ports as unknown as McpPorts;

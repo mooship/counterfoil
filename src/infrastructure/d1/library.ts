@@ -18,6 +18,7 @@ import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
 import { stubColumns, titleColumns, valuesOf } from './columns.ts';
 import { createEntryReader } from './entries.ts';
+import { emptiedSince } from './library-deletion.ts';
 import { createListings } from './listings.ts';
 import { SafeError, withSafeErrors } from './safe-errors.ts';
 import {
@@ -155,7 +156,7 @@ export function createD1Library(d1: D1Database, newId: NewId): Library {
     ...createListings(db),
     findRepeat,
 
-    async save(unchecked, request) {
+    async save(unchecked, request, begunAt) {
       const writes = checkedWrites(unchecked, newId);
       const answers: Answers = writes.map((write) => ({
         writeId: write.writeId,
@@ -172,20 +173,29 @@ export function createD1Library(d1: D1Database, newId: NewId): Library {
       );
       const batch = [
         ...(request && claim
-          ? [forgetExpired(d1, request), claimKey(d1, request, claim.response)]
+          ? [forgetExpired(d1, request), claimKey(d1, request, claim.response, begunAt)]
           : []),
-        ...(items.audit.length > 0 ? [decide(d1, items, claim), ...carryOut(d1, items)] : []),
+        ...(items.audit.length > 0
+          ? [decide(d1, items, { claim, ...(begunAt && { begunAt }) }), ...carryOut(d1, items)]
+          : []),
       ];
-
       // Only two of them return a row: one for the key, and one for each change made.
       const done =
         batch.length > 0 ? await d1.batch<{ claimed?: string; writeId?: string }>(batch) : [];
       const rows = done.flatMap(({ results }) => results);
+      const emptied = 'The library was emptied while the request was under way';
       if (request && !rows.some(({ claimed }) => claimed !== undefined)) {
         const repeat = await findRepeat(request);
-        // Another request held the key a moment ago, so only one with a later clock can have freed it.
-        if (!repeat) throw new SafeError('The key expired during the request');
+        // Another request held the key a moment ago, so only one with a later clock can have freed
+        // it, or a deletion of the whole library, which also leaves the key unclaimed.
+        if (!repeat) throw new SafeError(`${emptied}, or its key expired`);
         return repeat;
+      }
+      // With no key, nothing made can be a lost race or a deletion. A second look tells them
+      // apart, which costs a query only then.
+      if (!request && begunAt && batch.length > 0 && rows.length === 0) {
+        const since = await d1.prepare(emptiedSince).bind(begunAt.getTime()).all();
+        if (since.results.length > 0) throw new SafeError(emptied);
       }
       const made = new Set(rows.flatMap(({ writeId }) => writeId ?? []));
       return { outcome: 'done', results: await resultsOf(db, answers, made) };

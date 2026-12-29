@@ -63,6 +63,7 @@ export async function openD1Storage() {
         ],
         ...['changes', 'idempotency_keys', 'scheduled_jobs', 'preferences', 'import_parts'],
         'backup_records',
+        'deletions',
       ];
       await d1.batch(
         [

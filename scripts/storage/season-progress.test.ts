@@ -33,7 +33,12 @@ beforeAll(async () => {
 afterAll(() => d1.close());
 
 const now = new Date('2026-12-28T12:00:00.000Z');
-const app = { clientId: 'app', clientName: 'App', scopes: ['library:read' as const] };
+const app = {
+  clientId: 'app',
+  clientName: 'App',
+  begunAt: new Date(0),
+  scopes: ['library:read' as const],
+};
 
 function actorOn(storage: Storage) {
   const ports = {

@@ -49,7 +49,10 @@ test('the taste profile of a library of 1,000 titles is small, however much was 
 
   const answer = await getTasteProfileTool.call(
     { taste } as unknown as McpPorts,
-    { app: { clientId: 'app', clientName: 'App', scopes: ['library:read'] }, note: () => {} },
+    {
+      app: { clientId: 'app', clientName: 'App', begunAt: new Date(0), scopes: ['library:read'] },
+      note: () => {},
+    },
     {},
     new AbortController().signal,
   );
@@ -94,7 +97,10 @@ test('the text says where liked and disliked end, and names two ratings apart', 
 
   const answer = await getTasteProfileTool.call(
     { taste } as unknown as McpPorts,
-    { app: { clientId: 'app', clientName: 'App', scopes: ['library:read'] }, note: () => {} },
+    {
+      app: { clientId: 'app', clientName: 'App', begunAt: new Date(0), scopes: ['library:read'] },
+      note: () => {},
+    },
     {},
     new AbortController().signal,
   );
@@ -123,7 +129,10 @@ test('the most rules there can be are all given, with the other lists left empty
 
   const answer = await getTasteProfileTool.call(
     { taste } as unknown as McpPorts,
-    { app: { clientId: 'app', clientName: 'App', scopes: ['library:read'] }, note: () => {} },
+    {
+      app: { clientId: 'app', clientName: 'App', begunAt: new Date(0), scopes: ['library:read'] },
+      note: () => {},
+    },
     {},
     new AbortController().signal,
   );

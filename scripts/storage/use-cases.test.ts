@@ -78,6 +78,7 @@ test('no request of 25 items needs more than half of the queries allowed', async
       actor: 'assistant',
       clientId: 'one',
       clientName: 'Example',
+      begunAt: new Date(0),
       key: name,
     });
     counts[name] = watched.ran.length;
@@ -106,6 +107,7 @@ test('no request of 25 items needs more than half of the queries allowed', async
       actor: 'assistant',
       clientId: 'one',
       clientName: 'Example',
+      begunAt: new Date(0),
       key: 'update',
     }),
   );
@@ -200,6 +202,7 @@ test('suggestions, rules, the profile and a check of 25 titles stay well within 
     actor: 'assistant',
     clientId: 'one',
     clientName: 'Example',
+    begunAt: new Date(0),
     key,
   });
   const codes = (result: RequestResult) => [...new Set(codesIn(result))];
@@ -311,6 +314,7 @@ describe.each(['東', '"'])('with the longest text everywhere, all %s', (letter)
       actor: 'owner',
       clientId: null,
       clientName: null,
+      begunAt: new Date(0),
       key,
     });
     const items = (fields: object) => titleIds.map((titleId) => ({ titleId, ...fields }));
@@ -365,6 +369,7 @@ test.each(['東', '"'])(
       actor: 'owner',
       clientId: null,
       clientName: null,
+      begunAt: new Date(0),
       key,
     });
     const make = createExamples();
@@ -476,7 +481,13 @@ test('the largest reply of every operation stays below 1 MB, and fits in the dat
 
     const kind = { kind: 'film', name: long(500) };
     // Kept with a key, the reply is escaped twice.
-    const sender: Sender = { actor: 'owner', clientId: null, clientName: null, key: 'one' };
+    const sender: Sender = {
+      actor: 'owner',
+      clientId: null,
+      clientName: null,
+      begunAt: new Date(0),
+      key: 'one',
+    };
     measure('add_title', await actor.add(kind, sender), ['title_exists']);
     const seen = { id: actor.ports.newId(), version: 1 };
     measure('update_stubs', await actor.update(each({ seen, rating: 1 })), ['conflict']);
@@ -641,7 +652,13 @@ const seenStub = (stub: Stub | null | undefined, version: number | undefined) =>
 
 /** Turns a step into a request, with the numbers picking from whatever there is by then. */
 async function requestFor(actor: Actor, { does, key }: Step, changes: readonly RecordedChange[]) {
-  const sender: Sender = { actor: 'assistant', clientId: 'one', clientName: 'Example', key };
+  const sender: Sender = {
+    actor: 'assistant',
+    clientId: 'one',
+    clientName: 'Example',
+    begunAt: new Date(0),
+    key,
+  };
   const found = await actor.ports.library.findEntries([
     ...new Set(changes.filter(({ entity }) => entity === 'title').map(recordIdOf)),
   ]);

@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/d1';
 import type { PreferenceStore } from '#application/ports/preferences.ts';
 import { preferencesSchema } from '#domain/preferences.ts';
+import { emptiedSince } from './library-deletion.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import { preferences } from './schema.ts';
 
@@ -15,10 +16,16 @@ export function createD1PreferenceStore(d1: D1Database): PreferenceStore {
     },
 
     async save({ timeZone }, now) {
-      await db
-        .insert(preferences)
-        .values({ id: 'owner', timeZone, createdAt: now, updatedAt: now })
-        .onConflictDoUpdate({ target: preferences.id, set: { timeZone, updatedAt: now } });
+      // Nothing, if the library was deleted at or after `now`.
+      await d1
+        .prepare(
+          `INSERT INTO preferences (id, time_zone, created_at, updated_at)
+          SELECT 'owner', ?1, ?2, ?2 WHERE NOT EXISTS (${emptiedSince.replace('?', '?2')})
+          ON CONFLICT (id) DO UPDATE
+          SET time_zone = excluded.time_zone, updated_at = excluded.updated_at`,
+        )
+        .bind(timeZone, now.getTime())
+        .run();
     },
   });
 }

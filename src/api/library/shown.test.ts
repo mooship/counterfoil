@@ -54,6 +54,7 @@ function setUp() {
       health: {} as HealthPorts,
       copy: createInMemoryCopy().copy,
       imports: createClosedImport(),
+      deletion: { deleteEverything: async () => false },
       images: createInMemoryImages(),
       oauth: { answer: async () => new Response(null) },
       loadPage: async () => '',

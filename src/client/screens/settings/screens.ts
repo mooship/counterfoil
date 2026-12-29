@@ -3,6 +3,7 @@ export { AboutScreen } from './about.tsx';
 export { ActivityScreen } from './activity.tsx';
 export { AppsScreen } from './apps.tsx';
 export { Backups } from './backups.tsx';
+export { DeleteScreen } from './delete.tsx';
 export { ExportScreen } from './export.tsx';
 export { ImportScreen } from './import.tsx';
 export { InstallSteps } from './install-steps.tsx';

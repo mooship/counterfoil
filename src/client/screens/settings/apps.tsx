@@ -21,7 +21,8 @@ export function AppsScreen() {
   const { data: apps, isRefetchError, refetch } = useSuspenseQuery(appsQuery);
   const [news, setNews] = useState('');
 
-  async function disconnect({ id, clientName }: App) {
+  async function disconnect({ id, clientName }: App, sent: () => void) {
+    sent();
     await disconnectApp(id);
     setNews(m.app_disconnected({ app: quoted(clientName) }));
     // Not waited for: it is done, whether or not the list can be read again.
@@ -43,7 +44,7 @@ export function AppsScreen() {
           <h2 className={styles.heading}>{m.apps_connected_heading()}</h2>
           <Rows>
             {apps.map((app) => (
-              <ConnectedApp key={app.id} app={app} onDisconnect={() => disconnect(app)} />
+              <ConnectedApp key={app.id} app={app} onDisconnect={(sent) => disconnect(app, sent)} />
             ))}
           </Rows>
           <p className={styles.quiet}>{m.apps_unchecked()}</p>
@@ -54,7 +55,13 @@ export function AppsScreen() {
   );
 }
 
-function ConnectedApp({ app, onDisconnect }: { app: App; onDisconnect: () => Promise<void> }) {
+function ConnectedApp({
+  app,
+  onDisconnect,
+}: {
+  app: App;
+  onDisconnect: (sent: () => void) => Promise<void>;
+}) {
   const { id, clientName, redirectHost, scopes, connectedAt, lastUsedAt, expiresAt } = app;
   const sheetName = `disconnect ${id}`;
   const sheet = useSheet(sheetName);

@@ -107,7 +107,7 @@ test('no request of the app needs more than half of the queries allowed', async 
       hash: sha256,
     },
     recordSuggestionsSchema.parse({ suggestions: each({ reason: 'It is short.' }) }),
-    { actor: 'assistant', clientId: 'app', clientName: 'App' },
+    { actor: 'assistant', clientId: 'app', clientName: 'App', begunAt: new Date(0) },
   );
   const suggestions = (suggested.ok ? suggested.items : []).flatMap((item) =>
     item.ok ? [{ suggestionId: item.records[0]?.record.id, outcome: 'accepted' }] : [],

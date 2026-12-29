@@ -480,6 +480,16 @@ export const backupRecords = sqliteTable(
 );
 
 /**
+ * One row for each time that everything was deleted. The weekly run reads it, and then removes
+ * the copies from before that time. A row for each, so that a second deletion does not put off
+ * what the first one promised.
+ */
+export const deletions = sqliteTable('deletions', {
+  id: id(),
+  deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/**
  * One row for each kind of scheduled work: its last run, or the one that is under way.
  * It says how much was done and never on what.
  */

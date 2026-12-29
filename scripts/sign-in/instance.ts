@@ -15,6 +15,7 @@ import { createD1DatabaseProbe } from '#infrastructure/d1/database-probe.ts';
 import { createD1JobStore } from '#infrastructure/d1/job-store.ts';
 import { createD1Library } from '#infrastructure/d1/library.ts';
 import { createD1LibraryCopy } from '#infrastructure/d1/library-copy.ts';
+import { createD1LibraryDeletion } from '#infrastructure/d1/library-deletion.ts';
 import { createD1LibraryImport } from '#infrastructure/d1/library-import.ts';
 import { createD1PreferenceStore } from '#infrastructure/d1/preference-store.ts';
 import { createD1SeasonStore } from '#infrastructure/d1/season-store.ts';
@@ -43,6 +44,7 @@ const tables = [
   'used_challenges',
   'used_setup_tokens',
   'setup_reopenings',
+  'deletions',
 ];
 
 export async function openDatabase() {
@@ -121,6 +123,7 @@ export function createInstance(
       },
       health: { database: createD1DatabaseProbe(d1), timer: systemClock },
       copy: createD1LibraryCopy(d1),
+      deletion: createD1LibraryDeletion(d1),
       imports: createD1LibraryImport(d1, newId),
       images: createInMemoryImages(),
       oauth,
@@ -180,6 +183,8 @@ export function createInstance(
   return {
     logs,
     attempts,
+    /** The library that the API and the MCP server write to, for a test to watch. */
+    library: library.library,
     /** What the MCP server was told of each app that got through to it. */
     callers,
     kv,

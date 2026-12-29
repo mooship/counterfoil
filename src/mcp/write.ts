@@ -279,9 +279,9 @@ export function defineWriteTool<Input extends z.ZodType<{ idempotencyKey: string
       idempotentHint: true,
       openWorldHint: parts.asksOutside ?? false,
     },
-    async run(ports, sent, { clientId, clientName }, signal) {
+    async run(ports, sent, { clientId, clientName, begunAt }, signal) {
       const { idempotencyKey: key, ...asked } = sent;
-      const sender = { actor: 'assistant', clientId, clientName, key } as const;
+      const sender = { actor: 'assistant', clientId, clientName, key, begunAt } as const;
       const result = await write(ports, asked, sender, signal);
       if (!result.ok) return result;
       return answered(ports, result, titleIdsIn?.(sent) ?? []);

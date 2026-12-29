@@ -35,6 +35,8 @@ type SendFailure = (context: Context, code: ErrorCode) => Response | Promise<Res
 
 export type ApiEnvironment = {
   Variables: {
+    /** When the request came in. */
+    begunAt: Date;
     errorCode?: LoggedCode;
     /** Set if the failure was a bug. */
     bug?: ReturnType<typeof describeBug>;

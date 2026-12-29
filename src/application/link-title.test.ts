@@ -36,7 +36,7 @@ const record: CatalogueTitle = {
   sourceLicence: 'CC0-1.0',
 };
 
-const owner: Sender = { actor: 'owner', clientId: null, clientName: null };
+const owner: Sender = { actor: 'owner', clientId: null, clientName: null, begunAt: new Date(0) };
 
 async function setUp({ isDown = false, records = [record] } = {}) {
   let count = 0;

@@ -115,6 +115,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     worker: configuration.worker.name,
     origin: secrets.PUBLIC_ORIGIN,
     resources,
+    now: () => time,
   });
   const { kv, versions, deployed, events, site, query } = cloudflare;
   const issues: { title: string; state: 'open' | 'closed' }[] = [];

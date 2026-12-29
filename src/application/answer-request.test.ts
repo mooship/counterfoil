@@ -16,6 +16,7 @@ const assistant = {
   actor: 'assistant',
   clientId: 'client-1',
   clientName: 'Example',
+  begunAt: new Date(0),
   key: 'one',
 } as const;
 const repeatOf = (first: RequestResult) => ({ ...first, isRepeat: true });
@@ -115,6 +116,7 @@ test('each change names the client by its ID, which two of the same name do not 
     actor: 'owner',
     clientId: null,
     clientName: null,
+    begunAt: new Date(0),
   });
 
   expect((await library.changes()).slice(0, 3)).toMatchObject([
