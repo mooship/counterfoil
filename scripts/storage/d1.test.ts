@@ -408,6 +408,16 @@ test('a page of any list reads a small part of a library of 2,000 titles', async
   expect(others).toEqual([]);
   expect(await rowsRead(titlesOf)).toBeLessThan(1000);
 
+  // A sorted list has to read all that fits to sort it: about ten rows for each stub, with what
+  // is printed on it. That is a few hundred pages a day of the free plan at this size.
+  for (const order of ['latest', 'rating', 'name'] as const) {
+    watched.ran.length = 0;
+    const first = await library.listStubs({}, { ...page, order }, '2026-12-27');
+    expect(first.items).toHaveLength(50);
+    await library.listStubs({}, { ...page, order, after: first.next ?? undefined }, '2026-12-27');
+    for (const query of watched.ran) expect(await rowsRead(query)).toBeLessThan(25_000);
+  }
+
   // Counting labels has to read them all, so it is for when the filters are opened.
   watched.ran.length = 0;
   await library.countLabels();

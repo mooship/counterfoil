@@ -454,6 +454,18 @@ describe('lists', () => {
     expect(JSON.stringify(example.logs)).not.toMatch(/pap|cosy/i);
   });
 
+  test('stubs are sorted as the body asks, and an order that is not one is refused', async () => {
+    const { id } = await example.addTitle({ name: 'Amber' });
+    await example.update([{ titleId: id, status: 'want' }]);
+    const search = (body: object) => example.send('POST /api/stubs/search', { body });
+
+    const { reply } = await search({ order: 'name', limit: 1 });
+    expect(reply.items?.map(({ title }) => title.name)).toEqual(['Amber']);
+    const rest = (await search({ order: 'name', after: reply.next })).reply;
+    expect(rest.items?.map(({ title }) => title.name)).toEqual(['The Paper Lighthouse']);
+    expect((await search({ order: 'size' })).status).toBe(400);
+  });
+
   test.each([
     ['text', { text: 'harb' }],
     ['kind', { kind: 'series' }],
