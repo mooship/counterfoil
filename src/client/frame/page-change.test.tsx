@@ -46,7 +46,7 @@ function inSection<Item extends { stub: { status: string } }>(
 }
 
 /** Twelve invented films, each with a page. */
-function serve() {
+function serve(status: 'watching' | 'watched' = 'watched') {
   const items = Array.from({ length: 12 }, (_, index) => ({
     title: {
       id: id(index + 1),
@@ -65,9 +65,7 @@ function serve() {
     },
     stub: {
       id: id(index + 101),
-      // Not `watching`: a moving ticket of one shows over the bar, which is issue #136 and
-      // as old as the flat list.
-      status: 'watched',
+      status,
       rating: null,
       reaction: null,
       reasons: [],
@@ -171,10 +169,20 @@ async function painted({ x, y, width, height }: DOMRect) {
   return data;
 }
 
+/** How far the colour of a pixel is from that of one some rows away in the other picture. */
+function stepsTo(a: ImageData, b: ImageData, at: number, rows: number) {
+  const there = at + rows * a.width * 4;
+  if (there < 0 || there >= b.data.length) return Number.POSITIVE_INFINITY;
+  return Math.max(
+    ...[0, 1, 2].map((part) => Math.abs((a.data[at + part] ?? 0) - (b.data[there + part] ?? 0))),
+  );
+}
+
 /**
  * Where two pictures differ and by how much, so that a failure says more than that they do. One
  * step of 255 is not a difference: Linux rounds the smooth edge of a round corner that far apart
- * when it draws it from the picture of a transition. A ticket that shows is some 200 steps.
+ * when it draws it from the picture of a transition. Nor is a pixel that is one row away, as words
+ * can be drawn a row higher or lower there. A ticket that shows is some 200 steps, over many rows.
  */
 async function difference(one: string, other: string) {
   if (one === other) return null;
@@ -190,9 +198,7 @@ async function difference(one: string, other: string) {
   );
   const found = { size: [a?.width, a?.height], pixels: 0, most: 0, rows: [] as number[] };
   for (let at = 0; a && b && at < a.data.length; at += 4) {
-    const most = Math.max(
-      ...[0, 1, 2].map((part) => Math.abs((a.data[at + part] ?? 0) - (b.data[at + part] ?? 0))),
-    );
+    const most = Math.min(stepsTo(a, b, at, 0), stepsTo(a, b, at, -1), stepsTo(a, b, at, 1));
     if (most <= 1) continue;
     found.pixels += 1;
     found.most = Math.max(found.most, most);
@@ -295,12 +301,15 @@ async function cutThrough(screen: Screen, end: number, edge: number) {
 }
 
 test.for([
-  ['the bar', 'light'],
-  ['the bar', 'dark'],
-  ['the strip behind the clock', 'light'],
-  ['the strip behind the clock', 'dark'],
-  ['what is said at the top', 'light'],
-] as const)('a ticket that moves stays under %s, in %s', async ([what, theme]) => {
+  ['the bar', 'light', 'watched'],
+  ['the bar', 'light', 'watching'],
+  ['the bar', 'dark', 'watched'],
+  ['the bar', 'dark', 'watching'],
+  ['the strip behind the clock', 'light', 'watching'],
+  ['the strip behind the clock', 'dark', 'watched'],
+  ['what is said at the top', 'light', 'watching'],
+] as const)('a ticket that moves stays under %s, in %s, if %s', async ([what, theme, status]) => {
+  serve(status);
   await look(theme, 'no-preference');
   await cdp().send('Emulation.setSafeAreaInsetsOverride', { insets: { top: CLOCK, bottom: 34 } });
   const { screen, history } = await open();
@@ -339,31 +348,35 @@ test.for([
   expect(await difference(await painted(place), still)).toBeNull();
 });
 
-test('a ticket that moves stays under what was saved, on a wide screen', async () => {
-  await page.viewport(1200, 500);
-  const { screen } = await open('/up-next');
-  await screen.getByRole('button', { name: 'Say it' }).click();
-  const saved = screen.getByRole('region', { name: 'Last change' });
-  await expect.element(saved.getByRole('button')).toBeVisible();
-  goTo(screen, 'Stubs');
-  await expect.element(stub(screen, 3)).toBeVisible();
-  const place = saved.element().getBoundingClientRect();
-  const ticket = [...document.querySelectorAll('article')].findLast(
-    (each) => each.getBoundingClientRect().right > place.left + 20,
-  ) as HTMLElement;
-  const { top, height } = ticket.getBoundingClientRect();
-  window.scrollBy(0, top + height / 2 - place.top);
-  await frames();
-  const still = await painted(place);
-  const held = holdAt(0);
+test.for(['watched', 'watching'] as const)(
+  'a ticket that moves stays under what was saved, on a wide screen, if %s',
+  async (status) => {
+    serve(status);
+    await page.viewport(1200, 500);
+    const { screen } = await open('/up-next');
+    await screen.getByRole('button', { name: 'Say it' }).click();
+    const saved = screen.getByRole('region', { name: 'Last change' });
+    await expect.element(saved.getByRole('button')).toBeVisible();
+    goTo(screen, 'Stubs');
+    await expect.element(stub(screen, 3)).toBeVisible();
+    const place = saved.element().getBoundingClientRect();
+    const ticket = [...document.querySelectorAll('article')].findLast(
+      (each) => each.getBoundingClientRect().right > place.left + 20,
+    ) as HTMLElement;
+    const { top, height } = ticket.getBoundingClientRect();
+    window.scrollBy(0, top + height / 2 - place.top);
+    await frames();
+    const still = await painted(place);
+    const held = holdAt(0);
 
-  ticket.querySelector('a')?.click();
+    ticket.querySelector('a')?.click();
 
-  await expect.poll(() => held.length).toBe(1);
-  const now = ticketNow(Number(ticket.querySelector('h4')?.textContent?.split(' ')[1]));
-  expect(now.top < place.top && now.bottom > place.top && now.right > place.left).toBe(true);
-  expect(await difference(await painted(place), still)).toBeNull();
-});
+    await expect.poll(() => held.length).toBe(1);
+    const now = ticketNow(Number(ticket.querySelector('h3, h4')?.textContent?.split(' ')[1]));
+    expect(now.top < place.top && now.bottom > place.top && now.right > place.left).toBe(true);
+    expect(await difference(await painted(place), still)).toBeNull();
+  },
+);
 
 /** Which of the two pictures of a part of the page is drawn, as the browser has it now. */
 function drawn(name: string) {
