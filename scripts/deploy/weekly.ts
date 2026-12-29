@@ -48,7 +48,7 @@ async function recordBackup(query: Query, takenAt: Date, now: Date): Promise<voi
  * keeps it from making a copy is a failure, so that a green run always means that there is one.
  */
 export function backUpWeekly(world: Surroundings): Promise<Outcome> {
-  return workInPublic(world, async ({ say }) => {
+  return workInPublic(world, async ({ say, quote }) => {
     const settings = requireReady(readBackupSettings(world.environment));
     const cloudflare = createCloudflare(
       { accountId: settings.CLOUDFLARE_ACCOUNT_ID, token: settings.CLOUDFLARE_API_TOKEN },
@@ -72,8 +72,11 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
     await markChecked(storage, name);
     // The backup is there and good, whether or not this works.
     await recordBackup(query, takenAtOf(name), world.now()).catch((error: unknown) => {
-      // On one line, or the warning would end at the first break.
-      const cause = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ');
+      // On one line, or the warning would end at the first break. Redacted before that, while whole.
+      const cause = quote(error instanceof Error ? error.message : String(error)).replace(
+        /\s+/g,
+        ' ',
+      );
       say(
         `::warning::The backup is good, but its time could not be recorded, so Settings will not show it. ${cause}`,
       );

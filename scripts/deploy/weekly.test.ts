@@ -140,8 +140,11 @@ test.for([
     /\(400\)\. Not possible for \[private\] today \[7500\]$/,
     async () => {
       world.faults.duringRead = async (sql) => {
+        const id = secrets.D1_DATABASE_ID;
+        // Broken in the middle of a private value, which must be hidden all the same.
+        const broken = `${id.slice(0, 10)}\n${id.slice(10)}`;
         if (sql.startsWith('INSERT'))
-          throw new Refusal(400, 7500, `Not possible for ${secrets.D1_DATABASE_ID}\ntoday`);
+          throw new Refusal(400, 7500, `Not possible for ${broken}\ntoday`);
       };
     },
   ],
