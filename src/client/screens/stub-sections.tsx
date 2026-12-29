@@ -1,10 +1,13 @@
+import { useRef } from 'react';
 import { letterOf, type StubOrder } from '#domain/stub-order.ts';
+import { Button } from '../components/button.tsx';
 import { SelectField } from '../components/select-field.tsx';
+import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { formatDate, formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import type { ListedStub } from '../server/queries.ts';
 import type { ListLayout } from './list-layout.ts';
-import type { useSections } from './sections.ts';
+import type { Change, useSections } from './sections.ts';
 import { StubList } from './stub-list.tsx';
 import * as styles from './stubs.css.ts';
 
@@ -31,12 +34,33 @@ function groupsOf(items: readonly ListedStub[], order: StubOrder) {
   return [...groups];
 }
 
+/**
+ * That another view is slow to come, or could not be had. Always there, so that what is put
+ * into it is announced.
+ */
+export function ChangeNotice({ isSlow, hasFailed, onRetry }: Change & { onRetry: () => void }) {
+  return (
+    <div className={isSlow || hasFailed ? styles.notice : visuallyHidden}>
+      <p role="status" className={styles.quiet}>
+        {isSlow && m.loading()}
+        {hasFailed && m.list_change_failed()}
+      </p>
+      {hasFailed && (
+        <Button kind="quiet" onClick={onRetry}>
+          {m.try_again()}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function StubSections({
   sections,
   layout,
   order,
   wantedOrder,
   onOrder,
+  change,
 }: {
   sections: Sections;
   layout: ListLayout;
@@ -44,7 +68,17 @@ export function StubSections({
   order: StubOrder;
   wantedOrder: StubOrder;
   onOrder: (order: StubOrder) => void;
+  /** What has become of a change of order. */
+  change: Change;
 }) {
+  const sorting = useRef<HTMLDivElement>(null);
+
+  function retry() {
+    // The button goes, so the control that was used takes the focus, without moving the page.
+    sorting.current?.querySelector('select')?.focus({ preventScroll: true });
+    change.retry();
+  }
+
   // What a heading says of all under it, a ticket does not repeat.
   const plain = (heading: string, items: readonly ListedStub[]) =>
     items.length > 0 && (
@@ -61,7 +95,7 @@ export function StubSections({
       {plain(m.taking_a_break(), sections.paused)}
       {sections.watched.length > 0 && (
         <section className={styles.section}>
-          <div className={styles.sorted}>
+          <div ref={sorting} className={styles.sorted}>
             <h2 className={styles.heading}>{m.status_watched()}</h2>
             <div>
               <SelectField
@@ -78,6 +112,7 @@ export function StubSections({
               />
             </div>
           </div>
+          <ChangeNotice {...change} onRetry={retry} />
           {groupsOf(sections.watched, order).map(([heading, items]) => (
             <section key={heading} className={styles.group}>
               <h3 className={styles.groupHeading}>{heading}</h3>

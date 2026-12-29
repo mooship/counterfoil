@@ -421,6 +421,191 @@ test('a watched title takes no more room than one of another section', async () 
   expect(new Set(gaps)).toEqual(new Set(['0px']));
 });
 
+/** So many that the Watched heading is far down the page. */
+const farDown: Listed[] = [
+  ...Array.from({ length: 12 }, (_, at) =>
+    listed(100 + at, `Paused ${at + 1}`, { status: 'paused' }),
+  ),
+  ...sectioned,
+];
+
+const saying = (screen: Screen, text: string) =>
+  statuses(screen).filter((status) => status.textContent === text);
+
+test('a failed sort is said beside the control, and trying again keeps the place', async () => {
+  let fails = true;
+  serve({
+    items: farDown,
+    section: ({ order }) =>
+      fails && order === 'name' ? Promise.reject(new TypeError('Failed to fetch')) : undefined,
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+  sortControl(screen).element().focus({ preventScroll: true });
+  sortControl(screen).element().scrollIntoView({ block: 'center' });
+  const place = () => Math.round(sortControl(screen).element().getBoundingClientRect().top);
+  const before = place();
+
+  await sortControl(screen).selectOptions('A to Z');
+
+  const notice = screen.getByText('The list could not be changed.');
+  await expect.element(notice).toBeVisible();
+  expect(Math.abs(boxOf(notice.element()).top - before)).toBeLessThan(150);
+  expect(saying(screen, 'The list could not be changed.')).toHaveLength(1);
+  expect(place()).toBe(before);
+  fails = false;
+  await button(screen, 'Try again').click();
+  await expect.element(screen.getByRole('heading', { name: '#' })).toBeInTheDocument();
+  await expect.element(sortControl(screen)).toHaveFocus();
+  expect(place()).toBe(before);
+});
+
+test('a failed change of kind is said at the top', async () => {
+  serve({
+    items: sectioned,
+    section: ({ kind }) =>
+      kind === undefined ? undefined : Promise.reject(new TypeError('Failed to fetch')),
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  await kindSwitch(screen, 'Films').click();
+
+  const notice = screen.getByText('The list could not be changed.');
+  await expect.element(notice).toBeVisible();
+  const first = screen.getByRole('heading', { name: 'Watching now' }).element();
+  expect(boxOf(notice.element()).bottom).toBeLessThanOrEqual(boxOf(first).top);
+});
+
+test.for([
+  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z')],
+  ['the kind', (screen: Screen) => kindSwitch(screen, 'Films').click()],
+] as const)(
+  'with the network gone, a change of %s says that it could not be made',
+  async ([, change]) => {
+    serve({ items: sectioned });
+    const { screen } = await open();
+    await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+    const before = names();
+    onlineManager.setOnline(false);
+
+    await change(screen);
+
+    await expect.element(screen.getByText('The list could not be changed.')).toBeVisible();
+    expect(names()).toEqual(before);
+    onlineManager.setOnline(true);
+    await expect.poll(names).not.toEqual(before);
+    expect(screen.getByText('The list could not be changed.').elements()).toEqual([]);
+  },
+);
+
+test.for([
+  ['the order', (screen: Screen) => sortControl(screen).selectOptions('A to Z'), sortControl],
+  [
+    'the kind',
+    (screen: Screen) => kindSwitch(screen, 'Films').click(),
+    (screen: Screen) => kindSwitch(screen, 'Films'),
+  ],
+] as const)('a change of %s that takes long says so near it', async ([, change, control]) => {
+  serve({
+    items: sectioned,
+    section: ({ kind, order }) =>
+      kind !== undefined || order === 'name' ? new Promise<Response>(() => {}) : undefined,
+  });
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  await change(screen);
+
+  const loading = screen.getByText('Loading.');
+  await expect.element(loading).toBeVisible();
+  expect(saying(screen, 'Loading.')).toHaveLength(1);
+  const gap = boxOf(loading.element()).top - boxOf(control(screen).element()).bottom;
+  expect(Math.abs(gap)).toBeLessThan(150);
+});
+
+test('nothing is counted aloud while titles are loading and none is known', async () => {
+  const { searches } = serve({
+    items: [listed(1, 'Counterclock', { status: 'dropped' })],
+    section: ({ statuses }) =>
+      String(statuses) === 'dropped' ? new Promise<Response>(() => {}) : undefined,
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { screen } = await open();
+  // Not with `expect.poll`, which moves a faked clock on at each try.
+  while (!searches.some(({ statuses }) => String(statuses) === 'dropped')) {
+    await vi.advanceTimersByTimeAsync(10);
+    await frame();
+  }
+
+  await vi.advanceTimersByTimeAsync(1000);
+  await frame();
+  await frame();
+
+  expect(statuses(screen).map((status) => status.textContent)).not.toContain('More than 0 titles');
+});
+
+test('going back to an order waits for what is new, and does not change it afterwards', async () => {
+  let held: (() => void) | undefined;
+  let holds = false;
+  const { state } = serve({
+    items: sectioned,
+    section: async ({ order }) => {
+      if (holds && order === 'latest') await new Promise<void>((done) => (held = done));
+      return undefined as Response | undefined;
+    },
+  });
+  const { screen, queryClient } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+  await sortControl(screen).selectOptions('A to Z');
+  await expect.element(screen.getByRole('heading', { name: '#' })).toBeVisible();
+  // A title changed elsewhere, which makes what was fetched before out of date.
+  state.items = sectioned.map((item) =>
+    item.title.name === 'Ember' ? { ...item, title: { ...item.title, name: 'Cinder' } } : item,
+  );
+  await queryClient.invalidateQueries({ queryKey: ['stubs'] });
+  await expect.element(screen.getByRole('heading', { name: 'Cinder' })).toBeVisible();
+  holds = true;
+
+  await sortControl(screen).selectOptions('Latest');
+
+  await expect.poll(() => held).toBeDefined();
+  expect(screen.getByRole('heading', { name: 'Ember' }).elements()).toEqual([]);
+  await expect.element(screen.getByRole('heading', { name: '#' })).toBeVisible();
+  held?.();
+  await expect.element(screen.getByRole('heading', { name: '2026' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Ember' }).elements()).toEqual([]);
+});
+
+test('what was given up leaves while there is more watched to come above it', async () => {
+  holdTheEnd();
+  const { state } = serve({ items: sectioned, size: 4 });
+  const { screen, queryClient } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Gave up' })).toBeVisible();
+
+  state.items = [listed(30, 'Newcomer', { status: 'watched' }), ...sectioned];
+  await queryClient.invalidateQueries({ queryKey: ['stubs'] });
+
+  await expect.element(screen.getByRole('heading', { name: 'Newcomer' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Gave up' }).elements()).toEqual([]);
+});
+
+test('what is in Up next is found on the device before the server answers', async () => {
+  serve({ search: () => new Promise<Response>(() => {}) });
+  const { screen, queryClient } = await open();
+  await arrived(screen);
+  const silt = library.find(({ title }) => title.name === 'Silt');
+  // As after a visit to Up next.
+  queryClient.setQueryData(['stubs', 'want'], { pages: [{ items: [silt] }], pageParams: [null] });
+
+  await searchBox(screen).fill('silt');
+
+  await expect.poll(names).toEqual(['Silt']);
+});
+
 test('typing narrows the list at once, and the answer completes it', async () => {
   let answer = () => {};
   const held = new Promise<void>((resolve) => {

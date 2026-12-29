@@ -1,6 +1,6 @@
 import { infiniteQueryOptions } from '@tanstack/react-query';
 import { api, ask } from './api.ts';
-import { answered, pagesOf } from './queries.ts';
+import { answered, pagesOf, WATCHLIST_KEY } from './queries.ts';
 
 /* What Up next shows. Apart from the other queries, so that it is fetched with its screen. */
 
@@ -21,7 +21,7 @@ export const newSeasonsQuery = infiniteQueryOptions({
 });
 
 export const watchlistQuery = infiniteQueryOptions({
-  queryKey: ['stubs', 'want'],
+  queryKey: WATCHLIST_KEY,
   ...pagesOf({ statuses: ['want'] }),
 });
 

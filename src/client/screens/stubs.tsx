@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
@@ -18,7 +18,13 @@ import { useSettled } from '../frame/use-settled.ts';
 import { useSheet } from '../frame/use-sheet.ts';
 import { m } from '../paraglide/messages.js';
 import { prepareStubs, searchStubs, unite } from '../search/search-stubs.ts';
-import { itemsOf, type ListedStub, searchQuery, stubsQuery } from '../server/queries.ts';
+import {
+  itemsOf,
+  type ListedStub,
+  searchQuery,
+  stubsQuery,
+  WATCHLIST_KEY,
+} from '../server/queries.ts';
 import { StaleNotice } from '../states/states.tsx';
 import { chipsOf, type Filters } from './filters.ts';
 import { keepLayout, keepOrder, type ListLayout, readLayout, readOrder } from './list-layout.ts';
@@ -27,7 +33,7 @@ import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
 import { useSections } from './sections.ts';
 import { StubList } from './stub-list.tsx';
-import { StubSections } from './stub-sections.tsx';
+import { ChangeNotice, StubSections } from './stub-sections.tsx';
 import * as styles from './stubs.css.ts';
 
 /** How long typing has to pause before the server is asked, and before a number is read out. */
@@ -54,6 +60,8 @@ function usePrepared(items: readonly ListedStub[]) {
   useEffect(() => prepareStubs(items));
 }
 
+const NO_CHANGE = { isSlow: false, hasFailed: false, retry: () => {} };
+
 const loadSheet = async () => (await loadFilterSheet()).FilterSheet;
 
 /**
@@ -68,6 +76,8 @@ function useFound(
   loaded: readonly ListedStub[],
 ) {
   usePrepared(loaded);
+  // What Up next fetched, if it has been visited. Nothing is asked for here.
+  const later = useQueryClient().getQueryData<{ pages: { items: ListedStub[] }[] }>(WATCHLIST_KEY);
 
   // Typing comes first, and the list follows when there is time.
   const shown = filterFor(useDeferredValue(text), useDeferredValue(filters), kind);
@@ -86,7 +96,17 @@ function useFound(
 
   // Until there is something to show for what is typed now, what was there stays.
   const found =
-    answer ?? (isNarrowed ? searchStubs(unite([...loaded], fromServer), shown) : ([] as const));
+    answer ??
+    (isNarrowed
+      ? searchStubs(
+          unite(
+            [...loaded],
+            itemsOf(later, ({ stub }) => stub.id),
+            fromServer,
+          ),
+          shown,
+        )
+      : ([] as const));
   const isBlank = found.length === 0 && isWaiting;
   const [last, setLast] = useState({ items: found, isNarrowed });
   if (!isBlank && (last.isNarrowed !== isNarrowed || !isSame(last.items, found)))
@@ -114,6 +134,8 @@ export function StubsScreen() {
   const [layout, setLayout] = useState(readLayout);
   const [kind, setKind] = useState<TitleKind>();
   const [order, setOrder] = useState(readOrder);
+  // Which control was used last, as a change is spoken of beside it.
+  const [used, setUsed] = useState<'kind' | 'order'>('kind');
   const sheet = useSheet('filters');
   const filtersButton = useRef<HTMLDivElement>(null);
   const library = useSections({ kind, order });
@@ -124,7 +146,10 @@ export function StubsScreen() {
   const hasMore = isNarrowed ? found.hasMore : library.hasMore;
   const countText = !isNarrowed
     ? hasMore
-      ? m.stubs_more_than({ count })
+      ? // With none known yet, there is nothing to say.
+        count > 0
+        ? m.stubs_more_than({ count })
+        : ''
       : m.stubs_count({ count })
     : isWaiting
       ? m.searching()
@@ -154,6 +179,7 @@ export function StubsScreen() {
   function sort(chosen: StubOrder) {
     keepOrder(chosen);
     setOrder(chosen);
+    setUsed('order');
   }
 
   function clear(from: Element) {
@@ -161,6 +187,9 @@ export function StubsScreen() {
     setText('');
     setFilters({});
   }
+
+  // The sort control is there only with something watched, and not beside a search.
+  const isAtSort = used === 'order' && !found.isListNarrowed && library.sections.watched.length > 0;
 
   const stale = <StaleNotice isStale={library.isStale} onRetry={library.refetch} />;
 
@@ -202,7 +231,10 @@ export function StubsScreen() {
               { value: 'series', label: m.filter_series() },
             ]}
             value={kind ?? 'all'}
-            onValueChange={(chosen) => setKind(chosen === 'all' ? undefined : chosen)}
+            onValueChange={(chosen) => {
+              setKind(chosen === 'all' ? undefined : chosen);
+              setUsed('kind');
+            }}
           />
         </div>
         <div ref={filtersButton}>
@@ -281,22 +313,13 @@ export function StubsScreen() {
           </Button>
         )}
       </div>
-      <div className={library.hasFailed ? styles.notice : visuallyHidden}>
-        <p role="status" className={styles.quiet}>
-          {library.hasFailed && m.list_change_failed()}
-        </p>
-        {library.hasFailed && (
-          <Button
-            kind="quiet"
-            onClick={(event) => {
-              focusPageHeading(event.currentTarget);
-              library.retry();
-            }}
-          >
-            {m.try_again()}
-          </Button>
-        )}
-      </div>
+      <ChangeNotice
+        {...(isAtSort ? NO_CHANGE : library.change)}
+        onRetry={() => {
+          if (document.activeElement) focusPageHeading(document.activeElement);
+          library.change.retry();
+        }}
+      />
       {found.isListNarrowed ? (
         <StubList items={found.items} layout={layout} headingLevel={2} />
       ) : (
@@ -306,6 +329,7 @@ export function StubsScreen() {
           order={library.shown.order}
           wantedOrder={order}
           onOrder={sort}
+          change={isAtSort ? library.change : NO_CHANGE}
         />
       )}
       {hasNothing && !all.isPending && <NothingWatched kind={library.shown.kind} />}

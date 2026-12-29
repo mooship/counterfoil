@@ -85,6 +85,9 @@ export const pagesOf = (filter: Listed) => ({
   getNextPageParam: ({ next }: { next: string | null }) => next,
 });
 
+/** What Up next keeps what is only saved for later under. */
+export const WATCHLIST_KEY = ['stubs', 'want'] as const;
+
 /** The whole library, page by page. */
 export const stubsQuery = infiniteQueryOptions({ queryKey: ['stubs'], ...pagesOf({}) });
 

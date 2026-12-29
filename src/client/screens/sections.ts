@@ -9,6 +9,8 @@ import {
 import { useState } from 'react';
 import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
+import { SLOW_AFTER } from '../frame/use-fetched.ts';
+import { useSettled } from '../frame/use-settled.ts';
 import {
   activeQuery,
   gaveUpQuery,
@@ -22,13 +24,18 @@ export type View = { kind: TitleKind | undefined; order: StubOrder };
 
 const stubId = ({ stub }: ListedStub) => stub.id;
 
+/** What has become of a change to another view, as far as the screen says it. */
+export type Change = { isSlow: boolean; hasFailed: boolean; retry: () => void };
+
 /**
  * Whether another view than the shown one is wanted and has arrived. Until then the shown one
- * stays, and with it where the list was.
+ * stays, and with it where the list was. What was kept from before is asked for again, as a
+ * write may have made it out of date, and it must not change under whoever reads it.
  */
-function useNextView(wanted: View, shown: View) {
-  const isChanging = wanted.kind !== shown.kind || wanted.order !== shown.order;
-  const active = useQuery({ ...activeQuery(wanted.kind), enabled: isChanging });
+function useNextView(wanted: View, shown: View): Change & { isReady: boolean } {
+  const isOtherKind = wanted.kind !== shown.kind;
+  const isChanging = isOtherKind || wanted.order !== shown.order;
+  const active = useQuery({ ...activeQuery(wanted.kind), enabled: isOtherKind });
   const watched = useInfiniteQuery({
     ...watchedQuery(wanted.kind, wanted.order),
     enabled: isChanging,
@@ -36,13 +43,30 @@ function useNextView(wanted: View, shown: View) {
   const isToItsEnd = watched.data !== undefined && !watched.hasNextPage;
   const gaveUp = useInfiniteQuery({
     ...gaveUpQuery(wanted.kind),
-    enabled: isChanging && isToItsEnd,
+    enabled: isOtherKind && isToItsEnd,
   });
-  const needed = [active, watched, ...(isToItsEnd ? [gaveUp] : [])];
-  const failed = needed.filter((query) => query.isError && query.data === undefined);
+  // A change of order alone asks for nothing but what is sorted.
+  const needed = [
+    watched,
+    ...(isOtherKind ? [active] : []),
+    ...(isOtherKind && isToItsEnd ? [gaveUp] : []),
+  ];
+  // Without a network a query waits, and says nothing of having failed.
+  const failed = needed.filter(
+    ({ fetchStatus, isError }) => fetchStatus === 'paused' || (fetchStatus === 'idle' && isError),
+  );
+  const isReady =
+    isChanging &&
+    needed.every(
+      ({ data, fetchStatus, isError }) => data !== undefined && fetchStatus === 'idle' && !isError,
+    );
+  const hasFailed = isChanging && failed.length > 0;
+  const waiting = isChanging && !isReady && !hasFailed ? `${wanted.kind} ${wanted.order}` : '';
+  const isSlow = useSettled(waiting, SLOW_AFTER) === waiting && waiting !== '';
   return {
-    isReady: isChanging && needed.every((query) => query.data !== undefined),
-    hasFailed: isChanging && failed.length > 0,
+    isReady,
+    isSlow,
+    hasFailed,
     retry: () => {
       for (const query of failed) query.refetch();
     },
@@ -94,7 +118,6 @@ export function useSections(wanted: View) {
       active.refetch();
       watched.refetch();
     },
-    hasFailed: next.hasFailed,
-    retry: next.retry,
+    change: { isSlow: next.isSlow, hasFailed: next.hasFailed, retry: next.retry },
   };
 }

@@ -65,6 +65,8 @@ function serve() {
     },
     stub: {
       id: id(index + 101),
+      // Not `watching`: a moving ticket of one shows over the bar, which is issue #136 and
+      // as old as the flat list.
       status: 'watched',
       rating: null,
       reaction: null,
