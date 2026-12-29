@@ -5,6 +5,7 @@ import { BlankStub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
+import { LibraryBlanks } from './library-blanks.tsx';
 import * as styles from './states.css.ts';
 
 /** Whether the browser believes that it has a connection. */
@@ -49,10 +50,13 @@ function carryOn(status: HTMLElement | null) {
  * that instead.
  */
 export function Waiting({ drawn }: { drawn?: keyof typeof styles.drawn }) {
+  // Which holds elements, as a paragraph may not.
+  const Status = drawn === 'library' ? 'div' : 'p';
   return useIsOnline() ? (
-    <p ref={carryOn} role="status" className={drawn ? styles.drawn[drawn] : styles.waiting}>
+    <Status ref={carryOn} role="status" className={drawn ? styles.drawn[drawn] : styles.waiting}>
       <span className={drawn && visuallyHidden}>{m.loading()}</span>
-    </p>
+      {drawn === 'library' && <LibraryBlanks />}
+    </Status>
   ) : (
     <p role="status" className={styles.quiet}>
       {m.offline_nothing()}

@@ -460,29 +460,83 @@ test('says that it is loading under the heading, with the tabs in place', async 
   await expect.element(tabLink(screen, 'Add')).toBeVisible();
 });
 
+const MARK = 'signed-in';
+const markDevice = () => localStorage.setItem(MARK, 'yes');
+
+/** An answer about the session that comes when the test says. */
+function heldCheck() {
+  let answer: (response: Response) => void = () => {};
+  let lose: () => void = () => {};
+  const sessions = () =>
+    new Promise<Response>((resolve, reject) => {
+      answer = resolve;
+      lose = () => reject(new TypeError('Failed to fetch'));
+    });
+  return {
+    sessions,
+    yes: () => answer(Response.json({})),
+    no: () => answer(signedOut()),
+    lose: () => lose(),
+  };
+}
+
+const boxOf = (element: Element) => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+};
+
 test.for([
-  [430, 932],
-  [1440, 900],
-] as const)('at %i by %i the library is drawn where its stubs will be', async ([width, height]) => {
-  await page.viewport(width, height);
-  let answer = () => {};
-  const items = [listed(1, 'Silt', { status: 'watching' }), listed(2, 'Kite')];
-  const held = new Promise<void>((done) => {
-    answer = done;
-  });
-  serve({ library: () => held.then(() => Response.json({ items, next: null })) });
+  [430, 932, 'light', 3],
+  [430, 932, 'dark', 3],
+  [1440, 900, 'light', 3],
+  [1440, 900, 'dark', 3],
+] as const)(
+  'at %i by %i in the %s theme the library is drawn where its search and stubs will be',
+  async ([width, height, theme, inTheFirstRows]) => {
+    await page.viewport(width, height);
+    document.documentElement.setAttribute('data-theme', theme);
+    const items = ['Silt', 'Kite', 'Lantern Bay'].map((name, at) =>
+      listed(at + 1, name, { status: 'watching' }),
+    );
+    // As on a device that was signed in, with more to come, so that the count is a long one.
+    markDevice();
+    const check = heldCheck();
+    serve({ sessions: check.sessions, items, next: 'more' });
+    const { screen } = await open('/');
+    await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+    await document.fonts.ready;
+    const waiting = screen.getByText('Loading.').element().parentElement as Element;
+    const search = boxOf(waiting.querySelector('[data-blank="search"]') as Element);
+    const blanks = [...waiting.querySelectorAll('[data-blank="stub"]')].map(boxOf);
+    expect(
+      blanks.filter(({ y, height: tall }) => y + tall < innerHeight).length,
+    ).toBeGreaterThanOrEqual(inTheFirstRows);
+
+    check.yes();
+
+    await expect.element(screen.getByRole('heading', { name: 'Silt' }).first()).toBeVisible();
+    const field = screen.getByRole('searchbox').element();
+    const near = (blank: ReturnType<typeof boxOf>, real: ReturnType<typeof boxOf>) => {
+      for (const side of ['x', 'y', 'width', 'height'] as const) {
+        expect
+          .soft(Math.abs(blank[side] - real[side]), `${side} of ${JSON.stringify([blank, real])}`)
+          .toBeLessThan(1.5);
+      }
+    };
+    near(search, boxOf(field));
+    const stubs = screen.getByRole('article').elements().slice(0, 3).map(boxOf);
+    for (const [at, real] of stubs.entries()) near(blanks[at] as ReturnType<typeof boxOf>, real);
+  },
+);
+
+test('what is drawn for the library fits a narrow phone with large text', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
+  serve({ library: () => new Promise<Response>(() => {}) });
   const { screen } = await open('/');
   await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
-  const waiting = screen.getByText('Loading.').element().parentElement as Element;
-  const blank = Number.parseFloat(getComputedStyle(waiting, '::after').height);
-  const drawnAt = waiting.getBoundingClientRect().bottom - blank;
-  expect(blank).toBeGreaterThan(100);
 
-  answer();
-
-  await expect.element(screen.getByRole('article').first()).toBeVisible();
-  const { top } = screen.getByRole('article').first().element().getBoundingClientRect();
-  expect(Math.abs(top - drawnAt)).toBeLessThan(2);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 });
 
 test('a page of a tab is drawn as blank tickets while its code comes', async () => {
@@ -1383,26 +1437,6 @@ test('is compiled by React Compiler', () => {
 });
 
 /* Opening on a device that was signed in last time. */
-
-const MARK = 'signed-in';
-const markDevice = () => localStorage.setItem(MARK, 'yes');
-
-/** An answer about the session that comes when the test says. */
-function heldCheck() {
-  let answer: (response: Response) => void = () => {};
-  let lose: () => void = () => {};
-  const sessions = () =>
-    new Promise<Response>((resolve, reject) => {
-      answer = resolve;
-      lose = () => reject(new TypeError('Failed to fetch'));
-    });
-  return {
-    sessions,
-    yes: () => answer(Response.json({})),
-    no: () => answer(signedOut()),
-    lose: () => lose(),
-  };
-}
 
 /** Everything that is drawn from now on, however soon it goes again. */
 function watchDrawn() {

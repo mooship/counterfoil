@@ -59,30 +59,16 @@ const toFirstStub = `${space.md} + ${space.xs} + min(${text.xl}, ${size.headline
 
 /**
  * A part of a page has one. A list of unknown length keeps what is under it off the screen, or
- * that would jump down when the list arrives. The library has its search first, and its stubs
- * where they will be.
+ * that would jump down when the list arrives. The library's are elements of its own
+ * (library-blanks.tsx), placed where its search and stubs will be.
  */
 export const drawn = styleVariants({
   page: { ...drawing, '::before': blank, '::after': blank },
   library: {
-    ...drawing,
-    gap: 0,
-    '::before': {
-      ...blank,
-      gridColumn: '1 / -1',
-      maxWidth: size.sheet,
-      height: size.target,
-      borderRadius: radius.control,
-      // The two rows under the search, which on a wide screen are beside it.
-      marginBottom: `calc(2 * (${space.xs} + ${size.target} + 2 * ${size.border}) + ${toFirstStub})`,
-    },
-    '::after': blank,
-    '@media': {
-      ...drawing['@media'],
-      [media.wide]: {
-        '::before': { marginBottom: `calc(2 * ${size.border} + ${toFirstStub})` },
-      },
-    },
+    ...patient,
+    position: 'relative',
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
   },
   part,
   list: {
@@ -92,6 +78,27 @@ export const drawn = styleVariants({
     '@media': { ...part['@media'], [narrow]: { alignContent: 'start', minHeight: size.screen } },
   },
 });
+
+const surface = {
+  backgroundColor: color.surface,
+  border: `${size.border} solid transparent`,
+} as const;
+
+export const blankField = style({ ...surface, height: size.target, borderRadius: radius.control });
+
+/** As high as a stub with a short name and no rating: its padding, border, two lines and gaps. */
+export const blankStub = style({
+  ...surface,
+  height: `calc(2 * ${space.md} + 2 * ${size.border} + min(${text.xxl}, ${size.headline}) * ${font.leadingDisplay} + ${text.xs} * ${font.leadingBody} + 2 * ${space.xs})`,
+});
+
+export const firstStubs = style({ marginTop: `calc(${toFirstStub})` });
+
+/** Takes its room and is not seen. */
+export const unseen = style({ visibility: 'hidden' });
+
+/** As wide as its words, which are not in the page as text. */
+export const ghost = style({ '::before': { content: 'attr(data-words)' } });
 
 export const quiet = style({ color: color.muted });
 
