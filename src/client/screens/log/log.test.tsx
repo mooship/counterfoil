@@ -33,6 +33,8 @@ const ZONE = 'Pacific/Kiritimati';
 const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, '0')}`;
 
 type Over = {
+  stub?: object;
+  unlogged?: number[];
   kind?: 'film' | 'series';
   status?: string | null;
   viewings?: object[];
@@ -69,9 +71,16 @@ function entry(end: number, name: string, over: Over = {}) {
             whereWatched: null,
             colour: null,
             tags: [],
+            reasons: [],
+            ratedAfterSeason: null,
             version: 3,
+            ...over.stub,
           },
-    viewings,
+    viewings: viewings.map((viewing): object => ({ reasons: [], ...viewing })),
+    seasonList: kind === 'series' ? 'known' : null,
+    nextSeason: null,
+    unloggedSeasons: over.unlogged ?? [],
+    isUpToDate: false,
     suggestions: [],
     seasons: seasons.map((number) => ({
       number,
@@ -297,6 +306,8 @@ test('logs the next season of a series, with a rating, words and another day', a
   await dialog.getByRole('button', { name: 'Lantern Bay' }).click();
   await expect.element(dialog.getByRole('combobox', { name: 'Season' })).toHaveValue('2');
   await dialog.getByRole('radio', { name: '9' }).click();
+  await dialog.getByRole('button', { name: 'Add a note' }).click();
+  await expect.element(dialog.getByRole('textbox', { name: 'What you thought' })).toHaveFocus();
   await dialog.getByRole('textbox', { name: 'What you thought' }).fill('The sea, again.');
   await dialog.getByRole('radio', { name: 'Don’t remember' }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
@@ -326,6 +337,7 @@ test('adds a title of a catalogue, then logs it, and undoes both, newest first',
 
   await userEvent.keyboard('salt');
   await dialog.getByRole('button', { name: /Saltwater Hours/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await screen.getByRole('button', { name: 'Undo' }).click();
   await expect.element(screen.getByText('Undone')).toBeVisible();
@@ -355,6 +367,7 @@ test('with the catalogues down, a title is added by hand without leaving the for
   await userEvent.keyboard('Tide Table');
   await expect.element(dialog.getByText(/could not be reached/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Add “Tide Table” by hand' }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
   await expect.element(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Tide Table');
   await dialog.getByRole('radio', { name: 'Series' }).click();
   await dialog.getByRole('textbox', { name: /Year/ }).fill('20');
@@ -388,9 +401,11 @@ test('a title can be put on Up next, not watched yet', async () => {
 
   await userEvent.keyboard('Tide Table');
   await dialog.getByRole('button', { name: /by hand/ }).click();
-  await dialog.getByRole('radio', { name: 'Not watched yet' }).click();
   await expect.element(dialog.getByRole('radiogroup', { name: 'Rating' })).not.toBeInTheDocument();
-  await dialog.getByRole('button', { name: 'Add to Up next' }).click();
+  await expect
+    .element(dialog.getByRole('button', { name: 'Start watching' }))
+    .not.toBeInTheDocument();
+  await dialog.getByRole('button', { name: 'Save for later' }).click();
 
   await expect
     .element(
@@ -414,6 +429,8 @@ test('a lost connection keeps what was typed, and trying again does not add or l
   const dialog = screen.getByRole('dialog');
   await userEvent.keyboard('Tide Table');
   await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
+  await dialog.getByRole('button', { name: 'Add a note' }).click();
   await dialog.getByRole('textbox', { name: 'What you thought' }).fill('Good.');
 
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
@@ -454,6 +471,7 @@ test('a title that the library has by name is offered, or added as a different o
   const dialog = screen.getByRole('dialog');
   await userEvent.keyboard('Tide Table');
   await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
 
   await dialog.getByRole('button', { name: 'It is a different one' }).click();
@@ -524,7 +542,7 @@ test('from a title’s page the form is filled in, and the stub tears once it is
     },
   });
   const { screen } = await open(`/titles/${id(1)}`);
-  const button = screen.getByRole('button', { name: 'Log a viewing' });
+  const button = screen.getByRole('button', { name: /^Watched it/ });
   const stub = screen.getByRole('article').first();
   await expect.element(stub).not.toHaveAttribute('data-torn');
 
@@ -592,8 +610,9 @@ test('the whole of it can be done by keyboard', async () => {
   await userEvent.keyboard('{Enter}');
   await expect.element(screen.getByRole('radio', { name: '1', exact: true })).toHaveFocus();
   await userEvent.keyboard(' {ArrowRight}{ArrowRight}');
-  await userEvent.tab();
-  await userEvent.tab();
+  // Past "No rating" and the five complaints that a 3 offers, to the note.
+  for (let press = 0; press < 7; press += 1) await userEvent.tab();
+  await userEvent.keyboard('{Enter}');
   await userEvent.keyboard('Fine.');
   await userEvent.tab();
   await userEvent.keyboard('{ArrowRight}{Enter}');
@@ -621,6 +640,7 @@ test.for(['light', 'dark'])('has no accessibility violations in the %s theme', a
   await clean();
   await dialog.getByRole('button', { name: 'Choose another title' }).click();
   await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
   await clean();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await clean();
@@ -738,6 +758,7 @@ test('choosing another title leaves nothing of the last one behind', async () =>
   const dialog = screen.getByRole('dialog');
   await userEvent.keyboard('Tide Table');
   await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await expect.element(dialog.getByRole('alert')).not.toHaveTextContent('');
 
@@ -773,6 +794,7 @@ test('a title added before the viewing failed is told of, and taken back on disc
   const dialog = screen.getByRole('dialog');
   await userEvent.keyboard('Tide Table');
   await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
 
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
 
@@ -895,6 +917,7 @@ test.for([
   const dialog = screen.getByRole('dialog');
   await userEvent.keyboard('bay');
   await dialog.getByRole('button', { name: 'Lantern Bay' }).click();
+  await dialog.getByRole('button', { name: 'Add a note' }).click();
   const note = dialog.getByRole('textbox', { name: 'What you thought' });
   await note.click();
   await userEvent.keyboard('A line.{Enter}'.repeat(12));
@@ -1022,7 +1045,7 @@ test('a title’s stub does not tear while the form is over it', async () => {
   });
   const { screen, queryClient } = await open(`/titles/${id(1)}`);
   const stub = screen.getByRole('article', { includeHidden: true }).first();
-  await screen.getByRole('button', { name: 'Log a viewing' }).click();
+  await screen.getByRole('button', { name: /^Watched it/ }).click();
   const dialog = screen.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
@@ -1221,6 +1244,7 @@ async function addAndLose(undo: () => Response | undefined) {
   const dialog = screen.getByRole('dialog');
   await userEvent.keyboard('Tide Table');
   await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
   return { ...server, screen, dialog };
@@ -1229,8 +1253,8 @@ async function addAndLose(undo: () => Response | undefined) {
 const leavings = {
   Close: (dialog: ReturnType<typeof page.getByRole>) => leaveBy(dialog, 'Close'),
   'Not watched yet': async (dialog: ReturnType<typeof page.getByRole>) => {
-    await dialog.getByRole('radio', { name: 'Not watched yet' }).click();
-    await dialog.getByRole('button', { name: 'Add to Up next' }).click();
+    await dialog.getByRole('button', { name: 'Not watched yet' }).click();
+    await dialog.getByRole('button', { name: 'Save for later' }).click();
   },
 };
 
@@ -1293,7 +1317,7 @@ test('Back from an untouched form after a lost answer says that it may have been
     },
   });
   const { screen, history } = await open(`/titles/${id(1)}`);
-  await screen.getByRole('button', { name: 'Log a viewing' }).click();
+  await screen.getByRole('button', { name: /^Watched it/ }).click();
   const dialog = screen.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await expect.element(dialog.getByRole('alert')).not.toHaveTextContent('');
@@ -1345,6 +1369,7 @@ test('that it is a different one is not said of the next title', async () => {
   const dialog = screen.getByRole('dialog');
   await userEvent.keyboard('Tide Table');
   await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
   await dialog.getByRole('button', { name: 'It is a different one' }).click();
   await expect.element(dialog.getByRole('alert')).toMatchTextContent(/could not be reached/);
@@ -1352,6 +1377,7 @@ test('that it is a different one is not said of the next title', async () => {
   await dialog.getByRole('button', { name: 'Choose another title' }).click();
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Salt');
   await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
   await dialog.getByRole('button', { name: 'Log viewing' }).click();
 
   await expect.element(dialog).not.toBeInTheDocument();
@@ -1391,4 +1417,406 @@ test('the ring of a field is not cut off by what scrolls', async () => {
   expect(Number(inner?.left) - Number(outer?.left)).toBeGreaterThanOrEqual(reach);
   expect(Number(outer?.right) - Number(inner?.right)).toBeGreaterThanOrEqual(reach);
   expect(Number(inner?.top) - Number(outer?.top)).toBeGreaterThanOrEqual(reach);
+});
+
+const pill = (dialog: ReturnType<typeof page.getByRole>, name: string) =>
+  dialog.getByRole('checkbox', { name });
+
+async function openOn(entries: Entry[], name: string, more: Server = {}) {
+  await phone();
+  const server = serve({ entries, ...more });
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  await userEvent.keyboard(name.slice(0, 5));
+  await dialog.getByRole('button', { name }).click();
+  return { ...server, screen, dialog };
+}
+
+test('offers reasons by the rating, keeps those still offered and names those that go', async () => {
+  const { sent, dialog } = await openOn([lamp()], 'The Lamp Room');
+  await expect.element(dialog.getByRole('button', { name: 'Add a note' })).toBeVisible();
+  await expect.element(dialog.getByRole('checkbox', { name: 'Funny' })).not.toBeInTheDocument();
+
+  await dialog.getByRole('radio', { name: '6' }).click();
+  await pill(dialog, 'Funny').click();
+  await pill(dialog, 'Too slow').click();
+  await dialog.getByRole('radio', { name: '9' }).click();
+
+  await expect.element(pill(dialog, 'Funny')).toBeChecked();
+  await expect.element(pill(dialog, 'Too slow')).not.toBeInTheDocument();
+  await expect
+    .element(dialog.getByText('Removed, as this rating does not offer them: Too slow.'))
+    .toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent[0]?.body).toMatchObject({ viewings: [{ rating: 9, reasons: ['funny'] }] });
+});
+
+test('shows saved reasons that the rating would not offer, and keeps them', async () => {
+  const seen = entry(1, 'The Lamp Room', {
+    viewings: [
+      {
+        id: id(301),
+        createdAt: '2026-01-01T00:00:00.000Z',
+        seasonNumber: null,
+        completed: true,
+        rating: 9,
+        reaction: 'Long.',
+        reasons: ['too_slow'],
+        watchedOn: null,
+        datePrecision: 'unknown',
+      },
+    ],
+  });
+  await phone();
+  const { sent } = serve({ entries: [seen] });
+  const { screen } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: /Edit/ }).click();
+  const dialog = screen.getByRole('dialog');
+
+  await expect.element(pill(dialog, 'Too slow')).toBeChecked();
+  await expect.element(dialog.getByRole('textbox', { name: 'What you thought' })).toBeVisible();
+  // Away from the rating and back, it is as it was.
+  await dialog.getByRole('radio', { name: '8' }).click();
+  await expect.element(pill(dialog, 'Too slow')).not.toBeInTheDocument();
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await expect.element(pill(dialog, 'Too slow')).toBeChecked();
+  await pill(dialog, 'Funny').click();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent[0]?.body).toEqual({
+    viewingId: id(301),
+    seen: { id: id(101), version: 3 },
+    reasons: ['funny', 'too_slow'],
+  });
+});
+
+const tides = (stub: object = {}) =>
+  entry(2, 'Lantern Bay', {
+    kind: 'series',
+    status: 'watching',
+    seasons: [1, 2, 3],
+    unlogged: [1, 2, 3],
+    stub,
+  });
+
+const everyReply = () =>
+  Response.json({
+    isRepeat: false,
+    outcome: 'saved',
+    notSaved: [],
+    wasUndone: false,
+    writeId: id(950),
+    records: [
+      { entity: 'stub', record: { id: id(102), status: 'watched', rating: null, version: 4 } },
+    ],
+  });
+
+test('logs every season so far, without a date, for the series as a whole', async () => {
+  const { sent, dialog, screen } = await openOn([tides()], 'Lantern Bay', { write: everyReply });
+
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+  await expect.element(dialog.getByRole('radio', { name: 'Don’t remember' })).toBeChecked();
+  await expect
+    .element(dialog.getByText('Your rating, reasons and note here are for the whole series.'))
+    .toBeVisible();
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await pill(dialog, 'Gripping').click();
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent).toEqual([
+    {
+      request: 'POST /api/viewings/every-season',
+      key: expect.any(String),
+      body: {
+        titleId: id(2),
+        watchedOn: null,
+        datePrecision: 'unknown',
+        rating: 9,
+        reasons: ['gripping'],
+      },
+    },
+  ]);
+  await expect
+    .element(screen.getByText('Logged every season so far of Lantern Bay.'))
+    .toBeVisible();
+});
+
+test('every season is not offered with none left to log, or with no list to go by', async () => {
+  const { dialog } = await openOn([bay()], 'Lantern Bay');
+
+  await expect.element(dialog.getByRole('combobox', { name: 'Season' })).toBeVisible();
+  await expect
+    .element(dialog.getByRole('option', { name: 'Every season so far' }))
+    .not.toBeInTheDocument();
+});
+
+test('asks before every season replaces what the series says', async () => {
+  const stub = { rating: 5, reaction: 'Uneven.', reasons: ['loose_plot'] };
+  const { sent, dialog } = await openOn([tides(stub)], 'Lantern Bay', { write: everyReply });
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+  await expect.element(dialog.getByText('Uneven.')).toBeVisible();
+  await expect.element(dialog.getByText('Loose plot')).toBeVisible();
+
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await dialog.getByRole('button', { name: 'Keep editing' }).click();
+  expect(sent).toEqual([]);
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await dialog.getByRole('button', { name: 'Replace and log' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent[0]?.body).toMatchObject({
+    rating: 9,
+    reasons: [],
+    seen: { id: id(102), version: 3 },
+  });
+});
+
+test('the question says exactly what every season replaces', async () => {
+  const stub = { rating: 5, reaction: 'Uneven.', reasons: ['loose_plot'] };
+  const { dialog } = await openOn([tides(stub)], 'Lantern Bay', { write: everyReply });
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+  await dialog.getByRole('radio', { name: '9' }).click();
+
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+
+  await expect
+    .element(dialog.getByRole('group', { name: /replace/i }))
+    .toHaveAccessibleName(
+      'Replace what the series has? Rating 5 becomes 9. Reasons removed: Loose plot.',
+    );
+});
+
+test('a new rating with the same number still asks before it removes reasons', async () => {
+  const stub = { rating: 9, reasons: ['loose_plot'] };
+  const { sent, dialog } = await openOn([tides(stub)], 'Lantern Bay', { write: everyReply });
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+  await dialog.getByRole('radio', { name: '9' }).click();
+
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+
+  await expect.element(dialog.getByRole('button', { name: 'Replace and log' })).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test('a lost answer to every season is sent again as the same write', async () => {
+  const { sent, dialog } = await openOn([tides()], 'Lantern Bay', {
+    write: (_, count) => {
+      if (count === 1) throw new TypeError('Lost');
+      return everyReply();
+    },
+  });
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog.getByRole('alert')).not.toBeEmptyDOMElement();
+
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+});
+
+test('a change after a lost answer to every season is a change to the series, asked first', async () => {
+  const { sent, dialog } = await openOn([tides({ rating: 5 })], 'Lantern Bay', {
+    write: ({ request }, count) => {
+      if (count === 1) throw new TypeError('Lost');
+      if (request !== 'PATCH /api/stubs') return everyReply();
+      const reply = { ok: true, outcome: 'saved', writeId: id(951), records: [] };
+      return Response.json({ isRepeat: false, items: [reply] });
+    },
+  });
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog.getByRole('alert')).not.toBeEmptyDOMElement();
+
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await dialog.getByRole('button', { name: 'Replace and log' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent.map(({ request }) => request)).toEqual([
+    'POST /api/viewings/every-season',
+    'POST /api/viewings/every-season',
+    'PATCH /api/stubs',
+  ]);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(sent[2]?.body).toEqual({
+    stubs: [{ titleId: id(2), seen: { id: id(102), version: 4 }, rating: 9, reasons: [] }],
+  });
+});
+
+test('a double press does not answer the question that it brings up', async () => {
+  const { sent, dialog } = await openOn([tides({ rating: 5 })], 'Lantern Bay');
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+  await dialog.getByRole('radio', { name: '9' }).click();
+
+  await dialog.getByRole('button', { name: 'Log viewing' }).dblClick();
+
+  await expect.element(dialog.getByRole('button', { name: 'Replace and log' })).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test('a title of a catalogue is saved for later, started or seen, and only seen asks more', async () => {
+  await phone();
+  const { sent } = serve({
+    catalogue: () => Response.json({ matches: [{ ...match, kind: 'series' }], failures: [] }),
+  });
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  await userEvent.keyboard('Saltwater');
+  await dialog.getByRole('button', { name: /^Saltwater Hours/ }).click();
+  await expect.element(dialog.getByRole('button', { name: 'Save for later' })).toBeVisible();
+  await expect.element(dialog.getByRole('button', { name: 'I’ve seen it' })).toBeVisible();
+  await expect.element(dialog.getByRole('radiogroup', { name: 'Rating' })).not.toBeInTheDocument();
+
+  await dialog.getByRole('button', { name: 'Start watching' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent.map(({ request }) => request)).toEqual([
+    'POST /api/titles/from-catalogues',
+    'PATCH /api/stubs',
+  ]);
+  expect(sent[1]?.body).toEqual({ stubs: [{ titleId: id(50), status: 'watching' }] });
+});
+
+test('a double press on “I’ve seen it” logs nothing', async () => {
+  await phone();
+  const { sent } = serve();
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  await userEvent.keyboard('Tide Table');
+  await dialog.getByRole('button', { name: /by hand/ }).click();
+  const seen = dialog.getByRole('button', { name: 'I’ve seen it' });
+  await expect.element(seen).toBeVisible();
+
+  // Both presses land where the button was, and the second finds what took its place.
+  (seen.element() as HTMLElement).click();
+  const log = dialog.getByRole('button', { name: 'Log viewing' });
+  await expect.element(log).toBeVisible();
+  log
+    .element()
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+
+  await expect.element(log).toBeVisible();
+  await expect.element(dialog).toBeInTheDocument();
+  expect(sent).toEqual([]);
+});
+
+test('every saved reason that a score dropped is back at the saved rating, offered or not', async () => {
+  const stub = { rating: 6, reasons: ['too_slow'] };
+  await phone();
+  serve({ entries: [entry(1, 'The Lamp Room', { status: 'watched', stub })] });
+  const { screen } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: 'Change rating and note' }).click();
+  const dialog = screen.getByRole('dialog');
+  await expect.element(pill(dialog, 'Too slow')).toBeChecked();
+
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await expect.element(pill(dialog, 'Too slow')).not.toBeInTheDocument();
+  await dialog.getByRole('radio', { name: '6' }).click();
+
+  await expect.element(pill(dialog, 'Too slow')).toBeChecked();
+  // One that the owner has since untapped stays so.
+  await pill(dialog, 'Too slow').click();
+  await dialog.getByRole('radio', { name: '5' }).click();
+  await dialog.getByRole('radio', { name: '6' }).click();
+  await expect.element(pill(dialog, 'Too slow')).not.toBeChecked();
+});
+
+test.for([
+  [430, 932, ''],
+  [320, 700, '200%'],
+] as const)(
+  'what was removed is named under the rating, and seen, at %s by %s %s',
+  async ([width, height, fontSize]) => {
+    serve({ entries: [lamp()] });
+    await page.viewport(width, height);
+    document.documentElement.style.fontSize = fontSize;
+    const { screen } = await open();
+    const dialog = screen.getByRole('dialog');
+    await userEvent.keyboard('lamp');
+    await dialog.getByRole('button', { name: 'The Lamp Room' }).click();
+    await dialog.getByRole('radio', { name: '6' }).click();
+    await pill(dialog, 'Too slow').click();
+    await pill(dialog, 'Weak ending').click();
+
+    await dialog.getByRole('radio', { name: '9' }).click();
+
+    const line = dialog.getByText(/^Removed, as this rating/);
+    await expect.element(line).toMatchTextContent(/Too slow.*Weak ending/);
+    const scale = dialog.getByRole('radiogroup', { name: 'Rating' }).element();
+    const pills = dialog.getByRole('checkbox', { name: 'Funny' }).element();
+    await expect
+      .poll(() => {
+        const box = line.element().getBoundingClientRect();
+        const seen = (y: number) =>
+          line.element().contains(document.elementFromPoint(box.left + 2, y));
+        return (
+          seen(box.top + 2) &&
+          seen(box.bottom - 2) &&
+          box.top >= scale.getBoundingClientRect().bottom &&
+          box.bottom <= pills.getBoundingClientRect().top
+        );
+      })
+      .toBe(true);
+  },
+);
+
+test('a season chosen after a lost answer to every season keeps its rating off the series', async () => {
+  const { sent, dialog, screen } = await openOn([tides()], 'Lantern Bay', {
+    write: (_, count) => {
+      if (count === 1) throw new TypeError('Lost');
+      return everyReply();
+    },
+  });
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+  await expect.element(dialog.getByRole('alert')).not.toBeEmptyDOMElement();
+
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Season 2');
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent.map(({ request }) => request)).toEqual([
+    'POST /api/viewings/every-season',
+    'POST /api/viewings/every-season',
+  ]);
+  expect(sent[1]).toEqual(sent[0]);
+  await expect
+    .element(screen.getByText(/Lantern Bay was already saved, without your last change/))
+    .toBeVisible();
+});
+
+test('“Not watched yet” leaves the focus on “Save for later”', async () => {
+  await phone();
+  serve();
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  await userEvent.keyboard('Tide Table');
+  await dialog.getByRole('button', { name: /by hand/ }).click();
+  await dialog.getByRole('button', { name: 'I’ve seen it' }).click();
+
+  await dialog.getByRole('button', { name: 'Not watched yet' }).click();
+
+  await expect.element(dialog.getByRole('button', { name: 'Save for later' })).toHaveFocus();
+});
+
+test('the actions beside “Save for later” fill the row', async () => {
+  await phone();
+  serve();
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  await userEvent.keyboard('Tide Table');
+  await dialog.getByRole('button', { name: /by hand/ }).click();
+  const width = (name: string) =>
+    dialog.getByRole('button', { name }).element().getBoundingClientRect().width;
+  await expect.element(dialog.getByRole('button', { name: 'I’ve seen it' })).toBeVisible();
+
+  await expect.poll(() => width('I’ve seen it')).toBeCloseTo(width('Save for later'), 0);
 });

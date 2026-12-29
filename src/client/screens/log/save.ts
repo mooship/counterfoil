@@ -15,6 +15,9 @@ const words: Record<string, () => string> = {
   held_by_another: m.refused_held_by_another,
   record_not_found: m.refused_record_not_found,
   catalogue_failed: m.refused_catalogue_failed,
+  seasons_missing: m.refused_seasons_missing,
+  seasons_old: m.refused_seasons_old,
+  status_needed: m.refused_status_needed,
 };
 
 export function refused(error: unknown) {

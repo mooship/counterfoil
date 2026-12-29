@@ -42,6 +42,7 @@ function entry(end: number, over: Over = {}) {
     completed: true,
     rating: null,
     reaction: null,
+    reasons: [] as string[],
     ...values,
   });
   return {
@@ -71,7 +72,14 @@ function entry(end: number, over: Over = {}) {
             whereWatched: 'At home',
             colour: 3,
             tags: ['cosy', 'sea'],
+            reasons: [] as string[],
+            ratedAfterSeason: null as number | null,
+            version: 3,
           },
+    seasonList: kind === 'series' ? 'known' : null,
+    nextSeason: null,
+    unloggedSeasons: [] as number[],
+    isUpToDate: false,
     viewings: [
       viewing(1, { watchedOn: '2024-01-01', datePrecision: 'year', rating: 6 }),
       viewing(2, {
@@ -535,12 +543,15 @@ test('what can be followed on the page is reached by keyboard, in order', async 
     .toHaveFocus();
 
   const reached: string[] = [];
-  for (let press = 0; press < 5; press += 1) {
+  for (let press = 0; press < 8; press += 1) {
     await userEvent.tab();
     reached.push(document.activeElement?.textContent ?? '');
   }
   expect(reached).toEqual([
     'Log a viewing',
+    'Taking a break',
+    'Gave up',
+    'Change rating and note',
     'EditEdit the viewing of 24 December 2026',
     'EditEdit the viewing of 2024',
     'TVmaze',
@@ -912,4 +923,135 @@ test('a suggestion is dated, under a heading that says what it is', async () => 
   const suggested = screen.getByRole('region', { name: 'Suggested' });
   await expect.element(suggested).toBeVisible();
   expect(suggested.element().textContent).not.toMatch(/Suggested \d/);
+});
+
+/** A series whose second season is out, rated when only the first had been finished. */
+function ratedEarly() {
+  const made = entry(1);
+  return {
+    ...made,
+    stub: { ...(made.stub as NonNullable<Entry['stub']>), ratedAfterSeason: 1, reasons: ['funny'] },
+    viewings: made.viewings.map((viewing) => ({ ...viewing, reasons: ['gripping'] })),
+    seasons: made.seasons.map((season) => ({ ...season, premieredOn: '2014-03-01', isDue: false })),
+  };
+}
+
+test('names the reasons, overall and of each viewing, and the season rated after', async () => {
+  await phone();
+  serve([ratedEarly()]);
+
+  const { screen } = await open(`/titles/${id(1)}`);
+
+  await expect.element(screen.getByRole('list', { name: 'Reasons' })).toMatchTextContent('Funny');
+  await expect.element(screen.getByText('Your verdict, after season 1.')).toBeVisible();
+  const viewings = screen.getByRole('region', { name: 'Viewings' }).getByRole('listitem');
+  await expect.element(viewings.first()).toMatchTextContent(/Gripping/);
+});
+
+test('says nothing of the season rated after while no later one is out', async () => {
+  await phone();
+  const made = ratedEarly();
+  serve([{ ...made, seasons: entry(1).seasons }]);
+
+  const { screen } = await open(`/titles/${id(1)}`);
+
+  await expect.element(screen.getByRole('list', { name: 'Reasons' })).toBeVisible();
+  await expect.element(screen.getByText(/after season/)).not.toBeInTheDocument();
+});
+
+/** Answers reads with the entry, and each write as `write` says. */
+function serveWrites(made: ReturnType<typeof entry>, write: (path: string) => Response) {
+  const sent: { request: string; body: unknown }[] = [];
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
+    if (path === '/api/stubs/search') return Response.json({ items: [], next: null });
+    const method = init?.method ?? 'GET';
+    if (method === 'GET') return Response.json(made);
+    sent.push({ request: `${method} ${path}`, body: JSON.parse(String(init?.body)) });
+    return write(path);
+  });
+  return sent;
+}
+
+const savedStub = () =>
+  Response.json({
+    isRepeat: false,
+    items: [
+      {
+        ok: true,
+        outcome: 'saved',
+        notSaved: [],
+        wasUndone: false,
+        writeId: id(901),
+        records: [],
+      },
+    ],
+  });
+
+test('sets and changes the overall rating, reasons and note, with Undo', async () => {
+  await phone();
+  const sent = serveWrites(entry(1), (path) =>
+    path === '/api/stubs'
+      ? savedStub()
+      : Response.json({ outcome: 'saved', writeId: id(902), records: [] }),
+  );
+  const { screen } = await open(`/titles/${id(1)}`);
+
+  await screen.getByRole('button', { name: 'Change rating and note' }).click();
+  const dialog = screen.getByRole('dialog', { name: 'Your verdict' });
+  await expect.element(dialog.getByRole('radio', { name: '8' })).toBeChecked();
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await dialog.getByRole('checkbox', { name: 'Gripping' }).click();
+  await dialog.getByRole('textbox', { name: 'What you thought' }).fill('Still good.');
+  await dialog.getByRole('button', { name: 'Save verdict' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent[0]).toEqual({
+    request: 'PATCH /api/stubs',
+    body: {
+      stubs: [
+        {
+          titleId: id(1),
+          seen: { id: id(101), version: 3 },
+          rating: 9,
+          reaction: 'Still good.',
+          reasons: ['gripping'],
+        },
+      ],
+    },
+  });
+  await expect.element(screen.getByText('Saved your verdict on Lantern Bay.')).toBeVisible();
+  await screen.getByRole('button', { name: 'Undo' }).click();
+  await expect.element(screen.getByText('Undone')).toBeVisible();
+  expect(sent[1]).toEqual({ request: 'POST /api/changes/undo', body: { writeId: id(901) } });
+});
+
+test('a verdict changed elsewhere is read again, and nothing typed is lost', async () => {
+  await phone();
+  const made = entry(1);
+  let writes = 0;
+  const sent = serveWrites(made, () => {
+    writes += 1;
+    if (writes > 1) return savedStub();
+    const stub = made.stub as NonNullable<Entry['stub']>;
+    made.stub = { ...stub, version: 4, reaction: 'Changed elsewhere.' };
+    return Response.json({ error: { code: 'conflict', message: 'Changed.' } }, { status: 409 });
+  });
+  const { screen } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: 'Change rating and note' }).click();
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await dialog.getByRole('button', { name: 'Save verdict' }).click();
+
+  await expect
+    .element(dialog.getByRole('textbox', { name: 'What you thought' }))
+    .toHaveValue('Changed elsewhere.');
+  await expect.element(dialog.getByRole('radio', { name: '9' })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Save verdict' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent[1]?.body).toEqual({
+    stubs: [{ titleId: id(1), seen: { id: id(101), version: 4 }, rating: 9 }],
+  });
 });

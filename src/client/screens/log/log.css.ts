@@ -41,6 +41,9 @@ const scrolled = {
 
 export const fields = style(scrolled);
 
+/** The fields of a viewing, apart from what stands for the title above them. */
+export const viewing = style(stacked);
+
 /** As high before the answers come as after, so that the field does not move. */
 export const searching = style([scrolled, { height: size.search }]);
 
@@ -116,6 +119,17 @@ export const rating = style({ display: 'grid', gap: space.xs });
 
 export const clear = style({ justifySelf: 'start' });
 
+export const whole = style({ display: 'grid', gap: space.xs });
+
+export const has = style({
+  display: 'grid',
+  gap: space.xxs,
+  margin: 0,
+  color: color.muted,
+  overflowWrap: 'anywhere',
+  whiteSpace: 'pre-line',
+});
+
 /** Two by two on a phone, where four in a line would leave one by itself. */
 export const date = style({});
 
@@ -177,7 +191,13 @@ export const question = style({
   fontWeight: font.weightStrong,
 });
 
+/** The main thing to keep a title as, over the others. */
+export const kept = style({ display: 'grid', gap: space.xs });
+
 export const choices = style({ display: 'flex', flexWrap: 'wrap', gap: space.xs });
+
+/** Shares the line with any other, and fills it. */
+export const side = style({ display: 'grid', flex: '1 1 auto' });
 
 /** One box to tick, as those in a group are. */
 export const check = style([option, { justifySelf: 'start' }]);

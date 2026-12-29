@@ -8,7 +8,7 @@ import { ListTabContext, ShownPathContext } from '../frame/page-context.ts';
 import type { ListedStub } from '../server/queries.ts';
 import type { ListLayout } from './list-layout.ts';
 import * as styles from './listed-ticket.css.ts';
-import { detailsOf, ratingOf, statuses } from './stub-face.ts';
+import { detailsOf, ratingOf, statusLabel } from './stub-face.ts';
 
 /**
  * A stub can leave the list while it has focus, as when its title closes and what was loaded
@@ -43,6 +43,7 @@ export function ListedTicket({
   stub,
   layout,
   headingLevel,
+  isUpToDate,
   hidesStatus = false,
 }: ListedStub & { layout: ListLayout; headingLevel: 2 | 3; hidesStatus?: boolean }) {
   const { isOpen, ...linkTo } = useTitleLink(title.id);
@@ -53,7 +54,7 @@ export function ListedTicket({
   const printed = {
     name: title.name,
     details: detailsOf(title),
-    ...(!hidesStatus && { status: statuses[stub.status]() }),
+    ...(!hidesStatus && { status: statusLabel(stub.status, isUpToDate) }),
     rating: stub.rating === null ? undefined : ratingOf(stub.rating),
     colour: stub.colour ?? stubColourFor(title.id),
     headingLevel,

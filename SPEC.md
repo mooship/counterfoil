@@ -579,18 +579,35 @@ On phones, four bottom tabs: **Stubs**, **Up next**, **Add**, **Settings**. From
 ### 9.2 Stubs (home)
 
 - Search field at the top, results as you type, working offline (after 1.0.0, W25).
-- "Watching now" first, then everything, newest viewing first.
+- "Watching now" first, then everything, newest viewing first. A series that is up to date (4.2) is not in it, and says "Up to date" wherever its status is shown.
 - Filters for status, kind, rating, genre and tag in a sheet, with active filters shown as removable chips.
 - A dense list and a stub grid; the choice is remembered.
 - Long lists use `content-visibility: auto` first. Add virtualisation only if measurements demand it, and without breaking keyboard or screen-reader use.
 
 ### 9.3 Title page
 
-Stub, overall rating, reaction, viewings, tags, suggestion history, sources. The main button is "Log a viewing". Seasons appear as rows with their own ratings.
+Stub, overall rating, reasons, reaction, viewings, tags, suggestion history, sources. The main action follows where the title stands:
+
+| Where it stands | Main action | Beside it |
+|---|---|---|
+| Not in the library | Save for later | Start watching (a series); I've seen it |
+| Saved for later | Start watching (a series), Watched it (a film) | |
+| Watching a series | Finished season N | Taking a break; Gave up |
+| Watching a film | Watched it | Taking a break; Gave up |
+| Paused or dropped | Pick it up again | |
+| Watched film | Watched it again | |
+
+"I've seen it", "Watched it" and "Watched it again" open the form (9.4). Saving, starting, pausing, dropping and picking up again are one press with Undo, and write no viewing. Where no action above opens the form, "Log a viewing" does, so that any title can be logged in full.
+
+"Finished season N" is one press with Undo (4.2), and names the season it shows. Rating that viewing is then offered, not asked, in a sheet headed "Rate season N", and the next season that is out takes its place. Where the list of seasons is missing or old, the button says "Finished a season" and opens the form, as it does where the server refuses the season. With no next season out, "Log a viewing" is the main action.
+
+After a lost answer, pressing again sends the same season, never the next. Where a press takes away the button that had focus, the new main action takes it.
+
+Seasons appear as rows with their own ratings. The overall rating, reasons and note are set and changed in a sheet of their own, with Undo, which one button opens: none on a title only saved for later, unless it has a rating, reasons or a note. Each viewing shows its reasons. Once a season after the one that the verdict covers (4.3) is out, the page says "after season N".
 
 ### 9.4 Log a viewing
 
-A bottom sheet on phones and a dialog on desktop, in this order: title, season if a series, rating, reaction, date. Only the title is required. Reasons (4.3) are optional pills in the rating step: praise for a rating of 8 to 10, praise and complaints for 5 to 7, and complaints for 1 to 4. The server accepts any code with any rating. The pills are not built yet (#106). The date offers Today, Yesterday, Pick a date, and Don't remember. The rating control is a labelled radio group with ten options, not a drag-only slider.
+A bottom sheet on phones and a dialog on desktop, in this order: title, season if a series, rating, reaction, date. Only the title is required. A title added from the Add tab that is not in the library first offers "Save for later", "Start watching" for a series, and "I've seen it"; only the last shows the fields. Reasons (4.3) are optional pills in the rating step: praise for a rating of 8 to 10, praise and complaints for 5 to 7, and complaints for 1 to 4. The server accepts any code with any rating. When the rating changes, reasons still offered stay tapped, and the others go, named in a line under the rating that is announced. Reasons saved already are shown tapped, offered or not, while the rating is as it was, and a return to that rating brings back those that a change dropped. The note is behind "Add a note", and open if there is one. A series' season choice has "Every season so far" (4.2) while the list is known and has a season left to log. It sets the date to "Don't remember", which can be changed. Its rating, reasons and note are for the whole series: those that the series has are shown, and replacing them is asked first, naming what goes and what takes its place. A rating given there takes the reasons tapped with it, even none, so that no old reason stays beside a new score. The date offers Today, Yesterday, Pick a date, and Don't remember. The rating control is a labelled radio group with ten options, not a drag-only slider.
 
 ### 9.5 Up next
 

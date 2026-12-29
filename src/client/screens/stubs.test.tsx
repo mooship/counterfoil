@@ -178,7 +178,19 @@ test('what is being watched is asked for when it may be further down', async () 
 
   await expect.element(screen.getByRole('heading', { name: 'Vuurtoring' })).toBeVisible();
   expect(names()).toEqual(['Vuurtoring', 'Shōgun Winter', 'The Lamp Room']);
-  expect(searches).toContainEqual({ statuses: ['watching'] });
+  expect(searches).toContainEqual({ statuses: ['watching'], isUpToDate: false });
+});
+
+test('a series that is up to date says so, and is not being watched now', async () => {
+  const caughtUp = { ...listed(10, 'Tidewater', { kind: 'series', status: 'watching' }) };
+  serve({ items: [{ ...caughtUp, isUpToDate: true } as Listed, ...library] });
+
+  const { screen } = await open();
+
+  await expect.element(screen.getByRole('heading', { name: 'Everything else' })).toBeVisible();
+  expect(names()[0]).toBe('Vuurtoring');
+  expect(names()).toContain('Tidewater');
+  await expect.element(screen.getByText('Up to date')).toBeVisible();
 });
 
 test('typing narrows the list at once, and the answer completes it', async () => {

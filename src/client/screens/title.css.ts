@@ -22,8 +22,28 @@ export const link = style({
 /** Under the ticket of a pane, so that the ticket starts on the line of the list's heading. */
 export const close = style([link, { justifySelf: 'end', marginBlock: `calc(-1 * ${space.xs})` }]);
 
-/** One main button, as wide as the ticket above it. */
-export const action = style({ display: 'grid' });
+export const actions = style({ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' });
+
+/** The main one is as wide as the ticket above it, and the others share the line under it. */
+export const presses = style({ display: 'flex', flexWrap: 'wrap', gap: space.xs });
+
+export const action = style({ display: 'grid', flexBasis: '100%' });
+
+export const beside = style({ display: 'grid', flex: '1 1 auto' });
+
+export const problem = style({ color: color.danger, ':empty': { display: 'none' } });
+
+export const news = style({
+  paddingTop: space.xs,
+  color: color.muted,
+  ':empty': { display: 'none' },
+});
+
+/** As wide as the actions above it. */
+export const offer = style({ display: 'grid', paddingTop: space.xs });
+
+/** Under what it changes. */
+export const verdict = style({ display: 'grid', justifyItems: 'start' });
 
 export const keepsake = style({
   display: 'flex',
@@ -170,6 +190,9 @@ export const muted = style({
   fontSize: text.sm,
   fontVariantNumeric: 'tabular-nums',
 });
+
+/** As what a viewing was said of, on a line of its own. */
+export const why = style({ flexBasis: '100%', paddingTop: space.xxs, color: color.muted });
 
 export const said = style({ flexBasis: '100%', paddingTop: space.xxs, whiteSpace: 'pre-line' });
 

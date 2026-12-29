@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { useFetched } from '../../frame/use-fetched.ts';
 import { useSheet } from '../../frame/use-sheet.ts';
@@ -18,6 +18,7 @@ export function useLogForm(name: string) {
   const sheet = useSheet(name);
   const [request, setRequest] = useState<LogRequest>();
   const [isGone, setGone] = useState(false);
+  const opener = useRef<HTMLElement>(null);
   const { value, prepare, retry, retryLabel, isSlow, hasFailed } = useFetched(
     sheet.open,
     loadLogSheet,
@@ -26,6 +27,7 @@ export function useLogForm(name: string) {
   function open(asked: Asked) {
     prepare();
     setGone(false);
+    opener.current = document.activeElement as HTMLElement | null;
     setRequest((last) => ({ ...asked, number: (last?.number ?? 0) + 1 }) as LogRequest);
     sheet.onOpenChange(true);
   }
@@ -37,6 +39,8 @@ export function useLogForm(name: string) {
     /** Whether what the form was opened from has since been deleted. */
     isGone,
     setGone,
+    /** What had the focus as it was last opened. */
+    opener: () => opener.current,
     /** Said where the screen has it, while there is no form to say it in. */
     failure: (isSlow || hasFailed) && (
       <div className={styles.notice}>

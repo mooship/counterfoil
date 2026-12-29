@@ -12,6 +12,10 @@ export const statuses = {
   dropped: m.status_dropped,
 };
 
+/** Up to date is worked out from the seasons, and takes the place of "Watching". */
+export const statusLabel = (status: keyof typeof statuses, isUpToDate?: boolean): string =>
+  isUpToDate ? m.status_up_to_date() : statuses[status]();
+
 type Printed = Pick<ListedStub['title'], 'kind' | 'year' | 'endYear'>;
 
 export function detailsOf({ kind, year, endYear }: Printed): string {

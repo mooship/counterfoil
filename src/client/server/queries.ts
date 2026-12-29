@@ -99,7 +99,7 @@ export const searchQuery = (filter: StubFilter) =>
 /** Asked for on its own, as what is being watched may be far down a long library. */
 export const watchingQuery = queryOptions({
   queryKey: ['stubs', 'watching'],
-  queryFn: ({ signal }) => stubsPage({ statuses: ['watching'] }, null, signal),
+  queryFn: ({ signal }) => stubsPage({ statuses: ['watching'], isUpToDate: false }, null, signal),
 });
 
 export const labelsQuery = queryOptions({

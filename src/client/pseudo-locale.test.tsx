@@ -348,7 +348,14 @@ test('longer words fit a small phone on a title and its absence', async () => {
       genres: [],
       hasImage: true,
     },
-    stub: { status: 'watching', rating: 8, reaction: null, tags: [], whereWatched: 'Home' },
+    stub: {
+      status: 'watching',
+      rating: 8,
+      reaction: null,
+      reasons: ['funny', 'too_slow'],
+      tags: [],
+      whereWatched: 'Home',
+    },
     viewings: [
       {
         id: 'v',
@@ -359,6 +366,7 @@ test('longer words fit a small phone on a title and its absence', async () => {
         completed: false,
         rating: 7,
         reaction: null,
+        reasons: ['gripping'],
       },
     ],
     suggestions: [

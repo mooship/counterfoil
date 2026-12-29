@@ -6,6 +6,7 @@ import { formatDate, formatNumber, languageTag } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import type { TitleEntry } from '../server/queries.ts';
 import { premiereOf } from './premiere.ts';
+import { listOfReasons, reasonName } from './reason-words.ts';
 import { ratingOf } from './stub-face.ts';
 import * as styles from './title.css.ts';
 import { newestFirst, seasonRows } from './title-data.ts';
@@ -43,8 +44,15 @@ const seasonName = (number: number) =>
   number === 0 ? m.season_specials() : m.season_number({ number: formatNumber(number) });
 
 /** The owner's own: the poster to know it by, and what was made of it. */
-export function Keepsake({ entry: { title, stub } }: SectionProps) {
-  const hasWords = Boolean(stub?.reaction || stub?.tags.length || stub?.whereWatched);
+export function Keepsake({ entry: { title, stub, seasons } }: SectionProps) {
+  // Said once a season that the verdict cannot speak of is out.
+  const after = stub?.ratedAfterSeason ?? null;
+  const isBehind =
+    after !== null &&
+    seasons.some((each) => each.number > after && each.premieredOn !== null && !each.isDue);
+  const hasWords = Boolean(
+    stub?.reaction || stub?.reasons.length || stub?.tags.length || stub?.whereWatched || isBehind,
+  );
   if (!title.hasImage && !hasWords) return null;
   const colour = stub?.colour ?? stubColourFor(title.id);
 
@@ -58,6 +66,18 @@ export function Keepsake({ entry: { title, stub } }: SectionProps) {
               <figcaption className={styles.label}>{m.reaction_heading()}</figcaption>
               <blockquote className={styles.quote}>{stub.reaction}</blockquote>
             </figure>
+          )}
+          {stub.reasons.length > 0 && (
+            <ul className={styles.tags} aria-label={m.reasons_label()}>
+              {stub.reasons.map((code) => (
+                <li key={code} className={styles.tag}>
+                  {reasonName(code)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {isBehind && (
+            <p className={styles.muted}>{m.after_season({ season: formatNumber(after) })}</p>
           )}
           {stub.tags.length > 0 && (
             <ul className={styles.tags} aria-label={m.tags_label()}>
@@ -147,6 +167,9 @@ export function Viewings({
                   </span>
                 </Button>
               </div>
+              {viewing.reasons.length > 0 && (
+                <p className={styles.why}>{listOfReasons(viewing.reasons)}</p>
+              )}
               {viewing.reaction && <p className={styles.said}>{viewing.reaction}</p>}
             </li>
           ))}

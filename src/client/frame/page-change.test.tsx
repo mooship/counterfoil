@@ -54,7 +54,14 @@ function serve() {
       source: 'manual',
       hasImage: false,
     },
-    stub: { id: id(index + 101), status: 'want', rating: null, reaction: null, tags: [] },
+    stub: {
+      id: id(index + 101),
+      status: 'want',
+      rating: null,
+      reaction: null,
+      reasons: [],
+      tags: [],
+    },
     lastWatchedOn: null,
   }));
   vi.stubGlobal('fetch', async (path: string) => {
@@ -414,7 +421,7 @@ test('a sheet that opens while a ticket moves is not under it', async () => {
   const { screen, history } = await open();
   await expect.element(stub(screen, 2)).toBeVisible();
   (stub(screen, 2).element() as HTMLElement).click();
-  const button = screen.getByRole('button', { name: 'Log a viewing' });
+  const button = screen.getByRole('button', { name: 'Watched it' });
   const sheet = screen.getByRole('dialog');
   // Once before, so that its code is there and it opens before the ticket has come.
   await button.click();

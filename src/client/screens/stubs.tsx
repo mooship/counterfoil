@@ -100,9 +100,9 @@ function useFound(text: string, filters: Filters) {
     ? last
     : { items: found, isNarrowed: narrows(shown) };
 
-  const watching = isWhole
-    ? loaded.filter(({ stub }) => stub.status === 'watching')
-    : (watched?.items ?? loaded.filter(({ stub }) => stub.status === 'watching'));
+  // Caught up, there is nothing to be watching now.
+  const isNow = ({ stub, isUpToDate }: ListedStub) => stub.status === 'watching' && !isUpToDate;
+  const watching = isWhole ? loaded.filter(isNow) : (watched?.items ?? loaded.filter(isNow));
 
   const paging = narrows(shown) ? (answer ? search : undefined) : library;
 

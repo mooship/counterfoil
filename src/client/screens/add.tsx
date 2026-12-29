@@ -1,14 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { Stub } from '../components/stub.tsx';
 import { ADD_AGAIN } from '../frame/tabs.ts';
 import { m } from '../paraglide/messages.js';
+import { titleQuery } from '../server/queries.ts';
 import * as styles from './add.css.ts';
 import { loadLogSheet } from './log/load-log-sheet.ts';
 import type { Logged } from './log/log-sheet.tsx';
 import { useLogForm } from './log/use-log-form.tsx';
-import { ratingOf, statuses } from './stub-face.ts';
+import { ratingOf, statusLabel } from './stub-face.ts';
 
 /** When the tab is about to be pressed. A failure is met, and said, when the form is opened. */
 export const prepareAdd = () => void loadLogSheet().catch(() => {});
@@ -84,6 +86,8 @@ function Saved({
   const { titleId, name, details, status, rating, colour, wasWatched } = saved;
   const isWatched = status === 'watched';
   const [isTorn, setIsTorn] = useState(isWatched && wasWatched);
+  // What was logged may be all that is out, which only the title's page is told.
+  const { data } = useQuery({ ...titleQuery(titleId), enabled: status === 'watching' });
 
   useEffect(() => {
     if (!isShown || !isWatched || isTorn) return;
@@ -100,7 +104,7 @@ function Saved({
     <Stub
       name={name}
       details={details}
-      status={statuses[status]()}
+      status={statusLabel(status, status === 'watching' && data?.isUpToDate)}
       rating={rating === null ? undefined : ratingOf(rating)}
       colour={colour}
       torn={isTorn}

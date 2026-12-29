@@ -1,6 +1,8 @@
+import type { Reason } from '#domain/reasons.ts';
 import { formatDate, formatNumber, isolated } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import type { ListedChange } from '../../server/settings.ts';
+import { listOfReasons } from '../reason-words.ts';
 
 /** What was changed in one go, and is undone in one go. */
 export type ListedWrite = {
@@ -72,9 +74,13 @@ function reactionWords(before: string | null, after: string | null): string[] {
 }
 
 /** What the app read before it was updated has no reasons, which means none. */
-function reasonWords(before: readonly string[], after: readonly string[] = []): string[] {
+function reasonWords(before: readonly Reason[], after: readonly Reason[] = []): string[] {
   if (isSame(before, after)) return [];
-  return [after.length === 0 ? m.did_remove_reasons() : m.did_change_reasons()];
+  return [
+    after.length === 0
+      ? m.did_remove_reasons({ reasons: listOfReasons(before) })
+      : m.did_change_reasons({ reasons: listOfReasons(after) }),
+  ];
 }
 
 function titleWords({ before, after }: ChangeTo<'title'>): string[] {

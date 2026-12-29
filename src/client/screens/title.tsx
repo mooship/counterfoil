@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { type MouseEvent, useEffect, useState, ViewTransition } from 'react';
+import { type MouseEvent, useEffect, useRef, useState, ViewTransition } from 'react';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { button } from '../components/button.css.ts';
 import { Button } from '../components/button.tsx';
@@ -12,8 +12,9 @@ import { m } from '../paraglide/messages.js';
 import { type ListedStub, LoadFailure, stubsQuery, titleQuery } from '../server/queries.ts';
 import { Problem, StaleNotice, Waiting } from '../states/states.tsx';
 import { useLogForm } from './log/use-log-form.tsx';
-import { detailsOf, ratingOf, statuses } from './stub-face.ts';
+import { detailsOf, ratingOf, statusLabel } from './stub-face.ts';
 import * as styles from './title.css.ts';
+import { TitleActions } from './title-actions.tsx';
 import { About, Keepsake, Seasons, Sources, Suggestions, Viewings } from './title-sections.tsx';
 
 const NOT_FOUND = new Set(['title_not_found', 'not_found']);
@@ -29,9 +30,18 @@ export function TitleScreen({ params }: TitleScreenProps) {
   const sketch = useListed(id);
   const title = data?.title ?? sketch?.title;
   const stub = data ? data.stub : sketch?.stub;
+  const isUpToDate = data ? data.isUpToDate : sketch?.isUpToDate;
   const isMissing = error instanceof LoadFailure && NOT_FOUND.has(error.code ?? '');
   const name = isMissing ? m.title_missing_heading() : (title?.name ?? m.title_page());
   const log = useLogForm('log');
+  const actions = useRef<HTMLDivElement>(null);
+  /** The title that was last given up here, to be asked why. */
+  const [droppedId, setDroppedId] = useState<string>();
+  const said = data?.stub && Boolean(data.stub.reaction || data.stub.reasons.length > 0);
+  const asksWhy = droppedId === id && data?.stub?.status === 'dropped' && !said;
+  // Nothing is made yet of one that is only meant to be watched.
+  const offersVerdict =
+    data?.stub && !asksWhy && (data.stub.status !== 'want' || said || data.stub.rating !== null);
   // Torn once the form is out of the way, so that the tear is seen, and only the once.
   const isWatched = stub?.status === 'watched';
   const [isTorn, setIsTorn] = useState(isWatched);
@@ -54,7 +64,7 @@ export function TitleScreen({ params }: TitleScreenProps) {
             <Stub
               name={title.name}
               details={detailsOf(title)}
-              status={stub ? statuses[stub.status]() : m.status_none()}
+              status={stub ? statusLabel(stub.status, isUpToDate) : m.status_none()}
               rating={stub?.rating ? ratingOf(stub.rating) : undefined}
               colour={stub?.colour ?? stubColourFor(id)}
               torn={isTorn}
@@ -70,21 +80,32 @@ export function TitleScreen({ params }: TitleScreenProps) {
         </h1>
       )}
       {isBeside && <Leave />}
-      {title && (
-        <div className={styles.action}>
-          <Button
-            onPointerEnter={log.prepare}
-            onFocus={log.prepare}
-            onClick={() => log.open({ mode: 'log', titleId: id })}
-          >
-            {m.log_viewing_of_title()}
-          </Button>
-        </div>
+      {data && (
+        <TitleActions
+          key={id}
+          entry={data}
+          log={log}
+          group={actions}
+          asksWhy={asksWhy}
+          onDropped={(isDropped) => setDroppedId(isDropped ? id : undefined)}
+        />
       )}
       {log.failure}
       {data ? (
         <>
           <Keepsake entry={data} />
+          {offersVerdict && (
+            <div className={styles.verdict}>
+              <Button
+                kind="quiet"
+                onPointerEnter={log.prepare}
+                onFocus={log.prepare}
+                onClick={() => log.open({ mode: 'verdict', titleId: id })}
+              >
+                {said || data.stub?.rating ? m.verdict_change() : m.verdict_add()}
+              </Button>
+            </div>
+          )}
           <Viewings
             entry={data}
             onEdit={(viewingId) => log.open({ mode: 'edit', titleId: id, viewingId })}
@@ -104,9 +125,14 @@ export function TitleScreen({ params }: TitleScreenProps) {
           {...log.props}
           // The row that was deleted is gone, with the button that opened this.
           onSaved={(logged) => log.setGone(logged.what === 'deleted')}
-          {...(log.isGone && {
-            returnFocus: () => document.getElementById(headingProps.id),
-          })}
+          returnFocus={() => {
+            if (log.isGone) return document.getElementById(headingProps.id);
+            const opener = log.opener();
+            // What opened it can go with what was saved, as an offer does once it is taken.
+            return opener?.isConnected
+              ? opener
+              : (actions.current?.querySelector('button') ?? null);
+          }}
         />
       )}
     </>
