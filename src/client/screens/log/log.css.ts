@@ -196,6 +196,9 @@ export const kept = style({ display: 'grid', gap: space.xs });
 
 export const choices = style({ display: 'flex', flexWrap: 'wrap', gap: space.xs });
 
+/** Shares the line with any other, and fills it. */
+export const side = style({ display: 'grid', flex: '1 1 auto' });
+
 /** One box to tick, as those in a group are. */
 export const check = style([option, { justifySelf: 'start' }]);
 export const checkBox = style([box]);

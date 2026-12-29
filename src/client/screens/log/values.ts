@@ -20,6 +20,8 @@ export type Chosen =
       status: Status | null;
       rating: number | null;
       colour: StubColour;
+      /** Not known of a title that a catalogue answered with. */
+      isUpToDate?: boolean | undefined;
     }
   | { source: 'catalogue'; match: CatalogueMatch }
   | { source: 'hand'; kind: TitleKind; name: string; year: string };
@@ -51,9 +53,11 @@ export const blank: Values = {
 export function libraryTitle({
   title,
   stub,
+  isUpToDate,
 }: {
   title: Pick<TitleEntry['title'], 'id' | 'kind' | 'name' | 'year' | 'endYear'>;
   stub: TitleEntry['stub'];
+  isUpToDate?: boolean | undefined;
 }): Chosen {
   const { id, kind, name, year, endYear } = title;
   return {
@@ -66,6 +70,7 @@ export function libraryTitle({
     status: stub?.status ?? null,
     rating: stub?.rating ?? null,
     colour: stub?.colour ?? stubColourFor(id),
+    isUpToDate,
   };
 }
 

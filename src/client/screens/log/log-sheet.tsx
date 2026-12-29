@@ -55,7 +55,8 @@ export type LogRequest = {
   | { mode: 'add' }
   | { mode: 'verdict'; titleId: string }
   | { mode: 'log'; titleId: string }
-  | { mode: 'edit'; titleId: string; viewingId: string }
+  /** `ratesSeason` names the season in the heading, where rating it is what was offered. */
+  | { mode: 'edit'; titleId: string; viewingId: string; ratesSeason?: number }
 );
 
 /** What became of it, for the screen that the form was opened on. */
@@ -126,10 +127,18 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
 
 type FormRequest = Exclude<LogRequest, { mode: 'verdict' }>;
 
-const headingOf = ({ mode }: LogRequest) =>
-  ({ add: m.add_heading, log: m.log_heading, edit: m.edit_heading, verdict: m.verdict_heading })[
-    mode
-  ]();
+function headingOf(request: LogRequest) {
+  if (request.mode === 'edit' && request.ratesSeason !== undefined) {
+    return m.rate_season({ season: formatNumber(request.ratesSeason) });
+  }
+  const headings = {
+    add: m.add_heading,
+    log: m.log_heading,
+    edit: m.edit_heading,
+    verdict: m.verdict_heading,
+  };
+  return headings[request.mode]();
+}
 
 /** The stub as it was when its values were read, which a change elsewhere must not get past. */
 const seenIn = (entry: TitleEntry | undefined) =>
@@ -199,6 +208,7 @@ function Form({
   const sent = useRef<Sent>(null);
   const body = useRef<HTMLDivElement>(null);
   const wantsFocus = useRef(false);
+  const wantsSave = useRef(false);
   const lastFocus = useRef<HTMLElement>(null);
   const client = useQueryClient();
   const write = useWrite();
@@ -307,6 +317,12 @@ function Form({
     firstField(node)?.focus({ preventScroll: true });
   }
 
+  function arrivedKept(node: HTMLDivElement | null) {
+    if (!node || !wantsSave.current) return;
+    wantsSave.current = false;
+    node.querySelector('button')?.focus();
+  }
+
   async function add(title: NewTitle, different: boolean): Promise<Added> {
     const answer = await addTitle(write, title, different);
     if (!answer.ok) {
@@ -409,8 +425,10 @@ function Form({
     const writes = [saved.writeId];
     let { stub } = saved;
     let message = m.saved_without_change({ name });
-    // Not watched after all is nothing that a correction can say.
-    if (keeping.current === null) {
+    // Not watched after all is nothing that a correction can say. Nor is every season turned
+    // to one, as what is said now is of that season and not of the series.
+    const isOneOfAll = first.values.season === 'every' && values.season !== 'every';
+    if (keeping.current === null && !isOneOfAll) {
       const correction = await correctionOf(first, saved);
       const answer = correction && (await correction.send());
       if (answer && !answer.ok) {
@@ -732,7 +750,14 @@ function Form({
                   />
                   {offersWant && (
                     <div>
-                      <Button kind="quiet" onClick={() => setIsSeen(false)}>
+                      <Button
+                        kind="quiet"
+                        onClick={() => {
+                          // The button goes, so what it goes back to takes the focus.
+                          wantsSave.current = true;
+                          setIsSeen(false);
+                        }}
+                      >
                         {m.not_watched_yet()}
                       </Button>
                     </div>
@@ -807,19 +832,23 @@ function Form({
               }}
             />
           ) : isChoosing && chosen ? (
-            <div className={styles.kept}>
+            <div ref={arrivedKept} className={styles.kept}>
               <Button pending={isPending} onClick={() => confirm('want')}>
                 {m.save_for_later()}
               </Button>
               <div className={styles.choices}>
                 {kindOf(chosen) === 'series' && (
-                  <Button kind="quiet" pending={isPending} onClick={() => confirm('watching')}>
-                    {m.start_watching()}
-                  </Button>
+                  <div className={styles.side}>
+                    <Button kind="quiet" pending={isPending} onClick={() => confirm('watching')}>
+                      {m.start_watching()}
+                    </Button>
+                  </div>
                 )}
-                <Button kind="quiet" onClick={haveSeen}>
-                  {m.seen_it()}
-                </Button>
+                <div className={styles.side}>
+                  <Button kind="quiet" onClick={haveSeen}>
+                    {m.seen_it()}
+                  </Button>
+                </div>
               </div>
             </div>
           ) : (

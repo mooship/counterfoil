@@ -120,7 +120,7 @@ export function VerdictSheet({
             />
           ) : (
             <Button type="submit" pending={isPending}>
-              {m.save_changes()}
+              {m.save_verdict()}
             </Button>
           )}
         </Foot>

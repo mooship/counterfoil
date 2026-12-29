@@ -44,15 +44,25 @@ export function VerdictFields({
   const [gone, setGone] = useState<Reason[]>([]);
   const [isNoteOpen, setIsNoteOpen] = useState(value.reaction !== '');
   const wantsFocus = useRef(false);
+  const news = useRef<HTMLParagraphElement>(null);
   // One that arrives from elsewhere is shown, and one that is being erased stays.
   if (!isNoteOpen && value.reaction !== '') setIsNoteOpen(true);
 
   function rate(rating: number | null) {
     const stays = value.reasons.filter(isOffered(rating));
-    // Back at the rating that was saved, what was saved with it is back too.
-    const back = rating === saved.rating ? saved.reasons.filter((c) => !isOffered(rating)(c)) : [];
+    // Back at the rating that was saved, what it does not offer is back, and what a score
+    // dropped on the way, offered or not.
+    const back =
+      rating === saved.rating
+        ? saved.reasons.filter((c) => !isOffered(rating)(c) || gone.includes(c))
+        : [];
     const reasons = inOrder([...stays, ...back]);
-    setGone((before) => inOrder([...before, ...value.reasons.filter((c) => !reasons.includes(c))]));
+    const removed = value.reasons.filter((c) => !reasons.includes(c));
+    setGone((before) => inOrder([...before, ...removed]).filter((c) => !reasons.includes(c)));
+    // Once it is said, it is brought into view, as the bar below may lie where it comes.
+    if (removed.length > 0) {
+      requestAnimationFrame(() => news.current?.scrollIntoView({ block: 'nearest' }));
+    }
     onChange({ rating, reasons });
   }
 
@@ -78,6 +88,9 @@ export function VerdictFields({
           value={value.rating}
           onValueChange={rate}
         />
+        <p ref={news} role="status" className={styles.news}>
+          {dropped.length > 0 && m.reasons_dropped({ reasons: listOfReasons(dropped) })}
+        </p>
         {value.rating !== null && (
           <div className={styles.clear}>
             <Button
@@ -102,22 +115,21 @@ export function VerdictFields({
               label={label()}
               options={codes.map((code) => ({ value: code, label: reasonName(code) }))}
               value={value.reasons}
-              onValueChange={(chosen) =>
+              onValueChange={(chosen) => {
+                // One that is tapped again is the owner's to untap.
+                setGone((before) => before.filter((code) => !chosen.includes(code)));
                 // Those of the other group stay as they are.
                 onChange({
                   reasons: inOrder([
                     ...value.reasons.filter((code) => reasonKinds[code] !== kind),
                     ...chosen,
                   ]),
-                })
-              }
+                });
+              }}
             />
           )
         );
       })}
-      <p role="status" className={styles.news}>
-        {dropped.length > 0 && m.reasons_dropped({ reasons: listOfReasons(dropped) })}
-      </p>
       {isNoteOpen ? (
         <div ref={arrived}>
           <TextArea

@@ -100,6 +100,7 @@ const viewingOf = (season: number) => ({
 function serve(start: Entry, write?: (sent: Sent) => Response | Promise<Response> | undefined) {
   const state = { entry: start };
   const sent: Sent[] = [];
+  const keys: (string | null)[] = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     if (path === '/api/sessions') return Response.json({});
@@ -109,6 +110,7 @@ function serve(start: Entry, write?: (sent: Sent) => Response | Promise<Response
     const body = JSON.parse(String(init?.body));
     const request = `${method} ${path}`;
     sent.push({ request, body });
+    keys.push(new Headers(init?.headers).get('Idempotency-Key'));
     const instead = await write?.({ request, body });
     if (instead) return instead;
     const writeId = id(900 + sent.length);
@@ -139,13 +141,13 @@ function serve(start: Entry, write?: (sent: Sent) => Response | Promise<Response
       items: [{ outcome: 'saved', writeId, records: [] }],
     });
   });
-  return { sent, state };
+  return { sent, state, keys };
 }
 
-async function open() {
+async function open(queryClient = createQueryClient()) {
   const history = createMemoryHistory({ initialEntries: [`/titles/${TITLE}`] });
   const router = createAppRouter({ history });
-  const screen = await render(<App router={router} queryClient={createQueryClient()} />);
+  const screen = await render(<App router={router} queryClient={queryClient} />);
   await expect
     .element(screen.getByRole('heading', { level: 1, name: 'Lantern Bay' }))
     .toBeVisible();
@@ -312,4 +314,154 @@ test('a series that is up to date says so on its stub', async () => {
   const screen = await open();
 
   await expect.element(screen.getByText('Up to date')).toBeVisible();
+});
+
+test('after a lost answer that was saved, trying again never finishes the next season', async () => {
+  const queryClient = createQueryClient();
+  let writes = 0;
+  const { sent, state, keys } = serve(entry(), () => {
+    writes += 1;
+    if (writes > 1) {
+      return Response.json({
+        isRepeat: true,
+        outcome: 'saved',
+        writeId: id(901),
+        records: [{ entity: 'viewing', record: viewingOf(2) }],
+      });
+    }
+    state.entry = { ...state.entry, viewings: [viewingOf(2)], nextSeason: 3 };
+    throw new TypeError('Lost');
+  });
+  const screen = await open(queryClient);
+  await button(screen, 'Finished season 2').click();
+  await expect.element(screen.getByRole('alert')).not.toBeEmptyDOMElement();
+  // As when the app comes back to the front, and reads what was saved after all.
+  await queryClient.invalidateQueries();
+  await expect.element(screen.getByRole('button', { name: /Edit the viewing/ })).toBeVisible();
+
+  await button(screen, 'Finished season 2').click();
+
+  await expect.element(button(screen, 'Finished season 3')).toBeVisible();
+  expect(sent.map(({ body }) => body['seasonNumber'])).toEqual([2, 2]);
+  expect(keys[1]).toBe(keys[0]);
+});
+
+test.for<[string, Over, string, string]>([
+  ['a break', {}, 'Taking a break', 'Pick it up again'],
+  ['giving up', {}, 'Gave up', 'Pick it up again'],
+  ['starting', { status: null }, 'Start watching', 'Finished season 2'],
+])('after %s, the focus is on the new main action', async ([, over, pressed, main]) => {
+  serve(entry(over));
+  const screen = await open();
+
+  await button(screen, pressed).click();
+
+  await expect.element(button(screen, main)).toHaveFocus();
+});
+
+test('“Rate season 2” opens a sheet headed so, and leaves the focus on the main action', async () => {
+  const { state } = serve(entry(), ({ request, body }) => {
+    if (request !== 'PATCH /api/viewings') return undefined;
+    state.entry = {
+      ...state.entry,
+      viewings: [{ ...viewingOf(2), rating: body['rating'] as number }],
+    };
+    return Response.json({ isRepeat: false, outcome: 'saved', writeId: id(902), records: [] });
+  });
+  const screen = await open();
+  await button(screen, 'Finished season 2').click();
+  const rate = screen.getByRole('button', { name: 'Rate season 2' });
+  const group = actions(screen).element().getBoundingClientRect();
+  await expect.element(rate).toBeVisible();
+  expect(rate.element().getBoundingClientRect().width).toBeCloseTo(group.width, 0);
+  await expect.element(screen.getByText('Season 2 is logged.')).not.toBeInTheDocument();
+
+  await rate.click();
+  const dialog = screen.getByRole('dialog', { name: 'Rate season 2' });
+  await dialog.getByRole('radio', { name: '9' }).click();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(rate).not.toBeInTheDocument();
+  await expect.element(button(screen, 'Finished season 3')).toHaveFocus();
+});
+
+test('after every season, the focus is on the new main action', async () => {
+  const start = { ...entry(), unloggedSeasons: [2, 3] };
+  const { state } = serve(start, () => {
+    state.entry = {
+      ...entry({ status: 'watched', nextSeason: null }),
+      viewings: [1, 2, 3].map(viewingOf),
+    };
+    return Response.json({
+      isRepeat: false,
+      outcome: 'saved',
+      writeId: id(903),
+      records: [{ entity: 'stub', record: state.entry.stub }],
+    });
+  });
+  const screen = await open();
+  await button(screen, 'Log a viewing').click();
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Season' }).selectOptions('Every season so far');
+
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(button(screen, 'Log a viewing')).toHaveFocus();
+});
+
+const toVerdict = (screen: Screen) =>
+  screen
+    .getByRole('button', { name: /^(Say why|Rate this title|Change rating and note)$/ })
+    .elements()
+    .map((each) => each.textContent);
+
+test('a title just given up has one way to the verdict', async () => {
+  serve(entry());
+  const screen = await open();
+
+  await button(screen, 'Gave up').click();
+
+  await expect.element(screen.getByRole('button', { name: 'Say why' })).toBeVisible();
+  expect(toVerdict(screen)).toEqual(['Say why']);
+});
+
+test.for<[string, object, string[]]>([
+  ['nothing said', {}, []],
+  ['a rating', { rating: 7 }, ['Change rating and note']],
+  ['reasons', { reasons: ['funny'] }, ['Change rating and note']],
+  ['a note', { reaction: 'Soon.' }, ['Change rating and note']],
+])('a title saved for later, with %s', async ([, said, buttons]) => {
+  const start = entry({ status: 'want' });
+  serve({ ...start, stub: start.stub && { ...start.stub, ...said } });
+
+  const screen = await open();
+
+  expect(toVerdict(screen)).toEqual(buttons);
+});
+
+test('the ticket in the form says that a series is up to date', async () => {
+  serve(entry({ nextSeason: null, isUpToDate: true }));
+  const screen = await open();
+
+  await button(screen, 'Log a viewing').click();
+
+  await expect.element(screen.getByRole('dialog').getByText('Up to date')).toBeVisible();
+});
+
+test('why the form opened stands clear of the buttons', async () => {
+  serve(entry(), () =>
+    Response.json({ error: { code: 'seasons_old', message: 'No.' } }, { status: 409 }),
+  );
+  const screen = await open();
+  await button(screen, 'Finished season 2').click();
+  const dialog = screen.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+
+  const group = actions(screen).element().getBoundingClientRect();
+  const note = screen.getByText(/does not say which this is/).element();
+  const above = Number.parseFloat(getComputedStyle(note).paddingTop);
+  expect(note.getBoundingClientRect().top + above - group.bottom).toBeGreaterThanOrEqual(8);
 });

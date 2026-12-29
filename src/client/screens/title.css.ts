@@ -33,16 +33,14 @@ export const beside = style({ display: 'grid', flex: '1 1 auto' });
 
 export const problem = style({ color: color.danger, ':empty': { display: 'none' } });
 
-export const news = style({ color: color.muted, ':empty': { display: 'none' } });
-
-export const offer = style({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: space.xs,
+export const news = style({
   paddingTop: space.xs,
+  color: color.muted,
+  ':empty': { display: 'none' },
 });
+
+/** As wide as the actions above it. */
+export const offer = style({ display: 'grid', paddingTop: space.xs });
 
 /** Under what it changes. */
 export const verdict = style({ display: 'grid', justifyItems: 'start' });

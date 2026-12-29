@@ -1004,7 +1004,7 @@ test('sets and changes the overall rating, reasons and note, with Undo', async (
   await dialog.getByRole('radio', { name: '9' }).click();
   await dialog.getByRole('checkbox', { name: 'Gripping' }).click();
   await dialog.getByRole('textbox', { name: 'What you thought' }).fill('Still good.');
-  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await dialog.getByRole('button', { name: 'Save verdict' }).click();
 
   await expect.element(dialog).not.toBeInTheDocument();
   expect(sent[0]).toEqual({
@@ -1042,13 +1042,13 @@ test('a verdict changed elsewhere is read again, and nothing typed is lost', asy
   await screen.getByRole('button', { name: 'Change rating and note' }).click();
   const dialog = screen.getByRole('dialog');
   await dialog.getByRole('radio', { name: '9' }).click();
-  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await dialog.getByRole('button', { name: 'Save verdict' }).click();
 
   await expect
     .element(dialog.getByRole('textbox', { name: 'What you thought' }))
     .toHaveValue('Changed elsewhere.');
   await expect.element(dialog.getByRole('radio', { name: '9' })).toBeChecked();
-  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await dialog.getByRole('button', { name: 'Save verdict' }).click();
 
   await expect.element(dialog).not.toBeInTheDocument();
   expect(sent[1]?.body).toEqual({

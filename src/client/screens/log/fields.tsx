@@ -9,7 +9,7 @@ import { formatDate, formatNumber } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import type { TitleEntry } from '../../server/queries.ts';
 import { listOfReasons } from '../reason-words.ts';
-import { detailsOf, ratingOf, statuses } from '../stub-face.ts';
+import { detailsOf, ratingOf, statusLabel } from '../stub-face.ts';
 import { nextSeason } from '../title-data.ts';
 import * as styles from './log.css.ts';
 import {
@@ -31,12 +31,12 @@ export function Ticket({ title }: { title: Exclude<Chosen, { source: 'hand' }> }
       </BlankStub>
     );
   }
-  const { name, status, rating, colour } = title;
+  const { name, status, rating, colour, isUpToDate } = title;
   return (
     <Stub
       name={name}
       details={detailsOf(title)}
-      status={status ? statuses[status]() : m.status_none()}
+      status={status ? statusLabel(status, isUpToDate) : m.status_none()}
       rating={rating ? ratingOf(rating) : undefined}
       colour={colour}
       torn={status === 'watched'}
