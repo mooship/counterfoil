@@ -116,6 +116,17 @@ export const rating = style({ display: 'grid', gap: space.xs });
 
 export const clear = style({ justifySelf: 'start' });
 
+export const whole = style({ display: 'grid', gap: space.xs });
+
+export const has = style({
+  display: 'grid',
+  gap: space.xxs,
+  margin: 0,
+  color: color.muted,
+  overflowWrap: 'anywhere',
+  whiteSpace: 'pre-line',
+});
+
 /** Two by two on a phone, where four in a line would leave one by itself. */
 export const date = style({});
 

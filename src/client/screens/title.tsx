@@ -85,6 +85,20 @@ export function TitleScreen({ params }: TitleScreenProps) {
       {data ? (
         <>
           <Keepsake entry={data} />
+          {data.stub && (
+            <div className={styles.verdict}>
+              <Button
+                kind="quiet"
+                onPointerEnter={log.prepare}
+                onFocus={log.prepare}
+                onClick={() => log.open({ mode: 'verdict', titleId: id })}
+              >
+                {data.stub.rating || data.stub.reaction || data.stub.reasons.length > 0
+                  ? m.verdict_change()
+                  : m.verdict_add()}
+              </Button>
+            </div>
+          )}
           <Viewings
             entry={data}
             onEdit={(viewingId) => log.open({ mode: 'edit', titleId: id, viewingId })}

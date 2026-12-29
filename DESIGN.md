@@ -59,6 +59,7 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 | `TextArea`    | Words of any length, such as a reaction. It grows with them                                                           |
 | `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
 | `CheckGroup`  | Any number of a few short choices                                                                                     |
+| `Pills`       | Any number of short words, tapped on and off, filled once tapped                                                      |
 | `Chips`       | What is narrowing a list, each part of which can be taken away                                                        |
 
 - Dialogs, menus, comboboxes and sheets get their behaviour from Base UI. Do not hand-build them. Buttons, fields, check boxes and radio buttons are the browser's own, restyled: they cost nothing to fetch, and the first load has a budget.
@@ -136,7 +137,7 @@ A change made in the app is sent with `useWrite`, which gives it a key and reads
 
 ## The log form
 
-One form adds a title, logs a viewing and corrects one, in a sheet. The title comes first: what the library has at once, then what the catalogues answer under their own heading, then adding it by hand. Once chosen it is a stub, or a blank ticket if the library does not have it yet, and only then do the other fields show, so that the choice and Save are close together. Save stays at the bottom of the sheet, under a thumb. With something typed, closing or Back asks once, in place of Save.
+One form adds a title, logs a viewing and corrects one, in a sheet. The title comes first: what the library has at once, then what the catalogues answer under their own heading, then adding it by hand. Once chosen it is a stub, or a blank ticket if the library does not have it yet, and only then do the other fields show, so that the choice and Save are close together. Save stays at the bottom of the sheet, under a thumb. With something typed, closing or Back asks once, in place of Save. The rating step is the rating, the reasons that it offers as pills, and a note behind “Add a note”; a title's verdict is given with the same step. What a new rating no longer offers is named, not just taken away.
 
 The Add tab opens the form, and keeps what was just saved on its page, where its stub tears. From a title's page the form is filled in, and the stub tears when the sheet has gone.
 

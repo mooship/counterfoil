@@ -4,6 +4,7 @@ import { Button } from '../components/button.tsx';
 import { CheckGroup } from '../components/check-group.tsx';
 import { Chips } from '../components/chips.tsx';
 import { Choice } from '../components/choice.tsx';
+import { Pills } from '../components/pills.tsx';
 import { RatingInput } from '../components/rating-input.tsx';
 import { Detail, Row, Rows } from '../components/rows.tsx';
 import { Segmented } from '../components/segmented.tsx';
@@ -59,6 +60,7 @@ export function Gallery() {
   const [access, setAccess] = useState('read');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [chosen, setChosen] = useState(['watched']);
+  const [tapped, setTapped] = useState<string[]>(['funny']);
   const [layout, setLayout] = useState('list');
   const [genre, setGenre] = useState('');
   const [reaction, setReaction] = useState('');
@@ -224,6 +226,16 @@ export function Gallery() {
           ]}
           value={chosen}
           onValueChange={setChosen}
+        />
+        <Pills
+          label="What was good"
+          options={[
+            { value: 'funny', label: 'Funny' },
+            { value: 'gripping', label: 'Gripping' },
+            { value: 'long', label: 'lighthouse'.repeat(8) },
+          ]}
+          value={tapped}
+          onValueChange={setTapped}
         />
         <TextArea
           label="What you thought"

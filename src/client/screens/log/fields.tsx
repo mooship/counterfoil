@@ -1,16 +1,14 @@
 import { type ReactNode, useRef } from 'react';
-import { MAX_NAME_LENGTH, MAX_REACTION_LENGTH } from '#domain/bounds.ts';
+import { MAX_NAME_LENGTH } from '#domain/bounds.ts';
 import type { TitleKind } from '#domain/title.ts';
-import { Button } from '../../components/button.tsx';
-import { RatingInput } from '../../components/rating-input.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { SelectField } from '../../components/select-field.tsx';
 import { BlankStub, Stub } from '../../components/stub.tsx';
-import { TextArea } from '../../components/text-area.tsx';
 import { TextField } from '../../components/text-field.tsx';
 import { formatDate, formatNumber } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import type { TitleEntry } from '../../server/queries.ts';
+import { listOfReasons } from '../reason-words.ts';
 import { detailsOf, ratingOf, statuses } from '../stub-face.ts';
 import { nextSeason } from '../title-data.ts';
 import * as styles from './log.css.ts';
@@ -21,6 +19,7 @@ import {
   type Missing,
   type Values,
 } from './values.ts';
+import { VerdictFields } from './verdict-fields.tsx';
 
 /** The title that the form is about: its stub if it has one, and a blank one until then. */
 export function Ticket({ title }: { title: Exclude<Chosen, { source: 'hand' }> }) {
@@ -93,8 +92,10 @@ export function ByHand({
 /** What is said of a viewing: everything after the title, none of it needed. */
 export function ViewingFields({
   values,
+  saved,
   set,
   isSeries,
+  isNew,
   entry,
   kept,
   today,
@@ -102,8 +103,12 @@ export function ViewingFields({
   missing,
 }: {
   values: Values;
+  /** The viewing as it is saved, if it is one that is being corrected. */
+  saved: Values;
   set: (change: Partial<Values>) => void;
   isSeries: boolean;
+  /** A viewing to be logged, and not one to be corrected. */
+  isNew: boolean;
   entry: TitleEntry | undefined;
   /** A date that is only a month or a year, which may stay as it is. */
   kept: TitleEntry['viewings'][number] | undefined;
@@ -112,44 +117,36 @@ export function ViewingFields({
   isUnfinished: boolean;
   missing: Missing | undefined;
 }) {
-  const rating = useRef<HTMLDivElement>(null);
   // Brought into view as it appears, as it comes below what was pressed.
   const reveal = (node: HTMLDivElement | null) => node?.scrollIntoView({ block: 'nearest' });
+  /** What the date was before every season set it, to go back to. */
+  const dateBefore = useRef<DateChoice>(null);
+  const isEvery = values.season === 'every';
+  // Only from a list that is known, and only with something on it to log.
+  const offersEvery =
+    isEvery || (isNew && entry?.seasonList === 'known' && entry.unloggedSeasons.length > 0);
+
+  function chooseSeason(season: number | 'every') {
+    if (season === 'every') {
+      if (!isEvery) dateBefore.current = values.date;
+      return set({ season, date: 'unknown' });
+    }
+    const before = isEvery && values.date === 'unknown' ? dateBefore.current : null;
+    set({ season, ...(before && { date: before }) });
+  }
 
   return (
     <>
       {isSeries && (
-        <Season entry={entry} value={values.season} onChange={(season) => set({ season })} />
-      )}
-      <div ref={rating} className={styles.rating}>
-        <RatingInput
-          label={m.rating_field()}
-          name="rating"
-          value={values.rating}
-          onValueChange={(rating) => set({ rating })}
+        <Season
+          entry={entry}
+          value={values.season}
+          offersEvery={offersEvery}
+          onChange={chooseSeason}
         />
-        {values.rating !== null && (
-          <div className={styles.clear}>
-            <Button
-              kind="quiet"
-              onClick={() => {
-                // The button goes, so the ratings take the focus.
-                rating.current?.querySelector('input')?.focus();
-                set({ rating: null });
-              }}
-            >
-              {m.no_rating()}
-            </Button>
-          </div>
-        )}
-      </div>
-      <TextArea
-        label={m.reaction_field()}
-        name="reaction"
-        maxLength={MAX_REACTION_LENGTH}
-        value={values.reaction}
-        onValueChange={(reaction) => set({ reaction })}
-      />
+      )}
+      {isEvery && <Whole stub={entry?.stub ?? null} />}
+      <VerdictFields value={values} saved={saved} onChange={set} />
       <div className={styles.date}>
         <Segmented<DateChoice>
           label={m.date_field()}
@@ -200,16 +197,38 @@ export function ViewingFields({
   );
 }
 
+/** What is given with every season is of the series, and what it has already is shown. */
+function Whole({ stub }: { stub: TitleEntry['stub'] }) {
+  return (
+    <div className={styles.whole}>
+      <p>{m.every_whole()}</p>
+      {stub && (stub.rating !== null || stub.reaction !== null || stub.reasons.length > 0) && (
+        <div className={styles.has}>
+          <p className={styles.heading}>{m.every_has()}</p>
+          {stub.rating !== null && <p>{ratingOf(stub.rating).label}</p>}
+          {stub.reasons.length > 0 && <p>{listOfReasons(stub.reasons)}</p>}
+          {stub.reaction !== null && (
+            <blockquote className={styles.has}>{stub.reaction}</blockquote>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Season({
   entry,
   value,
+  offersEvery,
   onChange,
 }: {
   entry: TitleEntry | undefined;
-  value: number | null;
-  onChange: (season: number) => void;
+  value: Values['season'];
+  offersEvery: boolean;
+  onChange: (season: number | 'every') => void;
 }) {
-  const chosen = value ?? (entry ? nextSeason(entry.seasons, entry.viewings) : 1);
+  const next = entry ? nextSeason(entry.seasons, entry.viewings) : 1;
+  const chosen = typeof value === 'number' ? value : next;
   const known = [
     ...(entry?.seasons.map(({ number }) => number) ?? []),
     ...(entry?.viewings.flatMap(({ seasonNumber }) => seasonNumber ?? []) ?? []),
@@ -224,37 +243,15 @@ function Season({
       label={m.season_field()}
       name="season"
       options={[
+        ...(offersEvery ? [{ value: 'every', label: m.season_every() }] : []),
         ...numbers.map((number) => ({
           value: String(number),
           label: m.season_number({ number: formatNumber(number) }),
         })),
         { value: '0', label: m.season_specials() },
       ]}
-      value={String(chosen)}
-      onValueChange={(season) => onChange(Number(season))}
+      value={value === 'every' ? value : String(chosen)}
+      onValueChange={(season) => onChange(season === 'every' ? season : Number(season))}
     />
-  );
-}
-
-/** Asked in the sheet itself, in place of the button that saves. */
-export function Question({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a fieldset would be a form control in a form.
-    <div
-      role="group"
-      aria-labelledby="unsaved"
-      className={styles.question}
-      ref={(group) => group?.querySelector('button')?.focus()}
-    >
-      <p id="unsaved">{m.unsaved_question()}</p>
-      <div className={styles.choices}>
-        <Button kind="quiet" onClick={onKeep}>
-          {m.keep_editing()}
-        </Button>
-        <Button kind="danger" onClick={onDiscard}>
-          {m.discard()}
-        </Button>
-      </div>
-    </div>
   );
 }

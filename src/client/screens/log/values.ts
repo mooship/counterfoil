@@ -1,5 +1,6 @@
 import { isPossibleYear } from '#domain/bounds.ts';
 import { todayIn, yesterdayIn } from '#domain/day.ts';
+import type { Reason } from '#domain/reasons.ts';
 import type { Status } from '#domain/status.ts';
 import { type StubColour, stubColourFor } from '#domain/stub-colour.ts';
 import type { TitleKind } from '#domain/title.ts';
@@ -27,9 +28,11 @@ export type DateChoice = 'today' | 'yesterday' | 'pick' | 'unknown' | 'kept';
 
 export type Values = {
   watched: 'yes' | 'no';
-  /** Null for the one that is chosen beforehand. */
-  season: number | null;
+  /** Null for the one that is chosen beforehand, and `every` for all that are out and not logged. */
+  season: number | 'every' | null;
   rating: number | null;
+  /** In the order of the domain's list. */
+  reasons: Reason[];
   reaction: string;
   date: DateChoice;
   picked: string;
@@ -40,6 +43,7 @@ export const blank: Values = {
   watched: 'yes',
   season: null,
   rating: null,
+  reasons: [],
   reaction: '',
   date: 'today',
   picked: '',
@@ -88,7 +92,7 @@ export function matchTitle(match: CatalogueMatch): Chosen {
 
 /** The fields of a viewing as they are, to correct them. */
 export function valuesOf(viewing: TitleEntry['viewings'][number], timeZone: string): Values {
-  const { watchedOn, datePrecision, seasonNumber, rating, reaction, completed } = viewing;
+  const { watchedOn, datePrecision, seasonNumber, rating, reasons, reaction, completed } = viewing;
   const now = new Date();
   const date: DateChoice =
     datePrecision === 'unknown'
@@ -104,6 +108,7 @@ export function valuesOf(viewing: TitleEntry['viewings'][number], timeZone: stri
     ...blank,
     season: seasonNumber,
     rating,
+    reasons,
     reaction: reaction ?? '',
     date,
     picked: date === 'pick' ? (watchedOn ?? '') : '',
@@ -119,13 +124,23 @@ export function dateOf({ date, picked }: Values, timeZone: string) {
   return { watchedOn: dayIn(timeZone, new Date()), datePrecision: 'day' as const };
 }
 
+const isSame = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+
+/** What differs in what was thought, of a viewing or of a title as a whole. */
+export function verdictChanges(from: Values, to: Values) {
+  return {
+    ...(to.rating !== from.rating && { rating: to.rating }),
+    ...(to.reaction !== from.reaction && { reaction: to.reaction.trim() || null }),
+    ...(!isSame(to.reasons, from.reasons) && { reasons: to.reasons }),
+  };
+}
+
 /** What differs from the viewing as it is, so that nothing else is written over. */
 export function changesTo(from: Values, to: Values, timeZone: string) {
   return {
-    ...(to.season !== from.season && to.season !== null && { seasonNumber: to.season }),
+    ...(to.season !== from.season && typeof to.season === 'number' && { seasonNumber: to.season }),
     ...((to.date !== from.date || to.picked !== from.picked) && dateOf(to, timeZone)),
-    ...(to.rating !== from.rating && { rating: to.rating }),
-    ...(to.reaction !== from.reaction && { reaction: to.reaction.trim() || null }),
+    ...verdictChanges(from, to),
     ...(to.finished !== from.finished && { completed: to.finished }),
   };
 }
@@ -133,7 +148,7 @@ export function changesTo(from: Values, to: Values, timeZone: string) {
 /** What was typed, over the viewing as it has since become. */
 export function typedOver(from: Values, typed: Values, fresh: Values): Values {
   const changed = Object.entries(typed).filter(
-    ([key, value]) => value !== from[key as keyof Values],
+    ([key, value]) => !isSame(value, from[key as keyof Values]),
   );
   // A day is the choice and what was picked, which mean nothing apart.
   const { date, picked } = typed;
@@ -170,4 +185,19 @@ export function missingIn(
   if (values.watched === 'no' || values.date !== 'pick') return undefined;
   const isLater = today !== undefined && values.picked > today;
   return values.picked === '' || isLater ? 'date' : undefined;
+}
+
+/** Whether what is said would take the place of something else that the stub has. */
+export function replacesVerdict(
+  stub: { rating: number | null; reaction: string | null; reasons: readonly Reason[] },
+  { rating, reaction, reasons }: Values,
+): boolean {
+  const isOther = (is: unknown, said: unknown) => is !== null && said !== null && is !== said;
+  const isOtherReasons =
+    reasons.length > 0 && stub.reasons.length > 0 && !isSame(stub.reasons, reasons);
+  return (
+    isOther(stub.rating, rating) ||
+    isOther(stub.reaction, reaction.trim() || null) ||
+    isOtherReasons
+  );
 }

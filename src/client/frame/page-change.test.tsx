@@ -54,7 +54,14 @@ function serve() {
       source: 'manual',
       hasImage: false,
     },
-    stub: { id: id(index + 101), status: 'want', rating: null, reaction: null, tags: [] },
+    stub: {
+      id: id(index + 101),
+      status: 'want',
+      rating: null,
+      reaction: null,
+      reasons: [],
+      tags: [],
+    },
     lastWatchedOn: null,
   }));
   vi.stubGlobal('fetch', async (path: string) => {

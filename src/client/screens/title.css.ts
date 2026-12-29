@@ -25,6 +25,9 @@ export const close = style([link, { justifySelf: 'end', marginBlock: `calc(-1 * 
 /** One main button, as wide as the ticket above it. */
 export const action = style({ display: 'grid' });
 
+/** Under what it changes. */
+export const verdict = style({ display: 'grid', justifyItems: 'start' });
+
 export const keepsake = style({
   display: 'flex',
   flexWrap: 'wrap',
@@ -170,6 +173,9 @@ export const muted = style({
   fontSize: text.sm,
   fontVariantNumeric: 'tabular-nums',
 });
+
+/** As what a viewing was said of, on a line of its own. */
+export const why = style({ flexBasis: '100%', paddingTop: space.xxs, color: color.muted });
 
 export const said = style({ flexBasis: '100%', paddingTop: space.xxs, whiteSpace: 'pre-line' });
 

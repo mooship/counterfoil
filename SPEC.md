@@ -586,11 +586,11 @@ On phones, four bottom tabs: **Stubs**, **Up next**, **Add**, **Settings**. From
 
 ### 9.3 Title page
 
-Stub, overall rating, reaction, viewings, tags, suggestion history, sources. The main button is "Log a viewing". Seasons appear as rows with their own ratings.
+Stub, overall rating, reasons, reaction, viewings, tags, suggestion history, sources. The main button is "Log a viewing". Seasons appear as rows with their own ratings. The overall rating, reasons and note are set and changed in a sheet of their own, with Undo. Each viewing shows its reasons. Once a season after the one that the verdict covers (4.3) is out, the page says "after season N".
 
 ### 9.4 Log a viewing
 
-A bottom sheet on phones and a dialog on desktop, in this order: title, season if a series, rating, reaction, date. Only the title is required. Reasons (4.3) are optional pills in the rating step: praise for a rating of 8 to 10, praise and complaints for 5 to 7, and complaints for 1 to 4. The server accepts any code with any rating. The pills are not built yet (#106). The date offers Today, Yesterday, Pick a date, and Don't remember. The rating control is a labelled radio group with ten options, not a drag-only slider.
+A bottom sheet on phones and a dialog on desktop, in this order: title, season if a series, rating, reaction, date. Only the title is required. Reasons (4.3) are optional pills in the rating step: praise for a rating of 8 to 10, praise and complaints for 5 to 7, and complaints for 1 to 4. The server accepts any code with any rating. When the rating changes, reasons still offered stay tapped, and the others go, named in a line that is announced. Reasons saved already are shown tapped, offered or not, while the rating is as it was. The note is behind "Add a note", and open if there is one. A series' season choice has "Every season so far" (4.2) while the list is known and has a season left to log. It sets the date to "Don't remember", which can be changed. Its rating, reasons and note are for the whole series: those that the series has are shown, and replacing them is asked first. The date offers Today, Yesterday, Pick a date, and Don't remember. The rating control is a labelled radio group with ten options, not a drag-only slider.
 
 ### 9.5 Up next
 
