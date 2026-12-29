@@ -7,8 +7,9 @@ export function FailureNotice({ children }: { children: string | undefined }) {
   useEffect(() => {
     const words = alert.current;
     // Whoever has gone on elsewhere is left there.
-    if (children && words?.parentElement?.contains(document.activeElement)) {
-      words.scrollIntoView({ block: 'nearest' });
+    const about = words?.closest('li') ?? words?.parentElement;
+    if (children && about?.contains(document.activeElement)) {
+      words?.scrollIntoView({ block: 'nearest' });
     }
   }, [children]);
   return (

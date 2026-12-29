@@ -889,6 +889,8 @@ test.for([
   ],
 ] as const)('%s that fails after its sheet was closed is said on the screen', async (row) => {
   const [, address, path, opens, action] = row;
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
   const { instead } = serve();
   usePasskey();
   let fail: (answer: Response) => void = () => {};
@@ -905,6 +907,11 @@ test.for([
   fail(refuse(500, { code: 'internal', message: 'No.' }));
 
   await expect.element(failed).toBeVisible();
+  // Its last line is clear of the tabs that lie over the foot of the page.
+  const tabs = screen.getByRole('navigation').element();
+  await expect
+    .poll(() => failed.element().getBoundingClientRect().bottom)
+    .toBeLessThanOrEqual(tabs.getBoundingClientRect().top);
   // The sheet starts afresh, and what was not tried again is still said after it.
   await button(screen, opens).click();
   await expect.element(screen.getByRole('dialog')).toBeVisible();
