@@ -37,7 +37,7 @@ export function DeleteScreen() {
     await navigate({ to: '/', replace: true });
   }
 
-  async function remove() {
+  async function remove(sent: () => void) {
     let isSent = false;
     setStep(m.device_prompt());
     const stop = new AbortController();
@@ -45,6 +45,7 @@ export function DeleteScreen() {
     try {
       await deleteEverything(stop.signal, () => {
         isSent = true;
+        sent();
         setStep(m.delete_pending());
       });
     } catch (error) {

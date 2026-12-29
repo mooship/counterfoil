@@ -20,7 +20,7 @@ export type Sender = {
   clientName: string | null;
   key?: string | undefined;
   /** When its request began. What a deletion overtook is not written. */
-  begunAt?: Date | undefined;
+  begunAt: Date;
 };
 
 export type RequestResult =
@@ -156,7 +156,7 @@ export async function answerRequest(
           reply: JSON.stringify(kept),
         }
       : undefined,
-    begunAt ?? at,
+    begunAt,
   );
   if (saved.outcome !== 'done') return repeated(saved);
   return { ok: true, isRepeat: false, items: settled(kept, saved.results, []) };

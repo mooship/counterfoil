@@ -33,15 +33,16 @@ export function PasskeysScreen() {
     client.invalidateQueries({ queryKey: sessionsQuery.queryKey });
   }
 
-  async function remove({ id, name }: Passkey) {
-    await removePasskey(id);
+  async function remove({ id, name }: Passkey, sent: () => void) {
+    await removePasskey(id, sent);
     // Its sessions went with it.
     if (id === here?.passkeyId) return leaveHere(client);
     setNews(m.passkey_is_removed({ passkey: quoted(name) }));
     refresh();
   }
 
-  async function end({ id, isCurrent }: Session) {
+  async function end({ id, isCurrent }: Session, sent: () => void) {
+    sent();
     if (isCurrent) {
       // The same as ending it by its ID, and the cookie goes too.
       await signOut();
@@ -67,7 +68,7 @@ export function PasskeysScreen() {
               passkey={passkey}
               isLast={passkeys.data.length === 1}
               isHere={passkey.id === here?.passkeyId}
-              onRemove={() => remove(passkey)}
+              onRemove={(sent) => remove(passkey, sent)}
             />
           ))}
         </Rows>
@@ -86,7 +87,7 @@ export function PasskeysScreen() {
               key={session.id}
               session={session}
               passkey={passkeys.data.find(({ id }) => id === session.passkeyId)?.name ?? ''}
-              onEnd={() => end(session)}
+              onEnd={(sent) => end(session, sent)}
             />
           ))}
         </Rows>
@@ -104,7 +105,7 @@ function PasskeyRow({
   passkey: Passkey;
   isLast: boolean;
   isHere: boolean;
-  onRemove: () => Promise<void>;
+  onRemove: (sent: () => void) => Promise<void>;
 }) {
   const { id, createdAt, lastUsedAt } = passkey;
   const sheetName = `remove ${id}`;
@@ -167,7 +168,7 @@ function SessionRow({
 }: {
   session: Session;
   passkey: string;
-  onEnd: () => Promise<void>;
+  onEnd: (sent: () => void) => Promise<void>;
 }) {
   const { id, createdAt, lastUsedAt, isCurrent } = session;
   const sheetName = `end ${id}`;

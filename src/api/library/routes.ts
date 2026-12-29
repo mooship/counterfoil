@@ -49,7 +49,10 @@ export type LibraryPorts = UndoPorts &
   CataloguePorts & { taste: Taste; seasons: Pick<Seasons, 'findSeasons' | 'findList' | 'listNew'> };
 
 /** Apart from every connected app, each of which has a client ID, so that their keys never meet. */
-const owner = { actor: 'owner', clientId: null, clientName: null } as const satisfies Sender;
+const owner = { actor: 'owner', clientId: null, clientName: null } as const satisfies Omit<
+  Sender,
+  'begunAt'
+>;
 
 const ownerWith = ({ key }: { key: string }, begunAt: Date): Sender => ({
   ...owner,

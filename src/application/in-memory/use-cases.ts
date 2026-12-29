@@ -35,8 +35,18 @@ import { updateStubs } from '../update-stubs.ts';
 import { createInMemoryStorage } from './storage.ts';
 
 /** Sees what they replace, so a test may change anything as the owner without `seen`. */
-export const owner: Sender = { actor: 'owner', clientId: null, clientName: null };
-const assistant: Sender = { actor: 'assistant', clientId: 'example', clientName: 'Example' };
+export const owner: Sender = {
+  actor: 'owner',
+  clientId: null,
+  clientName: null,
+  begunAt: new Date(0),
+};
+const assistant: Sender = {
+  actor: 'assistant',
+  clientId: 'example',
+  clientName: 'Example',
+  begunAt: new Date(0),
+};
 
 type Ports = UndoPorts & LogPorts & { taste: Taste; seasons: Seasons; jobs: Jobs };
 

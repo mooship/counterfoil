@@ -39,12 +39,13 @@ export async function addPasskey(
 }
 
 /** Takes a passkey, used now, and not only a session. */
-export async function removePasskey(id: string): Promise<void> {
+export async function removePasskey(id: string, onProved: () => void): Promise<void> {
   const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>(
     '/api/passkeys/deletion-options',
     { id },
   );
   const proof = await startAuthentication({ optionsJSON });
+  onProved();
   await send('DELETE', `/api/passkeys/${id}`, { proof });
 }
 

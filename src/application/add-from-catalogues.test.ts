@@ -6,7 +6,7 @@ import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/u
 import type { CatalogueTitle } from './ports/catalogue-provider.ts';
 
 const { signal } = new AbortController();
-const owner = { actor: 'owner', clientId: null, clientName: null } as const;
+const owner = { actor: 'owner', clientId: null, clientName: null, begunAt: new Date(0) } as const;
 
 const base: CatalogueTitle = {
   externalId: 'Q900001',

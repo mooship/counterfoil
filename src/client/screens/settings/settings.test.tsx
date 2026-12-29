@@ -857,6 +857,86 @@ test('an app that has gone already is as good as disconnected, and a failure is 
   await expect.element(screen.getByText(/is disconnected\./)).toBeVisible();
 });
 
+// A sheet can be closed while what it sent is still on its way, and then the screen says it.
+test.for([
+  [
+    'disconnecting an app',
+    '/settings/apps',
+    'DELETE /api/connected-apps/app',
+    /^Disconnect .*Example assistant/,
+    'Disconnect',
+  ],
+  [
+    'removing a passkey',
+    '/settings/passkeys',
+    'DELETE /api/passkeys/laptop',
+    /^Remove the passkey .*Laptop/,
+    'Remove with a passkey',
+  ],
+  [
+    'ending a session',
+    '/settings/passkeys',
+    'DELETE /api/sessions/there',
+    /^Sign out of the browser that signed in .*Laptop/,
+    'Sign out',
+  ],
+  [
+    'ending this session',
+    '/settings/passkeys',
+    'POST /api/sign-out',
+    'Sign out of this browser',
+    'Sign out',
+  ],
+] as const)('%s that fails after its sheet was closed is said on the screen', async (row) => {
+  const [, address, path, opens, action] = row;
+  const { instead } = serve();
+  usePasskey();
+  let fail: (answer: Response) => void = () => {};
+  instead.set(path, () => new Promise<Response>((resolve) => (fail = resolve)));
+  const { screen } = await open(address);
+  await button(screen, opens).click();
+  await confirm(screen, action).click();
+  await expect.element(confirm(screen, action)).toHaveAttribute('aria-disabled', 'true');
+  await screen.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  const failed = screen.getByRole('alert').filter({ hasText: 'Something went wrong' });
+  expect(failed.elements()).toEqual([]);
+
+  fail(refuse(500, { code: 'internal', message: 'No.' }));
+
+  await expect.element(failed).toBeVisible();
+  // The sheet starts afresh, and what was not tried again is still said after it.
+  await button(screen, opens).click();
+  await expect.element(screen.getByRole('dialog')).toBeVisible();
+  expect(
+    screen
+      .getByRole('dialog')
+      .getByText(/Something went wrong/)
+      .elements(),
+  ).toEqual([]);
+  await screen.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect.element(failed).toBeVisible();
+});
+
+test('a passkey check that is cancelled after its sheet was closed is not said', async () => {
+  serve();
+  let cancel: (reason: Error) => void = () => {};
+  const prompt = vi
+    .spyOn(navigator.credentials, 'get')
+    .mockImplementation(() => new Promise((_, reject) => (cancel = reject)));
+  const { screen } = await open('/settings/passkeys');
+  await button(screen, /^Remove the passkey .*Laptop/).click();
+  await confirm(screen, 'Remove with a passkey').click();
+  await expect.poll(() => prompt.mock.calls.length).toBe(1);
+  await screen.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+
+  cancel(new DOMException('Cancelled', 'NotAllowedError'));
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+  expect(screen.getByRole('alert').filter({ hasText: /./ }).elements()).toEqual([]);
+});
+
 test('the address for apps can be copied', async () => {
   serve();
   const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();

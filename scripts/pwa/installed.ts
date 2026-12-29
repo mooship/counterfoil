@@ -92,7 +92,12 @@ export function testTheInstalledApp(
         hash: sha256,
         configuredTimeZone: 'UTC',
       });
-      const owner = { actor: 'owner', clientId: null, clientName: null } as const;
+      const owner = {
+        actor: 'owner',
+        clientId: null,
+        clientName: null,
+        begunAt: new Date(0),
+      } as const;
       await add({ kind: 'film', name: 'Invented Lantern', year: 1998 }, owner);
       const titleId = await DB.prepare('SELECT id FROM titles').first('id');
       // Only a title with something said of it has a stub.

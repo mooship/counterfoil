@@ -36,7 +36,7 @@ const catalogues = {
 test('says which matches the library has, and what became of them', async () => {
   const { ports, addTitle, update } = createTestLibrary();
   const { id: titleId } = await addTitle({ name: 'My lighthouse film' });
-  const owner = { actor: 'owner', clientId: null, clientName: null } as const;
+  const owner = { actor: 'owner', clientId: null, clientName: null, begunAt: new Date(0) } as const;
   const request = { titleId, provider: 'wikidata', externalId: 'Q900001' } as const;
   await linkTitle({ ...ports, catalogues }, request, owner, signal);
   const find = async () => {

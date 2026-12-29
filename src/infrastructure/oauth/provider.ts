@@ -99,7 +99,7 @@ export function createOAuth({
   hash,
   answerMcp,
 }: OAuthParts): Authorisation & {
-  answer(request: Request, note: Note, begunAt?: Date): Promise<Response>;
+  answer(request: Request, note: Note, begunAt: Date): Promise<Response>;
 } {
   const env: Env = { OAUTH_KV: kv };
   /**
@@ -328,7 +328,7 @@ export function createOAuth({
       }
     },
 
-    async answer(request, note, begunAt = now()) {
+    async answer(request, note, begunAt) {
       const { pathname, search } = new URL(request.url);
       // Read here, because the library answers a body cut off for its size as if it were broken.
       const body = request.body ? await request.text() : null;

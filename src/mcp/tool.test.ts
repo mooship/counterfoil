@@ -5,7 +5,12 @@ import { logViewingsSchema } from '#domain/log-viewings.ts';
 import { wordsFor } from './refusal-words.ts';
 import { defineTool, type McpPorts, type ToolAnswer, withinSize } from './tool.ts';
 
-const app: CallingApp = { clientId: 'app', clientName: 'App', scopes: ['library:write'] };
+const app: CallingApp = {
+  clientId: 'app',
+  clientName: 'App',
+  begunAt: new Date(0),
+  scopes: ['library:write'],
+};
 const output = z.object({ saved: z.int() });
 const { signal } = new AbortController();
 

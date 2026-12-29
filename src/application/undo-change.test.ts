@@ -332,7 +332,7 @@ test('a change from before writes had an ID is undone alone', async () => {
   const undone = await undoChange(
     { ...library.ports, changeLog: { ...changeLog, findChange: async () => old } },
     { changeId: id },
-    { actor: 'owner', clientId: null, clientName: null },
+    { actor: 'owner', clientId: null, clientName: null, begunAt: new Date(0) },
   );
 
   expect(codesIn(undone)).toEqual(['saved']);
@@ -349,7 +349,7 @@ test('an unrecorded change in the way is refused all the same', async () => {
   const refused = await undoChange(
     { ...library.ports, changeLog: { ...changeLog, listChanges } },
     { changeId: id },
-    { actor: 'owner', clientId: null, clientName: null },
+    { actor: 'owner', clientId: null, clientName: null, begunAt: new Date(0) },
   );
 
   expect(refusedIn(refused)).toMatchObject({ code: 'newer_change', blockedBy: null });

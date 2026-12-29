@@ -1024,7 +1024,12 @@ describe('in a browser', () => {
     });
     await add(
       { kind: 'film', name: 'Invented Lantern', year: 1998, isDifferent: true },
-      { actor: 'assistant', clientId: connected?.id ?? '', clientName: connected?.name ?? '' },
+      {
+        actor: 'assistant',
+        clientId: connected?.id ?? '',
+        clientName: connected?.name ?? '',
+        begunAt: new Date(0),
+      },
     );
     await page.goto(`${vars.PUBLIC_ORIGIN}/settings/activity`);
     await page.getByText(/^The app .*Example assistant/).waitFor();

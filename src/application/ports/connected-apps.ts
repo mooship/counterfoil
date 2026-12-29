@@ -24,7 +24,7 @@ export type CallingApp = Pick<ConnectedApp, 'clientId' | 'clientName'> & {
   /** Those of this token, which can be fewer than the owner granted. */
   scopes: Scope[];
   /** When the request began that the app makes. */
-  begunAt?: Date;
+  begunAt: Date;
 };
 
 type Renewal = { now: Date; expiresAt: Date };

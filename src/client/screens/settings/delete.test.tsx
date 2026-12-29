@@ -402,3 +402,22 @@ test('opened again, the sheet starts afresh', async () => {
   await expect.element(confirm()).not.toHaveAttribute('aria-disabled', 'true');
   expect(words()).not.toContain('Nothing was deleted.');
 });
+
+test.for([
+  ['the server fails', () => refuse(500, 'internal'), 'not known whether'],
+  ['the answer is lost', lost, 'not known whether'],
+  ['it is refused', () => refuse(403, 'passkey_refused'), 'Nothing was deleted.'],
+] as const)('if %s after the sheet was closed, the screen says so', async ([, answer, said]) => {
+  const { instead } = serve();
+  usePasskey();
+  const slow = held<() => Answer>();
+  instead['POST /api/delete-everything'] = [() => slow.answer.then((then) => then())];
+  await open();
+  await ask();
+  await expect.element(page.getByRole('status').filter({ hasText: 'Closing' })).toBeVisible();
+  await close();
+
+  slow.release(answer);
+
+  await expect.element(alert(said)).toBeVisible();
+});

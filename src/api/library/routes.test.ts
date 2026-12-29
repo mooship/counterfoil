@@ -638,7 +638,13 @@ describe('writing', () => {
 
   test('a key of the owner is not the same key of a connected app', async () => {
     const stubs = [{ titleId, rating: 9 }];
-    const app = { actor: 'assistant', clientId: 'app', clientName: 'App', key: 'one' } as const;
+    const app = {
+      actor: 'assistant',
+      clientId: 'app',
+      clientName: 'App',
+      begunAt: new Date(0),
+      key: 'one',
+    } as const;
     await example.update([{ titleId, rating: 2 }], app);
 
     const { status, reply } = await example.send('PATCH /api/stubs', {
