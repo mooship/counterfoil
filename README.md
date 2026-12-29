@@ -6,6 +6,8 @@ It is a single-user service with two ways in: an MCP server, so that an AI assis
 
 **It is at an early stage and there is nothing to use yet.** [SPEC.md](SPEC.md) describes what is being built, and the [issues](https://github.com/mooship/counterfoil/issues) show progress.
 
+[Browser support](docs/browser-support.md) says which browsers it works in, and what has been tested.
+
 ## Development
 
 You need Node 24 or 26, and pnpm 12. Both are tested. No Cloudflare account is needed.
