@@ -89,6 +89,7 @@ function createExample() {
   const owned = createTestLibrary();
   const logs: LogEntry[] = [];
   let keys = 0;
+  const lastBackup: { takenAt: Date | null } = { takenAt: null };
   const api = createApi({
     instance: {
       publicOrigin,
@@ -100,7 +101,11 @@ function createExample() {
           tvmaze: createInMemoryCatalogue([], { id: 'tvmaze', isDown: true }),
         },
       },
-      settings: { ...owned.ports, jobs: owned.jobs, backups: { readTakenAt: async () => null } },
+      settings: {
+        ...owned.ports,
+        jobs: owned.jobs,
+        backups: { readTakenAt: async () => lastBackup.takenAt },
+      },
       health: {} as HealthPorts,
       copy: createInMemoryCopy().copy,
       imports: createClosedImport(),
@@ -146,7 +151,7 @@ function createExample() {
     const reply = (text.startsWith('{') ? JSON.parse(text) : {}) as Reply;
     return { status: response.status, headers: response.headers, text, reply };
   }
-  return { ...owned, api, logs, send };
+  return { ...owned, api, logs, send, lastBackup };
 }
 
 let example: ReturnType<typeof createExample>;
@@ -864,6 +869,18 @@ describe('settings', () => {
 
     expect(status).toBe(200);
     expect(reply).toEqual({ takenAt: null, isOverdue: true });
+  });
+
+  test.each([
+    [1, false],
+    [20, true],
+  ])('a backup taken %i days ago is told with its time, overdue: %s', async (days, isOverdue) => {
+    const takenAt = new Date(example.ports.now().getTime() - days * 24 * 60 * 60_000);
+    example.lastBackup.takenAt = takenAt;
+
+    const { reply } = await example.send('GET /api/settings/backup');
+
+    expect(reply).toEqual({ takenAt: takenAt.toISOString(), isOverdue });
   });
 
   test.each(aboutTheInstance)('%s takes nothing in its address', async (route) => {

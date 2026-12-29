@@ -35,6 +35,9 @@ export const zonePartToCome = style({
   minHeight: `calc(4 * ${line} + 2 * ${space.sm} + ${size.target})`,
 });
 
+/** Room for the date of the last backup. */
+export const backupToCome = style({ minHeight: `calc(${line})` });
+
 /** Things as wide as their words. */
 export const actions = style({
   display: 'flex',

@@ -28,20 +28,24 @@ async function requireLiveDatabase(cloudflare: Cloudflare, databaseId: string): 
   }
 }
 
-/** What Settings shows, as the Worker cannot reach the backups. It never goes back. */
+/**
+ * What Settings shows, as the Worker cannot reach the backups. It never goes back, but for a
+ * time that is still to come, which would otherwise keep out every later one.
+ */
 async function recordBackup(query: Query, takenAt: Date, now: Date): Promise<void> {
   await query(
     `INSERT INTO backup_records (id, taken_at, created_at, updated_at) VALUES ('weekly', ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET taken_at = excluded.taken_at, updated_at = excluded.updated_at
-     WHERE excluded.taken_at > backup_records.taken_at`,
+     WHERE excluded.taken_at > backup_records.taken_at
+       OR backup_records.taken_at > excluded.updated_at`,
     [takenAt.getTime(), now.getTime(), now.getTime()],
   );
 }
 
 /**
  * Copies the library to the owner's own storage, checks the copy, records when it was taken,
- * and then removes the oldest. That record is all that it writes to the database. Whatever keeps it from making a copy is a failure, so that a
- * green run always means that there is one.
+ * and then removes the oldest. That record is all that it writes to the database. Whatever
+ * keeps it from making a copy is a failure, so that a green run always means that there is one.
  */
 export function backUpWeekly(world: Surroundings): Promise<Outcome> {
   return workInPublic(world, async ({ say }) => {
@@ -67,11 +71,13 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
     const name = await copyLibrary(source, 'weekly', applied);
     await markChecked(storage, name);
     // The backup is there and good, whether or not this works.
-    await recordBackup(query, takenAtOf(name), world.now()).catch(() =>
+    await recordBackup(query, takenAtOf(name), world.now()).catch((error: unknown) => {
+      // On one line, or the warning would end at the first break.
+      const cause = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ');
       say(
-        '::warning::The backup is good, but its time could not be recorded, so Settings will not show it.',
-      ),
-    );
+        `::warning::The backup is good, but its time could not be recorded, so Settings will not show it. ${cause}`,
+      );
+    });
     await removeOldWeekly(storage).catch(() =>
       say('Old backups could not be removed. The next weekly backup tries again.'),
     );

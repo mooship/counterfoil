@@ -1121,8 +1121,8 @@ test('a rule that changed meanwhile is shown, and replaced only if that is asked
   expect(sent.at(-1)?.body).toMatchObject({ seen: { text: 'no short heists' } });
 });
 
-const overdue = /^Warning: there has been no good backup for 14 days or more/;
-const unrecorded = /^Warning: no good backup is recorded/;
+const overdue = /^Warning: no good backup is recorded for the last 14 days/;
+const unrecorded = /^Warning: no good backup is recorded\./;
 
 test.for([
   [
@@ -1174,6 +1174,47 @@ test('the last backup waits, fails, goes stale and is offline in words', async (
   onlineManager.setOnline(false);
   await expect.element(screen.getByText(/What you see may be out of date/)).toBeVisible();
   await expect.element(screen.getByText(/^Last good backup/)).toBeVisible();
+});
+
+test('a stale last backup says so in its section, and trying again keeps focus there', async () => {
+  const { instead } = serve();
+  const { screen, queryClient } = await open('/settings');
+  await expect.element(screen.getByText(/^Last good backup/)).toBeVisible();
+  instead.set('GET /api/settings/backup', () => Promise.reject(new TypeError('Failed to fetch')));
+  await queryClient.refetchQueries({ queryKey: ['last-backup'] });
+  const words = screen.getByText(/could not be refreshed/);
+  await expect.element(words).toBeVisible();
+  const heading = screen.getByRole('heading', { name: 'Backups' });
+  expect(heading.element().closest('section')?.contains(words.element())).toBe(true);
+  expect(getComputedStyle(words.element().parentElement as Element).position).toBe('static');
+
+  instead.clear();
+  await button(screen, 'Try again').click();
+
+  await expect.element(heading).toHaveFocus();
+  await expect.element(words).not.toBeInTheDocument();
+});
+
+test('what is under the last backup stays where it is when that arrives', async () => {
+  const { instead } = serve();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  instead.set('GET /api/settings/backup', () =>
+    held.then(() => Response.json({ takenAt: ago(48), isOverdue: false })),
+  );
+  const { screen } = await open('/settings');
+  const topOf = () =>
+    screen.getByRole('heading', { name: 'Account' }).element().getBoundingClientRect().top;
+  await expect.element(screen.getByRole('heading', { name: 'Backups' })).toBeVisible();
+  await expect.element(screen.getByText('Time zone now: Pacific/Auckland')).toBeVisible();
+  const before = topOf();
+
+  answer();
+
+  await expect.element(screen.getByText(/^Last good backup/)).toBeVisible();
+  expect(Math.abs(topOf() - before)).toBeLessThan(1);
 });
 
 test('offline with nothing loaded, the last backup says so', async () => {

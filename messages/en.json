@@ -446,7 +446,7 @@
   "backups_heading": "Backups",
   "backups_description": "A copy of your library is made every week and kept apart from the app.",
   "backups_last": "Last good backup: {when}.",
-  "backups_overdue": "Warning: there has been no good backup for 14 days or more. Look at the Weekly backup workflow on GitHub.",
+  "backups_overdue": "Warning: no good backup is recorded for the last 14 days. Look at the Weekly backup workflow on GitHub.",
   "backups_none": "Warning: no good backup is recorded. Look at the Weekly backup workflow on GitHub.",
   "time_zone_failed": "The time zone did not load.",
   "time_zone_heading": "Time zone",

@@ -108,44 +108,66 @@ test('a later backup replaces the time, and the time never goes back', async () 
   const [{ taken_at: second } = {}] = await recorded();
   expect(Number(second)).toBeGreaterThan(first);
 
-  const later = world.now() + week;
+  // Later than the next copy is taken, but not later than when that is written down.
+  world.faults.changeStored = (key, value) => {
+    if (key.endsWith('/manifest')) world.pass(3_600_000);
+    return value;
+  };
+  const later = world.now() + 1_800_000;
   await world.query('UPDATE backup_records SET taken_at = ?', [later]);
   expect(await world.backUpWeekly()).toEqual({ ok: true });
   expect(await recorded()).toEqual([{ id: 'weekly', taken_at: later }]);
 });
 
+test('a time on record that is still to come does not block the next one', async () => {
+  await world.query('UPDATE backup_records SET taken_at = ?', [world.now() + 52 * week]);
+
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
+
+  expect(await recorded()).toEqual([{ id: 'weekly', taken_at: takenAt() }]);
+});
+
 test.for([
   [
     'has no table for it',
+    /./,
     async () => {
       await world.query('DROP TABLE backup_records');
     },
   ],
   [
     'refuses it',
+    /\(400\)\. Not possible for \[private\] today \[7500\]$/,
     async () => {
       world.faults.duringRead = async (sql) => {
-        if (sql.startsWith('INSERT')) throw new Refusal(400, 7500, 'Not possible');
+        if (sql.startsWith('INSERT'))
+          throw new Refusal(400, 7500, `Not possible for ${secrets.D1_DATABASE_ID}\ntoday`);
       };
     },
   ],
   [
     'cannot be reached',
+    /reach/i,
     async () => {
       world.faults.duringRead = async (sql) => {
         if (sql.startsWith('INSERT')) throw new TypeError('fetch failed');
       };
     },
   ],
-] as const)('a good backup stays good if the database %s', async ([, spoil]) => {
+] as const)('a good backup stays good if the database %s', async ([, cause, spoil]) => {
   const earlier = addEarlier(14);
   await spoil();
 
   expect(await world.backUpWeekly()).toEqual({ ok: true });
 
-  expect(world.printed.filter((line) => line.startsWith('::warning::'))).toEqual([
-    '::warning::The backup is good, but its time could not be recorded, so Settings will not show it.',
+  const warnings = world.printed.filter((line) => line.startsWith('::warning::'));
+  expect(warnings).toEqual([
+    expect.stringMatching(
+      /^::warning::The backup is good, but its time could not be recorded, so Settings will not show it\. [^\r\n]+$/,
+    ),
   ]);
+  expect(warnings[0]).toMatch(cause);
+  for (const value of Object.values(secrets)) expect(said()).not.toContain(value);
   expect(whole('weekly')).toHaveLength(12);
   expect(left(earlier)).toEqual(earlier.slice(3));
   const added = [...world.kv.keys()].filter((key) => key.startsWith('weekly/2026-12-'));
