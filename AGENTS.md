@@ -12,6 +12,7 @@ Counterfoil is a single-user record of what you watched, what you thought of it 
 | `pnpm check`        | Everything CI requires. Run it before every pull request |
 | `pnpm fix`          | Format, and apply safe lint fixes                        |
 | `pnpm test`         | Tests in watch mode                                      |
+| `pnpm e2e`          | The journeys on the built app, after `pnpm e2e:install`  |
 
 ## Layers
 

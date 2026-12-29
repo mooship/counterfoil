@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
-import { addVirtualAuthenticator } from '../sign-in/browser.ts';
+import { addVirtualAuthenticator } from '../sign-in/virtual-authenticator.ts';
 import { createD1Storage } from '../storage/storage-under-test.ts';
 import { nextBuild, serveOnThisComputer } from './behind.ts';
 

@@ -26,7 +26,7 @@ Settings says how to install, where the browser can. Where it cannot, as in Fire
 
 ## What was tested
 
-The automated tests run in Chromium only.
+The unit and component tests run in Chromium only. The end-to-end journeys (`pnpm e2e`) run against the production build in Playwright's builds of three engines: Chromium and Firefox at a computer's size, and WebKit with an iPhone's size and touch. This too is emulation, not testing on a phone. Those that use a passkey (setup, signing in, connecting an app, export and import) run in Chromium alone, as only it can be given a virtual authenticator.
 
 In December 2026 the main screens were also looked at by hand, in both themes, with invented data, in the built app on a Mac. The browsers were Playwright 1.66.1's builds and the sizes were set in them, so **this is emulation, not testing on a phone or tablet**.
 

@@ -10,6 +10,7 @@
     "*.config.ts",
     "coverage-policy.ts",
     "scripts",
+    "e2e",
     ".claude/hooks",
     "src/client/pwa/shell-paths.ts"
   ]

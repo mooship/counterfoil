@@ -7,13 +7,13 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, relative } from 'node:path';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import { securityHeaders } from '#api/security-headers.ts';
-import { type BuiltServer, serve } from '../built-worker.ts';
+import { type BuiltServer, type ServeOptions, serve } from '../built-worker.ts';
+import { listenOnLoopback } from './loopback.ts';
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -49,11 +49,13 @@ export async function serveOnThisComputer(
   values: Record<string, string>,
   /** Any that is free, unless one is wanted. */
   port = 0,
+  options: ServeOptions = {},
 ) {
   let server: BuiltServer | undefined;
   let deployed: string | undefined;
 
-  const front = createServer(async (request, reply) => {
+  const answering = new Set<Promise<unknown>>();
+  async function answerTo(request: IncomingMessage, reply: ServerResponse) {
     const path = request.url ?? '/';
     const { pathname } = new URL(path, 'http://localhost');
     const isFile = pathname === '/' || pathname === '/sw.js' || pathname.startsWith('/assets/');
@@ -91,10 +93,15 @@ export async function serveOnThisComputer(
       ...(cookies.length > 0 && { 'set-cookie': cookies }),
     });
     return reply.end(Buffer.from(await response.arrayBuffer()));
-  });
-  await new Promise<void>((resolve) => front.listen(port, 'localhost', resolve));
-  const origin = `http://localhost:${(front.address() as AddressInfo).port}`;
-  server = await serve(worker, { ...values, PUBLIC_ORIGIN: origin });
+  }
+  const front = await listenOnLoopback((request, reply) => {
+    // The browser sees a broken answer, and the test that asked for it says so.
+    const answered = answerTo(request, reply).catch(() => reply.destroy());
+    answering.add(answered);
+    answered.finally(() => answering.delete(answered));
+  }, port);
+  const origin = `http://localhost:${front.port}`;
+  server = await serve(worker, { ...values, PUBLIC_ORIGIN: origin }, options);
 
   return {
     origin,
@@ -105,8 +112,12 @@ export async function serveOnThisComputer(
       deployed = next;
     },
     async close() {
-      front.closeAllConnections();
-      front.close();
+      for (const listening of front.servers) {
+        listening.closeAllConnections();
+        listening.close();
+      }
+      // What is still being asked for is answered before what answers it goes.
+      await Promise.all(answering);
       await server?.close();
       if (deployed) rmSync(deployed, { recursive: true });
     },

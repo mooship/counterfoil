@@ -33,8 +33,19 @@ export async function buildForProduction(
   return (await readBuildOutput(into)).workers.default;
 }
 
+export type ServeOptions = {
+  /** Where the database and KV are kept, to start from what is there. In memory if not given. */
+  persist?: string;
+  /** Told of each request that the Worker makes outwards, and answers with a status. */
+  outbound?: (url: string) => number;
+};
+
 /** The built Worker with its own settings and an empty database, in the real Workers runtime. */
-export async function serve(worker: BuildOutputWorker, values: Record<string, string>) {
+export async function serve(
+  worker: BuildOutputWorker,
+  values: Record<string, string>,
+  { persist, outbound = () => 502 }: ServeOptions = {},
+) {
   const { bundleDir, assetsDir } = worker;
   const { assets, exports: _, manifest, env: declared, ...settings } = worker.config;
   if (!(manifest && bundleDir && assetsDir))
@@ -62,6 +73,7 @@ export async function serve(worker: BuildOutputWorker, values: Record<string, st
     cf: false,
     enableDevRegistry: false,
     logRequests: false,
+    ...(persist !== undefined && { resourcePersistencePath: persist }),
     handleStructuredLogs: ({ level, message }) => logs.push({ level, message }),
     workers: [
       {
@@ -73,7 +85,10 @@ export async function serve(worker: BuildOutputWorker, values: Record<string, st
         },
         // No test reaches the network.
         dev: {
-          outboundService: { type: 'fetcher', handler: () => new Response(null, { status: 502 }) },
+          outboundService: {
+            type: 'fetcher',
+            handler: ({ url }) => new Response(null, { status: outbound(url) }),
+          },
         },
       },
     ],

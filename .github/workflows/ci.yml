@@ -55,6 +55,27 @@ jobs:
       - run: pnpm test:install --with-deps
       - run: pnpm check
 
+  # The journeys of SPEC.md 13.1, in three engines against the production build. No trace,
+  # screenshot or report is kept or uploaded.
+  journeys:
+    name: Journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm e2e:install --with-deps
+      - run: pnpm e2e
+
   workflows:
     name: Workflows
     runs-on: ubuntu-24.04
@@ -120,7 +141,7 @@ jobs:
   # this file, so what keeps it out is the environment, which only main can use.
   deploy:
     name: Deploy
-    needs: [check, node-24, workflows, secrets]
+    needs: [check, node-24, journeys, workflows, secrets]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90 # a test compares this with scripts/deploy/limits.ts
@@ -171,7 +192,7 @@ jobs:
   # nothing itself, so this looks at how each of them ended.
   report:
     name: Report
-    needs: [check, node-24, workflows, secrets, deploy]
+    needs: [check, node-24, journeys, workflows, secrets, deploy]
     if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -187,6 +208,7 @@ jobs:
           RESULTS: >-
             Check: ${{ needs.check.result }},
             Check on Node 24: ${{ needs.node-24.result }},
+            Journeys: ${{ needs.journeys.result }},
             Workflows: ${{ needs.workflows.result }},
             Secrets: ${{ needs.secrets.result }},
             Deploy: ${{ needs.deploy.result }}

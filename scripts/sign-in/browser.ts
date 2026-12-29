@@ -1,4 +1,4 @@
-import type { Browser, Page } from 'playwright';
+import type { Browser } from 'playwright';
 import { onTestFinished } from 'vitest';
 import type { BuiltServer } from '../built-worker.ts';
 
@@ -46,20 +46,4 @@ export async function openPage(browser: Browser, server: BuiltServer, origin: st
   };
   onTestFinished(leave);
   return { page, addresses, problems, leave };
-}
-
-/** A device that holds passkeys and always recognises its owner. */
-export async function addVirtualAuthenticator(page: Page) {
-  const devtools = await page.context().newCDPSession(page);
-  await devtools.send('WebAuthn.enable');
-  await devtools.send('WebAuthn.addVirtualAuthenticator', {
-    options: {
-      protocol: 'ctap2',
-      transport: 'internal',
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
 }

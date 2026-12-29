@@ -717,7 +717,7 @@ Measured on a mid-range phone profile, and enforced in CI where stable.
 | Domain and application | Vitest | Rules, transitions, undo, conflict handling, in-memory ports |
 | Worker | Vitest with `@cloudflare/vitest-plugin` | Repositories against real local D1, routes, OAuth, MCP |
 | Components | Vitest browser mode with Playwright | Behaviour through roles and labels |
-| End to end | Playwright | Critical journeys in WebKit (iPhone) and Chromium (desktop) |
+| End to end | Playwright | Critical journeys against the production build in Chromium and Firefox (desktop) and WebKit (iPhone). Those that use a passkey run in Chromium alone, which has a virtual authenticator |
 | Accessibility | axe with Playwright | Every screen in both themes |
 | Catalogue contracts | Scheduled job | Live provider response shapes; never blocks a pull request |
 

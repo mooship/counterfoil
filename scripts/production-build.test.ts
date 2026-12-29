@@ -17,7 +17,8 @@ import { fillIn, type WorkerConfig } from './deploy/output.ts';
 import { environment, secrets } from './deploy/rehearsal.ts';
 import type { Settings } from './deploy/settings.ts';
 import { testTheInstalledApp } from './pwa/installed.ts';
-import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
+import { openPage } from './sign-in/browser.ts';
+import { addVirtualAuthenticator } from './sign-in/virtual-authenticator.ts';
 import { createD1Storage } from './storage/storage-under-test.ts';
 
 const vars = {
