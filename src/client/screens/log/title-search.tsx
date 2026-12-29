@@ -17,7 +17,7 @@ import {
   stubsQuery,
 } from '../../server/queries.ts';
 import { useIsOnline } from '../../states/states.tsx';
-import { detailsOf, ratingOf, statuses } from '../stub-face.ts';
+import { detailsOf, ratingOf, statusLabel } from '../stub-face.ts';
 import * as styles from './log.css.ts';
 
 /** How long typing has to pause before the server and the catalogues are asked. */
@@ -128,7 +128,7 @@ export function TitleSearch({
                   isNarrow
                   name={item.title.name}
                   details={detailsOf(item.title)}
-                  status={statuses[item.stub.status]()}
+                  status={statusLabel(item.stub.status, item.isUpToDate)}
                   rating={item.stub.rating ? ratingOf(item.stub.rating) : undefined}
                   colour={item.stub.colour ?? stubColourFor(item.title.id)}
                   headingLevel={3}

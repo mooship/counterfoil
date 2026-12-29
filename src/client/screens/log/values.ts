@@ -27,7 +27,6 @@ export type Chosen =
 export type DateChoice = 'today' | 'yesterday' | 'pick' | 'unknown' | 'kept';
 
 export type Values = {
-  watched: 'yes' | 'no';
   /** Null for the one that is chosen beforehand, and `every` for all that are out and not logged. */
   season: number | 'every' | null;
   rating: number | null;
@@ -40,7 +39,6 @@ export type Values = {
 };
 
 export const blank: Values = {
-  watched: 'yes',
   season: null,
   rating: null,
   reasons: [],
@@ -176,28 +174,39 @@ export function missingIn(
   chosen: Chosen,
   values: Values,
   today: string | undefined,
+  /** Kept without a viewing, so that no date is asked for. */
+  isKept = false,
 ): Missing | undefined {
   if (chosen.source === 'hand') {
     const year = chosen.year.trim();
     if (chosen.name.trim() === '') return 'name';
     if (year !== '' && !isPossibleYear(Number(year))) return 'year';
   }
-  if (values.watched === 'no' || values.date !== 'pick') return undefined;
+  if (isKept || values.date !== 'pick') return undefined;
   const isLater = today !== undefined && values.picked > today;
   return values.picked === '' || isLater ? 'date' : undefined;
 }
 
-/** Whether what is said would take the place of something else that the stub has. */
-export function replacesVerdict(
-  stub: { rating: number | null; reaction: string | null; reasons: readonly Reason[] },
+type Said = { rating: number | null; reaction: string | null; reasons: readonly Reason[] };
+
+/**
+ * What of the stub would be replaced by what is given with every season. A rating comes with
+ * the reasons tapped for it, so those that the stub has go if they were not tapped.
+ */
+export function replacedBy(
+  stub: Said,
   { rating, reaction, reasons }: Values,
-): boolean {
+): { rating: boolean; reasons: boolean; reaction: boolean } {
   const isOther = (is: unknown, said: unknown) => is !== null && said !== null && is !== said;
-  const isOtherReasons =
-    reasons.length > 0 && stub.reasons.length > 0 && !isSame(stub.reasons, reasons);
-  return (
-    isOther(stub.rating, rating) ||
-    isOther(stub.reaction, reaction.trim() || null) ||
-    isOtherReasons
-  );
+  return {
+    rating: isOther(stub.rating, rating),
+    reasons:
+      (rating !== null || reasons.length > 0) &&
+      stub.reasons.length > 0 &&
+      !isSame(stub.reasons, reasons),
+    reaction: isOther(stub.reaction, reaction.trim() || null),
+  };
 }
+
+export const replacesVerdict = (stub: Said, values: Values): boolean =>
+  Object.values(replacedBy(stub, values)).some(Boolean);

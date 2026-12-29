@@ -41,6 +41,9 @@ const scrolled = {
 
 export const fields = style(scrolled);
 
+/** The fields of a viewing, apart from what stands for the title above them. */
+export const viewing = style(stacked);
+
 /** As high before the answers come as after, so that the field does not move. */
 export const searching = style([scrolled, { height: size.search }]);
 
@@ -187,6 +190,9 @@ export const question = style({
   gap: space.sm,
   fontWeight: font.weightStrong,
 });
+
+/** The main thing to keep a title as, over the others. */
+export const kept = style({ display: 'grid', gap: space.xs });
 
 export const choices = style({ display: 'flex', flexWrap: 'wrap', gap: space.xs });
 

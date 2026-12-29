@@ -22,8 +22,27 @@ export const link = style({
 /** Under the ticket of a pane, so that the ticket starts on the line of the list's heading. */
 export const close = style([link, { justifySelf: 'end', marginBlock: `calc(-1 * ${space.xs})` }]);
 
-/** One main button, as wide as the ticket above it. */
-export const action = style({ display: 'grid' });
+export const actions = style({ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' });
+
+/** The main one is as wide as the ticket above it, and the others share the line under it. */
+export const presses = style({ display: 'flex', flexWrap: 'wrap', gap: space.xs });
+
+export const action = style({ display: 'grid', flexBasis: '100%' });
+
+export const beside = style({ display: 'grid', flex: '1 1 auto' });
+
+export const problem = style({ color: color.danger, ':empty': { display: 'none' } });
+
+export const news = style({ color: color.muted, ':empty': { display: 'none' } });
+
+export const offer = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: space.xs,
+  paddingTop: space.xs,
+});
 
 /** Under what it changes. */
 export const verdict = style({ display: 'grid', justifyItems: 'start' });

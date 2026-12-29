@@ -12,8 +12,9 @@ import { m } from '../paraglide/messages.js';
 import { type ListedStub, LoadFailure, stubsQuery, titleQuery } from '../server/queries.ts';
 import { Problem, StaleNotice, Waiting } from '../states/states.tsx';
 import { useLogForm } from './log/use-log-form.tsx';
-import { detailsOf, ratingOf, statuses } from './stub-face.ts';
+import { detailsOf, ratingOf, statusLabel } from './stub-face.ts';
 import * as styles from './title.css.ts';
+import { TitleActions } from './title-actions.tsx';
 import { About, Keepsake, Seasons, Sources, Suggestions, Viewings } from './title-sections.tsx';
 
 const NOT_FOUND = new Set(['title_not_found', 'not_found']);
@@ -29,6 +30,7 @@ export function TitleScreen({ params }: TitleScreenProps) {
   const sketch = useListed(id);
   const title = data?.title ?? sketch?.title;
   const stub = data ? data.stub : sketch?.stub;
+  const isUpToDate = data ? data.isUpToDate : sketch?.isUpToDate;
   const isMissing = error instanceof LoadFailure && NOT_FOUND.has(error.code ?? '');
   const name = isMissing ? m.title_missing_heading() : (title?.name ?? m.title_page());
   const log = useLogForm('log');
@@ -54,7 +56,7 @@ export function TitleScreen({ params }: TitleScreenProps) {
             <Stub
               name={title.name}
               details={detailsOf(title)}
-              status={stub ? statuses[stub.status]() : m.status_none()}
+              status={stub ? statusLabel(stub.status, isUpToDate) : m.status_none()}
               rating={stub?.rating ? ratingOf(stub.rating) : undefined}
               colour={stub?.colour ?? stubColourFor(id)}
               torn={isTorn}
@@ -70,17 +72,7 @@ export function TitleScreen({ params }: TitleScreenProps) {
         </h1>
       )}
       {isBeside && <Leave />}
-      {title && (
-        <div className={styles.action}>
-          <Button
-            onPointerEnter={log.prepare}
-            onFocus={log.prepare}
-            onClick={() => log.open({ mode: 'log', titleId: id })}
-          >
-            {m.log_viewing_of_title()}
-          </Button>
-        </div>
-      )}
+      {data && <TitleActions key={id} entry={data} log={log} />}
       {log.failure}
       {data ? (
         <>

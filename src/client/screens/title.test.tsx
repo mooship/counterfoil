@@ -543,12 +543,14 @@ test('what can be followed on the page is reached by keyboard, in order', async 
     .toHaveFocus();
 
   const reached: string[] = [];
-  for (let press = 0; press < 6; press += 1) {
+  for (let press = 0; press < 8; press += 1) {
     await userEvent.tab();
     reached.push(document.activeElement?.textContent ?? '');
   }
   expect(reached).toEqual([
     'Log a viewing',
+    'Taking a break',
+    'Gave up',
     'Change rating and note',
     'EditEdit the viewing of 24 December 2026',
     'EditEdit the viewing of 2024',

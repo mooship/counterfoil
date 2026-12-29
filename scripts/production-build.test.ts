@@ -736,6 +736,7 @@ describe('in a browser', () => {
       await form.getByRole('textbox', { name: 'Title' }).fill(name);
       await form.getByRole('button', { name: `Add “${name}” by hand` }).click();
       await form.getByText(kind, { exact: true }).click();
+      await form.getByRole('button', { name: 'I’ve seen it' }).click();
       await form.getByText('Yesterday', { exact: true }).click();
     }
 
@@ -784,7 +785,7 @@ describe('in a browser', () => {
       });
       return route.abort();
     });
-    await page.getByRole('button', { name: 'Log a viewing' }).click();
+    await page.getByRole('button', { name: 'Watched it again' }).click();
     await form.getByText('Don’t remember').click();
     await form.getByRole('button', { name: 'Log viewing' }).click();
     await form.getByText('The server could not be reached.', { exact: false }).waitFor();

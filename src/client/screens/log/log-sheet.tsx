@@ -5,7 +5,6 @@ import type { Status } from '#domain/status.ts';
 import type { StubColour } from '#domain/stub-colour.ts';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { Button } from '../../components/button.tsx';
-import { Segmented } from '../../components/segmented.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSaved } from '../../frame/page-context.ts';
 import { formatNumber } from '../../i18n/locale.ts';
@@ -16,6 +15,7 @@ import { preferencesQuery } from '../../server/settings.ts';
 import { isUndecided, refreshLibrary, useWrite } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Problem, Waiting } from '../../states/states.tsx';
+import { listOfReasons } from '../reason-words.ts';
 import { nextSeason } from '../title-data.ts';
 import { ByHand, Ticket, ViewingFields } from './fields.tsx';
 import { Foot, firstField, Question, Unsaved } from './foot.tsx';
@@ -36,6 +36,7 @@ import {
   matchTitle,
   missingIn,
   nameOf,
+  replacedBy,
   replacesVerdict,
   typedOver,
   type Values,
@@ -147,6 +148,9 @@ type Clash = { titleId: string; isDifferent: boolean };
 
 type Added = { titleId: string; name: string; writeId: string | null };
 
+/** What a title can be kept as without a viewing. */
+type Kept = 'want' | 'watching';
+
 /** A log that was sent and not answered, so that the server may or may not have it. */
 type Sent = {
   stamp: string;
@@ -187,6 +191,10 @@ function Form({
   const [added, setAdded] = useState<Added>();
   /** Asked before what the series says is replaced by what is given with every season. */
   const [isReplacing, setIsReplacing] = useState(false);
+  /** A title that is new to the library is asked about first, and only "seen" takes a form. */
+  const [isSeen, setIsSeen] = useState(false);
+  /** The status to keep the title with, without a viewing, as last pressed. */
+  const keeping = useRef<Kept | null>(null);
   /** A log as it was first sent, to be sent again as it was until it is answered. */
   const sent = useRef<Sent>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -203,6 +211,12 @@ function Form({
   const isDirty =
     JSON.stringify(values) !== JSON.stringify(initial) ||
     (request.mode === 'add' && (chosen !== null || text.trim() !== ''));
+
+  const offersWant =
+    request.mode === 'add' &&
+    chosen !== null &&
+    (chosen.source !== 'library' || chosen.status === null);
+  const isChoosing = offersWant && !isSeen;
 
   /** What became of a log that was not answered, by sending it again as it was. */
   async function findOut(first: Sent) {
@@ -273,6 +287,7 @@ function Form({
     takeBack();
     clear();
     setIsDifferent(false);
+    setIsSeen(false);
     setChosen(next);
     setClash(undefined);
     // A date that every season set goes with it.
@@ -281,6 +296,12 @@ function Form({
 
   function arrived(node: HTMLDivElement | null) {
     body.current = node;
+    if (!node || !wantsFocus.current) return;
+    wantsFocus.current = false;
+    firstField(node)?.focus({ preventScroll: true });
+  }
+
+  function arrivedFields(node: HTMLDivElement | null) {
     if (!node || !wantsFocus.current) return;
     wantsFocus.current = false;
     firstField(node)?.focus({ preventScroll: true });
@@ -389,7 +410,7 @@ function Form({
     let { stub } = saved;
     let message = m.saved_without_change({ name });
     // Not watched after all is nothing that a correction can say.
-    if (values.watched === 'yes') {
+    if (keeping.current === null) {
       const correction = await correctionOf(first, saved);
       const answer = correction && (await correction.send());
       if (answer && !answer.ok) {
@@ -430,7 +451,12 @@ function Form({
         },
       };
     }
-    const changes = verdictChanges(first.values, values);
+    const changed = verdictChanges(first.values, values);
+    // As when it is first sent.
+    const changes = {
+      ...changed,
+      ...(values.season === 'every' && changed.rating != null && { reasons: values.reasons }),
+    };
     const isAll =
       values.season === 'every' &&
       values.date === first.values.date &&
@@ -456,7 +482,11 @@ function Form({
     const said = {
       ...(now.rating !== null && { rating: now.rating }),
       ...(reaction !== '' && { reaction }),
-      ...(now.reasons.length > 0 && { reasons: now.reasons }),
+      // With a rating of the series, the tapped set goes even when empty, so that no old
+      // reason is left beside a new score.
+      ...((now.reasons.length > 0 || (season === 'every' && now.rating !== null)) && {
+        reasons: now.reasons,
+      }),
     };
     const date = dateOf(now, await timeZone());
     if (season === 'every') {
@@ -509,21 +539,23 @@ function Form({
 
   async function save(title: Chosen, different: boolean) {
     const first = sent.current;
+    const status = keeping.current;
     if (first && title.source === 'library') {
-      const isChanged = first.saved || first.stamp !== stampOf(title.titleId, values);
+      const isChanged =
+        status !== null || first.saved || first.stamp !== stampOf(title.titleId, values);
       if (isChanged && (await settle(title, first))) return;
     }
     const before = title.source === 'library' ? added : await add(title, different);
     const id = title.source === 'library' ? title.titleId : (before as Added).titleId;
 
-    if (values.watched === 'no') {
-      const json = { stubs: [{ titleId: id, status: 'want' as const }] };
+    if (status !== null) {
+      const json = { stubs: [{ titleId: id, status }] };
       const answer = await write(json, (header) => api.stubs.$patch({ json, header }));
       if (!answer.ok) throw refused(answer.error);
       const [item] = answer.value.items;
       return finish(
-        { what: 'wanted', titleId: id, status: 'want', rating: null },
-        m.said_wanted({ name: nameOf(title) }),
+        { what: 'wanted', titleId: id, status, rating: null },
+        (status === 'want' ? m.said_wanted : m.said_started)({ name: nameOf(title) }),
         [item?.writeId ?? null],
         title,
         before,
@@ -533,10 +565,11 @@ function Form({
     await log(title, id, before);
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function confirm(status: Kept | null) {
     if (!chosen) return;
-    const problem = missingIn(chosen, values, zone && todayIn(zone, new Date()));
+    keeping.current = status;
+    const today = zone && todayIn(zone, new Date());
+    const problem = missingIn(chosen, values, today, status !== null);
     setMissing(problem);
     setClash(undefined);
     if (problem) {
@@ -552,7 +585,7 @@ function Form({
     const first = sent.current;
     // Not watched after all, so the viewing that was not answered is not sent to find out.
     // Here and not in `save`, whose transition would keep the form open over its own closing.
-    if (first && !first.saved && values.watched === 'no') {
+    if (first && !first.saved && status !== null) {
       sent.current = null;
       setAdded(undefined);
       guard.leave();
@@ -561,7 +594,7 @@ function Form({
       return;
     }
     const stub = entry?.stub;
-    const isEvery = values.watched === 'yes' && values.season === 'every';
+    const isEvery = status === null && values.season === 'every';
     // What is only sent again, as it was, has been asked about already.
     const isAgain = first?.stamp === stampOf(titleId, values);
     if (isEvery && !isReplacing && !isAgain && stub && replacesVerdict(stub, values)) {
@@ -569,6 +602,44 @@ function Form({
     }
     setIsReplacing(false);
     attempt(() => save(chosen, isDifferent));
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    // Enter in a field of a title typed by hand chooses nothing for the owner.
+    if (!isChoosing) confirm(null);
+  }
+
+  /** Every part of what the series has that would go, and what comes in its place. */
+  function replacing() {
+    const stub = entry?.stub;
+    if (!stub) return m.replace_question();
+    const gone = replacedBy(stub, values);
+    return [
+      m.replace_question(),
+      gone.rating &&
+        m.replace_rating({
+          from: formatNumber(stub.rating as number),
+          to: formatNumber(values.rating as number),
+        }),
+      gone.reasons &&
+        (values.reasons.length === 0
+          ? m.replace_reasons_removed({ reasons: listOfReasons(stub.reasons) })
+          : m.replace_reasons({
+              from: listOfReasons(stub.reasons),
+              to: listOfReasons(values.reasons),
+            })),
+      gone.reaction && m.replace_note(),
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  function haveSeen() {
+    keeping.current = null;
+    // The button goes, so the fields that take its place take the focus.
+    wantsFocus.current = true;
+    setIsSeen(true);
   }
 
   function remove() {
@@ -587,16 +658,7 @@ function Form({
     });
   }
 
-  const offersWant =
-    request.mode === 'add' &&
-    chosen !== null &&
-    (chosen.source !== 'library' || chosen.status === null);
-  const action =
-    request.mode === 'edit'
-      ? m.save_changes()
-      : values.watched === 'no'
-        ? m.add_to_up_next()
-        : m.log_viewing();
+  const action = request.mode === 'edit' ? m.save_changes() : m.log_viewing();
 
   return (
     <Sheet
@@ -654,32 +716,28 @@ function Form({
                   </button>
                 </div>
               )}
-              {offersWant && (
-                <Segmented<Values['watched']>
-                  label={m.watched_label()}
-                  labelHidden
-                  name="watched"
-                  options={[
-                    { value: 'yes', label: m.watched_yes() },
-                    { value: 'no', label: m.watched_no() },
-                  ]}
-                  value={values.watched}
-                  onValueChange={(watched) => set({ watched })}
-                />
-              )}
-              {values.watched === 'yes' && (
-                <ViewingFields
-                  values={values}
-                  saved={initial}
-                  set={set}
-                  isSeries={kindOf(chosen) === 'series'}
-                  isNew={request.mode !== 'edit'}
-                  entry={entry}
-                  kept={initial.date === 'kept' ? viewing : undefined}
-                  today={zone && todayIn(zone, new Date())}
-                  isUnfinished={!initial.finished}
-                  missing={missing}
-                />
+              {!isChoosing && (
+                <div ref={arrivedFields} className={styles.viewing}>
+                  <ViewingFields
+                    values={values}
+                    saved={initial}
+                    set={set}
+                    isSeries={kindOf(chosen) === 'series'}
+                    isNew={request.mode !== 'edit'}
+                    entry={entry}
+                    kept={initial.date === 'kept' ? viewing : undefined}
+                    today={zone && todayIn(zone, new Date())}
+                    isUnfinished={!initial.finished}
+                    missing={missing}
+                  />
+                  {offersWant && (
+                    <div>
+                      <Button kind="quiet" onClick={() => setIsSeen(false)}>
+                        {m.not_watched_yet()}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               )}
               {request.mode === 'edit' && (
                 <div>
@@ -736,7 +794,7 @@ function Form({
             />
           ) : isReplacing ? (
             <Question
-              question={m.replace_question()}
+              question={replacing()}
               keep={m.keep_editing()}
               act={m.replace_confirm()}
               onKeep={() => {
@@ -748,9 +806,30 @@ function Form({
                 setIsReplacing(false);
               }}
             />
+          ) : isChoosing && chosen ? (
+            <div className={styles.kept}>
+              <Button pending={isPending} onClick={() => confirm('want')}>
+                {m.save_for_later()}
+              </Button>
+              <div className={styles.choices}>
+                {kindOf(chosen) === 'series' && (
+                  <Button kind="quiet" pending={isPending} onClick={() => confirm('watching')}>
+                    {m.start_watching()}
+                  </Button>
+                )}
+                <Button kind="quiet" onClick={haveSeen}>
+                  {m.seen_it()}
+                </Button>
+              </div>
+            </div>
           ) : (
             chosen && (
-              <Button type="submit" pending={isPending}>
+              <Button
+                type="submit"
+                pending={isPending}
+                // The second half of a double press on "I've seen it" would land here.
+                onClick={(event) => event.detail > 1 && event.preventDefault()}
+              >
                 {action}
               </Button>
             )
