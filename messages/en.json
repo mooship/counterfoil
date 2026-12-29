@@ -853,6 +853,6 @@
   "said_paused": "{name} is paused.",
   "said_dropped": "{name} is dropped.",
   "said_picked_up": "Watching {name} again.",
-  "season_in_form": "The list of seasons does not say which this is, so choose it in the form.",
+  "season_in_form": "We can’t tell which season you finished, so pick it here.",
   "status_up_to_date": "Up to date"
 }

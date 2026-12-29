@@ -88,9 +88,6 @@ export function VerdictFields({
           value={value.rating}
           onValueChange={rate}
         />
-        <p ref={news} role="status" className={styles.news}>
-          {dropped.length > 0 && m.reasons_dropped({ reasons: listOfReasons(dropped) })}
-        </p>
         {value.rating !== null && (
           <div className={styles.clear}>
             <Button
@@ -105,6 +102,9 @@ export function VerdictFields({
             </Button>
           </div>
         )}
+        <p ref={news} role="status" className={styles.news}>
+          {dropped.length > 0 && m.reasons_dropped({ reasons: listOfReasons(dropped) })}
+        </p>
       </div>
       {groups.map(({ kind, label }) => {
         const codes = shown.filter((code) => reasonKinds[code] === kind);

@@ -1751,6 +1751,8 @@ test.for([
     await expect.element(line).toMatchTextContent(/Too slow.*Weak ending/);
     const scale = dialog.getByRole('radiogroup', { name: 'Rating' }).element();
     const pills = dialog.getByRole('checkbox', { name: 'Funny' }).element();
+    // “No rating” stays with the scores, and the line comes after it.
+    const none = dialog.getByRole('button', { name: 'No rating' }).element();
     await expect
       .poll(() => {
         const box = line.element().getBoundingClientRect();
@@ -1759,7 +1761,8 @@ test.for([
         return (
           seen(box.top + 2) &&
           seen(box.bottom - 2) &&
-          box.top >= scale.getBoundingClientRect().bottom &&
+          none.getBoundingClientRect().top >= scale.getBoundingClientRect().bottom &&
+          box.top >= none.getBoundingClientRect().bottom &&
           box.bottom <= pills.getBoundingClientRect().top
         );
       })
