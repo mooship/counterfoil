@@ -40,14 +40,24 @@ test('logs a film with what was thought of it', async ({ page, context, instance
   await form.getByRole('radiogroup', { name: 'Rating' }).getByText('8', { exact: true }).click();
   await form.getByRole('button', { name: 'Add a note' }).click();
   await form.getByLabel('What you thought').fill('Slow, and worth it.');
+  // Never today, which a browser ahead of the instance's time zone may reach first.
+  await form.getByText('Yesterday', { exact: true }).click();
   await form.getByRole('button', { name: 'Log viewing' }).click();
-  await expect(page.getByText(`Logged a viewing of ${FILM}.`)).toBeVisible();
+  await expect(form).toBeHidden();
+  const said = page.getByRole('region', { name: 'Last change' });
+  await expect(said).toContainText(`Logged a viewing of ${FILM}.`);
 
   await openTitle(page, FILM);
 
   await expect(viewings(page).getByRole('listitem')).toHaveCount(1);
   await expect(viewings(page)).toContainText('Rated 8 out of 10');
   await expect(viewings(page)).toContainText('Slow, and worth it.');
+
+  // What the library can be narrowed by is counted by the server, only once it is asked for.
+  await page.goto('/');
+  const counted = page.waitForResponse('**/api/stubs/labels');
+  await page.getByRole('button', { name: 'Filters' }).click();
+  expect((await counted).status()).toBe(200);
 });
 
 test('logs a season of a series', async ({ page, context, instance }) => {
@@ -61,6 +71,50 @@ test('logs a season of a series', async ({ page, context, instance }) => {
 
   await expect(viewings(page).getByRole('listitem')).toHaveCount(1);
   await expect(viewings(page)).toContainText('Season 2');
+});
+
+test('logs a series as its first season unless told otherwise', async ({
+  page,
+  context,
+  instance,
+}) => {
+  await seedSession(context, instance);
+  const form = await addByHand(page, SERIES, 'Series');
+  await form.getByText('Yesterday', { exact: true }).click();
+  await form.getByRole('button', { name: 'Log viewing' }).click();
+  await expect(form).toBeHidden();
+
+  await openTitle(page, SERIES);
+
+  await expect(viewings(page)).toContainText('Season 1');
+});
+
+test('logs nothing twice when the answer is lost', async ({ page, context, instance }) => {
+  await seedSession(context, instance);
+  const titleId = await seedFilm(instance);
+  // Dated, or one more with no date would be taken for the same viewing.
+  await instance.library.log([{ titleId, watchedOn: '2000-01-01', datePrecision: 'day' }], owner);
+  await openTitle(page, FILM);
+  let isLost = false;
+  await page.route('**/api/viewings', async (route) => {
+    if (isLost) return route.fallback();
+    isLost = true;
+    // The server does it, and the answer never arrives.
+    await route.fetch();
+    return route.abort();
+  });
+
+  await page.getByRole('button', { name: 'Watched it again' }).click();
+  const form = page.getByRole('dialog');
+  await form.getByText('Don’t remember').click();
+  await form.getByRole('button', { name: 'Log viewing' }).click();
+  await expect(form).toContainText('The server could not be reached.');
+  await form.getByRole('button', { name: 'Log viewing' }).click();
+  await expect(form).toBeHidden();
+
+  await expect(viewings(page).getByRole('listitem')).toHaveCount(2);
+  await page.reload();
+  await expect(viewings(page).getByRole('listitem')).toHaveCount(2);
 });
 
 test('corrects a viewing that was logged wrongly', async ({ page, context, instance }) => {
@@ -80,6 +134,15 @@ test('corrects a viewing that was logged wrongly', async ({ page, context, insta
   await expect(viewings(page).getByRole('listitem')).toHaveCount(1);
   await expect(viewings(page)).toContainText('Rated 9 out of 10');
   await expect(viewings(page)).not.toContainText('Rated 3 out of 10');
+
+  // And a correction can be taken back from where it was made.
+  await viewings(page).getByRole('button', { name: 'Edit the viewing with no date' }).click();
+  await form.getByRole('radiogroup', { name: 'Rating' }).getByText('5', { exact: true }).click();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await expect(viewings(page)).toContainText('Rated 5 out of 10');
+  const said = page.getByRole('region', { name: 'Last change' });
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await expect(viewings(page)).toContainText('Rated 9 out of 10');
 });
 
 test('undoes what an assistant wrote', async ({ page, context, instance }) => {
@@ -101,7 +164,8 @@ test('undoes what an assistant wrote', async ({ page, context, instance }) => {
   const write = page.getByRole('listitem').filter({ hasText: appName });
   await write.getByRole('button', { name: /^Undo/ }).click();
   await expect(write.getByRole('status')).toHaveText('Undone');
-  // Back on the list of what to watch, so no longer among the stubs.
+  await page.goto('/up-next');
+  await expect(page.getByRole('link', { name: FILM })).toBeVisible();
   await page.goto(`/titles/${titleId}`);
 
   await expect(viewings(page)).toContainText('No viewings are logged yet.');

@@ -9,14 +9,20 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readBuildOutput } from '@cloudflare/build-output-utils';
+import { type BuildOutputWorker, readBuildOutput } from '@cloudflare/build-output-utils';
 import { type BrowserContext, test as base, expect, type Page } from '@playwright/test';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
 import { createSecrets } from '#infrastructure/auth/secrets.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
-import { buildForProduction, serve } from '../scripts/built-worker.ts';
+import {
+  type BuiltServer,
+  buildForProduction,
+  type ServeOptions,
+  serve,
+} from '../scripts/built-worker.ts';
 import { serveOnThisComputer } from '../scripts/pwa/behind.ts';
+import { answerFromWorker } from '../scripts/sign-in/secure-origin.ts';
 import { createD1Storage } from '../scripts/storage/storage-under-test.ts';
 
 export { expect } from '@playwright/test';
@@ -43,14 +49,21 @@ export async function prepare(): Promise<void> {
   await (await serve(worker, values, { persist: template })).close();
 }
 
-export async function startInstance() {
+/** A Worker of its own on a copy of the migrated database, served as `start` does it. */
+async function createInstance<Server extends Pick<BuiltServer, 'database'>>(
+  start: (
+    worker: BuildOutputWorker,
+    values: Record<string, string>,
+    options: ServeOptions,
+  ) => Promise<Server & { close(): Promise<void> }>,
+) {
   const worker = (await readBuildOutput(buildFolder)).workers.default;
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-journey-'));
   cpSync(template, folder, { recursive: true });
   const setupToken = newSetupToken();
   /** What the Worker asked for outside, each of which was refused. */
   const outbound: string[] = [];
-  const server = await serveOnThisComputer(worker, valuesWith(setupToken), 0, {
+  const server = await start(worker, valuesWith(setupToken), {
     persist: folder,
     // Not a status that is tried again, which would only take time.
     outbound: (url) => {
@@ -61,7 +74,7 @@ export async function startInstance() {
   const database = await server.database();
   const storage = createD1Storage(database);
   return {
-    origin: server.origin,
+    server,
     setupToken,
     outbound,
     database,
@@ -83,7 +96,49 @@ export async function startInstance() {
   };
 }
 
+async function startInstance() {
+  const instance = await createInstance((worker, values, options) =>
+    serveOnThisComputer(worker, values, 0, options),
+  );
+  return { ...instance, origin: instance.server.origin };
+}
+
 export type Instance = Awaited<ReturnType<typeof startInstance>>;
+
+/** An address with HTTPS, as an owner's instance has, so that cookies are as they are there. */
+const SECURE_ORIGIN = 'https://stubs.example';
+
+/**
+ * An instance that `context` finds at its secure address, with no server of the computer between.
+ * Notes what the browser asked for and what it wrote as errors, and the Worker's log.
+ */
+export async function startSecureInstance(context: BrowserContext) {
+  const instance = await createInstance((worker, values, options) =>
+    serve(worker, { ...values, PUBLIC_ORIGIN: SECURE_ORIGIN }, options),
+  );
+  const addresses: string[] = [];
+  const errors: string[] = [];
+  context.on('weberror', (error) => errors.push(error.error().message));
+  context.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  context.on('request', (request) => addresses.push(request.url()));
+  await context.route(`${SECURE_ORIGIN}/**`, (route) => answerFromWorker(route, instance.server));
+  return {
+    ...instance,
+    origin: SECURE_ORIGIN,
+    addresses,
+    errors,
+    fetch: instance.server.fetch,
+    log: () => JSON.stringify(instance.server.getLogs()),
+    async close() {
+      // Or a request on its way would find no server.
+      for (const page of context.pages()) await page.goto('about:blank');
+      await context.unrouteAll({ behavior: 'wait' });
+      await instance.close();
+    },
+  };
+}
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1']);
 
@@ -123,6 +178,7 @@ export async function watch(context: BrowserContext) {
 
 type Fixtures = {
   instance: Instance;
+  secure: Awaited<ReturnType<typeof startSecureInstance>>;
   watched: Awaited<ReturnType<typeof watch>>;
 };
 
@@ -132,6 +188,11 @@ export const test = base.extend<Fixtures>({
     const instance = await startInstance();
     await use(instance);
     await instance.close();
+  },
+  secure: async ({ context }, use) => {
+    const secure = await startSecureInstance(context);
+    await use(secure);
+    await secure.close();
   },
   baseURL: async ({ instance }, use) => use(instance.origin),
   watched: [
@@ -169,7 +230,10 @@ export async function seedSession(context: BrowserContext, instance: Instance): 
 }
 
 /** The first passkey, added on the page for setup. */
-export async function setUpPasskey(page: Page, instance: Instance): Promise<void> {
+export async function setUpPasskey(
+  page: Page,
+  instance: Pick<Instance, 'origin' | 'setupToken'>,
+): Promise<void> {
   await page.goto(`${instance.origin}/setup`);
   await page.getByLabel('Setup token').fill(instance.setupToken);
   await page.getByLabel('Name for this passkey').fill('Test device');

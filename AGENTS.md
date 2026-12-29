@@ -9,7 +9,7 @@ Counterfoil is a single-user record of what you watched, what you thought of it 
 | `pnpm install`      | Install, and set up the Git hooks                        |
 | `pnpm test:install` | Download the test browser, once per Playwright version   |
 | `pnpm dev`          | Run the client and the Worker locally                    |
-| `pnpm check`        | Everything CI requires. Run it before every pull request |
+| `pnpm check`        | All that CI requires but `pnpm e2e`. Run before every PR |
 | `pnpm fix`          | Format, and apply safe lint fixes                        |
 | `pnpm test`         | Tests in watch mode                                      |
 | `pnpm e2e`          | The journeys on the built app, after `pnpm e2e:install`  |

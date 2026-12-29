@@ -1,6 +1,7 @@
 import type { Browser } from 'playwright';
 import { onTestFinished } from 'vitest';
 import type { BuiltServer } from '../built-worker.ts';
+import { answerFromWorker } from './secure-origin.ts';
 
 /**
  * A browser that finds the built Worker at `origin`, its real and secure address,
@@ -18,23 +19,10 @@ export async function openPage(browser: Browser, server: BuiltServer, origin: st
     if (message.type() === 'error') problems.push(message.text());
   });
   await page.route('**/*', async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
+    const url = new URL(route.request().url());
     addresses.push(url.href);
     if (url.origin !== origin) return route.abort();
-    const body = request.postData();
-    const response = await server.fetch(url.pathname + url.search, {
-      method: request.method(),
-      headers: await request.allHeaders(),
-      ...(body !== null && { body }),
-      // The browser is to follow it, or not.
-      redirect: 'manual',
-    });
-    return route.fulfill({
-      status: response.status,
-      headers: Object.fromEntries(response.headers),
-      body: Buffer.from(await response.arrayBuffer()),
-    });
+    return answerFromWorker(route, server);
   });
   /** A server that closed on a request would fail the run, though every test had passed. */
   const leave = async () => {

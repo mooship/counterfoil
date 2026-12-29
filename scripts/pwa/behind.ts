@@ -55,6 +55,8 @@ export async function serveOnThisComputer(
   let deployed: string | undefined;
 
   const answering = new Set<Promise<unknown>>();
+  /** What the server got wrong, which `close` throws, as a browser says little of it. */
+  const failures: string[] = [];
   async function answerTo(request: IncomingMessage, reply: ServerResponse) {
     const path = request.url ?? '/';
     const { pathname } = new URL(path, 'http://localhost');
@@ -83,6 +85,7 @@ export async function serveOnThisComputer(
       redirect: 'manual',
     });
     if (!response) return reply.writeHead(503).end();
+    if (response.status >= 500) failures.push(`${response.status} ${request.method} ${pathname}`);
     const answer = [...response.headers].filter(
       ([name]) =>
         !['content-encoding', 'content-length', 'transfer-encoding', 'set-cookie'].includes(name),
@@ -95,8 +98,11 @@ export async function serveOnThisComputer(
     return reply.end(Buffer.from(await response.arrayBuffer()));
   }
   const front = await listenOnLoopback((request, reply) => {
-    // The browser sees a broken answer, and the test that asked for it says so.
-    const answered = answerTo(request, reply).catch(() => reply.destroy());
+    const answered = answerTo(request, reply).catch((error: unknown) => {
+      // A request that the browser gave up, as on leaving a page, is no failure of the server.
+      if (!request.socket.destroyed) failures.push(String(error));
+      reply.destroy();
+    });
     answering.add(answered);
     answered.finally(() => answering.delete(answered));
   }, port);
@@ -120,6 +126,7 @@ export async function serveOnThisComputer(
       await Promise.all(answering);
       await server?.close();
       if (deployed) rmSync(deployed, { recursive: true });
+      if (failures.length > 0) throw new Error(`The server failed: ${failures.join('; ')}`);
     },
   };
 }
