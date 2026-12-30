@@ -95,9 +95,41 @@ function screenPolicy(): Plugin {
   };
 }
 
+/**
+ * Names the app's own file and styles in the page, so that they are fetched beside the first
+ * script and not after it has run, which on a slow network is a round trip sooner. They carry
+ * `data-app`, by which the consent page, which shows none of the app, leaves them out.
+ */
+const appAhead: Plugin = {
+  name: 'app-ahead',
+  apply: 'build',
+  applyToEnvironment: ({ name }) => name === 'client',
+  transformIndexHtml: {
+    order: 'post',
+    handler(_, { bundle }) {
+      const made = Object.keys(bundle ?? {}).filter((file) =>
+        file.startsWith('assets/signed-in-app-'),
+      );
+      // Or a new name would quietly bring the wait back.
+      if (made.length !== 2) throw new Error('The app is not one script and one style sheet');
+      return made.map((file) => ({
+        tag: 'link',
+        injectTo: 'head' as const,
+        attrs: {
+          rel: file.endsWith('.js') ? 'modulepreload' : 'stylesheet',
+          crossorigin: true,
+          href: `/${file}`,
+          'data-app': true,
+        },
+      }));
+    },
+  },
+};
+
 export default defineConfig({
   plugins: [
     screenPolicy(),
+    appAhead,
     paraglideVitePlugin({ project: './project.inlang', outdir: './src/client/paraglide' }),
     vanillaExtractPlugin(),
     react(),

@@ -130,7 +130,7 @@ function serve({ entries = [], catalogue, preferences, write }: Server = {}) {
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : {};
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     if (path === '/api/preferences') return preferences?.() ?? Response.json({ timeZone: ZONE });
     if (path === '/api/stubs/search') {
       const words = String(body.text ?? '').toLowerCase();

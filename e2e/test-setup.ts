@@ -50,7 +50,7 @@ export async function prepare(): Promise<void> {
 }
 
 /** A Worker of its own on a copy of the migrated database, served as `start` does it. */
-async function createInstance<Server extends Pick<BuiltServer, 'database'>>(
+export async function createInstance<Server extends Pick<BuiltServer, 'database'>>(
   start: (
     worker: BuildOutputWorker,
     values: Record<string, string>,
@@ -196,7 +196,10 @@ export const test = base.extend<Fixtures>({
 });
 
 /** A passkey and a session of it put straight into the database, and the cookie in the browser. */
-export async function seedSession(context: BrowserContext, instance: Instance): Promise<void> {
+export async function seedSession(
+  context: BrowserContext,
+  instance: Pick<Instance, 'database' | 'setupToken'>,
+): Promise<void> {
   const secrets = createSecrets(instance.setupToken);
   const token = secrets.newToken();
   const now = Date.now();

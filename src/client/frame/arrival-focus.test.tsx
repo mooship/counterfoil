@@ -18,7 +18,7 @@ afterEach(() => {
 
 async function openSettings() {
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     if (path === '/api/preferences') return Response.json({ timeZone: 'Europe/London' });
     return Response.json({ items: [], next: null });
   });

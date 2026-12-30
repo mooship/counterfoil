@@ -103,7 +103,7 @@ function serve(start: Entry, write?: (sent: Sent) => Response | Promise<Response
   const keys: (string | null)[] = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') return Response.json({ items: [], next: null });
     if (method === 'GET') return Response.json(state.entry);

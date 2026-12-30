@@ -82,8 +82,8 @@ function inSection<Item extends { stub: { status: string } }>(
 function serve(server: Server = {}) {
   const state = { session: true, items: [], next: null, ...server };
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') {
-      return state.sessions?.(init) ?? (state.session ? Response.json({}) : signedOut());
+    if (path === '/api/auth/session') {
+      return state.sessions?.(init) ?? new Response(null, { status: state.session ? 200 : 204 });
     }
     if (path === '/api/auth/sign-in/options') {
       return Response.json({ options: { challenge: 'AAAA' } });
@@ -241,7 +241,7 @@ test('a visitor signs in, and is then on the page that was asked for', async () 
   await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
   expect(document.activeElement).toBe(document.body);
   expect(screen.getByRole('navigation').elements()).toEqual([]);
-  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/sessions']);
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/auth/session']);
 
   await screen.getByRole('button', { name: 'Sign in' }).click();
 
@@ -476,7 +476,7 @@ function heldCheck() {
   return {
     sessions,
     yes: () => answer(Response.json({})),
-    no: () => answer(signedOut()),
+    no: () => answer(new Response(null, { status: 204 })),
     lose: () => lose(),
   };
 }
@@ -1850,7 +1850,7 @@ test.for([
   // Nothing to type into or to press, and so nothing that a failing check could take away.
   expect(screen.getByRole('textbox').elements()).toEqual([]);
   expect(screen.getByRole('button').elements()).toEqual([]);
-  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/sessions']);
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/auth/session']);
 
   check.yes();
 

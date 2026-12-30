@@ -29,6 +29,9 @@ const vars = {
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
+/** The same for style sheets (SPEC.md 12). */
+const INITIAL_CSS_BYTES = 20_000;
+
 /**
  * Follows the scripts and sheets that are in flight, which is where all that the app fetches
  * for a screen is seen. Playwright's own `networkidle` never comes here, as the check of the
@@ -194,6 +197,13 @@ test.for(['/mcp', '/token', '/register'])('%s never answers with a page', async 
   expect(await response.text()).not.toContain('<');
 });
 
+test('the page asks for the app at once, and not after its first script has run', () => {
+  const html = files.get('index.html') ?? '';
+
+  expect(html).toMatch(/<link rel="modulepreload"[^>]*href="\/assets\/signed-in-app-[\w-]+\.js"/);
+  expect(html).toMatch(/<link rel="stylesheet"[^>]*href="\/assets\/signed-in-app-[\w-]+\.css"/);
+});
+
 test('the consent page is the app, with a policy of its own', async () => {
   const response = await server.fetch('/authorize?client_id=example', {
     headers: { 'Sec-Fetch-Mode': 'navigate' },
@@ -204,6 +214,8 @@ test('the consent page is the app, with a policy of its own', async () => {
     '<script type="application/json" id="consent">{"kind":"signed_out","instanceName":"Stubs"}',
   );
   expect(html).toContain('<div id="root">');
+  // It shows none of the app.
+  expect(html).not.toContain('signed-in-app');
   expect(response.headers.get('Content-Security-Policy')).toBe(
     securityHeaders['Content-Security-Policy'],
   );
@@ -620,6 +632,17 @@ describe('in a browser', () => {
     // All of them were measured, and the app was among them.
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
+    // Every sheet was measured, and there was one.
+    const sheets = [...new Set(addresses.slice(before))]
+      .map((address) => new URL(address).pathname.slice(1))
+      .filter((path) => path.endsWith('.css'));
+    const sheetBytes = sheets.reduce(
+      (sum, path) => sum + gzipSync(files.get(path) ?? '').length,
+      0,
+    );
+    expect(sheets).not.toEqual([]);
+    expect(sheets.filter((path) => !files.has(path))).toEqual([]);
+    expect(sheetBytes, sheets.join(' ')).toBeLessThanOrEqual(INITIAL_CSS_BYTES);
     // And the worker's code, which comes last and must not slip out of what is counted.
     expect(scripts.some((path) => /^assets\/register-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);

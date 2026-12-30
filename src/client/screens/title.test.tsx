@@ -153,7 +153,7 @@ function inSection<Item extends { stub: { status: string } | null }>(
 
 function serve(entries: readonly Entry[], answer?: () => Response | Promise<Response>) {
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') {
       return Response.json({ items: inSection(entries.map(listedFrom), init), next: null });
@@ -454,7 +454,7 @@ test('opened at its address on a wide screen, the blank stands where the ticket 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path: string) => {
-      if (path === '/api/sessions') {
+      if (path === '/api/auth/session') {
         return new Promise<Response>((resolve) => {
           answerCheck = resolve;
         });
@@ -1017,7 +1017,7 @@ test('says nothing of the season rated after while no later one is out', async (
 function serveWrites(made: ReturnType<typeof entry>, write: (path: string) => Response) {
   const sent: { request: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') return Response.json({ items: [], next: null });
     const method = init?.method ?? 'GET';

@@ -132,7 +132,7 @@ function serve(server: Server = {}) {
   const state = { items: library, size: 50, ...server };
   const searches: Search[] = [];
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     if (path === '/api/sign-out') return new Response(null, { status: 204 });
     if (path === '/api/stubs/labels') {
       return Response.json({
