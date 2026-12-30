@@ -1038,6 +1038,34 @@ test('focus that was moved while the form was on its way stays where it was put'
   await expect.element(close).toHaveFocus();
 });
 
+test('a Tab that comes before the sheet has taken the focus counts as moving', async () => {
+  await phone();
+  const zone = Promise.withResolvers<Response>();
+  serve({ entries: [bay()], preferences: () => zone.promise });
+  const { screen } = await open(`/titles/${id(2)}`);
+  const opener = screen.getByRole('button', { name: /Edit the viewing/ });
+  await expect.element(opener).toBeVisible();
+  // A sheet takes the focus a frame after it opens, which on a busy device can be late.
+  const frames: FrameRequestCallback[] = [];
+  const held = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+    frames.push(frame);
+    return 0;
+  });
+  await opener.click();
+  const dialog = screen.getByRole('dialog', { name: 'Correct this viewing' });
+  await expect.element(dialog.getByRole('status')).toHaveTextContent('Loading.');
+
+  await userEvent.tab();
+  held.mockRestore();
+  for (const frame of frames.splice(0)) requestAnimationFrame(frame);
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await expect.element(close).toHaveFocus();
+  zone.resolve(Response.json({ timeZone: ZONE }));
+
+  await expect.element(dialog.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  await expect.element(close).toHaveFocus();
+});
+
 test('what takes the focus after a wait is in sight with large text', async () => {
   await page.viewport(320, 640);
   document.documentElement.style.fontSize = '200%';
