@@ -87,3 +87,14 @@ export function firstField(root: HTMLElement | null): HTMLElement | null {
   if (first?.type !== 'radio') return first ?? null;
   return root?.querySelector<HTMLElement>(`input[name="${first.name}"]:checked`) ?? first;
 }
+
+/**
+ * Focus for what has come into a sheet: the first field, unless the person moved by keyboard
+ * while it was on its way, and is still on what they moved to.
+ */
+export function focusArrived(body: HTMLElement, hasMoved: boolean) {
+  const sheet = body.closest('[role="dialog"]');
+  const at = document.activeElement;
+  if (hasMoved && at !== sheet && sheet?.contains(at)) return;
+  firstField(body)?.focus({ preventScroll: true });
+}

@@ -14,6 +14,8 @@ type SheetProps = {
   returnFocus?: () => HTMLElement | null;
   /** As high as a sheet may be on a phone, for one whose content is on its way and is long. */
   isTall?: boolean;
+  /** Told that the person has moved by keyboard, so that what comes later can leave them be. */
+  onTab?: () => void;
   children: ReactNode;
 };
 
@@ -79,6 +81,7 @@ export function Sheet({
   initialFocus,
   returnFocus,
   isTall,
+  onTab,
   children,
 }: SheetProps) {
   const isShown = useEntrance(open);
@@ -92,6 +95,7 @@ export function Sheet({
           className={isTall ? `${styles.sheet} ${styles.tall}` : styles.sheet}
           initialFocus={initialFocus}
           finalFocus={returnFocus}
+          onKeyDown={({ key }) => key === 'Tab' && onTab?.()}
         >
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>

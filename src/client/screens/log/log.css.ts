@@ -18,6 +18,8 @@ export const form = style({
   flexDirection: 'column',
   // Up to the line under the title of the sheet.
   marginTop: `calc(-1 * ${space.md})`,
+  // All of a sheet that is higher than it, so that the bar is still at its foot.
+  flexGrow: 1,
   minHeight: 0,
   '@container': { [media.cramped]: { minHeight: 'auto' } },
   '@media': { [media.short]: { minHeight: 'auto' } },
@@ -168,6 +170,7 @@ export const foot = style([
   stacked,
   {
     flexShrink: 0,
+    marginTop: 'auto',
     gap: space.xs,
     marginInline: `calc(-1 * ${room.left}) calc(-1 * ${room.right})`,
     paddingTop: space.md,
