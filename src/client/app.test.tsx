@@ -64,7 +64,7 @@ type Server = {
   items?: ReturnType<typeof listed>[];
   next?: string | null;
   /** In place of the answer about the session. */
-  sessions?: (() => Response | Promise<Response>) | undefined;
+  sessions?: ((init?: RequestInit) => Response | Promise<Response>) | undefined;
   /** In place of the library's answer, or nothing for the usual one. */
   library?: ((init?: RequestInit) => Response | Promise<Response> | undefined) | undefined;
 };
@@ -83,7 +83,7 @@ function serve(server: Server = {}) {
   const state = { session: true, items: [], next: null, ...server };
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === '/api/sessions') {
-      return state.sessions?.() ?? (state.session ? Response.json({}) : signedOut());
+      return state.sessions?.(init) ?? (state.session ? Response.json({}) : signedOut());
     }
     if (path === '/api/auth/sign-in/options') {
       return Response.json({ options: { challenge: 'AAAA' } });
@@ -1693,6 +1693,56 @@ test.for(['Try again', 'the network returns'] as const)(
 
     await expect.element(screen.getByText('Kite')).toBeVisible();
     expect(stubRequests(fetch)).toBeGreaterThan(before);
+  },
+);
+
+/** A server that never answers, until the request is given up, as `fetch` then does. */
+function hungCheck() {
+  const asked: AbortSignal[] = [];
+  let answer: (response: Response) => void = () => {};
+  const sessions = (init?: RequestInit) =>
+    new Promise<Response>((resolve, reject) => {
+      answer = resolve;
+      const signal = init?.signal;
+      if (!signal) return;
+      asked.push(signal);
+      signal.addEventListener('abort', () => reject(signal.reason));
+    });
+  return { sessions, asked, answerLate: () => answer(signedOut()) };
+}
+
+test.for(['a marked device', 'a device without the mark'] as const)(
+  'a check that hangs is given up, and %s is offered another try',
+  async (device) => {
+    if (device === 'a marked device') markDevice();
+    const hung = hungCheck();
+    const { state, fetch } = serve({ sessions: hung.sessions, items: silt });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const { screen, queryClient } = await open('/');
+    await expect.poll(() => hung.asked.length).toBeGreaterThan(0);
+
+    // Not yet: a slow network is waited for.
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(screen.getByRole('button', { name: 'Try again' }).elements()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await expect
+      .element(screen.getByRole('heading', { name: 'The server cannot be reached' }))
+      .toBeVisible();
+    expect(hung.asked.at(-1)?.aborted).toBe(true);
+    expect(queryClient.getQueryData(['stubs', 'active', 'all'])).toBeUndefined();
+
+    state.sessions = undefined;
+    const before = stubRequests(fetch);
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+    expect(stubRequests(fetch)).toBeGreaterThan(before);
+
+    // Too late to say anything, whatever it says.
+    hung.answerLate();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+    expect(localStorage.getItem(MARK)).toBe('yes');
   },
 );
 

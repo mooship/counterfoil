@@ -62,9 +62,17 @@ export async function signOut(): Promise<void> {
   }
 }
 
+/** Longer than a slow network takes, and short enough to be waited out. */
+const CHECK_LIMIT_MS = 10_000;
+
 /** Throws where the server does not say, because that is not the same as nobody being signed in. */
 export async function isSignedIn(): Promise<boolean> {
-  const response = await fetch('/api/sessions');
+  // Given up after a while, so that a check that hangs leads to the offer to try again.
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), CHECK_LIMIT_MS);
+  const response = await fetch('/api/sessions', { signal: limit.signal }).finally(() =>
+    clearTimeout(timer),
+  );
   if (response.ok) return true;
   if (response.status === 401) return false;
   throw new RequestFailed({ message: m.failure_bad_answer() });
