@@ -26,6 +26,8 @@ const controlRule = {
     '&::placeholder': { color: color.muted, opacity: 1 },
     // An iPhone puts a date in the middle.
     '&::-webkit-date-and-time-value': { textAlign: 'start' },
+    // Safari on a computer fills an empty date field faintly with today, which looks chosen.
+    '&[data-empty]:not(:focus-within)::-webkit-datetime-edit': { opacity: 0 },
   },
 } as const;
 

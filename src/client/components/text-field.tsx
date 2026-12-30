@@ -71,6 +71,7 @@ export function TextField({
           name={name}
           className={isSearch ? styles.search : styles.control}
           type={type}
+          data-empty={type === 'date' && !value ? true : undefined}
           autoComplete={autoComplete}
           required={required}
           placeholder={placeholder}
