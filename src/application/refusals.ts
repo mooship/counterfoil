@@ -46,6 +46,10 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     message: 'This title has no stub yet, and a stub needs a status.',
     nextStep: 'Send a status too, or log a viewing.',
   },
+  too_many_season_dates: {
+    message: 'This title has as many local season dates as it can take.',
+    nextStep: 'Clear one that is no longer needed first.',
+  },
   title_exists: {
     message: 'The library has a title of this kind and name already.',
     nextStep: 'Use one of the titles given here. If it is none of them, say that it is different.',

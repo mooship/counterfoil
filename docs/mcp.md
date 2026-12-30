@@ -27,7 +27,9 @@ No result is ever left out, so in a long answer the texts are cut shorter instea
 
 Each write needs an `idempotencyKey`. It belongs to the app's client ID and lasts 30 days. With the same key and the same request, the first answer comes back and nothing is written.
 
-`update_stubs` refuses, as a conflict, to replace or clear a rating, a reaction, reasons, tags or a place unless the assistant sends `seen`, the version of the stub that it read. A new status, and filling in what is empty, need no `seen`. The owner's app shows what is there, so the rule is for assistants only.
+`update_stubs` refuses, as a conflict, to replace or clear a rating, a reaction, reasons, tags, a place or a local season date unless the assistant sends `seen`, the version of the stub that it read. A new status, and filling in what is empty, need no `seen`. The owner's app shows what is there, so the rule is for assistants only.
+
+`update_stubs` also takes `localSeasonDate`, the owner's own date for one season, only when they ask. A catalogue's `premieredOn` is a season's first airing anywhere; where there is a local date, it decides what is out, still to come or new. `list_new_seasons` gives both, and `get_stub` gives the local dates with the first airing of each (SPEC.md 6.4).
 
 `resolve_suggestions` does not take `replace`, which the owner's app has. It would overwrite what the owner said, and the tool says that it is not destructive. An answer is changed by undoing the earlier one first.
 

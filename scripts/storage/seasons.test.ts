@@ -46,6 +46,9 @@ const season = (number: number, values: Partial<Season> = {}): Season => ({
   ...values,
 });
 
+/** As a list has it, with no date of the owner's. */
+const listed = (of: Season) => ({ ...of, localDate: null });
+
 const state = (values: Partial<JobState> = {}): JobState => ({
   name: 'season_refresh',
   stepId: 'step 0',
@@ -309,9 +312,9 @@ describe.each(implementations)('%s', (_name, create) => {
       );
 
       expect(await storage.seasons.findSeasons(title.id, today)).toEqual([
-        { ...season(1), isNew: false },
-        { ...season(2, { premieredOn: '2025-05-21' }), isNew: false },
-        { ...later, isNew: true },
+        { ...listed(season(1)), isNew: false },
+        { ...listed(season(2, { premieredOn: '2025-05-21' })), isNew: false },
+        { ...listed(later), isNew: true },
       ]);
     });
 
@@ -326,7 +329,7 @@ describe.each(implementations)('%s', (_name, create) => {
       await refresh('2026-01-02', answer(title, season(1, { premieredOn: '2025-07-01' })));
 
       expect(await storage.seasons.findSeasons(title.id, today)).toEqual([
-        { ...season(1, { premieredOn: '2025-07-01' }), isNew: false },
+        { ...season(1, { premieredOn: '2025-07-01' }), localDate: null, isNew: false },
       ]);
     });
   });
@@ -371,11 +374,11 @@ describe.each(implementations)('%s', (_name, create) => {
         { limit: 10 },
       );
       expect(items).toEqual([
-        { title, colour: null, season: season(5, { premieredOn: '2027-02-01' }) },
+        { title, colour: null, season: listed(season(5, { premieredOn: '2027-02-01' })) },
         {
           title,
           colour: null,
-          season: season(4, { premieredOn: '2025-05-21', name: 'Winter', episodeCount: 6 }),
+          season: listed(season(4, { premieredOn: '2025-05-21', name: 'Winter', episodeCount: 6 })),
         },
       ]);
     });
@@ -680,14 +683,16 @@ describe.each(implementations)('%s', (_name, create) => {
       await refresh('2026-01-02', answer(title, known));
 
       await refresh('2026-01-09', answer(title, season(2)));
-      expect(await seasonsOf()).toEqual([known]);
+      expect(await seasonsOf()).toEqual([listed(known)]);
       await refresh('2026-01-16', answer(title));
-      expect(await seasonsOf()).toEqual([known]);
+      expect(await seasonsOf()).toEqual([listed(known)]);
       await refresh(
         '2026-01-23',
         answer(title, season(2, { premieredOn: '2026-05-01', episodeCount: 8 })),
       );
-      expect(await seasonsOf()).toEqual([{ ...known, premieredOn: '2026-05-01', episodeCount: 8 }]);
+      expect(await seasonsOf()).toEqual([
+        listed({ ...known, premieredOn: '2026-05-01', episodeCount: 8 }),
+      ]);
     });
 
     test('that renumbers old seasons makes none of them new', async () => {
@@ -712,7 +717,7 @@ describe.each(implementations)('%s', (_name, create) => {
       await refresh('2026-01-03', answer(title, season(8, { premieredOn: '2026-08-01' })));
       expect(await seasonsOf()).toEqual([]);
       await refresh('2026-01-09', answer(relinked, season(4, { premieredOn: '2026-04-01' })));
-      expect(await seasonsOf()).toEqual([season(4, { premieredOn: '2026-04-01' })]);
+      expect(await seasonsOf()).toEqual([listed(season(4, { premieredOn: '2026-04-01' }))]);
     });
 
     test('passes over a title that has gone, and saves the rest', async () => {

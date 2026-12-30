@@ -3,7 +3,13 @@ import { createTestLibrary } from './in-memory/use-cases.ts';
 import { listNewSeasons } from './list-new-seasons.ts';
 import type { Seasons } from './ports/seasons.ts';
 
-const season = { number: 2, name: null, episodeCount: 6, premieredOn: '2027-01-01' };
+const season = {
+  number: 2,
+  name: null,
+  episodeCount: 6,
+  premieredOn: '2027-01-01',
+  localDate: null,
+};
 const next = { sortedBy: '2027-01-01', id: '01a2a558-f400-7001-8000-000000000001' };
 
 async function seasonsOf(premieredOn: string | null) {

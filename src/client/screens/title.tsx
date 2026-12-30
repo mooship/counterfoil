@@ -129,7 +129,10 @@ export function TitleScreen({ params }: TitleScreenProps) {
             entry={data}
             onEdit={(viewingId) => log.open({ mode: 'edit', titleId: id, viewingId })}
           />
-          <Seasons entry={data} />
+          <Seasons
+            entry={data}
+            onDate={(season) => log.open({ mode: 'season-date', titleId: id, season })}
+          />
           <Suggestions entry={data} />
           <About entry={data} />
           <Sources entry={data} />

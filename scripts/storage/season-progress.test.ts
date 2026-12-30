@@ -315,8 +315,8 @@ async function asWrittenBefore() {
   for (const { name } of triggers.results) await d1.d1.prepare(`drop trigger ${name}`).run();
   await d1.d1
     .prepare(`update changes set
-      before = json_remove(before, '$.ratedAfterSeason'),
-      after = json_remove(after, '$.ratedAfterSeason')
+      before = json_remove(before, '$.ratedAfterSeason', '$.localSeasonDates'),
+      after = json_remove(after, '$.ratedAfterSeason', '$.localSeasonDates')
       where entity = 'stub'`)
     .run();
   for (const trigger of triggers.results) await d1.d1.prepare(trigger.sql).run();

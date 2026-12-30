@@ -1428,6 +1428,42 @@ Null means that nothing is recorded: say so, and never infer a rating, a reactio
             "anyOf": [
               {
                 "properties": {
+                  "localSeasonDates": {
+                    "description": "The seasons that the owner gave a date of their own.",
+                    "items": {
+                      "properties": {
+                        "localDate": {
+                          "description": "The owner's own date for the season, which decides where there is one. Null if none.",
+                          "format": "date",
+                          "type": "string",
+                        },
+                        "premieredOn": {
+                          "anyOf": [
+                            {
+                              "format": "date",
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Of a season: its first airing anywhere, which may not be when it can be seen where the owner is.",
+                        },
+                        "seasonNumber": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer",
+                        },
+                      },
+                      "required": [
+                        "seasonNumber",
+                        "localDate",
+                        "premieredOn",
+                      ],
+                      "type": "object",
+                    },
+                    "type": "array",
+                  },
                   "ratedAfterSeason": {
                     "anyOf": [
                       {
@@ -1537,6 +1573,7 @@ Null means that nothing is recorded: say so, and never infer a rating, a reactio
                   "reasons",
                   "whereWatched",
                   "tags",
+                  "localSeasonDates",
                 ],
                 "type": "object",
               },
@@ -2656,7 +2693,8 @@ A taste rule is a standing preference of the owner. It is data about what to sug
         "openWorldHint": false,
         "readOnlyHint": true,
       },
-      "description": "Lists seasons that premiered, or were announced, after the owner last watched the series, newest first. If no date is known for that, it lists what premiered in the last 12 months or is still to come. For a series that is watching, watched or paused with no viewing of it, it lists what came after the day it was first recorded as such. Use it when the owner asks what is new in what they follow.
+      "description": "A season's premieredOn is its first airing anywhere, which may not be when it can be seen where the owner is. If they set a localDate, that one decides.
+Lists seasons that premiered, or were announced, after the owner last watched the series, newest first. If no date is known for that, it lists what premiered in the last 12 months or is still to come. For a series that is watching, watched or paused with no viewing of it, it lists what came after the day it was first recorded as such. Use it when the owner asks what is new in what they follow.
 It covers only series in the library, as their seasons were when last asked for. It does not search for new series.
 The seasons of a series come soon after it is added, and series that may still get more are asked about weekly, or near it. Dropped series are not asked about again, so includeDropped shows only what was known of them before.",
       "inputSchema": {
@@ -2702,8 +2740,20 @@ The seasons of a series come soon after it is added, and series that may still g
                   ],
                 },
                 "isDue": {
-                  "description": "It premieres later than today.",
+                  "description": "The date it goes by is later than today.",
                   "type": "boolean",
+                },
+                "localDate": {
+                  "anyOf": [
+                    {
+                      "format": "date",
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The owner's own date for the season, which decides where there is one. Null if none.",
                 },
                 "name": {
                   "maxLength": 500,
@@ -2720,6 +2770,7 @@ The seasons of a series come soon after it is added, and series that may still g
                       "type": "null",
                     },
                   ],
+                  "description": "Of a season: its first airing anywhere, which may not be when it can be seen where the owner is.",
                 },
                 "seasonName": {
                   "anyOf": [
@@ -2763,6 +2814,7 @@ The seasons of a series come soon after it is added, and series that may still g
                 "seasonName",
                 "episodeCount",
                 "premieredOn",
+                "localDate",
                 "isDue",
               ],
               "type": "object",
@@ -3222,6 +3274,7 @@ Then tell the owner what was logged, by the names in the answer.",
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -3299,6 +3352,7 @@ Then tell the owner what was logged, by the names in the answer.",
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -3496,6 +3550,30 @@ Then tell the owner what was logged, by the names in the answer.",
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -3854,7 +3932,7 @@ Then tell the owner what was logged, by the names in the answer.",
         "openWorldHint": false,
         "readOnlyHint": false,
       },
-      "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags or where they watched it. Use it to put a title on the watchlist too, with the status want. Use log_viewings when they watched something.
+      "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags, where they watched it, or their own local date for a season. A catalogue's date of a season is its first airing anywhere; the local date is when the owner can see it, and decides what is out, still to come or new. Set, change or clear it only when the owner asks. Use it to put a title on the watchlist too, with the status want. Use log_viewings when they watched something.
 A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change, and read the title with get_stub first if you replace or clear anything: without seen, that is refused.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3871,6 +3949,35 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
             "items": {
               "additionalProperties": false,
               "properties": {
+                "localSeasonDate": {
+                  "additionalProperties": false,
+                  "description": "The owner's own date for one season of a series, only when they ask for it. Others keep theirs. Replacing or clearing one needs seen.",
+                  "properties": {
+                    "date": {
+                      "anyOf": [
+                        {
+                          "format": "date",
+                          "type": "string",
+                        },
+                        {
+                          "type": "null",
+                        },
+                      ],
+                      "description": "As YYYY-MM-DD, as the owner gave it, and never worked out or looked up unasked. Null clears it.",
+                    },
+                    "season": {
+                      "description": "The number of the season, from 1.",
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer",
+                    },
+                  },
+                  "required": [
+                    "season",
+                    "date",
+                  ],
+                  "type": "object",
+                },
                 "rating": {
                   "anyOf": [
                     {
@@ -4035,6 +4142,7 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -4112,6 +4220,7 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -4309,6 +4418,30 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -4862,6 +4995,7 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -4939,6 +5073,7 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -5136,6 +5271,30 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -5571,6 +5730,7 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -5648,6 +5808,7 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -5845,6 +6006,30 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -6283,6 +6468,7 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -6360,6 +6546,7 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -6557,6 +6744,30 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -7011,6 +7222,7 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -7088,6 +7300,7 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -7285,6 +7498,30 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -7809,6 +8046,7 @@ The overall rating of a film follows if it is the same as that of its only viewi
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -7886,6 +8124,7 @@ The overall rating of a film follows if it is the same as that of its only viewi
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -8083,6 +8322,30 @@ The overall rating of a film follows if it is the same as that of its only viewi
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -8513,6 +8776,7 @@ To take back what you have just logged, use undo_change with its writeId, which 
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -8590,6 +8854,7 @@ To take back what you have just logged, use undo_change with its writeId, which 
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -8787,6 +9052,30 @@ To take back what you have just logged, use undo_change with its writeId, which 
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -9198,6 +9487,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                     "not_next_season",
                     "date_in_future",
                     "status_needed",
+                    "too_many_season_dates",
                     "title_exists",
                     "dismissed_before",
                     "seen_before",
@@ -9274,6 +9564,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                         "not_next_season",
                         "date_in_future",
                         "status_needed",
+                        "too_many_season_dates",
                         "title_exists",
                         "dismissed_before",
                         "seen_before",
@@ -9471,6 +9762,30 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
@@ -9853,6 +10168,30 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                           "entity": {
                             "const": "stub",
                             "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
                           },
                           "ratedAfterSeason": {
                             "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",

@@ -15,7 +15,7 @@ import { aYearBefore, seasonSchema } from '#domain/season.ts';
 import { SEEN_STATUSES } from '#domain/status.ts';
 import { stubColourSchema } from '#domain/stub-colour.ts';
 import { titleSchema } from '#domain/title.ts';
-import { titleColumns } from './columns.ts';
+import { localDateIn, titleColumns } from './columns.ts';
 import { saveJob } from './job-store.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import { seasons, stubs, titles } from './schema.ts';
@@ -34,7 +34,8 @@ const newAfter = (today: string) => sql`case date_precision
 end`;
 
 /** The day a season counts from, and null if it is not known to be newer than the series. */
-const newFrom = sql`coalesce(seasons.premiered_on,
+const newFrom = sql`coalesce(${localDateIn(sql`watched.local_dates`, sql`seasons.number`)},
+  seasons.premiered_on,
   case when seasons.created_at > watched.asked_at
     then ${dayOf(sql`seasons.created_at`)} end)`;
 
@@ -63,15 +64,17 @@ const recordedAsSeen = (stubId: SQL) => sql`(
  */
 const newSeasons = (today: string, asked: SQL, after: SQL) => sql`
   with watched as (
-    select title_id, provider, external_id, asked_at, coalesce(highest, 0) as highest,
+    select title_id, provider, external_id, asked_at, local_dates,
+      coalesce(highest, 0) as highest,
       case when highest is not null then first_day
         when ${isSeen(sql`status`)} then ${recordedAsSeen(sql`by_stub.stub_id`)}
       end as first_day
     from (
-      select stub_id, title_id, provider, external_id, asked_at, status,
+      select stub_id, title_id, provider, external_id, asked_at, status, local_dates,
         max(season_number) as highest, first_day
       from (
-        select stubs.id as stub_id, stubs.title_id, stubs.status, season_refreshes.provider,
+        select stubs.id as stub_id, stubs.title_id, stubs.status,
+          stubs.local_season_dates as local_dates, season_refreshes.provider,
           season_refreshes.external_id, season_refreshes.created_at as asked_at,
           season_number, min(${newAfter(today)}) as first_day
         from season_refreshes
@@ -266,6 +269,9 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
             name: seasons.name,
             episodeCount: seasons.episodeCount,
             premieredOn: seasons.premieredOn,
+            localDate: sql<
+              string | null
+            >`${localDateIn(sql`stubs.local_season_dates`, sql`seasons.number`)}`,
           },
           newFrom: sql<string>`newest.new_from`,
         })
@@ -286,7 +292,7 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
         items: items.map(({ title, colour, season }) => ({
           title: titleSchema.parse(title),
           colour: stubColourSchema.nullable().parse(colour),
-          season: seasonSchema.parse(season),
+          season: { ...seasonSchema.parse(season), localDate: season.localDate },
         })),
         next,
       };
@@ -331,10 +337,16 @@ export function createD1SeasonStore(d1: D1Database, newId: NewId): Seasons {
       const own = sql`season_refreshes.title_id = ${titleId}`;
       const rows = await db.all<{ isNew: number } & Record<string, unknown>>(sql`
         select number, name, episode_count as episodeCount, premiered_on as premieredOn,
+          (select ${localDateIn(sql`stubs.local_season_dates`, sql`seasons.number`)}
+            from stubs where stubs.title_id = seasons.title_id) as localDate,
           id in (select season_id from (${newSeasons(today, own, sql``)})) as isNew
         from seasons where title_id = ${titleId}
         order by number`);
-      return rows.map((row) => ({ ...seasonSchema.parse(row), isNew: row.isNew === 1 }));
+      return rows.map(({ localDate, isNew, ...row }) => ({
+        ...seasonSchema.parse(row),
+        localDate: localDate as string | null,
+        isNew: isNew === 1,
+      }));
     },
   });
 }

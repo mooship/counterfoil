@@ -285,9 +285,13 @@ test('2,000 series take a fixed number of cheap queries for each step, and less 
   expect(scanned).toEqual([
     'SCAN season_refreshes',
     // What came of the scan before it, and no table.
-    'SCAN (subquery-4)',
+    'SCAN (subquery-5)',
     'SCAN by_stub',
+    // The local dates of one stub, which are a value of its row.
+    'SCAN json_each VIRTUAL TABLE INDEX 1:',
+    'SCAN json_each VIRTUAL TABLE INDEX 1:',
     'SCAN newest',
+    'SCAN json_each VIRTUAL TABLE INDEX 1:',
   ]);
 }, 60_000);
 

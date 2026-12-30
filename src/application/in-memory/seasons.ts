@@ -1,5 +1,5 @@
 import { recordIdOf } from '#domain/change.ts';
-import { aYearBefore } from '#domain/season.ts';
+import { aYearBefore, dayOfSeason, localDateOf } from '#domain/season.ts';
 import { SEEN_STATUSES, type Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
 import { externalIdKey, type Title } from '#domain/title.ts';
@@ -124,9 +124,11 @@ function newSeasonsOf(state: InMemoryState, entry: LibraryEntry, today: string) 
   const seen = lastSeen(state, entry, today);
   if (!known || !seen) return [];
   if (!title.externalIds.some((id) => externalIdKey(id) === externalIdKey(known.link))) return [];
-  return known.seasons.flatMap(({ id, createdAt, ...season }) => {
+  const dates = entry.stub?.localSeasonDates ?? [];
+  return known.seasons.flatMap(({ id, createdAt, ...listed }) => {
+    const season = { ...listed, localDate: localDateOf(dates, listed.number) };
     const announced = createdAt > known.createdAt ? dayOf(createdAt) : null;
-    const newFrom = season.premieredOn ?? announced;
+    const newFrom = dayOfSeason(season) ?? announced;
     return newFrom === null || newFrom <= seen.day || season.number <= seen.highest
       ? []
       : [{ id, newFrom, season }];
@@ -273,7 +275,11 @@ export function createInMemorySeasons({ read, write }: Store, newId: NewId): Sea
       const isNew = new Set(entry && newSeasonsOf(state, entry, today).map(({ id }) => id));
       return [...(state.seasons.get(titleId)?.seasons ?? [])]
         .sort((one, other) => one.number - other.number)
-        .map(({ id, createdAt, ...season }) => ({ ...season, isNew: isNew.has(id) }));
+        .map(({ id, createdAt, ...season }) => ({
+          ...season,
+          localDate: localDateOf(entry?.stub?.localSeasonDates ?? [], season.number),
+          isNew: isNew.has(id),
+        }));
     },
   };
 }

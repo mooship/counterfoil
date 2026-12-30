@@ -282,7 +282,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `seasons` | `title_id`, `number`, `name`, `episode_count`, `premiered_on` |
 | `season_refreshes` | `title_id`, `provider`, `external_id`, `end_year`, `answered_at`: the catalogue record that the seasons came from, and when it last answered |
 | `scheduled_jobs` | `name`, `step_id`, `started_at`, `finished_at`, `position`, `steps_begun`, `done`, `failed`, `error_code`: the last run of each scheduled job |
-| `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `reasons` (a JSON array), `where_watched`, `colour`, `rated_after_season`, `version` |
+| `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `reasons` (a JSON array), `where_watched`, `colour`, `rated_after_season`, `local_season_dates` (a JSON array of season and date), `version` |
 | `viewings` | `stub_id`, `season_number` (null for films), `watched_on`, `date_precision`, `completed`, `rating`, `reaction`, `reasons` (a JSON array) |
 | `tags`, `stub_tags` | Owner's labels |
 | `suggestions` | `title_id`, `reason`, `outcome` (`open`, `accepted`, `dismissed`, `already_seen`), `outcome_reason` |
@@ -365,7 +365,7 @@ Rules:
 | Tool | Purpose | Destructive |
 |---|---|---|
 | `log_viewings` | Record one or more viewings with optional rating, reaction, reasons, date, season and resulting status | No |
-| `update_stubs` | Change status, overall rating, reaction, reasons, tags or where watched. Omitted fields stay untouched; null clears | Yes |
+| `update_stubs` | Change status, overall rating, reaction, reasons, tags, where watched, or the local date of one season (6.4), only when the owner asks. Omitted fields stay untouched; null clears | Yes |
 | `add_title` | Create a title by hand when the catalogue lacks it | No |
 | `record_suggestions` | Save what was suggested and why | No |
 | `resolve_suggestions` | Mark suggestions accepted, dismissed or already seen, with a reason | No |
@@ -376,7 +376,7 @@ Rules:
 
 `log_viewings` has one exception to "No": it moves the status of a stub that is there, from `want` or `dropped` to `watched` for example. It never replaces a rating, a reaction or reasons, and its answer gives the former status, so that the owner can be told.
 
-An assistant that replaces or clears a rating, a reaction, reasons, tags or a place with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict. `edit_viewing` and `delete_viewing` always need it.
+An assistant that replaces or clears a rating, a reaction, reasons, tags, a place or a local season date with `update_stubs` must say which version of the stub it read. Without that, the item is refused as a conflict. `edit_viewing` and `delete_viewing` always need it.
 
 No tool deletes the whole library, exports it in bulk, or changes authentication. Those stay in the app.
 
@@ -464,6 +464,9 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - A season that had already premiered when the owner first watched the one before is not listed, because it was there to go on with.
 - A viewing of some month or year counts as late as it can have been, and never later than the day it was logged. One with no date at all may be from long before that, so after it a season is new if it premiered in the last 12 months or is still to come, and stays new if it came after the viewing was logged. A season without a date counts from the day it was announced, unless it was there when the seasons were first asked for.
 - A series that is linked to another record gets that record's seasons in place of the old ones.
+- The date that the catalogue gives for a season is its **first airing anywhere**, which can differ from when it can be watched where the owner is. Wherever it is shown or returned, it is said to be that.
+- The owner can set, change and clear one **local date** for each numbered season of a series that has a stub, 100 to a series at most. It is kept on the stub, apart from what the catalogue gives, so no refresh and no shorter answer changes it. A link to another record keeps it too, as it is what the owner said of their own title's season, and it applies to the season of that number. It stays listed on the title page, to be cleared, if the catalogue no longer lists that season, and then decides nothing. It is a write like any other, in the change log and undone as one, and is in every export and backup.
+- Where a season has a local date, that date is the one that decides, everywhere in this section and in 4.2: whether it is out or still to come, whether it is new, and its place among new seasons. A season without one goes by the catalogue's.
 - For finishing seasons (4.2), the list is **missing** if it has no numbered season, the catalogue never answered, or it came from a record that the title is no longer linked to. It is **old** if the catalogue last answered more than 14 days ago, or for a series that the catalogue says is over, 14 days after the twelve weeks. A series whose own end year has come is not asked about again, so its list does not grow old. A dropped series is not refreshed, so its list does. When the catalogue was asked is not when it answered: only an answer counts. A list saved before answers were timed counts from when it was last asked, and keeps that time once it is asked without an answer.
 - The end year that a catalogue gives is kept beside the seasons, and the title's own is left as the owner has it. A series that the catalogue says is over is asked about again after twelve weeks, and an answer without an end year clears it, so that a mistake does not last.
 
@@ -609,7 +612,7 @@ Stub, overall rating, reasons, reaction, viewings, tags, suggestion history, sou
 
 After a lost answer, pressing again sends the same season, never the next. Where a press takes away the button that had focus, the new main action takes it.
 
-Seasons appear as rows with their own ratings. The overall rating, reasons and note are set and changed in a sheet of their own, with Undo, which one button opens: none on a title only saved for later, unless it has a rating, reasons or a note. Each viewing shows its reasons. Once a season after the one that the verdict covers (4.3) is out, the page says "after season N".
+Seasons appear as rows with their own ratings and dates. A date from the catalogue reads as the first airing anywhere. Where the title has a stub, each numbered season takes a date of the owner's own, set, changed and cleared in a sheet, with Undo, which is shown first and said to be theirs. The overall rating, reasons and note are set and changed in a sheet of their own, with Undo, which one button opens: none on a title only saved for later, unless it has a rating, reasons or a note. Each viewing shows its reasons. Once a season after the one that the verdict covers (4.3) is out, the page says "after season N".
 
 ### 9.4 Log a viewing
 

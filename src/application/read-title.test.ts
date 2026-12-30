@@ -2,7 +2,14 @@ import { expect, test } from 'vitest';
 import { createTestLibrary } from './in-memory/use-cases.ts';
 import { readTitle } from './read-title.ts';
 
-const season = { number: 1, name: null, episodeCount: 6, premieredOn: null, isNew: false };
+const season = {
+  number: 1,
+  name: null,
+  episodeCount: 6,
+  premieredOn: null,
+  localDate: null,
+  isNew: false,
+};
 
 /** Seasons that the catalogue was never asked about, which these tests are not about. */
 const seasonsOf = (found: (typeof season | { premieredOn: string })[]) => ({
@@ -50,7 +57,7 @@ test.for([
   const owned = createTestLibrary();
   const { id } = await owned.addTitle({ kind: 'series' });
   await owned.update([{ titleId: id, status }]);
-  const seasons = seasonsOf([{ ...season, isNew: true }]);
+  const seasons = seasonsOf([{ ...season, localDate: null, isNew: true }]);
 
   const read = await readTitle({ ...owned.ports, seasons }, id);
 

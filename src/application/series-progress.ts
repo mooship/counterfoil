@@ -1,3 +1,4 @@
+import { inLocalDays } from '#domain/season.ts';
 import { seasonProgress, statusAfterSeasons } from '#domain/season-progress.ts';
 import type { LibraryEntry } from './ports/library.ts';
 import type { SeasonListing, Seasons } from './ports/seasons.ts';
@@ -6,8 +7,9 @@ export type SeasonListPorts = { seasons: Pick<Seasons, 'findList'> };
 
 type Series = Pick<LibraryEntry, 'title' | 'stub' | 'viewings'>;
 
-const seriesOf = ({ title, viewings }: Series, list: SeasonListing, today: string) => ({
+const seriesOf = ({ title, stub, viewings }: Series, list: SeasonListing, today: string) => ({
   ...list,
+  seasons: inLocalDays(list.seasons, stub?.localSeasonDates ?? []),
   titleEndYear: title.endYear,
   viewings,
   today,

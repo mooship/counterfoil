@@ -204,3 +204,22 @@ test('a write is named after its title, or after what it is', () => {
     'A title that has gone',
   ]);
 });
+
+test.for<[object[] | undefined, object[], string]>([
+  [[], [{ season: 2, date: '2027-04-02' }], 'Your date for season 2 was set to 2 April 2027.'],
+  // As a change from before there were any such dates has it.
+  [
+    undefined,
+    [{ season: 2, date: '2027-04-02' }],
+    'Your date for season 2 was set to 2 April 2027.',
+  ],
+  [[{ season: 2, date: '2027-04-02' }], [], 'Your date for season 2 was cleared.'],
+  [
+    [{ season: 2, date: '2027-04-02' }],
+    [{ season: 2, date: '2027-05-03' }],
+    'Your date for season 2 was set to 3 May 2027.',
+  ],
+])('a date of the owner for a season is said, from %j to %j', ([before, after, said]) => {
+  const was = { ...stub, localSeasonDates: before };
+  expect(told(change('stub', was, { ...stub, localSeasonDates: after }))).toBe(said);
+});

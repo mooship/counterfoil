@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ratingSchema } from './rating.ts';
 import { reasonsSchema } from './reasons.ts';
 import { idSchema, nameSetSchema, reactionSchema, recordSchema, textSchema } from './record.ts';
+import { localSeasonDatesSchema } from './season.ts';
 import { statusSchema } from './status.ts';
 import { stubColourSchema } from './stub-colour.ts';
 
@@ -20,6 +21,8 @@ export const stubSchema = recordSchema.extend({
    * replies and exports from before have none.
    */
   ratedAfterSeason: z.int().min(1).nullable().default(null),
+  /** The owner's own days for seasons of a series. Changes, replies and exports from before have none. */
+  localSeasonDates: localSeasonDatesSchema.default([]),
   tags: nameSetSchema,
   /** One more with every write to the stub or its viewings. */
   version: z.int().min(1),

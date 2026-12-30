@@ -21,6 +21,7 @@ import { ByHand, Ticket, ViewingFields } from './fields.tsx';
 import { Foot, firstField, focusArrived, Question, Unsaved } from './foot.tsx';
 import * as styles from './log.css.ts';
 import { addTitle, type NewTitle, refused } from './save.ts';
+import { SeasonDateSheet } from './season-date-sheet.tsx';
 import { type Outcome, type Saving, sendEverySeason, sendViewing } from './send.ts';
 import { TitleSearch } from './title-search.tsx';
 import { useGuard } from './use-guard.ts';
@@ -54,6 +55,8 @@ export type LogRequest = {
 } & (
   | { mode: 'add' }
   | { mode: 'verdict'; titleId: string }
+  /** The owner's own date for one season. */
+  | { mode: 'season-date'; titleId: string; season: number }
   | { mode: 'log'; titleId: string }
   /** `ratesSeason` names the season in the heading, where rating it is what was offered. */
   | { mode: 'edit'; titleId: string; viewingId: string; ratesSeason?: number }
@@ -125,12 +128,24 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
       />
     );
   }
+  if (request.mode === 'season-date') {
+    return (
+      <SeasonDateSheet
+        sheet={props.sheet}
+        titleId={titleId}
+        season={request.season}
+        entry={entry.data}
+        wait={wait}
+        returnFocus={props.returnFocus}
+      />
+    );
+  }
   return <Form request={request} start={entry.data} zone={zone} wait={wait} {...props} />;
 }
 
-type FormRequest = Exclude<LogRequest, { mode: 'verdict' }>;
+type FormRequest = Exclude<LogRequest, { mode: 'verdict' | 'season-date' }>;
 
-function headingOf(request: LogRequest) {
+function headingOf(request: FormRequest) {
   if (request.mode === 'edit' && request.ratesSeason !== undefined) {
     return m.rate_season({ season: formatNumber(request.ratesSeason) });
   }

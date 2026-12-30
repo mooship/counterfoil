@@ -26,6 +26,8 @@ const nextStepsHere: Partial<Record<Refusal, string>> = {
     'Ask the owner for the date, or leave it out if they do not know it, and send it as a new request.',
   status_needed:
     'Send a status too if the owner said how it stands, and ask the owner if they did not. If they watched it, use log_viewings.',
+  too_many_season_dates:
+    'Tell the owner that the series has as many local season dates as it can take, and ask which one to clear.',
   title_exists:
     'Use the titleId of a title given here if it is the one that is meant. If that is not certain, ask the owner. Send isDifferent in a new request only if it is another one.',
   dismissed_before:

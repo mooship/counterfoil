@@ -18,11 +18,13 @@ export function newestFirst<Viewing extends Viewed>(viewings: readonly Viewing[]
 export function seasonRows<Season extends { number: number }>(
   seasons: readonly Season[],
   viewings: readonly Viewed[],
+  dated: readonly { seasonNumber: number }[] = [],
 ) {
   const newest = newestFirst(viewings);
   const numbers = new Set([
     ...seasons.map(({ number }) => number),
     ...viewings.flatMap(({ seasonNumber }) => seasonNumber ?? []),
+    ...dated.map(({ seasonNumber }) => seasonNumber),
   ]);
   const place = (number: number) => (number === 0 ? Number.MAX_SAFE_INTEGER : number);
   return [...numbers]

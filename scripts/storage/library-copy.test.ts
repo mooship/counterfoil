@@ -103,6 +103,7 @@ const exported: Rows = {
     where_watched: 'the place',
     colour: 5,
     rated_after_season: 8123,
+    local_season_dates: '[{"season":7311,"date":"2027-03-09"}]',
     version: 137,
     created_at: time(112),
     updated_at: time(113),
@@ -217,6 +218,7 @@ const fields: Record<string, Record<string, string | null>> = {
     title_id: 'stubs.0.titleId',
     status: 'stubs.0.status',
     rated_after_season: 'stubs.0.ratedAfterSeason',
+    local_season_dates: 'stubs.0.localSeasonDates',
     rating: 'stubs.0.rating',
     reaction: 'stubs.0.reaction',
     reasons: 'stubs.0.reasons',
@@ -284,7 +286,7 @@ const fields: Record<string, Record<string, string | null>> = {
 function inFile(column: string, value: string | number): unknown {
   if (column.endsWith('_at')) return new Date(value).toISOString();
   if (['completed', 'active'].includes(column)) return value === 1;
-  if (['alternative_names', 'reasons', 'before', 'after'].includes(column))
+  if (['alternative_names', 'reasons', 'local_season_dates', 'before', 'after'].includes(column))
     return JSON.parse(String(value));
   return value;
 }
@@ -506,7 +508,7 @@ test('the records come back through the schemas as they were written', async () 
   const sorted = (names: string[]) => names.toSorted();
   expect(copy).toEqual({
     format: 'counterfoil-library',
-    version: 3,
+    version: 4,
     exportedAt: now,
     preferences: { timeZone: 'Pacific/Auckland' },
     titles: [

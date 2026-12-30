@@ -109,6 +109,7 @@ const records: Record<ExportList, Source> = {
       whereWatched: 'stubs.where_watched',
       colour: 'stubs.colour',
       ratedAfterSeason: 'stubs.rated_after_season',
+      localSeasonDates: 'json(stubs.local_season_dates)',
       tags: tagsOf('stubs.id'),
       version: 'stubs.version',
       ...written('stubs'),

@@ -69,7 +69,8 @@ function answerTime({ answeredAt }: Titles, titleId: string, { at }: Making): Da
 function wanted(titleId: string, { at, newId }: Making): Stub {
   const made = { id: newId(), createdAt: at, updatedAt: at, titleId, version: 1 };
   const unsaid = { rating: null, reaction: null, ratedAfterSeason: null, whereWatched: null };
-  return { ...made, ...unsaid, reasons: [], colour: null, tags: [], status: 'want' };
+  const empty = { reasons: [], colour: null, localSeasonDates: [], tags: [] };
+  return { ...made, ...unsaid, ...empty, status: 'want' };
 }
 
 /** What one item came to, before it is known how the whole request leaves things. */

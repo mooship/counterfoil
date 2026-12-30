@@ -244,8 +244,8 @@ test('a season is marked as new, and dated as past or to come, as the server say
   const { screen } = await open(`/titles/${id(1)}`);
 
   const rows = screen.getByRole('region', { name: 'Seasons' }).getByRole('listitem');
-  await expect.element(rows.first()).toMatchTextContent(/Premiered 1 March 2013/);
-  await expect.element(rows.nth(1)).toMatchTextContent(/New.*Due 1 March 2027/);
+  await expect.element(rows.first()).toMatchTextContent(/First aired anywhere 1 March 2013/);
+  await expect.element(rows.nth(1)).toMatchTextContent(/New.*First airs anywhere 1 March 2027/);
   expect(rows.first().element().textContent).not.toContain('New');
 });
 
@@ -597,7 +597,7 @@ test('what can be followed on the page is reached by keyboard, in order', async 
     .toHaveFocus();
 
   const reached: string[] = [];
-  for (let press = 0; press < 8; press += 1) {
+  for (let press = 0; press < 10; press += 1) {
     await userEvent.tab();
     reached.push(document.activeElement?.textContent ?? '');
   }
@@ -608,6 +608,8 @@ test('what can be followed on the page is reached by keyboard, in order', async 
     'Change rating and note',
     'EditEdit the viewing of 24 December 2026',
     'EditEdit the viewing of 2024',
+    'Set dateSet date for season 1',
+    'Set dateSet date for season 2',
     'TVmaze',
     'CC BY-SA 4.0',
   ]);

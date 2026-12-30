@@ -32,6 +32,7 @@ const expected: Record<RefusalCode, number> = {
   not_next_season: 409,
   date_in_future: 422,
   status_needed: 422,
+  too_many_season_dates: 422,
   catalogue_failed: 502,
 };
 

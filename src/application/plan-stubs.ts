@@ -48,6 +48,7 @@ function draftOf(entry: LibraryEntry, { at, newId }: Making): StubDraft {
     whereWatched: null,
     colour: null,
     ratedAfterSeason: null,
+    localSeasonDates: [],
     tags: [],
     version: 0,
   };

@@ -432,7 +432,7 @@ test.for([
   [{ ...about, version: 0 }, none, 'import_unknown_file'],
   [{ ...about, version: '1' }, none, 'import_unknown_file'],
   // A later version may have anything in it.
-  [{ ...about, version: 4, mood: 'wistful' }, {}, 'import_too_new'],
+  [{ ...about, version: 5, mood: 'wistful' }, {}, 'import_too_new'],
   [{ ...about, mood: 'wistful' }, none, 'import_damaged'],
   [{ ...about, preferences: { timeZone: 'Atlantis' } }, none, 'import_damaged'],
   [about, { ...none, changes: undefined }, 'import_damaged'],

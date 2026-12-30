@@ -49,7 +49,9 @@ export function Keepsake({ entry: { title, stub, seasons } }: SectionProps) {
   const after = stub?.ratedAfterSeason ?? null;
   const isBehind =
     after !== null &&
-    seasons.some((each) => each.number > after && each.premieredOn !== null && !each.isDue);
+    seasons.some(
+      (each) => each.number > after && (each.localDate ?? each.premieredOn) && !each.isDue,
+    );
   const hasWords = Boolean(
     stub?.reaction || stub?.reasons.length || stub?.tags.length || stub?.whereWatched || isBehind,
   );
@@ -179,35 +181,79 @@ export function Viewings({
   );
 }
 
-export function Seasons({ entry: { title, seasons, viewings } }: SectionProps) {
-  const rows = title.kind === 'series' ? seasonRows(seasons, viewings) : [];
+/** The owner's date first, as it is the one that decides, and the catalogue's named as such. */
+function SeasonDates({
+  season,
+  localDate,
+}: {
+  season: TitleEntry['seasons'][number] | null;
+  localDate: string | null;
+}) {
+  if (localDate === null) {
+    return season?.premieredOn ? <span>{premiereOf(season.premieredOn, season.isDue)}</span> : null;
+  }
+  return (
+    <>
+      <span>{m.season_local({ date: formatDate(localDate, 'day') })}</span>
+      {season?.premieredOn && (
+        <span>{m.season_first_airing({ date: formatDate(season.premieredOn, 'day') })}</span>
+      )}
+    </>
+  );
+}
+
+export function Seasons({
+  entry: { title, stub, seasons, viewings },
+  onDate,
+}: SectionProps & { onDate: (season: number) => void }) {
+  // One that the owner dated stays, with its date, if the catalogue no longer lists it.
+  const dates = stub?.localSeasonDates ?? [];
+  const dated = dates.map(({ season }) => ({ seasonNumber: season }));
+  const rows = title.kind === 'series' ? seasonRows(seasons, viewings, dated) : [];
   if (rows.length === 0) return null;
 
   return (
     <Section heading={m.seasons_heading()}>
       <ul className={styles.rows}>
-        {rows.map(({ number, season, rating, isWatched }) => (
-          <li key={number} className={styles.row}>
-            <div className={styles.rowWords}>
-              <p className={styles.strong}>
-                {seasonName(number)}
-                {season?.isNew && <span className={styles.fresh}>{m.season_new()}</span>}
-              </p>
-              <p className={styles.muted}>
-                {season?.name && season.name !== seasonName(number) && <span>{season.name}</span>}
-                {season?.episodeCount && (
-                  <span>{m.season_episodes({ count: season.episodeCount })}</span>
-                )}
-                {season?.premieredOn && <span>{premiereOf(season.premieredOn, season.isDue)}</span>}
-              </p>
-            </div>
-            {rating !== null ? (
-              <Score rating={rating} />
-            ) : (
-              isWatched && <p className={styles.muted}>{m.season_watched()}</p>
-            )}
-          </li>
-        ))}
+        {rows.map(({ number, season, rating, isWatched }) => {
+          const localDate = dates.find((each) => each.season === number)?.date ?? null;
+          return (
+            <li key={number} className={styles.row}>
+              <div className={stub ? styles.viewingWords : styles.rowWords}>
+                <p className={styles.strong}>
+                  {seasonName(number)}
+                  {season?.isNew && <span className={styles.fresh}>{m.season_new()}</span>}
+                </p>
+                <p className={styles.muted}>
+                  {season?.name && season.name !== seasonName(number) && <span>{season.name}</span>}
+                  {season?.episodeCount && (
+                    <span>{m.season_episodes({ count: season.episodeCount })}</span>
+                  )}
+                  <SeasonDates season={season} localDate={localDate} />
+                </p>
+              </div>
+              {rating !== null ? (
+                <Score rating={rating} />
+              ) : (
+                isWatched && <p className={styles.muted}>{m.season_watched()}</p>
+              )}
+              {stub && number > 0 && (
+                <div className={styles.correct}>
+                  <Button kind="quiet" onClick={() => onDate(number)}>
+                    <span aria-hidden="true">
+                      {localDate === null ? m.set_date() : m.change_date()}
+                    </span>
+                    <span className={visuallyHidden}>
+                      {(localDate === null ? m.set_date_of : m.change_date_of)({
+                        season: formatNumber(number),
+                      })}
+                    </span>
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Section>
   );
