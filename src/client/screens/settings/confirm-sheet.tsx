@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Sheet } from '../../components/sheet.tsx';
+import { pageHeading } from '../../frame/focus-heading.ts';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { explain, type Failure } from '../../sign-in/requests.ts';
@@ -92,10 +93,4 @@ export function ConfirmSheet({
       <FailureNotice>{sheet.open ? undefined : sentFailure?.message}</FailureNotice>
     </>
   );
-}
-
-/** The one of the page that is shown, as the tabs that are kept have theirs too. */
-export function pageHeading(): HTMLElement | null {
-  const headings = document.querySelectorAll<HTMLElement>('[data-page] > h1');
-  return [...headings].find((heading) => heading.checkVisibility()) ?? null;
 }

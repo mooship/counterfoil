@@ -96,5 +96,8 @@ export function focusArrived(body: HTMLElement, hasMoved: boolean) {
   const sheet = body.closest('[role="dialog"]');
   const at = document.activeElement;
   if (hasMoved && at !== sheet && sheet?.contains(at)) return;
-  firstField(body)?.focus({ preventScroll: true });
+  const field = firstField(body);
+  field?.focus({ preventScroll: true });
+  // With large text it can be below what is shown. Only the sheet scrolls, as it is fixed.
+  field?.scrollIntoView({ block: 'nearest' });
 }

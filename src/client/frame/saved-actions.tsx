@@ -4,6 +4,7 @@ import { m } from '../paraglide/messages.js';
 import { api } from '../server/api.ts';
 import { refusalOf, useWrite } from '../server/write.ts';
 import { useAttempt } from '../sign-in/use-attempt.ts';
+import { pageHeading } from './focus-heading.ts';
 import { keepClearOfStrip } from './keep-clear.ts';
 import { type Saved, SHOWN_FOR } from './page-context.ts';
 import * as styles from './saved.css.ts';
@@ -13,6 +14,8 @@ function useHeld() {
   const ref = useRef<HTMLDivElement>(null);
   const [isPointed, setIsPointed] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  /** Where the focus was before it came to the message. */
+  const cameFrom = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const message = ref.current?.parentElement;
@@ -24,7 +27,11 @@ function useHeld() {
     setIsPointed(message.matches(':hover'));
     listen('pointerenter', () => setIsPointed(true));
     listen('pointerleave', () => setIsPointed(false));
-    listen('focusin', () => setIsFocused(true));
+    listen('focusin', (event) => {
+      const last = (event as FocusEvent).relatedTarget as HTMLElement | null;
+      if (last && !message.contains(last)) cameFrom.current = last;
+      setIsFocused(true);
+    });
     listen('focusout', (event) => {
       const next = (event as FocusEvent).relatedTarget as Node | null;
       if (!message.contains(next)) setIsFocused(false);
@@ -32,7 +39,15 @@ function useHeld() {
     return () => listening.abort();
   }, []);
 
-  return { isHeld: isPointed || isFocused, ref };
+  /** The message is about to go. Focus in it goes back, or would fall to the top of the page. */
+  function giveBack(quietly: boolean) {
+    if (!ref.current?.parentElement?.contains(document.activeElement)) return;
+    const last = cameFrom.current;
+    const next = last?.checkVisibility() ? last : pageHeading();
+    next?.focus({ preventScroll: quietly });
+  }
+
+  return { isHeld: isPointed || isFocused, ref, giveBack };
 }
 
 /** What can be done about what was saved: take it back, or put the message away. */
@@ -51,7 +66,7 @@ export function SavedActions({
   const write = useWrite();
   const { failure, isPending, attempt } = useAttempt();
   const close = useRef<HTMLDivElement>(null);
-  const { isHeld, ref } = useHeld();
+  const { isHeld, ref, giveBack } = useHeld();
   const isKept = isHeld || isPending;
   // Here, as there is nothing to keep clear of until something is said.
   useEffect(() => keepClearOfStrip(close.current?.closest('[role="region"]')), []);
@@ -95,7 +110,14 @@ export function SavedActions({
           </Button>
         )}
         <div ref={close}>
-          <Button kind="quiet" onClick={onClose}>
+          <Button
+            kind="quiet"
+            onClick={(event) => {
+              // A pointer's press is not to move the page; a key's is followed by what has focus.
+              giveBack(event.detail > 0);
+              onClose();
+            }}
+          >
             {m.close()}
           </Button>
         </div>

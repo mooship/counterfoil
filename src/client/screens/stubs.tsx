@@ -373,6 +373,7 @@ export function StubsScreen() {
           hasMore={found.hasMore}
           isLoading={found.search.isFetching}
           hasFailed={found.search.isFetchNextPageError}
+          isComing={found.search.isFetchingNextPage}
           onLoad={() => found.search.fetchNextPage({ cancelRefetch: false })}
         />
       ) : (

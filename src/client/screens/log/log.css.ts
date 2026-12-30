@@ -139,6 +139,8 @@ globalStyle(`${date} [role="radiogroup"]`, {
   display: 'grid',
   gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
   justifySelf: 'stretch',
+  // With very large text, two of them would break inside their words.
+  '@container': { [media.cramped]: { gridTemplateColumns: 'minmax(0, 1fr)' } },
 });
 
 globalStyle(`${date} [role="radiogroup"]`, {

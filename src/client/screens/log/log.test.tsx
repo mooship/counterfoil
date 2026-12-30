@@ -1038,6 +1038,42 @@ test('focus that was moved while the form was on its way stays where it was put'
   await expect.element(close).toHaveFocus();
 });
 
+test('what takes the focus after a wait is in sight with large text', async () => {
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '200%';
+  const zone = Promise.withResolvers<Response>();
+  const viewing = bay().viewings[0];
+  serve({
+    entries: [
+      entry(1, 'The Lamp Room at the End of the Northern Harbour', {
+        status: 'watched',
+        viewings: [{ ...viewing, seasonNumber: null }] as never,
+      }),
+    ],
+    preferences: () => zone.promise,
+  });
+  const { screen } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: /Edit the viewing/ }).click();
+  const dialog = screen.getByRole('dialog', { name: 'Correct this viewing' });
+  await expect.element(dialog.getByText('Loading.').first()).toBeInTheDocument();
+
+  zone.resolve(Response.json({ timeZone: ZONE }));
+
+  // The first field is the rating, which the ticket above it puts below the screen.
+  await expect.element(dialog.getByRole('radio', { name: '7', exact: true })).toHaveFocus();
+  await expect.poll(() => dialog.element().getAnimations().length).toBe(0);
+  // Neither below the screen nor behind the bar at the foot of the sheet.
+  await expect
+    .poll(() => {
+      const radio = document.activeElement as HTMLElement;
+      const { left, top, bottom } = radio.getBoundingClientRect();
+      return [top + 2, bottom - 2].every((y) =>
+        radio.closest('label')?.contains(document.elementFromPoint(left + 4, y)),
+      );
+    })
+    .toBe(true);
+});
+
 test('the sheet for a verdict is one from the wait to the form', async () => {
   await phone();
   const answer = Promise.withResolvers<Response>();

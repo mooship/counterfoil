@@ -171,3 +171,33 @@ test('one status is in the page from the start, and its words change', async () 
   await expect.poll(() => status?.textContent).toBe('Undone');
   expect(status?.isConnected).toBe(true);
 });
+
+test('closing the message with the keyboard gives the focus back to where it came from', async () => {
+  serve();
+  const screen = await open();
+  const button = screen.getByRole('button', { name: 'Change something' });
+  await button.click();
+  const close = screen.getByRole('button', { name: 'Close' });
+  await expect.element(close).toBeVisible();
+
+  (close.element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+
+  await expect.element(close).not.toBeInTheDocument();
+  await expect.element(button).toHaveFocus();
+});
+
+test('closing the message puts the focus on the heading when what had it has gone', async () => {
+  serve();
+  const screen = await open();
+  const button = screen.getByRole('button', { name: 'Change something' });
+  await button.click();
+  const close = screen.getByRole('button', { name: 'Close' });
+  await expect.element(close).toBeVisible();
+  (close.element() as HTMLElement).focus();
+  (button.element() as HTMLElement).style.display = 'none';
+
+  await userEvent.keyboard('{Enter}');
+
+  await expect.element(screen.getByRole('heading', { level: 1, name: 'Stubs' })).toHaveFocus();
+});

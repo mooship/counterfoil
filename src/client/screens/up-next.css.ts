@@ -81,7 +81,11 @@ const sideBySide = {
   gap: space.sm,
 } as const;
 
-export const actions = style(sideBySide);
+/** One under the other on a narrow card, or “Add to Up next” would take three lines. */
+export const actions = style({
+  ...sideBySide,
+  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${size.word} * 2.5)), 1fr))`,
+});
 
 export const form = style({ display: 'grid', gap: space.md });
 
