@@ -68,9 +68,13 @@ function SortedHeading() {
   return (
     <div className={`${library.sorted} ${styles.unseen}`}>
       <div className={`${library.heading} ${styles.ghost}`} data-words={m.status_watched()} />
-      {/* As wide as the longest of its choices makes the list that stands there. */}
+      {/* A list with its choices, as each system gives one a width of its own. */}
       <div>
-        <div className={`${field.select} ${styles.ghost}`} data-words={m.order_rating()} />
+        <select tabIndex={-1} className={field.select}>
+          {[m.order_latest(), m.order_rating(), m.order_name()].map((words) => (
+            <option key={words}>{words}</option>
+          ))}
+        </select>
       </div>
     </div>
   );

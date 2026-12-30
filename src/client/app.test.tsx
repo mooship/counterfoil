@@ -522,6 +522,8 @@ test.for([
 );
 
 test.for([
+  // Narrow enough on every system for the longest order to be wider than its room.
+  [280, '200%', 'list'],
   [320, '200%', 'grid'],
   [430, '', 'grid'],
   [1440, '', 'grid'],
