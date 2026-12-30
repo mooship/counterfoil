@@ -236,6 +236,71 @@ test.for([
   expect(commandProblem(command)).toContain('Name the repository');
 });
 
+const api = 'repos/mooship/counterfoil';
+
+test.for([
+  `gh api -X PATCH ${api}/git/refs/heads/main -f sha=abc`,
+  `gh api --method=PATCH ${api}/git/refs/heads/main -F force=true`,
+  `gh api -XDELETE ${api}/git/refs/heads/main`,
+  `gh api ${api}/git/refs/heads/main -f sha=abc`,
+  `gh api ${api}/git/refs/heads/main --field=sha=abc`,
+  `gh api ${api}/git/refs/heads/main --input body.json`,
+  `gh api -X POST /${api}/git/refs/heads/main/`,
+  `gh api -X PATCH https://api.github.com/${api}/git/refs/heads%2Fmain`,
+  `gh api -X PATCH ${api}/git//refs/./heads/main?x=1`,
+  `gh api -X PATCH ${api}/git/refs/heads/{branch}`,
+  `gh api ${api}/git/refs -f ref=refs/heads/main -f sha=abc`,
+  `gh api ${api}/git/refs --raw-field=ref=refs/heads/main`,
+  `gh api ${api}/git/refs -F ref=@name.txt`,
+  `gh api ${api}/git/refs --input body.json`,
+])('changes main only through a pull request: %j', (command) => {
+  expect(commandProblem(command)).toContain('Only a merged pull request changes main');
+});
+
+test.for([
+  `gh api ${api}/git/refs/heads/main`,
+  `gh api -X GET ${api}/git/refs/heads/main -f per_page=5`,
+  `gh api ${api}/git/ref/heads/main --jq .object.sha`,
+  `gh api -X DELETE ${api}/git/refs/heads/some-branch`,
+  `gh api -X PATCH ${api}/git/refs/heads/main-2 -f sha=abc`,
+  `gh api -X PATCH ${api}/git/refs/heads/release/main -f sha=abc`,
+  `gh api -X PATCH ${api}/git/refs/tags/main -f sha=abc`,
+  `gh api ${api}/git/refs -f ref=refs/heads/some-branch -f sha=abc`,
+  'gh workflow list -R mooship/counterfoil',
+  'gh workflow view weekly-backup.yml -R mooship/counterfoil',
+  'gh workflow enable weekly-backup.yml -R mooship/counterfoil',
+  'gh workflow run weekly-backup.yml -R mooship/counterfoil',
+  'gh workflow disable --help',
+  `gh api -X PUT ${api}/actions/workflows/1/enable`,
+  `gh api ${api}/actions/workflows/disable`,
+  'bun x cf dns records list',
+  'bun x cf --help',
+  'bun run cf d1 migrations apply x --local',
+  'bun cf d1 migrations apply x --local',
+  'bun add cf',
+  'bun test cf',
+])('lets the nearest harmless command run: %j', (command) => {
+  expect(commandProblem(command)).toBeNull();
+});
+
+test.for([
+  'gh workflow disable weekly-backup.yml -R mooship/counterfoil',
+  'gh workflow -R mooship/counterfoil disable 1',
+  `gh api -X PUT ${api}/actions/workflows/weekly-backup.yml/disable`,
+  `gh api --method put ${api}/actions/workflows/1/disable`,
+])('never switches a workflow off: %j', (command) => {
+  expect(commandProblem(command)).toContain('Only the owner switches a workflow off');
+});
+
+// A wrapper's option may be given the name of a program that is looked for.
+test.for([
+  'sudo -u bun gh issue list -R other/project',
+  'find . -name bun -exec gh issue list -R other/project \\;',
+  'time bun x gh issue list -R other/project',
+])('still finds what was found before bun was watched for: %j', (command) => {
+  expect(commandProblem(command)).toContain('other/project');
+});
+
 test('never merges past a check', () => {
   expect(commandProblem('gh pr merge 3 -R mooship/counterfoil --squash --admin')).toContain(
     '--admin',
@@ -340,6 +405,11 @@ test.for([
   'pnpm exec cf r2 buckets delete run',
   'pnpm dlx cf dns records delete dlx',
   'yarn cf dns records delete x',
+  'bun x cf deploy',
+  'bun --bun x cf@latest deploy',
+  'bun x cloudflare deploy',
+  'time bun x cf deploy',
+  'bun x wrangler deploy',
 ])('leaves production to the deployment workflow: %j', (command) => {
   expect(commandProblem(command)).toContain('Only the deployment workflow');
 });

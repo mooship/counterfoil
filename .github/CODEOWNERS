@@ -6,6 +6,7 @@
 /.github/ @mooship
 AGENTS.md @mooship
 CLAUDE.md @mooship
+/SPEC.md @mooship
 /coverage-policy.ts @mooship
 /scripts/deploy/ @mooship
 /scripts/migrations/ @mooship

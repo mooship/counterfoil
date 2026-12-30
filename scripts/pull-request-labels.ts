@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findDestructiveSql } from './migrations/destructive-sql.ts';
@@ -12,15 +12,32 @@ function section(specification: string, number: number): string | undefined {
   return specification.split(/^(?=## )/m).find((text) => text.startsWith(`## ${number}. `));
 }
 
-type Version = { specification: string; migrations: MigrationFiles };
+const PRODUCTION_BUILD = 'scripts/production-build.test.ts';
+
+/**
+ * The lines of a test that name the first-load limit, a performance budget: what it is set to,
+ * and what is compared with it.
+ */
+function firstLoadLimit(test: string): string {
+  return test
+    .split('\n')
+    .filter((line) => line.includes('INITIAL_JAVASCRIPT_BYTES'))
+    .join('\n');
+}
+
+type Version = { specification: string; migrations: MigrationFiles; productionBuild: string };
 
 /** The labels that need more than the names of the changed files to decide. */
 export function labelsFor(before: Version, after: Version): string[] {
-  const changesGuardrail = guardedSections.some((number) => {
-    const text = section(after.specification, number);
-    // A guarded section that cannot be found was renamed or removed, or this script is out of date.
-    return text === undefined || text !== section(before.specification, number);
-  });
+  const limit = firstLoadLimit(after.productionBuild);
+  const changesGuardrail = [
+    ...guardedSections.map((number) => [
+      section(before.specification, number),
+      section(after.specification, number),
+    ]),
+    [firstLoadLimit(before.productionBuild), limit || undefined],
+    // What is guarded and cannot be found was renamed or removed, or this script is out of date.
+  ].some(([was, is]) => is === undefined || is !== was);
   const destroys = [...after.migrations].some(
     ([name, sql]) => before.migrations.get(name) !== sql && findDestructiveSql(sql).length > 0,
   );
@@ -35,13 +52,17 @@ export function readBase(repository: string): Version {
     .filter((path) => path.endsWith('.sql'));
   return {
     specification: show('SPEC.md'),
+    productionBuild: show(PRODUCTION_BUILD),
     migrations: new Map(names.map((path) => [path.slice('migrations/'.length), show(path)])),
   };
 }
 
 export function readHead(repository: string): Version {
+  const build = join(repository, PRODUCTION_BUILD);
   return {
     specification: readFileSync(join(repository, 'SPEC.md'), 'utf8'),
+    // Removing the file must not stop the other labels from being found.
+    productionBuild: existsSync(build) ? readFileSync(build, 'utf8') : '',
     migrations: readMigrations(join(repository, 'migrations')),
   };
 }

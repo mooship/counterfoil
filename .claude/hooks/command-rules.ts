@@ -9,6 +9,9 @@ const settingsAreTheOwners =
 
 const approvals = 'Only the owner approves a pull request or a deployment.';
 
+const mainIsForPullRequests = 'Only a merged pull request changes main.';
+const workflowsStayOn = 'Only the owner switches a workflow off.';
+
 const ownersSettings =
   /\/(rulesets|branches\/[^/]+\/protection|secrets|variables|environments|transfer|permissions|collaborators|keys|hooks|default-setup|automated-security-fixes|vulnerability-alerts|private-vulnerability-reporting)(\/|\?|$)/;
 
@@ -137,10 +140,25 @@ function apiProblem(words: string[]): string | null {
     ? method.toUpperCase() !== 'GET'
     : fields.length > 0 || values.has('--input');
   if (!writes) return null;
+  // As GitHub reads it: without the empty and the dot parts of the path.
+  const target = rest.replace(/\/(\.?\/)+/g, '/');
+  if (writesMainReference(target, fields, values)) return mainIsForPullRequests;
+  if (/^\/actions\/workflows\/[^/]+\/disable/.test(target)) return workflowsStayOn;
   if (/^\/pulls\/\d+\/merge/.test(rest)) return 'Merge with gh pr merge and --match-head-commit.';
   if (/^\/pulls\/\d+\/reviews/.test(rest) && !fields.includes('event=COMMENT')) return approvals;
   if (/\/pending_deployments/.test(rest)) return approvals;
   return /^\/?(\?|$)/.test(rest) || ownersSettings.test(rest) ? settingsAreTheOwners : null;
+}
+
+/** Whether a write through the API would move, make or remove the reference of `main`. */
+function writesMainReference(rest: string, fields: string[], values: Options['values']): boolean {
+  // `gh` puts the branch that is checked out in place of {branch}.
+  if (/^\/git\/refs?\/heads\/(main|\{branch\})\/?([?#]|$)/i.test(rest)) return true;
+  if (!/^\/git\/refs\/?([?#]|$)/i.test(rest)) return false;
+  // What a file holds cannot be seen, so it may name main.
+  const fromFile = (values.get('--field') ?? []).some((field) => field.startsWith('ref=@'));
+  const names = fields.some((field) => /^ref=refs\/heads\/(main|\{branch\})$/i.test(field));
+  return names || fromFile || values.has('--input');
 }
 
 function otherRepository(name: string): string {
@@ -180,6 +198,7 @@ function ghProblem(words: string[]): string | null {
   if (['repo', 'secret', 'variable', 'ruleset'].includes(subject) && !readsSettings) {
     return settingsAreTheOwners;
   }
+  if (subject === 'workflow' && action === 'disable') return workflowsStayOn;
   if (subject !== 'pr') return null;
   if (action === 'review' && words.some((word) => /^(-\w*a|--approve)/.test(word)))
     return approvals;
@@ -259,7 +278,7 @@ function cfAfter(program: string, words: string[], starter: number): string[] | 
   const isScript =
     name === 'cf' &&
     !/^(dlx|exec|x)$/.test(words[starter] ?? '') &&
-    ['npm', 'pnpm'].includes(program);
+    ['bun', 'npm', 'pnpm'].includes(program);
   return name && !isScript ? runs.slice(position + 1) : null;
 }
 
@@ -284,7 +303,9 @@ function cfStartedBy(program: string, words: string[]): string[][] {
 export function commandProblem(shellText: string): string | null {
   for (const [program, ...words] of commandsIn(shellText)) {
     const wrangler = words.findIndex((word) => /^wrangler(@|$)/.test(word));
-    const runsPackages = ['bunx', 'npm', 'npx', 'pnpm', 'pnpx', 'yarn'].includes(program ?? '');
+    const runsPackages = ['bun', 'bunx', 'npm', 'npx', 'pnpm', 'pnpx', 'yarn'].includes(
+      program ?? '',
+    );
     const cf =
       program === 'cf' || program === 'cloudflare'
         ? [words]

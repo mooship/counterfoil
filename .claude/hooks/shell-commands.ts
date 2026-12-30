@@ -25,6 +25,15 @@ function isStarted(wrapper: string, before: string[]): boolean {
   );
 }
 
+/**
+ * Whether `bun x` starts `cf` here. `bun` alone is not watched for, as it may be the value of a
+ * wrapper's option, as in `sudo -u bun`.
+ */
+function startsCfWithBun([first = '', ...rest]: string[]): boolean {
+  const [action, name = ''] = rest.filter((word) => !word.startsWith('-'));
+  return nameOf(first) === 'bun' && action === 'x' && /^(cf|cloudflare)(@|$)/.test(name);
+}
+
 type Heredoc = { delimiter: string; quoted: boolean; receiver: string[] };
 
 const nameOf = (word: string) => word.split('/').at(-1) ?? '';
@@ -169,11 +178,12 @@ function programsIn(words: string[]): string[][] {
   const program = nameOf(first);
 
   if (wrappers.has(program)) {
-    const wrapped = rest.findIndex(
-      (word, index) =>
-        watched.test(nameOf(word)) &&
-        (!isAlsoAWord.test(nameOf(word)) || isStarted(program, rest.slice(0, index))),
-    );
+    const wrapped = rest.findIndex((word, index) => {
+      const isStartedHere = () => isStarted(program, rest.slice(0, index));
+      if (startsCfWithBun(rest.slice(index))) return isStartedHere();
+      const name = nameOf(word);
+      return watched.test(name) && (!isAlsoAWord.test(name) || isStartedHere());
+    });
     return wrapped === -1 ? [[program, ...rest]] : programsIn(rest.slice(wrapped));
   }
   if (shells.has(program)) {

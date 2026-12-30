@@ -49,7 +49,7 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: Find guarded sections and destructive SQL
+      - name: Find guarded sections and limits, and destructive SQL
         id: find
         run: node scripts/pull-request-labels.ts
 
