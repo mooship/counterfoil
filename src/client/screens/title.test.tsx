@@ -1002,6 +1002,26 @@ test('names the reasons, overall and of each viewing, and the season rated after
   await expect.element(viewings.first()).toMatchTextContent(/Gripping/);
 });
 
+test('is drawn when a reason is one that this version of the app does not have', async () => {
+  await phone();
+  const made = ratedEarly();
+  const newer = ['funny', 'from_a_newer_version'];
+  serve([
+    {
+      ...made,
+      stub: { ...made.stub, reasons: newer },
+      viewings: made.viewings.map((viewing) => ({ ...viewing, reasons: newer })),
+    },
+  ]);
+
+  const { screen } = await open(`/titles/${id(1)}`);
+
+  const pills = screen.getByRole('list', { name: 'Reasons' }).getByRole('listitem');
+  await expect.element(pills).toHaveLength(1);
+  const viewings = screen.getByRole('region', { name: 'Viewings' }).getByRole('listitem');
+  await expect.element(viewings.first()).toMatchTextContent(/Funny/);
+});
+
 test('says nothing of the season rated after while no later one is out', async () => {
   await phone();
   const made = ratedEarly();

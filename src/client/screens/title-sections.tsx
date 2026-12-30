@@ -6,7 +6,7 @@ import { formatDate, formatNumber, languageTag } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import type { TitleEntry } from '../server/queries.ts';
 import { premiereOf } from './premiere.ts';
-import { listOfReasons, reasonName } from './reason-words.ts';
+import { isKnown, listOfReasons, reasonName } from './reason-words.ts';
 import { ratingOf } from './stub-face.ts';
 import * as styles from './title.css.ts';
 import { newestFirst, seasonRows } from './title-data.ts';
@@ -67,9 +67,9 @@ export function Keepsake({ entry: { title, stub, seasons } }: SectionProps) {
               <blockquote className={styles.quote}>{stub.reaction}</blockquote>
             </figure>
           )}
-          {stub.reasons.length > 0 && (
+          {stub.reasons.some(isKnown) && (
             <ul className={styles.tags} aria-label={m.reasons_label()}>
-              {stub.reasons.map((code) => (
+              {stub.reasons.filter(isKnown).map((code) => (
                 <li key={code} className={styles.tag}>
                   {reasonName(code)}
                 </li>

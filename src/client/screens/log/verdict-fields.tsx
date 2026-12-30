@@ -8,6 +8,7 @@ import { TextArea } from '../../components/text-area.tsx';
 import { m } from '../../paraglide/messages.js';
 import {
   inOrder,
+  isKnown,
   kindsFor,
   listOfReasons,
   type ReasonKind,
@@ -23,8 +24,9 @@ const groups: { kind: ReasonKind; label: () => string }[] = [
   { kind: 'complaint', label: m.reasons_complaint },
 ];
 
+/** One that is not known here has no kind, so no rating takes it away. */
 const isOffered = (rating: number | null) => (code: Reason) =>
-  kindsFor(rating).includes(reasonKinds[code]);
+  !isKnown(code) || kindsFor(rating).includes(reasonKinds[code]);
 
 /**
  * The rating step: a rating, the reasons that it offers and a note, all of them optional.

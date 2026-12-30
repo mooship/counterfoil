@@ -10,6 +10,7 @@ export const reasons = [
   { code: 'gripping', kind: 'praise' },
   { code: 'smart_ideas', kind: 'praise' },
   { code: 'great_setting', kind: 'praise' },
+  { code: 'beautiful_visuals', kind: 'praise' },
   { code: 'funny', kind: 'praise' },
   { code: 'proper_ending', kind: 'praise' },
   { code: 'loose_plot', kind: 'complaint' },
