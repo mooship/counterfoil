@@ -43,7 +43,7 @@ export const face = style({
 
 /** In a narrow row the name has a line, and the rest the next. Where there is room, each has a column. */
 export const words = style({
-  flex: `1 1 calc(${size.tab} * 2)`,
+  flex: `1 1 calc(${size.word} * 2)`,
   minWidth: 0,
   display: 'flex',
   flexWrap: 'wrap',

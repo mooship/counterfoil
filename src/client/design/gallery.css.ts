@@ -18,7 +18,7 @@ export const page = style({
 
 export const section = style({ display: 'grid', gap: space.md });
 
-export const narrow = style([section, { maxWidth: size.sheet }]);
+export const narrow = style([section, { maxWidth: size.measure }]);
 
 export const row = style({ display: 'flex', flexWrap: 'wrap', gap: space.sm });
 

@@ -15,7 +15,7 @@ export const frame = style({
     [media.wide]: {
       display: 'grid',
       // A phone on its side has its notch in the rail's share.
-      gridTemplateColumns: `calc(${size.rail} + env(safe-area-inset-left)) minmax(0, 1fr)`,
+      gridTemplateColumns: `calc(${size.side} + env(safe-area-inset-left)) minmax(0, 1fr)`,
       alignItems: 'start',
     },
   },
@@ -86,7 +86,7 @@ export const wordmark = style({
 export const tabs = style({
   display: 'grid',
   // Four in a row, or two rows of two where large text leaves no room for that.
-  gridTemplateColumns: `repeat(auto-fit, minmax(${size.tab}, 1fr))`,
+  gridTemplateColumns: `repeat(auto-fit, minmax(${size.word}, 1fr))`,
   margin: 0,
   padding: 0,
   listStyle: 'none',
@@ -155,11 +155,11 @@ export const split = style([
   main,
   {
     display: 'grid',
-    gridTemplateColumns: `minmax(${size.column}, 1fr) minmax(0, ${size.sheet})`,
+    gridTemplateColumns: `minmax(${size.column}, 1fr) minmax(0, ${size.measure})`,
     gridTemplateRows: 'auto 1fr',
     alignItems: 'start',
     columnGap: space.xl,
-    maxWidth: `calc(${size.content} + ${size.sheet})`,
+    maxWidth: `calc(${size.content} + ${size.measure})`,
     paddingBottom: 0,
   },
 ]);
@@ -203,7 +203,7 @@ export const skip = style({
       width: 'auto',
       zIndex: 2,
       top: space.xs,
-      insetInlineStart: `calc(${size.rail} + ${space.xl})`,
+      insetInlineStart: `calc(${size.side} + ${space.xl})`,
       padding: space.sm,
       borderRadius: radius.control,
       backgroundColor: color.surface,
@@ -221,7 +221,7 @@ export const heading = style({
 });
 
 /** A ticket is no wider than it reads well. */
-export const ticket = style({ maxWidth: size.sheet });
+export const ticket = style({ maxWidth: size.measure });
 
 /** The room of the link that a page with its own heading has above it, until that is there. */
 export const linkRoom = styleVariants({

@@ -86,7 +86,7 @@ globalStyle(
  * was signed in (public/theme.js). Where and how large it is must match `foot` and `nav` in
  * frame/frame.css.ts. React takes it away by drawing into the page.
  */
-const { border, tab, target } = tokens.size;
+const { border, word, target } = tokens.size;
 const line = `${border} solid ${tokens.color.divider}`;
 
 // A row is as high as a tab: the least it may be, or its words at their size in its edge.
@@ -95,7 +95,7 @@ const atSides = `2 * max(${tokens.space.md} - ${tabEdge}, env(safe-area-inset-le
 // A row where the bar is too narrow for so many tabs side by side, and nothing where it is not.
 // The percentage is of the window's width, as padding has it, so this is padding and no height.
 const rowBelow = (tabs: number, height: string) =>
-  `min(${height}, max(0%, (${tabs} * ${tab} + ${atSides} - 100%) * 999))`;
+  `min(${height}, max(0%, (${tabs} * ${word} + ${atSides} - 100%) * 999))`;
 // Four tabs in one row, in two, or in four.
 const rows = `${row} + ${rowBelow(4, row)} + ${rowBelow(2, `2 * ${row}`)}`;
 globalStyle(':root[data-outline] #root:empty::before', {
@@ -110,7 +110,7 @@ globalStyle(':root[data-outline] #root:empty::before', {
     [media.wide]: {
       top: 0,
       insetInlineEnd: 'auto',
-      width: `calc(${tokens.size.rail} + env(safe-area-inset-left))`,
+      width: `calc(${tokens.size.side} + env(safe-area-inset-left))`,
       height: tokens.size.screen,
       paddingTop: 0,
       borderTop: 0,

@@ -45,7 +45,7 @@ export const fields = style(scrolled);
 export const viewing = style(stacked);
 
 /** As high before the answers come as after, so that the field does not move. */
-export const searching = style([scrolled, { height: size.search }]);
+export const searching = style([scrolled, { height: size.results }]);
 
 export const search = style(stacked);
 export const group = style({ ...stacked, gap: space.xs });
@@ -180,7 +180,7 @@ export const unfoot = style({ display: 'contents' });
 
 // With no bar under it, what is found goes on to the end of the sheet.
 globalStyle(`${searching}:has(+ ${unfoot})`, {
-  height: `calc(${size.search} + ${room.end})`,
+  height: `calc(${size.results} + ${room.end})`,
   marginBottom: `calc(-1 * ${room.end})`,
   paddingBottom: room.end,
 });
