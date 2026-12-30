@@ -268,7 +268,7 @@ test('going back leaves the new hostname in place, and a later run can bring bac
   const { ok, issue } = await world.deploy({ PUBLIC_ORIGIN: 'https://new.example' });
 
   expect(ok).toBe(false);
-  expect(issue?.body).toContain('/healthz does not answer');
+  expect(issue?.body).toContain('/health does not answer');
   expect(world.liveVersion()).toBe(live);
   expect(world.site.hostnames).toEqual(['new.example']);
 

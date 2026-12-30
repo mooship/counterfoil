@@ -306,7 +306,7 @@ test('the manifest is under the name of the instance, and anyone may read it', a
 test('the content policy allows one Trusted Types policy, by name', async () => {
   const { api } = exampleApi();
 
-  const { headers } = await api.request('/healthz');
+  const { headers } = await api.request('/health');
 
   expect(headers.get('Content-Security-Policy')).toContain(
     "require-trusted-types-for 'script'; trusted-types service-worker",

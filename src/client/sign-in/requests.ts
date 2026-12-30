@@ -47,7 +47,7 @@ export async function send(
 /** Asked before the browser leaves to turn an app down, because offline it would end on a page of its own. */
 export async function checkConnection(): Promise<void> {
   try {
-    await send('GET', '/healthz');
+    await send('GET', '/health');
   } catch {
     throw new RequestFailed({ message: m.failure_not_connected() });
   }

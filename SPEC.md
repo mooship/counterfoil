@@ -189,7 +189,7 @@ How this is kept true:
 | `/authorize` | Hono consent page | Session cookie, prompts sign-in |
 | `/token`, `/register`, `/.well-known/*` | OAuth provider | Per OAuth specification |
 | `/health` | Hono | Public, returns status only, after the database has answered |
-| `/healthz` | Hono | Public, returns status only |
+| `/healthz` | Hono | Public, returns status only. Kept for a rollback and for apps still open |
 
 Dynamic paths must run the Worker before static assets, so the SPA fallback can never answer an OAuth or MCP request with HTML.
 
@@ -1014,7 +1014,7 @@ Its rules:
 - Never report a pass for something not observed in this run. "Not checked", with a reason, is always acceptable; a guess is not.
 - A failure sends the work back. Do not weaken the criterion or the test to get past it.
 - Every bug it finds gets a regression test.
-- On production, use read-only checks only: `/healthz`, OAuth metadata, the 401 from `/mcp`, page load and security headers. Never write to the owner's library.
+- On production, use read-only checks only: `/health`, OAuth metadata, the 401 from `/mcp`, page load and security headers. Never write to the owner's library.
 - What only the owner can check, such as Claude on their phone or VoiceOver, goes to a `needs-owner` issue.
 - Steps that settle into a fixed sequence move into scripts or Playwright tests, so the skill stays short.
 
@@ -1048,7 +1048,7 @@ Limits as read on 24 December 2026: 100,000 requests a day, 10ms of CPU time per
 1. CI runs again, on the merged commit. Nothing deploys unless it passes.
 2. If there are migrations, a backup is made and read back. Then they are applied.
 3. The new Worker goes live.
-4. The `verify` skill's production checks run. They cover `/healthz`, a read that needs the database, OAuth metadata, and a correct 401 from `/mcp`. A failure rolls back the code to the last version that passed them, and opens an issue.
+4. The `verify` skill's production checks run. They cover `/health`, a read that needs the database, OAuth metadata, and a correct 401 from `/mcp`. A failure rolls back the code to the last version that passed them, and opens an issue.
 
 - A failed step stops the deployment, and the old Worker keeps serving. Whenever a run on `main` fails or is cut off, one open issue says so.
 - Deployments run one at a time. One in progress is never cancelled.

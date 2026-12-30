@@ -157,7 +157,7 @@ export function openRehearsal({ d1, migrate }: LocalDatabase) {
     if (site.hostnames.includes(url.hostname) && !faults.withoutCertificate.has(url.hostname)) {
       if (faults.siteHangs) {
         // Each look asks for everything at once, so only the first of them takes time.
-        if (url.pathname === '/healthz') pass(15_000);
+        if (url.pathname === '/health') pass(15_000);
         throw new Error('Too slow');
       }
       return cloudflare.answerSite(url.pathname);

@@ -121,7 +121,7 @@ Going back changes only the code. The hostname, the schedule and what is logged 
 
 So if you changed `PUBLIC_ORIGIN` and the new hostname did not answer in time, the old code is now at the new hostname, and nothing is at the old one. Your data is safe. Do one of these:
 
-- **Keep the new hostname.** Wait until `https://<new hostname>/healthz` opens without a warning about the certificate. Then close the issue and re-run the latest run.
+- **Keep the new hostname.** Wait until `https://<new hostname>/health` opens without a warning about the certificate. Then close the issue and re-run the latest run.
 - **Go back to the old one.** Set `PUBLIC_ORIGIN` to it again, close the issue, and re-run the latest run. It may need a new certificate, so allow 15 minutes.
 
 If the issue says that the version is **still live**, bring the old one back yourself, [as below](#bring-back-an-older-version).

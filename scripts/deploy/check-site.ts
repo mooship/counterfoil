@@ -79,7 +79,7 @@ export async function siteProblems(
 ): Promise<string[]> {
   const metadata = '/.well-known/oauth-protected-resource/mcp';
   const looks: Look[] = [
-    { path: '/healthz', status: 200, check: (_, text) => holds(text, 'status', 'ok') },
+    { path: '/health', status: 200, check: (_, text) => holds(text, 'status', 'ok') },
     {
       // The Worker looks for this session in the database, and answers 500 if it cannot. To
       // whoever asks, that there is no such session says nothing.

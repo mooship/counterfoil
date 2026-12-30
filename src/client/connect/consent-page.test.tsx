@@ -166,7 +166,7 @@ test('turning the app down takes no passkey', async () => {
       decision: 'cancel',
     });
   expect(navigator.credentials.get).not.toHaveBeenCalled();
-  expect(fetched.mock.calls.map(([path]) => path)).toEqual(['/healthz']);
+  expect(fetched.mock.calls.map(([path]) => path)).toEqual(['/health']);
 });
 
 test('offline, turning the app down stays here and says that nothing was connected', async () => {
