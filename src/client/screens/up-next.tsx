@@ -1,7 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ShowMore } from '../components/show-more.tsx';
 import { BlankStub } from '../components/stub.tsx';
+import { useHeld } from '../frame/use-held.ts';
 import { m } from '../paraglide/messages.js';
 import { itemsOf, type ListedStub } from '../server/queries.ts';
 import { newSeasonsQuery, suggestionsQuery, watchlistQuery } from '../server/up-next-queries.ts';
@@ -58,20 +59,6 @@ function Watchlist({ list }: { list: List<ListedStub> }) {
       )}
     </Part>
   );
-}
-
-/** As long as what is asked for may take before it is said to be loading. */
-const MOMENT = 500;
-
-/** True until `isPending` has once been false, or a moment has passed, and never again. */
-function useHeld(isPending: boolean): boolean {
-  const [isOver, setOver] = useState(!isPending);
-  if (!isOver && !isPending) setOver(true);
-  useEffect(() => {
-    const timer = setTimeout(() => setOver(true), MOMENT);
-    return () => clearTimeout(timer);
-  }, []);
-  return !isOver;
 }
 
 export function UpNextScreen() {

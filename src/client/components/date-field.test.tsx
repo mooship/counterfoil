@@ -1,5 +1,5 @@
 import { expect, onTestFinished, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import '../design/global.css.ts';
 import { TextField } from './text-field.tsx';
@@ -20,10 +20,11 @@ async function seen(value: string) {
   return { field, before, without: await pictureOf(field) };
 }
 
-test('an empty date field looks empty, so that no day seems chosen', async () => {
+// Only WebKit hides the parts of an empty date, which the journeys see to. Here they stay.
+test('an empty date field keeps its hint of what to type', async () => {
   const { before, without } = await seen('');
 
-  expect(before).toBe(without);
+  expect(before).not.toBe(without);
 });
 
 test('a date that was chosen is shown', async () => {
@@ -32,17 +33,18 @@ test('a date that was chosen is shown', async () => {
   expect(before).not.toBe(without);
 });
 
-test('an empty date field shows what is being typed once it has focus', async () => {
+test('a date that is half typed stays in sight once the field is left', async () => {
   const screen = await render(<TextField label="Date watched" name="on" type="date" value="" />);
   const field = screen.getByLabelText('Date watched').element() as HTMLInputElement;
-  const resting = await pictureOf(field);
-
   field.focus();
-  const focused = await pictureOf(field);
+  await userEvent.keyboard('05');
+  field.blur();
+  expect(field.validity.badInput).toBe(true);
+
+  const left = await pictureOf(field);
   const none = document.head.appendChild(document.createElement('style'));
   none.textContent = 'input::-webkit-datetime-edit { visibility: hidden }';
   onTestFinished(() => none.remove());
 
-  expect(focused).not.toBe(resting);
-  expect(await pictureOf(field)).not.toBe(focused);
+  expect(await pictureOf(field)).not.toBe(left);
 });

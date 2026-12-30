@@ -5,6 +5,7 @@ import { Button } from '../../components/button.tsx';
 import { RowLinkWords, Rows, rowLink } from '../../components/rows.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { useFetched } from '../../frame/use-fetched.ts';
+import { useHeld } from '../../frame/use-held.ts';
 import { m } from '../../paraglide/messages.js';
 import { preferencesQuery } from '../../server/settings.ts';
 import { signOut } from '../../sign-in/requests.ts';
@@ -40,7 +41,7 @@ export function SettingsScreen() {
   // install, under the time zone, comes along to keep it out of the first load.
   const timeZone = useFetched(true, loadTimeZone);
   const timeZoneHeading = useRef<HTMLHeadingElement>(null);
-  const isBelowHeld = useHeld(timeZone.value === undefined, timeZone.hasFailed);
+  const isBelowHeld = useBelowHeld(timeZone.value === undefined, timeZone.hasFailed);
 
   function choose(choice: ThemeChoice) {
     chooseTheme(choice);
@@ -127,14 +128,10 @@ export function SettingsScreen() {
 
 /**
  * How high the time zone is depends on the answer: what it says, and whether another is offered.
- * What is under it waits for that the first time, and so never moves. Without the code, or without
- * a network, there is no answer to wait for.
+ * What is under it waits for that the first time, and so does not move, unless the answer is
+ * slow. Without the code, or without a network, there is no answer to wait for.
  */
-function useHeld(isAwaitingCode: boolean, hasNoCode: boolean): boolean {
+function useBelowHeld(isAwaitingCode: boolean, hasNoCode: boolean): boolean {
   const { isPending, fetchStatus } = useQuery(preferencesQuery);
-  const isAwaited = !hasNoCode && (isAwaitingCode || (isPending && fetchStatus !== 'paused'));
-  const [isOver, setOver] = useState(!isAwaited);
-  // Once shown it stays, as when the answer is asked for again.
-  if (!isOver && !isAwaited) setOver(true);
-  return !isOver;
+  return useHeld(!hasNoCode && (isAwaitingCode || (isPending && fetchStatus !== 'paused')));
 }

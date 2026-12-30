@@ -26,8 +26,15 @@ const controlRule = {
     '&::placeholder': { color: color.muted, opacity: 1 },
     // An iPhone puts a date in the middle.
     '&::-webkit-date-and-time-value': { textAlign: 'start' },
-    // Safari on a computer fills an empty date field faintly with today, which looks chosen.
-    '&[data-empty]:not(:focus-within)::-webkit-datetime-edit': { opacity: 0 },
+  },
+  '@supports': {
+    // Only WebKit, which on a computer fills an empty date field faintly with today, so that it
+    // looks chosen. Others show what to type there. A half-typed date is invalid, and stays.
+    '(-webkit-hyphens: none)': {
+      selectors: {
+        '&[data-empty]:not(:focus-within):not(:invalid)::-webkit-datetime-edit': { opacity: 0 },
+      },
+    },
   },
 } as const;
 

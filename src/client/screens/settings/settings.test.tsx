@@ -8,6 +8,7 @@ import { App } from '../../app.tsx';
 import { loadTimeZone } from './load-time-zone.ts';
 import '../../design/global.css.ts';
 import { createAppRouter } from '../../frame/routes.tsx';
+import { SLOW_AFTER } from '../../frame/use-fetched.ts';
 import { createQueryClient } from '../../server/queries.ts';
 
 vi.mock('./load-time-zone.ts', async (original) => {
@@ -333,6 +334,22 @@ test('the pages of Settings are reached by keyboard', async () => {
   await expect.element(heading(screen, 'Activity')).toHaveFocus();
 });
 
+/** Settings with a clock that only the test moves, up to the code of the time zone. */
+async function openWithStillClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const { screen } = await open('/settings');
+  // React holds back a screen that was slow to fetch, by the same clock.
+  await turnUntil(() => screen.getByText(/^It decides what day it is/).query() !== null, 20);
+  return screen;
+}
+
+async function turnUntil(done: () => boolean, step = 0) {
+  while (!done()) {
+    await vi.advanceTimersByTimeAsync(step);
+    await new Promise(requestAnimationFrame);
+  }
+}
+
 // The sizes at which the room that was once kept for the time zone was not what it took.
 test.for([
   [430, ''],
@@ -353,9 +370,8 @@ test.for([
       answer = resolve;
     });
     instead.set('GET /api/preferences', () => held.then(() => Response.json({ timeZone: saved })));
-    const { screen } = await open('/settings');
     // The code of the part has come, and its answer has not.
-    await expect.element(screen.getByText(/^It decides what day it is/)).toBeInTheDocument();
+    const screen = await openWithStillClock();
     await document.fonts.ready;
     const there = screen.getByRole('main').getByRole('heading').elements();
     const tops = () => there.map((each) => Math.round(each.getBoundingClientRect().top));
@@ -1292,6 +1308,29 @@ test('the last backup waits, fails, goes stale and is offline in words', async (
   onlineManager.setOnline(false);
   await expect.element(screen.getByText(/What you see may be out of date/)).toBeVisible();
   await expect.element(screen.getByText(/^Last good backup/)).toBeVisible();
+});
+
+test('what is under the time zone waits only a moment for an answer', async () => {
+  const { instead } = serve();
+  instead.set('GET /api/preferences', () => new Promise(() => {}));
+  const screen = await openWithStillClock();
+  expect(button(screen, 'Sign out').query()).toBeNull();
+
+  await vi.advanceTimersByTimeAsync(SLOW_AFTER);
+
+  await turnUntil(() => button(screen, 'Sign out').query() !== null);
+  for (const name of ['Install the app', 'Backups', 'Account']) {
+    await expect.element(screen.getByRole('heading', { name })).toBeInTheDocument();
+  }
+});
+
+test('nothing is held without a network, where no answer is on its way', async () => {
+  serve();
+  onlineManager.setOnline(false);
+  const screen = await openWithStillClock();
+
+  // The clock stands still, so that no wait can come to an end.
+  await turnUntil(() => button(screen, 'Sign out').query() !== null);
 });
 
 test('a stale last backup says so in its section, and trying again keeps focus there', async () => {
