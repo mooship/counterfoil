@@ -127,6 +127,7 @@ export function createApp(instance: Instance, clientId: string, redirectUri = cl
     });
 
   return {
+    clientId,
     state,
     verifier,
     queryWith,

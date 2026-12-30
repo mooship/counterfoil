@@ -26,6 +26,8 @@ Three words come up below:
 
 If the first run fails after the app went live, there is no older version to go back to. Put right what it names, then re-run it, or merge a fix. Either is put live without waiting for the issue to be closed.
 
+The app tells browsers to use HTTPS for its own hostname only (HSTS), as the rest of your domain may not be ready for it. If it is, turn HSTS on for subdomains in Cloudflare, under **SSL/TLS** → **Edge Certificates**.
+
 To change a setting later, change it in GitHub and re-run the latest run on `main`. Do not change it in Cloudflare: the next deployment [stops](#the-settings-in-cloudflare-differ) at that. `WEB_ANALYTICS` is off unless you set it to `on`. If an app that you connect returns to an address of its own, add the secret `EXTRA_REDIRECT_URIS` with that address, and a space between two. Claude and programs on your computer need none. The setup token is different: change it in Cloudflare, as [Recovering access](recovering-access.md#changing-the-setup-token) says.
 
 ## What a run does
@@ -235,6 +237,8 @@ pnpm exec cf workers deployments create --worker counterfoil --strategy percenta
 ```
 
 The first command lists what was live, the latest first, with the time and a `version_id` like `0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9` for each. The message names the commit. Choose the last one before it that you know worked, and use its `version_id` in the second command. If Cloudflare refuses because a secret has changed, add `--bypass-deployment-checks` to the end.
+
+If that version is from before refresh tokens carried a MAC, every app connected since then loses its connection the next time it refreshes, within about an hour of use, and has to be connected again. Apps connected before go on.
 
 This changes the code and not the database. A version also brings back the secrets that it had, so an older one can bring back a setup token that you have changed since. If so, [change it again](recovering-access.md#changing-the-setup-token). The next run opens an issue about the version you left, and waits for you to close it. If the one you went back to fails the checks too, the issue says so.
 

@@ -280,6 +280,12 @@ test('a browser that asks for /favicon.ico unprompted is given an icon', async (
   expect(response.headers.get('Content-Type')).toMatch(/^image\//);
 });
 
+test('the icon says how its text is encoded', async () => {
+  const response = await server.fetch('/icon.svg');
+
+  expect(response.headers.get('Content-Type')).toBe('image/svg+xml; charset=utf-8');
+});
+
 test.for(['yes', ''])('a build refuses "%s" for WEB_ANALYTICS', (word) => {
   expect(() => build(word, 'pipe')).toThrow('WEB_ANALYTICS must be');
 });
