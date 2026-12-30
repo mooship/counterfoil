@@ -369,3 +369,16 @@ test('/health of an instance with wrong settings is refused, and logged', async 
   expect(response.status).toBe(503);
   expect(logs).toMatchObject([{ status: 503, errorCode: 'misconfigured' }]);
 });
+
+// A browser writes a refused answer to its console, so this asks with no refusal (SPEC.md 12).
+test.for([
+  ['someone signed in', signedIn, 200],
+  ['no one', {}, 204],
+] as const)('says without a refusal that %s is there', async ([, headers, status]) => {
+  const { api } = exampleApi();
+
+  const response = await api.request('/api/auth/session', { headers });
+
+  expect(response.status).toBe(status);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+});

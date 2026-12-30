@@ -248,6 +248,89 @@ test('offers to install where the browser asked before the app was drawn', async
   await expect(page.getByText('Your browser is installing it.')).toBeVisible();
 });
 
+for (const mark of ['with', 'without']) {
+  test(`asks for the library before the app is there, and once, ${mark} the mark of a device that was signed in`, async ({
+    page,
+    context,
+    instance,
+  }) => {
+    await seedSession(context, instance);
+    await instance.library.log([{ titleId: await seedFilm(instance), rating: 7 }], owner);
+    if (mark === 'with') {
+      await page.addInitScript(() => localStorage.setItem('signed-in', 'yes'));
+    }
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith('/api/')) asked.push(`${pathname}${request.postData() ?? ''}`);
+    });
+    const firstScreen = [
+      '/api/auth/session',
+      '/api/stubs/search{"statuses":["watched"],"order":"latest"}',
+      '/api/stubs/search{"statuses":["watching","paused"]}',
+    ];
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    await page.route('**/assets/signed-in-app-*.js', async (route) => {
+      await released;
+      await route.continue();
+    });
+
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect.poll(() => asked.toSorted()).toEqual(firstScreen);
+    release();
+
+    await expect(page.getByRole('link', { name: FILM })).toBeVisible();
+    expect(asked.filter((each) => firstScreen.includes(each))).toHaveLength(3);
+  });
+}
+
+test('a tab that is still loading takes nothing with it that another has signed out of', async ({
+  page,
+  context,
+  instance,
+}) => {
+  await seedSession(context, instance);
+  await instance.library.log([{ titleId: await seedFilm(instance), rating: 7 }], owner);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: FILM })).toBeVisible();
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  await page.route('**/assets/signed-in-app-*.js', async (route) => {
+    await released;
+    await route.continue();
+  });
+  const answered: string[] = [];
+  page.on('response', (response) => {
+    if (response.url().includes('/api/')) answered.push(new URL(response.url()).pathname);
+  });
+  await page.reload({ waitUntil: 'commit' });
+  await expect.poll(() => answered.length).toBeGreaterThanOrEqual(3);
+
+  const other = await context.newPage();
+  await other.goto('/settings');
+  await other.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(other.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  release();
+
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  // Signed out as the other tab is, and not merely refused, which would keep the library behind.
+  await expect(page.getByRole('button', { name: 'Clear this device' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: FILM, includeHidden: true })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('signed-in'))).toBeNull();
+});
+
+test('asks for nothing of the library for someone who is not signed in', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/api/')) asked.push(pathname);
+  });
+
+  await page.goto('/');
+
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(asked).toEqual(['/api/auth/session']);
+});
+
 test('keeps the Worker off the network', async ({ page, context, instance }) => {
   await seedSession(context, instance);
   await page.goto('/add');

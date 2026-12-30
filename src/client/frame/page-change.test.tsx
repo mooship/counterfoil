@@ -74,7 +74,7 @@ function serve(status: 'watching' | 'watched' = 'watched') {
     lastWatchedOn: null,
   }));
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search')
       return Response.json({ items: inSection(items, init), next: null });

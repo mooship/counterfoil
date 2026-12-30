@@ -1,4 +1,3 @@
-import '@fontsource-variable/archivo/standard.css';
 import { assignVars, globalStyle } from '@vanilla-extract/css';
 import { tabEdge } from '../frame/tab-edge.ts';
 import { media } from './media.ts';

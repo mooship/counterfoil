@@ -8,6 +8,8 @@ import { securityHeaders } from '../security-headers.ts';
 export type LoadPage = () => Promise<string>;
 
 const ROOT = '<div id="root"></div>';
+/** What the build has the page fetch ahead of time for the app, which this page does not show. */
+const APP_ONLY = /\s*<link [^>]*\bdata-app\b[^>]*>/g;
 
 /**
  * The app's own page, with what it is to show written into it. Everything an app
@@ -18,7 +20,7 @@ function withConsent(html: string, consent: Consent): string {
   if (!html.includes(ROOT)) throw new Error('The page has no root element');
   const data = JSON.stringify(consent).replaceAll('<', '\\u003c');
   const element = `<script type="application/json" id="consent">${data}</script>`;
-  return html.replace(ROOT, () => element + ROOT);
+  return html.replace(APP_ONLY, '').replace(ROOT, () => element + ROOT);
 }
 
 /**

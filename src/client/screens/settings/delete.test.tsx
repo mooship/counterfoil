@@ -38,6 +38,7 @@ function serve() {
   const instead: Record<string, (() => Answer)[]> = {};
   let isSignedIn = true;
   const routes: Record<string, () => Answer> = {
+    'GET /api/auth/session': () => (isSignedIn ? Response.json({}) : noContent()),
     'GET /api/sessions': () => (isSignedIn ? Response.json({ sessions: [] }) : refuse(401, 'no')),
     'POST /api/delete-everything/options': () =>
       isSignedIn ? options() : refuse(401, 'not_signed_in'),

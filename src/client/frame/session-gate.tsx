@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, type RefObject, useEffect, useRef, useState } from 'react';
 import { m } from '../paraglide/messages.js';
+import { forgetAhead } from '../server/ahead.ts';
 import { forgetSignIn, rememberSignIn, wasSignedIn } from '../server/device.ts';
 import { dropLibrary, leaveSession, resetFailed, sessionQuery } from '../server/queries.ts';
 import { fetchWithSession, onSessionEnded } from '../server/session.ts';
@@ -49,6 +50,8 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
 
   function enter() {
     entranceRef.current = true;
+    // Asked for before this sign-in, so a refusal among it says nothing of this session.
+    forgetAhead();
     // After a no, what was asked for beside the check is still there, and will not be answered.
     if (session === 'out') dropLibrary(client);
     resetFailed(client);

@@ -184,7 +184,7 @@ function inSection<Item extends { stub: { status: string } }>(
 
 async function open(address: string, { session = true, library = items } = {}) {
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions' && !session) return new Response(null, { status: 401 });
+    if (path === '/api/auth/session' && !session) return new Response(null, { status: 204 });
     const answer = settingsAnswers[path.split('?')[0] ?? ''];
     if (answer) return Response.json(answer);
     // There are no seasons and no suggestions, which the stubs are not.
@@ -268,7 +268,7 @@ test('longer words fit a small phone when something is wrong', async () => {
   const failure = () => Response.json({ error: { code: 'internal', message: 'No.' } });
 
   vi.stubGlobal('fetch', async (path: string) =>
-    path === '/api/sessions' ? new Response(null, { status: 200 }) : failure(),
+    path === '/api/auth/session' ? new Response(null, { status: 200 }) : failure(),
   );
   const failed = await render(
     <App
@@ -395,7 +395,7 @@ test('longer words fit a small phone on a title and its absence', async () => {
     ],
   };
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/api/sessions') return new Response(null, { status: 200 });
+    if (path === '/api/auth/session') return new Response(null, { status: 200 });
     if (path === '/api/titles/one') return Response.json(entry);
     if (path === '/api/titles/none') {
       return Response.json({ error: { code: 'title_not_found', message: 'No.' } });
@@ -436,7 +436,7 @@ test('longer words fit a small phone on what is up next', async () => {
     '/api/suggestions/open': { title, suggestion: { id: 's', reason: 'Sea' } },
   };
   vi.stubGlobal('fetch', async (path: string) => {
-    if (path === '/api/sessions') return new Response(null, { status: 200 });
+    if (path === '/api/auth/session') return new Response(null, { status: 200 });
     return Response.json({ items: [answers[path.split('?')[0] ?? '']], next: null });
   });
   const history = createMemoryHistory({ initialEntries: ['/up-next'] });

@@ -1,5 +1,7 @@
 import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+// Here and not in global.css.ts, as the build drops a plain style sheet that such a file imports.
+import './design/fonts/archivo.css';
 import './design/global.css.ts';
 import { readConsent } from './connect/consent.ts';
 import { reloadPage } from './frame/reload.ts';
@@ -44,6 +46,8 @@ if (import.meta.env.DEV && location.pathname === '/design') {
       show(<ConsentPage consent={consent} query={query} reload={reloadPage} />);
     }, showUnfetched);
   } else {
-    import('./signed-in-app.tsx').then(({ signedInApp }) => show(signedInApp()), showUnfetched);
+    import('./signed-in-app.tsx')
+      .then(({ signedInApp }) => signedInApp())
+      .then(show, showUnfetched);
   }
 }

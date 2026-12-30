@@ -217,6 +217,7 @@ function serve(over: Partial<ReturnType<typeof library>> = {}) {
     }
     const other = instead.get(`${method} ${path}`)?.(url);
     if (other) return other;
+    if (!state.session && path === '/api/auth/session') return new Response(null, { status: 204 });
     if (!state.session) return refuse(401, { code: 'not_signed_in', message: 'Sign in.' });
     if (method === 'DELETE') return remove(path);
     if (path === '/api/taste-rules' && method === 'GET') {

@@ -1,4 +1,5 @@
 import { m } from '../paraglide/messages.js';
+import { fetchAhead } from '../server/ahead.ts';
 import { messageFor } from '../server/refusals.ts';
 import { fetchWithSession } from '../server/session.ts';
 
@@ -69,11 +70,11 @@ export async function isSignedIn(): Promise<boolean> {
   // Given up after a while, so that a check that hangs leads to the offer to try again.
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), CHECK_LIMIT_MS);
-  const response = await fetch('/api/sessions', { signal: limit.signal }).finally(() =>
+  const response = await fetchAhead('/api/auth/session', { signal: limit.signal }).finally(() =>
     clearTimeout(timer),
   );
-  if (response.ok) return true;
-  if (response.status === 401) return false;
+  if (response.status === 200) return true;
+  if (response.status === 204) return false;
   throw new RequestFailed({ message: m.failure_bad_answer() });
 }
 

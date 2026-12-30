@@ -131,14 +131,26 @@ test('leaves the design gallery out', () => {
   expect(everything).not.toContain('Georgia');
 });
 
-test('preloads the Latin font and no other', () => {
+test('preloads the Latin font, in its two files, and no other', () => {
   const html = files.get('index.html') ?? '';
   const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map(([link]) => link);
 
-  expect(preloads).toHaveLength(1);
-  const font = /href="\/([^"]+)"/.exec(preloads[0] ?? '')?.[1] ?? '';
-  expect(font).toMatch(/archivo-latin-standard-normal.*\.woff2$/);
-  expect(files.has(font)).toBe(true);
+  const fonts = preloads.map((link) => /href="\/([^"]+)"/.exec(link)?.[1] ?? '');
+  expect(fonts).toEqual([
+    expect.stringMatching(/archivo-latin-text.*\.woff2$/),
+    expect.stringMatching(/archivo-latin-titles.*\.woff2$/),
+  ]);
+  expect(fonts.filter((font) => !files.has(font))).toEqual([]);
+});
+
+test('declares the two Latin files that the page preloads, and not only their name', () => {
+  const css = [...files].filter(([name]) => name.endsWith('.css')).map(([, source]) => source);
+  const faces = css.join('').match(/@font-face\s*\{[^}]*\}/g) ?? [];
+  const preloads = [...(files.get('index.html') ?? '').matchAll(/<link[^>]*rel="preload"[^>]*>/g)];
+  const fonts = preloads.map(([link]) => /href="([^"]+)"/.exec(link)?.[1] ?? '');
+
+  expect(fonts).toHaveLength(2);
+  expect(fonts.filter((font) => !faces.some((face) => face.includes(font)))).toEqual([]);
 });
 
 test('loads fonts from this site only', () => {
@@ -194,6 +206,13 @@ test.for(['/mcp', '/token', '/register'])('%s never answers with a page', async 
   expect(await response.text()).not.toContain('<');
 });
 
+test('the page asks for the app at once, and not after its first script has run', () => {
+  const html = files.get('index.html') ?? '';
+
+  expect(html).toMatch(/<link rel="modulepreload"[^>]*href="\/assets\/signed-in-app-[\w-]+\.js"/);
+  expect(html).toMatch(/<link rel="stylesheet"[^>]*href="\/assets\/signed-in-app-[\w-]+\.css"/);
+});
+
 test('the consent page is the app, with a policy of its own', async () => {
   const response = await server.fetch('/authorize?client_id=example', {
     headers: { 'Sec-Fetch-Mode': 'navigate' },
@@ -204,6 +223,8 @@ test('the consent page is the app, with a policy of its own', async () => {
     '<script type="application/json" id="consent">{"kind":"signed_out","instanceName":"Stubs"}',
   );
   expect(html).toContain('<div id="root">');
+  // It shows none of the app.
+  expect(html).not.toContain('signed-in-app');
   expect(response.headers.get('Content-Security-Policy')).toBe(
     securityHeaders['Content-Security-Policy'],
   );
@@ -583,6 +604,28 @@ describe('in a browser', () => {
   afterAll(async () => {
     await browser.close();
     await signInServer.close();
+  });
+
+  // A family that is named but not declared looks like any other, so the browser is asked.
+  test.for([
+    ['the sign-in page', '/'],
+    ['the consent page', '/authorize?client_id=example'],
+  ] as const)('%s draws its heading in Archivo', async ([, path]) => {
+    const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+    await page.goto(`${vars.PUBLIC_ORIGIN}${path}`);
+    await page.getByRole('heading', { level: 1 }).waitFor();
+
+    // As text, since this file has none of the browser's types.
+    const drawn = () =>
+      page.evaluate(`document.fonts.ready.then(() => {
+        const { fontWeight, fontStretch } = getComputedStyle(document.querySelector('h1'));
+        return [...document.fonts]
+          .filter((face) => face.status === 'loaded' && face.family.includes('Archivo'))
+          .filter((face) => face.stretch === fontStretch && face.weight.includes(fontWeight))
+          .map((face) => face.family.replaceAll('"', ''));
+      })`);
+
+    await expect.poll(drawn).toContain('Archivo Variable');
   });
 
   async function fillInSetup(page: Page, name: string) {

@@ -206,7 +206,7 @@ test('in large text on a small phone, a row gives its name the room that a ratin
       />
     </div>,
   );
-  await document.fonts.load('800 32px "Archivo Variable"');
+  await document.fonts.load('800 extra-condensed 32px "Archivo Variable"');
   await document.fonts.ready;
 
   expect(linesOf(screen.getByRole('heading').element())).toBe(1);

@@ -1,3 +1,4 @@
+import wholeFont from '@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2?url';
 import { focusManager, onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
@@ -13,6 +14,8 @@ import { reloadPage } from './frame/reload.ts';
 import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
 import { useSheet } from './frame/use-sheet.ts';
+import { openLibrary } from './screens/open-library.ts';
+import { forgetAhead } from './server/ahead.ts';
 import { api, ask } from './server/api.ts';
 import { createQueryClient, LoadFailure } from './server/queries.ts';
 
@@ -82,8 +85,8 @@ function inSection<Item extends { stub: { status: string } }>(
 function serve(server: Server = {}) {
   const state = { session: true, items: [], next: null, ...server };
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') {
-      return state.sessions?.(init) ?? (state.session ? Response.json({}) : signedOut());
+    if (path === '/api/auth/session') {
+      return state.sessions?.(init) ?? new Response(null, { status: state.session ? 200 : 204 });
     }
     if (path === '/api/auth/sign-in/options') {
       return Response.json({ options: { challenge: 'AAAA' } });
@@ -241,12 +244,49 @@ test('a visitor signs in, and is then on the page that was asked for', async () 
   await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
   expect(document.activeElement).toBe(document.body);
   expect(screen.getByRole('navigation').elements()).toEqual([]);
-  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/sessions']);
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/auth/session']);
 
   await screen.getByRole('button', { name: 'Sign in' }).click();
 
   await expect.element(heading(screen, 'Up next')).toHaveFocus();
   expect(router.history.location.pathname).toBe('/up-next');
+});
+
+test('a refusal asked for ahead, before signing in, does not end the session that follows', async () => {
+  serve({ session: false, items: [listed(1, 'Invented Lantern')] });
+  usePasskey();
+  // What public/theme.js leaves behind on a marked device whose session has expired.
+  localStorage.setItem('signed-in', 'yes');
+  const path = '/api/stubs/search';
+  window.ahead = {
+    '/api/auth/session': Promise.resolve(new Response(null, { status: 204 })),
+    [`${path}{"statuses":["watching","paused"]}`]: Promise.resolve(signedOut()),
+    [`${path}{"statuses":["watched"],"order":"latest"}`]: Promise.resolve(signedOut()),
+  };
+  onTestFinished(forgetAhead);
+  const queryClient = createQueryClient();
+  await openLibrary(queryClient);
+  const router = createAppRouter({ history: createMemoryHistory({ initialEntries: ['/'] }) });
+  const screen = await render(<App router={router} queryClient={queryClient} />);
+
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(screen.getByRole('heading', { name: 'Invented Lantern' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign in' }).elements()).toEqual([]);
+});
+
+test('a sign-out in another tab that was heard before the app was there is acted on', async () => {
+  serve({ items: [listed(1, 'Invented Lantern')] });
+  localStorage.setItem('signed-in', 'yes');
+  window.earlySignOut = {
+    channel: new BroadcastChannel('counterfoil-session'),
+    isSignedOut: true,
+  };
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(localStorage.getItem('signed-in')).toBeNull();
 });
 
 /** A screen with something half done, and a request that the server may refuse. */
@@ -476,7 +516,7 @@ function heldCheck() {
   return {
     sessions,
     yes: () => answer(Response.json({})),
-    no: () => answer(signedOut()),
+    no: () => answer(new Response(null, { status: 204 })),
     lose: () => lose(),
   };
 }
@@ -865,14 +905,18 @@ test('that there is no network is said where it can be seen, however far down th
  */
 function forceWideHeadings() {
   const style = document.createElement('style');
-  style.textContent = `h1, h2, h3 { font-family: 'Archivo Variable' !important; font-stretch: 115% !important; }`;
+  // The whole of the font, as the app's own files have none of the wide faces.
+  style.textContent = `
+    @font-face { font-family: 'Wide'; font-stretch: 62% 125%; font-weight: 100 900; src: url('${wholeFont}'); }
+    h1, h2, h3 { font-family: 'Wide' !important; font-stretch: 115% !important; }`;
   document.head.append(style);
   return () => style.remove();
 }
 
 /** The words of visible headings that are cut across two lines. */
 async function cutWords(): Promise<string[]> {
-  await document.fonts.load('800 32px "Archivo Variable"');
+  await document.fonts.load('800 expanded 32px Wide');
+  await document.fonts.load('800 extra-condensed 32px "Archivo Variable"');
   await document.fonts.ready;
   const cut: string[] = [];
   for (const title of document.querySelectorAll('h1, h2, h3')) {
@@ -1850,7 +1894,7 @@ test.for([
   // Nothing to type into or to press, and so nothing that a failing check could take away.
   expect(screen.getByRole('textbox').elements()).toEqual([]);
   expect(screen.getByRole('button').elements()).toEqual([]);
-  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/sessions']);
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/api/auth/session']);
 
   check.yes();
 

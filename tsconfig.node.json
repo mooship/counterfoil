@@ -12,6 +12,9 @@
     "scripts",
     "e2e",
     ".claude/hooks",
-    "src/client/pwa/shell-paths.ts"
+    "src/client/pwa/shell-paths.ts",
+    "src/client/design/themes/light.ts",
+    "src/client/design/themes/dark.ts",
+    "src/client/design/tokens.css.ts"
   ]
 }

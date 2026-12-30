@@ -8,9 +8,20 @@ export function announceSignOut(): void {
   channel.close();
 }
 
-/** Returns how to stop listening. */
+declare global {
+  interface Window {
+    /** What public/theme.js listens with until the app is there, and what it has heard. */
+    earlySignOut?: { channel: BroadcastChannel; isSignedOut: boolean };
+  }
+}
+
+/** Returns how to stop listening. A sign-out heard before the app was there is told at once. */
 export function onSignedOutElsewhere(listener: () => void): () => void {
-  const channel = new BroadcastChannel(CHANNEL);
+  const early = window.earlySignOut;
+  delete window.earlySignOut;
+  // The same channel, as closing it would drop what is on its way.
+  const channel = early?.channel ?? new BroadcastChannel(CHANNEL);
   channel.onmessage = listener;
+  if (early?.isSignedOut) listener();
   return () => channel.close();
 }

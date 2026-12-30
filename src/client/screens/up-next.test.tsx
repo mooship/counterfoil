@@ -117,7 +117,7 @@ function serve(server: Server = {}) {
   let before = state.suggestions;
   let beforeList = state.watchlist;
   vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
-    if (address === '/api/sessions') return Response.json({});
+    if (address === '/api/auth/session') return Response.json({});
     const path = address.split('?')[0] ?? '';
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : null;

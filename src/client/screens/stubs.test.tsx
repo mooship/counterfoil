@@ -10,12 +10,14 @@ import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { reloadPage } from '../frame/reload.ts';
 import { createAppRouter } from '../frame/routes.tsx';
+import { formatDate } from '../i18n/locale.ts';
 import { isPrepared, searchStubs } from '../search/search-stubs.ts';
 import { createQueryClient, watchedQuery } from '../server/queries.ts';
 import { loadFilterSheet } from './load-filter-sheet.ts';
 
 // Watched, not replaced: each test says if a fetch of the sheet is to fail.
 vi.mock('./load-filter-sheet.ts', { spy: true });
+vi.mock('../i18n/locale.ts', { spy: true });
 vi.mock('../frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 const RealObserver = window.IntersectionObserver;
@@ -132,7 +134,7 @@ function serve(server: Server = {}) {
   const state = { items: library, size: 50, ...server };
   const searches: Search[] = [];
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     if (path === '/api/sign-out') return new Response(null, { status: 204 });
     if (path === '/api/stubs/labels') {
       return Response.json({
@@ -258,7 +260,124 @@ test('what is being watched or paused is read to its end', async () => {
   const { screen } = await open();
 
   await expect.element(screen.getByRole('heading', { name: 'Halfway' })).toBeVisible();
-  expect(searches.filter(({ statuses }) => String(statuses) === 'watching,paused')).toHaveLength(3);
+  // By page, as StrictMode has the effect that reads on give up its first request and repeat it.
+  const pages = searches.filter(({ statuses }) => String(statuses) === 'watching,paused');
+  expect(new Set(pages.map(({ after }) => after))).toEqual(new Set([undefined, '1', '2']));
+});
+
+/** Many in progress, in pages of two, of which the server holds back all but the first. */
+function serveManyInProgress(later: () => Promise<Response | undefined>) {
+  const items = [
+    listed(30, 'Lantern Bay', { kind: 'series', status: 'watching' }),
+    listed(29, 'Halfway', { status: 'paused' }),
+    listed(28, 'Tidewater', { kind: 'series', status: 'watching', isUpToDate: true }),
+    listed(27, 'Vuurtoring', { kind: 'series', status: 'watching' }),
+    listed(26, 'Ember', { status: 'watched' }),
+  ];
+  const section = ({ after }: Search) => (after === undefined ? undefined : later());
+  return serve({ items, size: 2, section });
+}
+
+test('the first of many in progress are shown while the rest is read, and nothing moves', async () => {
+  const { promise: rest, resolve: release } = Promise.withResolvers<undefined>();
+  serveManyInProgress(() => rest);
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Lantern Bay' })).toBeVisible();
+
+  // Nothing yet that what is still to come would push down.
+  expect(headings()).toEqual(['H2 Watching now']);
+  await expect.element(screen.getByText('More than 1 title').first()).toBeVisible();
+  const first = screen.getByRole('heading', { name: 'Lantern Bay' }).element();
+  const { top } = first.getBoundingClientRect();
+  release(undefined);
+
+  await expect.poll(names).toEqual(['Lantern Bay', 'Vuurtoring', 'Tidewater', 'Halfway', 'Ember']);
+  expect(first.getBoundingClientRect().top).toBe(top);
+});
+
+test('when the rest of what is in progress fails, what came stays, and it can be asked for again', async () => {
+  let isBroken = true;
+  serveManyInProgress(async () =>
+    isBroken
+      ? Response.json({ error: { code: 'internal', message: 'It broke' } }, { status: 500 })
+      : undefined,
+  );
+  const { screen } = await open();
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  expect(names()).toEqual(['Lantern Bay']);
+  isBroken = false;
+
+  await button(screen, 'Load more titles').click();
+
+  await expect.poll(names).toEqual(['Lantern Bay', 'Vuurtoring', 'Tidewater', 'Halfway', 'Ember']);
+});
+
+const inProgress = (status: 'watching' | 'paused', ...ends: number[]) =>
+  ends.map((end) => listed(end, `Invented ${end}`, { kind: 'series', status }));
+
+test('a refresh that now needs more pages keeps the whole list until the new one is whole', async () => {
+  let held: Promise<undefined> | undefined;
+  const { state, searches } = serve({
+    items: inProgress('paused', 25, 24, 23, 22, 21),
+    size: 2,
+    section: ({ after }) => (after === undefined ? undefined : held),
+  });
+  const { screen, queryClient } = await open();
+  await expect.poll(names).toHaveLength(5);
+  const later = Promise.withResolvers<undefined>();
+  held = later.promise;
+  searches.length = 0;
+
+  // One is taken up again, so that the first page no longer has to be read on from.
+  state.items = [...inProgress('watching', 25), ...state.items.slice(1)];
+  queryClient.refetchQueries({ queryKey: ['stubs', 'active'] });
+  await expect.poll(() => searches.map(({ after }) => after)).toContain('2');
+
+  expect(names()).toHaveLength(5);
+  expect(headings()).toEqual(['H2 Taking a break']);
+  later.resolve(undefined);
+  await expect.element(screen.getByRole('heading', { name: 'Watching now' })).toBeVisible();
+  await expect.poll(() => headings()).toEqual(['H2 Watching now', 'H2 Taking a break']);
+  expect(names()).toHaveLength(5);
+});
+
+test('a new title that makes a second page, which fails, leaves the list and says it is old', async () => {
+  let isBroken = false;
+  const { state } = serve({
+    items: inProgress('watching', 22, 21),
+    size: 2,
+    section: ({ after }) =>
+      after !== undefined && isBroken
+        ? Response.json({ error: { code: 'internal', message: 'It broke' } }, { status: 500 })
+        : undefined,
+  });
+  const { screen, queryClient } = await open();
+  await expect.poll(names).toHaveLength(2);
+  isBroken = true;
+
+  state.items = [...inProgress('watching', 23), ...state.items];
+  queryClient.refetchQueries({ queryKey: ['stubs', 'active'] });
+
+  await expect.element(screen.getByText(/could not be refreshed/)).toBeVisible();
+  expect(names()).toEqual(['Invented 22', 'Invented 21']);
+  isBroken = false;
+  await button(screen, 'Try again').click();
+  await expect.poll(names).toEqual(['Invented 23', 'Invented 22', 'Invented 21']);
+});
+
+test('what has loaded is searched while the rest is still to come, and that is said', async () => {
+  serveManyInProgress(async () =>
+    Response.json({ error: { code: 'internal', message: 'It broke' } }, { status: 500 }),
+  );
+  const { screen } = await open();
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  // The server is never heard from, so that only the device answers.
+  vi.stubGlobal('fetch', () => new Promise(() => {}));
+
+  await searchBox(screen).fill('Ember');
+
+  await expect.poll(names).toEqual(['Ember']);
+  await expect.element(screen.getByText('Not all of your library has loaded yet.')).toBeVisible();
 });
 
 test('what was given up is asked for once all that was watched is shown', async () => {
@@ -659,6 +778,19 @@ test('typing narrows the list at once, and the answer completes it', async () =>
   await expect.poll(names).toEqual(['Shōgun Winter', 'Silt']);
   // One list, without the headings.
   expect(screen.getByRole('heading', { name: 'Watching now' }).elements()).toEqual([]);
+});
+
+test('a letter that is typed does not have the sections drawn again', async () => {
+  serve({ items: sectioned });
+  const { screen } = await open();
+  await arrived(screen);
+  // Each date under Watched is said as the sections are drawn.
+  vi.mocked(formatDate).mockClear();
+
+  await userEvent.type(searchBox(screen), 'e');
+
+  await expect.poll(headings).toEqual([]);
+  expect(formatDate).not.toHaveBeenCalled();
 });
 
 test('the server is asked for what only it can search', async () => {

@@ -34,7 +34,7 @@ type Sent = { path: string; method: string; key: string | null; body: unknown };
 function serve(undo: (call: number) => Response | Promise<Response> = () => Response.json({})) {
   const sent: Sent[] = [];
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    if (path === '/api/sessions') return Response.json({});
+    if (path === '/api/auth/session') return Response.json({});
     sent.push({
       path,
       method: init?.method ?? 'GET',
