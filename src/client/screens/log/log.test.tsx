@@ -1054,11 +1054,15 @@ test('the sheet for a verdict is one from the wait to the form', async () => {
   const dialog = screen.getByRole('dialog', { name: 'Your verdict' });
   await expect.element(dialog.getByRole('status')).toHaveTextContent('Loading.');
   const waiting = dialog.element();
+  await expect.poll(() => waiting.getAnimations().length).toBe(0);
+  const { top, height } = waiting.getBoundingClientRect();
 
   answer.resolve(Response.json(entry(1, 'The Lamp Room', { status: 'watched' })));
 
   await expect.element(dialog.getByRole('button', { name: 'Save verdict' })).toBeVisible();
   expect(dialog.element()).toBe(waiting);
+  // As high as it was, so that nothing of it jumps.
+  expect(waiting.getBoundingClientRect()).toMatchObject({ top, height });
   await expect.element(dialog.getByRole('radio', { name: '1', exact: true })).toHaveFocus();
 });
 

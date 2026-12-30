@@ -44,23 +44,6 @@ function aboveKeyboard(sheet: HTMLElement | null) {
   };
 }
 
-/** Tells the sheet how high it is, which is how far it has to come up and to go down. */
-function ownHeight(sheet: HTMLElement | null) {
-  if (!sheet) return;
-  const tell = () => sheet.style.setProperty('--height', `${sheet.offsetHeight}px`);
-  tell();
-  const sizes = new ResizeObserver(tell);
-  sizes.observe(sheet, { box: 'border-box' });
-  return () => sizes.disconnect();
-}
-
-function popup(sheet: HTMLElement | null) {
-  const ends = [ownHeight(sheet), aboveKeyboard(sheet)];
-  return () => {
-    for (const end of ends) end?.();
-  };
-}
-
 /**
  * A ticket still moving to its page is painted over all that has come since, and so is let go.
  * Not before it is ready: React takes that for a failure and reports it. Nothing of the new
@@ -107,7 +90,7 @@ export function Sheet({
       <Dialog.Portal>
         <Dialog.Backdrop ref={settleTickets} className={styles.backdrop} />
         <Dialog.Popup
-          ref={popup}
+          ref={aboveKeyboard}
           data-sheet
           className={isTall ? `${styles.sheet} ${styles.tall}` : styles.sheet}
           initialFocus={initialFocus}

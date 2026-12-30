@@ -44,6 +44,8 @@ export function VerdictSheet({
 }) {
   // The sheet is one from the wait to the form, so that it rises once.
   const [isRead, setIsRead] = useState(!wait);
+  // Nor does it grow or shrink for what comes, having been as high as it may be while it waited.
+  const [hasWaited] = useState(!isRead);
   const [initial, setInitial] = useState(() => (entry?.stub ? valuesOfStub(entry.stub) : blank));
   const [values, setValues] = useState(initial);
   const [seen, setSeen] = useState(() => seenIn(entry?.stub));
@@ -119,6 +121,7 @@ export function VerdictSheet({
       // With nothing to lose yet, it is closed as it is.
       onOpenChange={isRead ? guard.onOpenChange : sheet.onOpenChange}
       title={m.verdict_heading()}
+      isTall={hasWaited}
       closeLabel={m.close()}
       {...(isRead
         ? { initialFocus: () => firstField(body.current) }
