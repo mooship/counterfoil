@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
 import { button } from './button.css.ts';
 import * as styles from './sheet.css.ts';
 
@@ -55,6 +55,19 @@ function settleTickets(sheet: HTMLElement | null) {
   );
 }
 
+/**
+ * A dialog that is open as it is mounted is taken to have been there, and does not come in. So a
+ * sheet is mounted closed and opened at once, unless it takes the place of one that is up, as a
+ * form does of the wait for it.
+ */
+function useEntrance(open: boolean) {
+  const [isUp, setIsUp] = useState(
+    () => document.querySelector('[data-sheet][data-open]') !== null,
+  );
+  useLayoutEffect(() => setIsUp(true), []);
+  return open && isUp;
+}
+
 /** Rises from the bottom on a phone, and opens in the middle of a wider screen. */
 export function Sheet({
   open,
@@ -65,12 +78,14 @@ export function Sheet({
   returnFocus,
   children,
 }: SheetProps) {
+  const isShown = useEntrance(open);
   return (
-    <Dialog.Root open={open} onOpenChange={(isOpen) => onOpenChange(isOpen)}>
+    <Dialog.Root open={isShown} onOpenChange={(isOpen) => onOpenChange(isOpen)}>
       <Dialog.Portal>
         <Dialog.Backdrop ref={settleTickets} className={styles.backdrop} />
         <Dialog.Popup
           ref={aboveKeyboard}
+          data-sheet
           className={styles.sheet}
           initialFocus={initialFocus}
           finalFocus={returnFocus}

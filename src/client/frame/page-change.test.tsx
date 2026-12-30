@@ -284,8 +284,8 @@ test.for(looks)(
     goTo(screen, 'Add');
 
     await expect.element(sheet).toBeInTheDocument();
-    await frames();
-    expect(sheet.element().contains(onTopOf(sheet.element()))).toBe(true);
+    // Its middle is in the window once it has come up.
+    await expect.poll(() => sheet.element().contains(onTopOf(sheet.element()))).toBe(true);
     expect(document.startViewTransition).not.toHaveBeenCalled();
   },
 );

@@ -76,7 +76,11 @@ export const sheet = style({
         '&[data-starting-style], &[data-ending-style]': { transform: 'none', opacity: 0 },
       },
     },
-    [media.reducedMotion]: { transitionProperty: 'none' },
+    // Nor is it put below for the frame before it comes up.
+    [media.reducedMotion]: {
+      transitionProperty: 'none',
+      selectors: { '&[data-starting-style], &[data-ending-style]': { transform: 'none' } },
+    },
   },
 });
 
