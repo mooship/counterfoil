@@ -129,13 +129,15 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
   }
 
   function finish(id: string) {
-    setStep(m.device_prompt());
+    setStep(isUnclear ? m.import_asking() : m.device_prompt());
     importing.attempt(async () => {
       // Leaving the page now must not take the file away from under the server.
       kept.current = null;
+      let outcome: 'imported' | 'unknown';
       try {
+        const onAsked = () => setStep(m.device_prompt());
         const onProved = () => setStep(m.import_importing());
-        await finishImport(id, { isUnclear, onProved });
+        outcome = await finishImport(id, { isUnclear, onAsked, onProved });
       } catch (error) {
         const isLost = error instanceof ImportUnclear;
         kept.current = id;
@@ -146,18 +148,22 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
         if (isFinal || (isGone.current && !isLost)) await forget();
         throw error;
       }
-      arrive(m.import_done());
+      arrive(outcome === 'imported' ? m.import_done() : m.import_unknown());
     });
   }
 
   /** After an unclear end. The buttons stay until the server has said what became of the file. */
-  function giveUp(id: string, newsIfDone: string, onForgotten: () => void) {
-    setStep(undefined);
+  function giveUp(
+    id: string,
+    news: { imported: string; unknown: string },
+    onForgotten: () => void,
+  ) {
+    setStep(m.import_asking());
     importing.attempt(async () => {
       const outcome = await cancelUnclear(id);
       kept.current = null;
-      if (outcome === 'imported') {
-        arrive(newsIfDone);
+      if (outcome !== 'not imported') {
+        arrive(news[outcome]);
         return;
       }
       setIsUnclear(false);
@@ -168,7 +174,11 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
 
   function choose(file: File) {
     if (isUnclear && checked) {
-      giveUp(checked.id, m.import_done_before_other(), () => check(file));
+      const news = {
+        imported: m.import_done_before_other(),
+        unknown: m.import_unknown_before_other(),
+      };
+      giveUp(checked.id, news, () => check(file));
     } else {
       check(file);
     }
@@ -176,7 +186,8 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
 
   function cancel() {
     if (isUnclear && checked) {
-      giveUp(checked.id, m.import_done_before_cancel(), () => {
+      const news = { imported: m.import_done_before_cancel(), unknown: m.import_unknown() };
+      giveUp(checked.id, news, () => {
         setIsCancelled(true);
         forget();
       });

@@ -129,8 +129,21 @@ async function sendFile(
 
 export const forgetImport = (id: string) => send('DELETE', '/api/import', { id });
 
+const importState = () => answered(ask(api.import.$get()));
+
 /** The server alone knows which file became the library, if an answer was lost. */
-const isFinished = async (id: string) => (await answered(ask(api.import.$get()))).finished === id;
+const isFinished = async (id: string) => (await importState()).finished === id;
+
+/**
+ * What became of an import that ended unclear. The server notes which one was done for about a
+ * day, and after that a library with something in it says neither that this one was, nor that it
+ * was not.
+ */
+async function outcomeOf(id: string): Promise<'imported' | 'not imported' | 'unknown'> {
+  const { finished, isLibraryEmpty } = await importState();
+  if (finished === id) return 'imported';
+  return isLibraryEmpty ? 'not imported' : 'unknown';
+}
 
 /** The request was sent, and whether anything came of it is not known. */
 export class ImportUnclear extends RequestFailed {
@@ -149,13 +162,19 @@ const hasFailed = (error: unknown) =>
  */
 export async function finishImport(
   id: string,
-  { isUnclear, onProved }: { isUnclear: boolean; onProved: () => void },
-): Promise<void> {
+  {
+    isUnclear,
+    onAsked,
+    onProved,
+  }: { isUnclear: boolean; onAsked: () => void; onProved: () => void },
+): Promise<'imported' | 'unknown'> {
   if (isUnclear) {
-    const isDone = await isFinished(id).catch(() => {
+    const outcome = await outcomeOf(id).catch(() => {
       throw new ImportUnclear();
     });
-    if (isDone) return;
+    if (outcome === 'unknown') await forgetImport(id).catch(() => {});
+    if (outcome !== 'not imported') return outcome;
+    onAsked();
   }
   const optionsJSON = await askFor<PublicKeyCredentialRequestOptionsJSON>('/api/import/options', {
     id,
@@ -171,18 +190,19 @@ export async function finishImport(
   } catch (error) {
     if (!(error instanceof RequestFailed && error.mayPass)) throw error;
     const isDone = await isFinished(id).catch(() => undefined);
-    if (isDone) return;
+    if (isDone) return 'imported';
     // Without the server's own word that it failed, it may still be at it.
     throw isDone === false && hasFailed(error) ? refusal(m.import_failed()) : new ImportUnclear();
   }
+  return 'imported';
 }
 
-/** Gives up an import that ended unclear, and tells whether it had been done after all. */
-export async function cancelUnclear(id: string): Promise<'imported' | 'cancelled'> {
+/** Gives up an import that ended unclear, and tells what had become of it. */
+export async function cancelUnclear(id: string) {
   try {
     // First, so that a request still on its way finds nothing to import.
     await forgetImport(id);
-    return (await isFinished(id)) ? 'imported' : 'cancelled';
+    return await outcomeOf(id);
   } catch {
     throw new ImportUnclear();
   }
