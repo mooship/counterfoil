@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { type ReactNode, useLayoutEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
 import { button } from './button.css.ts';
 import * as styles from './sheet.css.ts';
 
@@ -72,6 +72,20 @@ function useEntrance(open: boolean) {
   return open && isUp;
 }
 
+/**
+ * Heard on the whole page: a sheet takes the focus a frame after it opens, and a Tab before
+ * then is pressed outside it.
+ */
+function useTab(open: boolean, onTab: (() => void) | undefined) {
+  useEffect(() => {
+    if (!open || !onTab) return;
+    const heard = ({ key }: KeyboardEvent) => key === 'Tab' && onTab();
+    // Before anything that could keep the key to itself.
+    document.addEventListener('keydown', heard, true);
+    return () => document.removeEventListener('keydown', heard, true);
+  }, [open, onTab]);
+}
+
 /** Rises from the bottom on a phone, and opens in the middle of a wider screen. */
 export function Sheet({
   open,
@@ -85,6 +99,7 @@ export function Sheet({
   children,
 }: SheetProps) {
   const isShown = useEntrance(open);
+  useTab(open, onTab);
   return (
     <Dialog.Root open={isShown} onOpenChange={(isOpen) => onOpenChange(isOpen)}>
       <Dialog.Portal>
@@ -95,7 +110,6 @@ export function Sheet({
           className={isTall ? `${styles.sheet} ${styles.tall}` : styles.sheet}
           initialFocus={initialFocus}
           finalFocus={returnFocus}
-          onKeyDown={({ key }) => key === 'Tab' && onTab?.()}
         >
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>
