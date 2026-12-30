@@ -1,8 +1,9 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { Sheet } from '../components/sheet.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
+import { SLOW_AFTER } from '../frame/use-fetched.ts';
 import { formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import { api } from '../server/api.ts';
@@ -15,41 +16,49 @@ import { refused } from './log/save.ts';
 import * as styles from './watchlist-order.css.ts';
 
 type Way = 'top' | 'up' | 'down';
-type Press = { id: string; way: Way };
 
-/** How long moves take before the buttons are shown to be unavailable, in ms. */
-const SLOW_AFTER = 1000;
+/** How long a move takes before the buttons are shown to be unavailable, in ms. */
+const WAIT_AFTER = 1000;
+
+/** The last move of each cache, which the next waits for: from a sheet opened again, too. */
+const lastMoves = new WeakMap<QueryClient, Promise<unknown>>();
 
 const idOf = ({ stub }: ListedStub) => stub.id;
 
-/** Whether an answer is taking long enough to say so, which most never do. */
-function useIsSlow(isPending: boolean) {
-  const [isSlow, setSlow] = useState(false);
+/** Whether this move has been on its way for so long. Nought is no move. */
+function useIsPast(move: number, ms: number) {
+  const [isPast, setPast] = useState(false);
   useEffect(() => {
-    if (!isPending) return;
-    const timer = setTimeout(() => setSlow(true), SLOW_AFTER);
+    if (!move) return;
+    const timer = setTimeout(() => setPast(true), ms);
     return () => {
       clearTimeout(timer);
-      setSlow(false);
+      setPast(false);
     };
-  }, [isPending]);
-  return isSlow;
+  }, [move, ms]);
+  return isPast;
 }
 
 /** The whole watchlist, where one title is chosen and moved by buttons, and no dragging. */
-function Order() {
+function Order({ isOpen }: { isOpen: boolean }) {
   const list = useInfiniteQuery(watchlistQuery);
   const client = useQueryClient();
   const items = itemsOf(list.data, idOf);
   const { hasNextPage, isFetching, isError, fetchNextPage } = list;
   const write = useWrite();
   const { failure, isPending, attempt } = useAttempt();
-  const isSlow = useIsSlow(isPending);
+  /** How many moves have been sent, by which each has its own time to answer. */
+  const [sent, setSent] = useState(0);
+  const isSlow = useIsPast(isPending ? sent : 0, SLOW_AFTER);
+  const isStuck = useIsPast(isPending ? sent : 0, WAIT_AFTER);
   const [said, setSaid] = useState('');
   const [chosen, setChosen] = useState<string>();
   const [wasWhole, setWasWhole] = useState(false);
-  /** Presses that are not yet moves, the first of which is on its way. */
-  const presses = useRef<Press[]>([]);
+  /**
+   * The place where each title is wanted, by the ID of its stub. Presses add up here while a move
+   * is on its way, so that the next move takes a title all of the way.
+   */
+  const wanted = useRef(new Map<string, number>());
   const chosenRow = useRef<HTMLLabelElement>(null);
   const id = useId();
   const at = items.findIndex((item) => idOf(item) === chosen);
@@ -63,49 +72,73 @@ function Order() {
   const isWhole = wasWhole || (list.data !== undefined && !hasNextPage);
   if (isWhole !== wasWhole) setWasWhole(isWhole);
 
-  useLayoutEffect(() => {
-    if (at >= 0) chosenRow.current?.scrollIntoView({ block: 'nearest' });
-  }, [at]);
+  const problem = failure?.message ?? (isWhole && isError ? list.error.message : undefined);
 
-  /** One move, worked out from the list as it now is. */
-  async function move({ id, way }: Press) {
+  // Also when something is said under the list, which leaves it less room.
+  useLayoutEffect(() => {
+    if (at >= 0 || problem) chosenRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [at, problem]);
+
+  // What waits is dropped once the sheet is closed, or gone with its screen.
+  useEffect(() => {
+    const waiting = wanted.current;
+    if (!isOpen) waiting.clear();
+    return () => waiting.clear();
+  }, [isOpen]);
+
+  /** One request, which takes a title from where it now is to where it is wanted. */
+  async function move(id: string) {
     const { queryKey } = watchlistQuery;
     const read = () => itemsOf(client.getQueryData(queryKey), idOf);
+    const place = wanted.current.get(id);
     const before = read();
-    const from = before.findIndex((each) => idOf(each) === id);
-    const item = before[from];
-    // Gone, or already as far as it goes.
-    if (!item || from === (way === 'down' ? before.length - 1 : 0)) return;
-    // What it is to follow: nothing at the top, or else what will be above it.
-    const after = { top: undefined, up: before[from - 2], down: before[from + 1] }[way]?.title.id;
+    const item = before.find((each) => idOf(each) === id);
+    // Dropped meanwhile, gone from the list, or there already.
+    if (place === undefined || !item || before[place] === item) {
+      wanted.current.delete(id);
+      return;
+    }
+    // What it is to follow: what will be above it, or nothing at the top.
+    const after = before.filter((each) => each !== item)[place - 1]?.title.id;
     const json = { titleIds: [item.title.id], ...(after !== undefined && { after }) };
     setSaid('');
+    setSent((count) => count + 1);
     const answer = await write(json, (header) => api.watchlist.order.$post({ json, header }));
     if (!answer.ok) throw refused(answer.error);
     // Said only of the list as it has been read again, which the notice covers if it was not.
     if (client.getQueryState(queryKey)?.status === 'error') {
-      presses.current = [];
+      wanted.current.clear();
       return;
     }
+    // Unless it has been pressed further meanwhile.
+    if (wanted.current.get(id) === place) wanted.current.delete(id);
     const now = read();
-    const place = now.findIndex((each) => idOf(each) === id);
-    if (place < 0) return;
-    const where = { place: formatNumber(place + 1), total: formatNumber(now.length) };
+    const reached = now.findIndex((each) => idOf(each) === id);
+    if (reached < 0) return;
+    const where = { place: formatNumber(reached + 1), total: formatNumber(now.length) };
     setSaid(m.moved_to({ name: item.title.name, ...where }));
   }
 
-  /** A press while another move is on its way waits its turn, so that none is lost. */
   function press(way: Way) {
     if (chosen === undefined) return;
-    presses.current.push({ id: chosen, way });
-    if (presses.current.length > 1) return;
+    const isMoving = wanted.current.size > 0;
+    const from = wanted.current.get(chosen) ?? at;
+    const to = { top: 0, up: from - 1, down: from + 1 }[way];
+    wanted.current.set(chosen, Math.max(0, Math.min(items.length - 1, to)));
+    if (isMoving) return;
     attempt(async () => {
-      for (let next = presses.current[0]; next; next = presses.current[0]) {
-        await move(next).catch((error: unknown) => {
-          presses.current = [];
+      const next = () => wanted.current.keys().next().value;
+      for (let id = next(); id !== undefined; id = next()) {
+        const stub = id;
+        const turn = (lastMoves.get(client) ?? Promise.resolve()).then(() => move(stub));
+        lastMoves.set(
+          client,
+          turn.catch(() => {}),
+        );
+        await turn.catch((error: unknown) => {
+          wanted.current.clear();
           throw error;
         });
-        presses.current.shift();
       }
     });
   }
@@ -127,7 +160,6 @@ function Order() {
     );
   }
 
-  const problem = failure?.message ?? (isError ? list.error.message : undefined);
   const ways = [
     ['top', m.move_top(), at === 0],
     ['up', m.move_up(), at === 0],
@@ -137,7 +169,7 @@ function Order() {
   return (
     <>
       <p role="status" className={visuallyHidden}>
-        {said}
+        {isSlow ? m.moving() : said}
       </p>
       <div className={styles.list} role="radiogroup" aria-label={m.watchlist_heading()}>
         {items.map((item, place) => (
@@ -159,8 +191,8 @@ function Order() {
       <div className={styles.foot}>
         {problem === undefined ? (
           // Keeps its room once a title is chosen, or a sheet in the middle would move.
-          <p id={`${id}-hint`} className={at < 0 ? styles.hint : styles.hintDone}>
-            {m.order_choose()}
+          <p id={`${id}-hint`} className={at < 0 || isSlow ? styles.hint : styles.hintDone}>
+            {isSlow ? m.moving() : m.order_choose()}
           </p>
         ) : (
           <div className={styles.notice}>
@@ -174,7 +206,7 @@ function Order() {
               key={way}
               kind="quiet"
               describedBy={at < 0 ? `${id}-hint` : `${id}-${chosen}`}
-              isUnavailable={at < 0 || isAtEnd || isSlow}
+              isUnavailable={at < 0 || isAtEnd || isStuck}
               onClick={() => press(way)}
             >
               {label}
@@ -194,7 +226,7 @@ export function WatchlistOrder({
 }) {
   return (
     <Sheet {...sheet} title={m.order_heading()} closeLabel={m.close()} isTall>
-      <Order />
+      <Order isOpen={sheet.open} />
     </Sheet>
   );
 }

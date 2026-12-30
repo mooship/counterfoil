@@ -110,8 +110,9 @@ export function movesFor(
   const placed = [...moved, ...rest.slice(at, at + pushed)];
   const upper = rest[at + pushed]?.position;
   const gap = upper === undefined ? Number.POSITIVE_INFINITY : upper - low;
-  const step = Math.min(WATCHLIST_STEP, Math.floor(gap / (placed.length + 1)));
-  const first =
-    upper === undefined ? low + step : low + Math.floor((gap - step * (placed.length - 1)) / 2);
+  // Near what follows, and close together where the gap is small: the next to be put after the
+  // same title, as each of several batches is, then still finds room.
+  const step = Math.min(WATCHLIST_STEP, Math.max(1, Math.floor(gap / (4 * placed.length + 1))));
+  const first = upper === undefined ? low + step : upper - step * placed.length;
   return new Map(placed.map(({ titleId }, place) => [titleId, first + place * step]));
 }

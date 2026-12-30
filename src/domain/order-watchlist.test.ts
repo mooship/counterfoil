@@ -89,6 +89,22 @@ describe('moving titles on the watchlist', () => {
     expect(movesFor(tied(200), { titleIds: [id(1)], after: id(200) })).toHaveProperty('size', 1);
   });
 
+  test('takes batch after batch of 25 behind the same title', () => {
+    // As moves leave them, a step apart.
+    let list = listOf(...Array.from({ length: 300 }, (_, place) => 1_000_000 + place * 1000));
+
+    for (let batch = 0; batch < 10; batch += 1) {
+      const moves = movesFor(list, {
+        titleIds: list.slice(-25).map((e) => e.titleId),
+        after: id(1),
+      });
+      if (typeof moves === 'string') throw new Error(`Batch ${batch + 1} was ${moves}`);
+      list = list
+        .map((e) => ({ ...e, position: moves.get(e.titleId) ?? e.position }))
+        .sort((one, other) => one.position - other.position);
+    }
+  });
+
   test('a date far ahead gives a place that can still be moved past', () => {
     const made = { watchlistPosition: null, createdAt: new Date('2300-01-01T00:00:00Z') };
     const last = { titleId: id(1), position: positionOf(made) };
