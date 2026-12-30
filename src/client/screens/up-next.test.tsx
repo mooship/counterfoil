@@ -1101,6 +1101,62 @@ test('presses for the title and then for another are each made', async () => {
   expect(posted()).toHaveLength(2);
 });
 
+test('a press that waits is a step from where the title then is, not to a fixed place', async () => {
+  const { choose, element, names, posted } = await openOrder({ watchlist: films30.slice(0, 9) });
+  await choose('Film 9');
+  const answer = holdTheMove();
+  element('Move to top').click();
+  await choose('Film 4');
+  element('Move up').click();
+  answer();
+
+  // Film 9 came above it meanwhile: one step up is past Film 3 alone.
+  await expect
+    .poll(() => names().slice(0, 5))
+    .toEqual(['Film 9', 'Film 1', 'Film 2', 'Film 4', 'Film 3']);
+  expect(posted()).toHaveLength(2);
+});
+
+test('a step that waits is from the list as another device has since left it', async () => {
+  const { choose, element, names, state } = await openOrder();
+  await choose('Glass Harbour');
+  const answer = holdTheMove();
+  element('Move up').click();
+  element('Move up').click();
+  state.watchlist = [wanted(9, 'Newcomer'), ...state.watchlist];
+  answer();
+
+  await expect.poll(names).toEqual(['Newcomer', 'Glass Harbour', 'Salt Orchard', 'Paper Comet']);
+});
+
+test('the last title can be sent to the top and at once down again', async () => {
+  const { choose, element, names, posted } = await openOrder();
+  await choose('Glass Harbour');
+  const answer = holdTheMove();
+  element('Move to top').click();
+  // On its way, and the list as it was, where the title is still the last.
+  await expect.poll(posted).toHaveLength(1);
+  element('Move down').click();
+  answer();
+
+  await expect.poll(names).toEqual(['Salt Orchard', 'Glass Harbour', 'Paper Comet']);
+  expect(posted()).toHaveLength(2);
+});
+
+test('a step that cannot be taken when its turn comes is left out, and nothing is said', async () => {
+  const { choose, element, sheet, posted } = await openOrder();
+  await choose('Paper Comet');
+  const answer = holdTheMove();
+  element('Move up').click();
+  element('Move up').click();
+  element('Move down').click();
+  answer();
+
+  await expect.element(sheet.getByRole('status')).toHaveTextContent('Paper Comet, 2 of 3');
+  expect(posted()).toHaveLength(2);
+  expect(sheet.getByRole('alert').elements()).toEqual([]);
+});
+
 test('a refusal is said by the buttons, and the presses that waited are dropped', async () => {
   const { choose, element, sheet, posted, state } = await openOrder({ watchlist: films30 });
   state.write = () =>
@@ -1215,9 +1271,9 @@ test('eight taps 300 ms apart all move the title, though each answer takes 400 m
     await vi.advanceTimersByTimeAsync(300);
     expect(unavailable(element)).toEqual([]);
   }
-  await vi.advanceTimersByTimeAsync(400);
 
-  await turnUntil(() => names().indexOf('Film 15') === 6);
+  // The rest of the eight requests, one after another.
+  await turnUntil(() => names().indexOf('Film 15') === 6, 100);
   expect(moves.most).toBe(1);
 });
 

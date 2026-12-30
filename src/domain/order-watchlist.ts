@@ -44,7 +44,7 @@ export const MAX_DATED_PLACE = 8_000_000_000_000_000;
 export const MAX_FILED_PLACE = 8_500_000_000_000_000;
 
 /**
- * As many as one move may push down besides what it moves. Each is a stub in the trail of
+ * As many as one move may write besides what it moves. Each is a stub in the trail of
  * changes, whole, twice over, and the database takes 2 MB at once.
  */
 const MAX_PUSHED = 30;
@@ -78,9 +78,9 @@ export type Placed = { titleId: string; position: number };
 
 /**
  * The new positions of the titles that have to be written, or null if a title is not on the
- * list. Those that are named go between their neighbours. Where there is no room, the ones
- * that follow are pushed down too, as far as is needed, unless that is more than one write
- * can hold.
+ * list. Those that are named are spread evenly between their neighbours. Where there is no
+ * room, the shortest run of titles just below or just above with ample room is spread with
+ * them, unless one write cannot hold as many as it takes.
  */
 export function movesFor(
   list: readonly Placed[],
@@ -97,22 +97,33 @@ export function movesFor(
   const ordered = [...rest.slice(0, at), ...moved, ...rest.slice(at)];
   if (ordered.every((each, place) => each === list[place])) return new Map();
 
-  const lower = rest[at - 1]?.position;
-  // Where nothing follows, something comes before, or the list would be as it was.
-  const low = lower ?? (rest[at]?.position ?? 0) - ABOVE_TOP;
+  // A run is the titles of `rest` from one index to before another, placed anew with those
+  // moved, between the titles on either side of it. Nothing bounds the end of the list.
+  const lowOf = (from: number) =>
+    rest[from - 1]?.position ?? (rest[from]?.position ?? 0) - ABOVE_TOP;
+  const highOf = (to: number) => rest[to]?.position ?? Number.POSITIVE_INFINITY;
+  /** The distance that each title of a run would have from the next. */
+  const roomOf = ([from, to]: readonly [number, number]) =>
+    (highOf(to) - lowOf(from)) / (moved.length + to - from + 1);
 
-  // Where there is no room, those that follow are placed anew too, until there is.
-  let pushed = 0;
-  while ((rest[at + pushed]?.position ?? Number.POSITIVE_INFINITY) - low <= moved.length + pushed) {
-    pushed += 1;
+  let run: readonly [number, number] = [at, at];
+  if (roomOf(run) < 1) {
+    // Both ways, because a move to the same place again and again packs only one side of it.
+    for (let more = 1; more <= MAX_PUSHED && roomOf(run) < WATCHLIST_STEP; more += 1) {
+      for (const [from, to] of [
+        [at, at + more],
+        [at - more, at],
+      ] as const) {
+        const isBetter = roomOf(run) < WATCHLIST_STEP && from >= 0 && to <= rest.length;
+        if (isBetter && roomOf([from, to]) > roomOf(run)) run = [from, to];
+      }
+    }
+    if (roomOf(run) < 1) return 'too_many_to_move';
   }
-  if (pushed > MAX_PUSHED) return 'too_many_to_move';
-  const placed = [...moved, ...rest.slice(at, at + pushed)];
-  const upper = rest[at + pushed]?.position;
-  const gap = upper === undefined ? Number.POSITIVE_INFINITY : upper - low;
-  // Near what follows, and close together where the gap is small: the next to be put after the
-  // same title, as each of several batches is, then still finds room.
-  const step = Math.min(WATCHLIST_STEP, Math.max(1, Math.floor(gap / (4 * placed.length + 1))));
-  const first = upper === undefined ? low + step : upper - step * placed.length;
-  return new Map(placed.map(({ titleId }, place) => [titleId, first + place * step]));
+
+  const [from, to] = run;
+  const placed = [...rest.slice(from, at), ...moved, ...rest.slice(at, to)];
+  const low = lowOf(from);
+  const step = highOf(to) === Number.POSITIVE_INFINITY ? WATCHLIST_STEP : Math.floor(roomOf(run));
+  return new Map(placed.map(({ titleId }, place) => [titleId, low + step * (place + 1)]));
 }

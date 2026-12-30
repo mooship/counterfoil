@@ -17,6 +17,9 @@ import * as styles from './watchlist-order.css.ts';
 
 type Way = 'top' | 'up' | 'down';
 
+/** One press: which title, and which way. Where it leads is settled when its turn comes. */
+type Step = { id: string; way: Way };
+
 /** How long a move takes before the buttons are shown to be unavailable, in ms. */
 const WAIT_AFTER = 1000;
 
@@ -54,11 +57,9 @@ function Order({ isOpen }: { isOpen: boolean }) {
   const [said, setSaid] = useState('');
   const [chosen, setChosen] = useState<string>();
   const [wasWhole, setWasWhole] = useState(false);
-  /**
-   * The place where each title is wanted, by the ID of its stub. Presses add up here while a move
-   * is on its way, so that the next move takes a title all of the way.
-   */
-  const wanted = useRef(new Map<string, number>());
+  /** The presses that have not had their turn, in the order made. */
+  const waiting = useRef<Step[]>([]);
+  const isTaking = useRef(false);
   const chosenRow = useRef<HTMLLabelElement>(null);
   const id = useId();
   const at = items.findIndex((item) => idOf(item) === chosen);
@@ -81,25 +82,25 @@ function Order({ isOpen }: { isOpen: boolean }) {
 
   // What waits is dropped once the sheet is closed, or gone with its screen.
   useEffect(() => {
-    const waiting = wanted.current;
-    if (!isOpen) waiting.clear();
-    return () => waiting.clear();
+    const drop = () => {
+      waiting.current = [];
+    };
+    if (!isOpen) drop();
+    return drop;
   }, [isOpen]);
 
-  /** One request, which takes a title from where it now is to where it is wanted. */
-  async function move(id: string) {
+  /** One request, which takes a title one step in the list as it now is. */
+  async function move({ id, way }: Step) {
     const { queryKey } = watchlistQuery;
     const read = () => itemsOf(client.getQueryData(queryKey), idOf);
-    const place = wanted.current.get(id);
     const before = read();
-    const item = before.find((each) => idOf(each) === id);
-    // Dropped meanwhile, gone from the list, or there already.
-    if (place === undefined || !item || before[place] === item) {
-      wanted.current.delete(id);
-      return;
-    }
+    const from = before.findIndex((each) => idOf(each) === id);
+    const item = before[from];
+    const to = { top: 0, up: from - 1, down: from + 1 }[way];
+    // Gone from the list, or with nowhere to go that way.
+    if (!item || to === from || to < 0 || to >= before.length) return;
     // What it is to follow: what will be above it, or nothing at the top.
-    const after = before.filter((each) => each !== item)[place - 1]?.title.id;
+    const after = before.filter((each) => each !== item)[to - 1]?.title.id;
     const json = { titleIds: [item.title.id], ...(after !== undefined && { after }) };
     setSaid('');
     setSent((count) => count + 1);
@@ -107,11 +108,9 @@ function Order({ isOpen }: { isOpen: boolean }) {
     if (!answer.ok) throw refused(answer.error);
     // Said only of the list as it has been read again, which the notice covers if it was not.
     if (client.getQueryState(queryKey)?.status === 'error') {
-      wanted.current.clear();
+      waiting.current = [];
       return;
     }
-    // Unless it has been pressed further meanwhile.
-    if (wanted.current.get(id) === place) wanted.current.delete(id);
     const now = read();
     const reached = now.findIndex((each) => idOf(each) === id);
     if (reached < 0) return;
@@ -119,28 +118,37 @@ function Order({ isOpen }: { isOpen: boolean }) {
     setSaid(m.moved_to({ name: item.title.name, ...where }));
   }
 
+  /** Gives each press that waits its turn, one at a time. */
+  async function takeSteps() {
+    while (waiting.current.length > 0) {
+      const turn = (lastMoves.get(client) ?? Promise.resolve()).then(() => {
+        // Taken only now, so that one that was dropped while it waited is not sent.
+        const step = waiting.current.shift();
+        return step && move(step);
+      });
+      lastMoves.set(
+        client,
+        turn.catch(() => {}),
+      );
+      await turn;
+    }
+  }
+
   function press(way: Way) {
     if (chosen === undefined) return;
-    const isMoving = wanted.current.size > 0;
-    const from = wanted.current.get(chosen) ?? at;
-    const to = { top: 0, up: from - 1, down: from + 1 }[way];
-    wanted.current.set(chosen, Math.max(0, Math.min(items.length - 1, to)));
-    if (isMoving) return;
-    attempt(async () => {
-      const next = () => wanted.current.keys().next().value;
-      for (let id = next(); id !== undefined; id = next()) {
-        const stub = id;
-        const turn = (lastMoves.get(client) ?? Promise.resolve()).then(() => move(stub));
-        lastMoves.set(
-          client,
-          turn.catch(() => {}),
-        );
-        await turn.catch((error: unknown) => {
-          wanted.current.clear();
+    waiting.current.push({ id: chosen, way });
+    if (isTaking.current) return;
+    isTaking.current = true;
+    attempt(() =>
+      takeSteps()
+        .catch((error: unknown) => {
+          waiting.current = [];
           throw error;
-        });
-      }
-    });
+        })
+        .finally(() => {
+          isTaking.current = false;
+        }),
+    );
   }
 
   const retry = (
@@ -206,7 +214,8 @@ function Order({ isOpen }: { isOpen: boolean }) {
               key={way}
               kind="quiet"
               describedBy={at < 0 ? `${id}-hint` : `${id}-${chosen}`}
-              isUnavailable={at < 0 || isAtEnd || isStuck}
+              // While a move is on its way, where the title will be is not yet known.
+              isUnavailable={at < 0 || (isAtEnd && !isPending) || isStuck}
               onClick={() => press(way)}
             >
               {label}
