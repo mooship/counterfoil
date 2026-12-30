@@ -70,7 +70,7 @@ Use the `work-issue` skill for the full procedure.
 These can weaken every other check, so they need a second review:
 
 - this file, `CLAUDE.md`, `.claude/`, workflows, rulesets and `CODEOWNERS`
-- the deployment, migration and backup scripts that `CODEOWNERS` lists
+- the deployment, migration, backup and labelling scripts that `CODEOWNERS` lists
 - coverage floors and exclusions, performance budgets, and loosened lint rules
 - SPEC.md sections 14 and 18
 

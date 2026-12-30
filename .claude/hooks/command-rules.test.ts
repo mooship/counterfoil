@@ -249,6 +249,11 @@ test.for([
   `gh api -X PATCH https://api.github.com/${api}/git/refs/heads%2Fmain`,
   `gh api -X PATCH ${api}/git//refs/./heads/main?x=1`,
   `gh api -X PATCH ${api}/git/refs/heads/{branch}`,
+  `gh api -X PATCH ${api}/git/refs/heads/:branch`,
+  `gh api -X DELETE ${api}/git/refs/heads/:branch/`,
+  `gh api ${api}/git/refs -f ref=refs/heads/{branch} -f sha=abc`,
+  `gh api ${api}/git/refs -F ref=refs/heads/:branch -f sha=abc`,
+  `gh api ${api}/git/refs --raw-field=ref=refs/heads/:branch`,
   `gh api ${api}/git/refs -f ref=refs/heads/main -f sha=abc`,
   `gh api ${api}/git/refs --raw-field=ref=refs/heads/main`,
   `gh api ${api}/git/refs -F ref=@name.txt`,
@@ -259,6 +264,8 @@ test.for([
 
 test.for([
   `gh api ${api}/git/refs/heads/main`,
+  `gh api ${api}/git/refs/heads/:branch`,
+  `gh api -X DELETE ${api}/git/refs/heads/:branches`,
   `gh api -X GET ${api}/git/refs/heads/main -f per_page=5`,
   `gh api ${api}/git/ref/heads/main --jq .object.sha`,
   `gh api -X DELETE ${api}/git/refs/heads/some-branch`,

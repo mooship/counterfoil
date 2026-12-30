@@ -345,6 +345,19 @@ test('copies that are due and could not be removed are reported, and the backup 
   expect(weeklyOutputs(worked)).toBe('');
 });
 
+test('copies whose names say no time were left, so copies count as kept', async () => {
+  world.kv.set('weekly/invented/manifest', '{}');
+  world.kv.set('weekly/invented/checked', 'yes');
+  await world.query("INSERT INTO deletions (id, deleted_at) VALUES ('invented', ?)", [
+    world.now() - week,
+  ]);
+
+  const outcome = await world.backUpWeekly();
+
+  expect(outcome).toEqual({ ok: true, copiesKept: true });
+  expect(said()).toContain('::warning::Some stored names say no time');
+});
+
 test('old backups beyond those that are kept are not reported as copies that were due', async () => {
   addEarlier(14);
   world.faults.removals = true;

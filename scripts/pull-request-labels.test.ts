@@ -53,6 +53,40 @@ test.for([
   expect(labelsFor(before, { ...before, productionBuild: changed })).toEqual(['needs-owner']);
 });
 
+const firstLoadTest = "test('the signed-in library needs no more JavaScript than its budget'";
+
+test.for([
+  ['skipped', firstLoadTest, firstLoadTest.replace('test(', 'test.skip(')],
+  ['skipped with its group', "describe('in a browser'", "describe.skip('in a browser'"],
+  ['commented out', `  ${firstLoadTest}`, `  /*\n  ${firstLoadTest}`],
+  ['left out by another test alone', "test('robots may", "test.only('robots may"],
+  ['ended early', 'const before = addresses.length;', 'return;'],
+  ['measuring less', ".filter((path) => path.endsWith('.js'));", '.filter(() => false);'],
+] as const)('a first-load test that is %s needs the owner', ([, from, to]) => {
+  const changed = productionBuild.replace(from, to);
+  expect(changed).not.toBe(productionBuild);
+
+  expect(labelsFor(before, { ...before, productionBuild: changed })).toEqual(['needs-owner']);
+});
+
+test.for(['## 12. ', '## 14. ', '## 18. '])(
+  'a second heading "%s" cannot hide a change',
+  (heading) => {
+    const from = specification.indexOf(`\n${heading}`) + 1;
+    const next = specification.indexOf('\n## ', from) + 1;
+    const original = specification.slice(from, next || undefined);
+    const changed = original.replace('\n', '\nA new rule.\n');
+    const [start, end] = [
+      specification.slice(0, from),
+      specification.slice(from + original.length),
+    ];
+
+    for (const hidden of [start + original + changed + end, start + changed + original + end]) {
+      expect(labelsFor(before, { ...before, specification: hidden })).toEqual(['needs-owner']);
+    }
+  },
+);
+
 test('a first-load limit that cannot be found needs the owner, but other tests there do not', () => {
   const gone = { ...before, productionBuild: '' };
   expect(labelsFor(gone, gone)).toEqual(['needs-owner']);
@@ -74,6 +108,17 @@ test('new destructive SQL is labelled, but not what is already on main', () => {
 test('the specification has a code owner, like the other guardrails', () => {
   expect(readFileSync('.github/CODEOWNERS', 'utf8')).toMatch(/^\/SPEC\.md @mooship$/m);
 });
+
+test.for(['scripts/pull-request-labels.ts', 'scripts/weekly-backup.ts'])(
+  '%s is guarded, by its owner and by the label',
+  (path) => {
+    expect(readFileSync('.github/CODEOWNERS', 'utf8')).toContain(`\n/${path} @mooship\n`);
+    const workflow = readFileSync('.github/workflows/pull-request.yml', 'utf8');
+    const [, pattern = ''] = /grep -E '([^']+)' <<< "\$files"/.exec(workflow) ?? [];
+    expect(path).toMatch(new RegExp(pattern));
+    expect('scripts/pull-request-title.ts').not.toMatch(new RegExp(pattern));
+  },
+);
 
 test('compares a merge commit with the branch it would be merged into', () => {
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-labels-'));

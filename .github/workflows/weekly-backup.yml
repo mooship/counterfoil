@@ -96,13 +96,13 @@ jobs:
           if [ "$COPIES" = kept ]; then
             if [ -n "$numbers" ]; then
               for number in $numbers; do
-                gh issue comment "$number" --body "This run could not remove them either: $RUN$footer"
+                gh issue comment "$number" --body "This run left some too, or could not tell whether any are due: $RUN$footer"
               done
             else
-              gh issue create --title "$copies_title" --body "The weekly backup worked. It could not remove the copies that a deletion of everything has made due, or could not find out whether any are due. So they may be kept for longer than the app said: $RUN"$'\n\n'"The next run tries again. [What to do]($COPIES_GUIDE) says more. Each further failure is added here. This closes by itself when a later run has removed them.$footer" --label bug --label infra
+              gh issue create --title "$copies_title" --body "The weekly backup worked. It could not remove the copies that a deletion of everything has made due, could not find out whether any are due, or left copies whose names say no time. So they may be kept for longer than the app said: $RUN"$'\n\n'"The next run tries again, though it leaves a copy whose name says no time. [What to do]($COPIES_GUIDE) says more. Each further such run is added here. This closes by itself when a later run leaves nothing that is due and could be removed.$footer" --label bug --label infra
             fi
           elif [ "$RESULT" = success ]; then
             for number in $numbers; do
-              gh issue close "$number" --comment "A later weekly run removed what was due: $RUN$footer"
+              gh issue close "$number" --comment "A later weekly run left nothing that was due and could be removed: $RUN$footer"
             done
           fi

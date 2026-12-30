@@ -152,12 +152,12 @@ function apiProblem(words: string[]): string | null {
 
 /** Whether a write through the API would move, make or remove the reference of `main`. */
 function writesMainReference(rest: string, fields: string[], values: Options['values']): boolean {
-  // `gh` puts the branch that is checked out in place of {branch}.
-  if (/^\/git\/refs?\/heads\/(main|\{branch\})\/?([?#]|$)/i.test(rest)) return true;
+  // `gh` puts the branch that is checked out in place of {branch} and of :branch.
+  if (/^\/git\/refs?\/heads\/(main|\{branch\}|:branch)\/?([?#]|$)/i.test(rest)) return true;
   if (!/^\/git\/refs\/?([?#]|$)/i.test(rest)) return false;
   // What a file holds cannot be seen, so it may name main.
   const fromFile = (values.get('--field') ?? []).some((field) => field.startsWith('ref=@'));
-  const names = fields.some((field) => /^ref=refs\/heads\/(main|\{branch\})$/i.test(field));
+  const names = fields.some((field) => /^ref=refs\/heads\/(main|\{branch\}|:branch)$/i.test(field));
   return names || fromFile || values.has('--input');
 }
 

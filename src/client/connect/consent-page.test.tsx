@@ -187,6 +187,16 @@ test('offline, turning the app down stays here and says that nothing was connect
   expect(sent).toEqual([]);
 });
 
+test('a server that answers that it is unwell has still been reached', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ status: 'unavailable' }, { status: 503 }));
+  const sent = catchForm();
+  const screen = await show(asking);
+
+  await screen.getByRole('button', { name: 'Do not connect' }).click();
+
+  await expect.poll(() => sent).toHaveLength(1);
+});
+
 /** The page at /authorize as the Worker sends it. */
 const pageWith = (consent: ConsentView) =>
   new DOMParser().parseFromString(
