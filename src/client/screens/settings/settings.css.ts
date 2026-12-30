@@ -14,7 +14,7 @@ export const screen = style({
   display: 'grid',
   gridTemplateColumns: 'minmax(0, 1fr)',
   gap: space.xl,
-  maxWidth: size.sheet,
+  maxWidth: size.measure,
 });
 
 export const section = style({

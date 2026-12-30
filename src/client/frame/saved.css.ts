@@ -13,7 +13,7 @@ export const place = style({
       zIndex: 1,
       insetInlineEnd: `max(${space.lg}, env(safe-area-inset-right))`,
       bottom: `max(${space.lg}, env(safe-area-inset-bottom))`,
-      width: `min(${size.ticket}, 100% - ${space.xxl})`,
+      width: `min(${size.measureNarrow}, 100% - ${space.xxl})`,
       ...aboveTickets('saved'),
     },
   },
@@ -44,7 +44,7 @@ export const message = style({
 });
 
 export const words = style({
-  flex: `1 1 calc(${size.tab} * 2)`,
+  flex: `1 1 calc(${size.word} * 2)`,
   minWidth: 0,
   fontWeight: font.weightStrong,
 });

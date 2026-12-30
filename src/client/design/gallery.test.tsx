@@ -74,3 +74,42 @@ test.for([320, 390, 900, 1280])(
     expect(tooSmall).toEqual([]);
   },
 );
+
+test('shows a ticket that stands alone, and what waits, is empty or failed', async () => {
+  const screen = await render(<Gallery />);
+  const section = (name: string) => screen.getByRole('region', { name, exact: true });
+
+  await expect
+    .element(section('Ticket that stands alone').getByRole('button', { name: 'Go on' }))
+    .toBeVisible();
+  // A page, the library, a part, a ticket, a list and a line.
+  expect(section('Loading').getByText('Loading.').elements()).toHaveLength(6);
+  const variants = section('Loading').getByRole('heading', { level: 3 }).elements();
+  expect(variants.map((heading) => heading.textContent)).toEqual([
+    'A line',
+    'A page',
+    'The library',
+    'A part of a page',
+    'A ticket of known words',
+    'A list',
+  ]);
+  await expect
+    .element(section('Empty').getByRole('heading', { name: 'Nothing here yet' }))
+    .toBeVisible();
+  await expect
+    .element(section('Failed').getByRole('alert').getByText('The page did not load.'))
+    .toBeVisible();
+  await expect.element(section('Failed').getByText(/could not be refreshed/)).toBeVisible();
+});
+
+test('the next page of a list can be asked for, is waited for, and can fail', async () => {
+  const screen = await render(<Gallery />);
+  const more = screen.getByRole('region', { name: 'Show more' });
+  await expect.element(more.getByText('Loading.')).toBeInTheDocument();
+  await expect.element(more.getByRole('alert').first()).toBeInTheDocument();
+  await expect.element(more.getByText('The next page did not load.')).toBeVisible();
+
+  await more.getByRole('button', { name: 'Show earlier rows' }).click();
+
+  await expect.element(more.getByRole('heading', { name: 'Second row' })).toHaveFocus();
+});

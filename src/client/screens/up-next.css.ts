@@ -19,7 +19,7 @@ export const part = style({
 
 export const failed = style({ display: 'grid', justifyItems: 'start', gap: space.xs });
 
-export const blank = style({ maxWidth: size.sheet });
+export const blank = style({ maxWidth: size.measure });
 
 export const cards = style({
   display: 'grid',
@@ -77,7 +77,7 @@ export const foot = style({
 
 const sideBySide = {
   display: 'grid',
-  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${size.tab} * 1.5)), 1fr))`,
+  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${size.word} * 1.5)), 1fr))`,
   gap: space.sm,
 } as const;
 

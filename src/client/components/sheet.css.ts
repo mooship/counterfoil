@@ -33,7 +33,7 @@ export const sheet = style({
   insetInline: 0,
   // Set by the sheet while a keyboard lies over the page.
   bottom: 'var(--covered, 0%)',
-  maxHeight: `calc(${size.sheetHeight} - var(--covered, 0%))`,
+  maxHeight: `calc(${size.raisedHeight} - var(--covered, 0%))`,
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   scrollPaddingTop: `calc(${size.target} + ${space.xxl})`,
@@ -69,7 +69,7 @@ export const sheet = style({
       vars: { [room.left]: space.lg, [room.right]: space.lg, [room.end]: space.lg },
       inset: 0,
       margin: 'auto',
-      width: size.sheet,
+      width: size.measure,
       height: 'fit-content',
       transitionDuration: motion.fast,
       selectors: {
@@ -103,7 +103,7 @@ export const header = style({
 /** Breaks beside the way out, which goes under it only where there is no room for a word. */
 export const title = style({
   ...sectionHeading,
-  flex: `1 1 calc(${size.tab} * 2)`,
+  flex: `1 1 calc(${size.word} * 2)`,
   minWidth: 0,
   overflowWrap: 'anywhere',
   // In the middle of the button while it is one line.

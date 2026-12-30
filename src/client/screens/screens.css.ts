@@ -6,7 +6,7 @@ const { color, font, radius, size, space, text } = tokens;
 
 export const wayHeading = style(sectionHeading);
 
-export const empty = style({ display: 'grid', gap: space.lg, maxWidth: size.sheet });
+export const empty = style({ display: 'grid', gap: space.lg, maxWidth: size.measure });
 
 export const lead = style({ color: color.muted, fontSize: text.md, fontWeight: font.weightBody });
 

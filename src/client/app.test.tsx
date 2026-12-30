@@ -64,7 +64,7 @@ type Server = {
   items?: ReturnType<typeof listed>[];
   next?: string | null;
   /** In place of the answer about the session. */
-  sessions?: (() => Response | Promise<Response>) | undefined;
+  sessions?: ((init?: RequestInit) => Response | Promise<Response>) | undefined;
   /** In place of the library's answer, or nothing for the usual one. */
   library?: ((init?: RequestInit) => Response | Promise<Response> | undefined) | undefined;
 };
@@ -83,7 +83,7 @@ function serve(server: Server = {}) {
   const state = { session: true, items: [], next: null, ...server };
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === '/api/sessions') {
-      return state.sessions?.() ?? (state.session ? Response.json({}) : signedOut());
+      return state.sessions?.(init) ?? (state.session ? Response.json({}) : signedOut());
     }
     if (path === '/api/auth/sign-in/options') {
       return Response.json({ options: { challenge: 'AAAA' } });
@@ -227,6 +227,7 @@ test('a slow start says what it waits for, and a quick one does not flash', asyn
 
   const waiting = screen.getByText('Checking whether you are signed in.');
   await expect.element(waiting).toBeInTheDocument();
+  await expect.element(waiting).toHaveAttribute('role', 'status');
   const { animationDelay, animationFillMode } = getComputedStyle(waiting.element());
   expect(Number.parseFloat(animationDelay)).toBeGreaterThanOrEqual(0.3);
   // Unseen until the delay is over.
@@ -1696,6 +1697,95 @@ test.for(['Try again', 'the network returns'] as const)(
   },
 );
 
+/** A server that never answers, until the request is given up, as `fetch` then does. */
+function hungCheck() {
+  const asked: AbortSignal[] = [];
+  const sessions = (init?: RequestInit) =>
+    new Promise<Response>((_, reject) => {
+      const signal = init?.signal;
+      if (!signal) return;
+      asked.push(signal);
+      signal.addEventListener('abort', () => reject(signal.reason));
+    });
+  return { sessions, asked };
+}
+
+test.for(['a marked device', 'a device without the mark'] as const)(
+  'a check that hangs is given up, and %s is offered another try',
+  async (device) => {
+    if (device === 'a marked device') markDevice();
+    const hung = hungCheck();
+    const { state, fetch } = serve({ sessions: hung.sessions, items: silt });
+    // Only what the test moves on counts towards the limit.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { screen, queryClient } = await open('/');
+    await expect.poll(() => hung.asked.length).toBeGreaterThan(0);
+
+    // Not yet: a slow network is waited for.
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(screen.getByRole('button', { name: 'Try again' }).elements()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await expect
+      .element(screen.getByRole('heading', { name: 'The server cannot be reached' }))
+      .toHaveFocus();
+    expect(hung.asked.at(-1)?.aborted).toBe(true);
+    expect(queryClient.getQueryData(['stubs', 'active', 'all'])).toBeUndefined();
+
+    state.sessions = undefined;
+    const before = stubRequests(fetch);
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('Silt')).toBeVisible();
+    expect(stubRequests(fetch)).toBeGreaterThan(before);
+  },
+);
+
+test('on a device without the mark, focus follows a failed check, and each try after it', async () => {
+  const check = heldCheck();
+  const { state } = serve({ sessions: check.sessions, items: silt });
+  const { screen } = await open('/');
+  const unreachable = screen.getByRole('heading', { name: 'The server cannot be reached' });
+  await expect.element(screen.getByText('Checking whether you are signed in.')).toBeInTheDocument();
+
+  check.lose();
+  await expect.element(unreachable).toHaveFocus();
+
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await expect.element(screen.getByText('Checking whether you are signed in.')).toBeInTheDocument();
+  check.lose();
+  await expect.element(unreachable).toHaveFocus();
+
+  state.sessions = undefined;
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await expect.element(heading(screen, 'Stubs')).toHaveFocus();
+});
+
+test.for([
+  ['yes', 'Stubs', 'yes'],
+  ['no', 'Counterfoil', null],
+] as const)(
+  'after a wait that was seen, a %s moves focus to the heading of %s',
+  async ([answer, name, mark]) => {
+    const check = heldCheck();
+    serve({ sessions: check.sessions, items: silt });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { screen } = await open('/');
+    await expect
+      .element(screen.getByText('Checking whether you are signed in.'))
+      .toBeInTheDocument();
+    // The wait is being timed once a frame has gone by.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await vi.advanceTimersByTimeAsync(500);
+    vi.useRealTimers();
+
+    check[answer]();
+
+    await expect.element(heading(screen, name)).toHaveFocus();
+    // Written after the page is drawn, and would otherwise outlast this test.
+    await expect.poll(() => localStorage.getItem(MARK)).toBe(mark);
+  },
+);
+
 function signOutElsewhere() {
   const other = new BroadcastChannel(CHANNEL);
   other.postMessage('signed-out');
@@ -1901,14 +1991,21 @@ test('an offline device is given no outline', async () => {
 });
 
 test.for([
-  [430, 932, 'light'],
-  [430, 932, 'dark'],
-  [1440, 900, 'light'],
-  [1440, 900, 'dark'],
+  [430, 932, 'light', '100%'],
+  [430, 932, 'dark', '100%'],
+  [1440, 900, 'light', '100%'],
+  [1440, 900, 'dark', '100%'],
+  // Large text puts the tabs in two rows: of two, or of three and one, or four of one.
+  [320, 640, 'light', '200%'],
+  [430, 932, 'dark', '200%'],
+  [390, 844, 'light', '150%'],
+  [320, 640, 'light', '300%'],
+  [700, 800, 'light', '200%'],
 ] as const)(
-  'at %i by %i in the %s theme the outline is where the bar will be',
-  async ([width, height, theme]) => {
+  'at %i by %i in the %s theme with %s text the outline is where the bar will be',
+  async ([width, height, theme, textSize]) => {
     await page.viewport(width, height);
+    document.documentElement.style.fontSize = textSize;
     document.documentElement.setAttribute('data-theme', theme);
     serve();
     const { screen } = await open('/');

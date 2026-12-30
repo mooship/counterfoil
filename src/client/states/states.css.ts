@@ -47,7 +47,7 @@ const narrow = `not all and ${media.wide}`;
 const part = {
   ...drawing,
   gridTemplateColumns: 'minmax(0, 1fr)',
-  maxWidth: size.sheet,
+  maxWidth: size.measure,
   '::before': {
     ...blank,
     height: `calc(3 * ${text.md} * ${font.leadingBody} + 2 * ${space.md} + 2 * ${size.border})`,
@@ -71,7 +71,7 @@ export const drawn = styleVariants({
   },
   part,
   /** A ticket of known words, drawn by `BlankStub`. */
-  ticket: { ...patient, position: 'relative', maxWidth: size.sheet },
+  ticket: { ...patient, position: 'relative', maxWidth: size.measure },
   list: {
     ...part,
     '::before': blank,
@@ -110,7 +110,7 @@ export const panel = style({
   gridTemplateColumns: 'minmax(0, 1fr)',
   justifyItems: 'start',
   gap: space.md,
-  maxWidth: size.sheet,
+  maxWidth: size.measure,
 });
 
 export const words = style({ display: 'grid', gap: space.xs });

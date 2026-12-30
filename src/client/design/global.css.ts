@@ -1,5 +1,6 @@
 import '@fontsource-variable/archivo/standard.css';
 import { assignVars, globalStyle } from '@vanilla-extract/css';
+import { tabEdge } from '../frame/tab-edge.ts';
 import { media } from './media.ts';
 import { dark } from './themes/dark.ts';
 import { light } from './themes/light.ts';
@@ -85,22 +86,33 @@ globalStyle(
  * was signed in (public/theme.js). Where and how large it is must match `foot` and `nav` in
  * frame/frame.css.ts. React takes it away by drawing into the page.
  */
-const { border } = tokens.size;
+const { border, word, target } = tokens.size;
 const line = `${border} solid ${tokens.color.divider}`;
+
+// A row is as high as a tab: the least it may be, or its words at their size in its edge.
+const row = `max(${target} + ${tokens.space.xs}, ${tokens.text.sm} * ${tokens.font.leadingBody} + 2 * ${tabEdge})`;
+const atSides = `2 * max(${tokens.space.md} - ${tabEdge}, env(safe-area-inset-left))`;
+// A row where the bar is too narrow for so many tabs side by side, and nothing where it is not.
+// The percentage is of the window's width, as padding has it, so this is padding and no height.
+const rowBelow = (tabs: number, height: string) =>
+  `min(${height}, max(0%, (${tabs} * ${word} + ${atSides} - 100%) * 999))`;
+// Four tabs in one row, in two, or in four.
+const rows = `${row} + ${rowBelow(4, row)} + ${rowBelow(2, `2 * ${row}`)}`;
 globalStyle(':root[data-outline] #root:empty::before', {
   content: '',
   position: 'fixed',
   bottom: 0,
   insetInline: 0,
-  height: `calc(${tokens.size.target} + ${tokens.space.xs} + ${border} + max(env(safe-area-inset-bottom), ${tokens.space.sm}) - ${tokens.space.sm})`,
+  paddingTop: `calc(${rows} + max(env(safe-area-inset-bottom), ${tokens.space.sm}) - ${tokens.space.sm})`,
   backgroundColor: tokens.color.surface,
   borderTop: line,
   '@media': {
     [media.wide]: {
       top: 0,
       insetInlineEnd: 'auto',
-      width: `calc(${tokens.size.rail} + env(safe-area-inset-left))`,
+      width: `calc(${tokens.size.side} + env(safe-area-inset-left))`,
       height: tokens.size.screen,
+      paddingTop: 0,
       borderTop: 0,
       borderInlineEnd: line,
     },

@@ -17,13 +17,13 @@ export const tools = style({
 
 export const search = style({
   flex: '1 1 100%',
-  '@media': { [media.wide]: { flex: `1 1 ${size.column}`, maxWidth: size.sheet } },
+  '@media': { [media.wide]: { flex: `1 1 ${size.column}`, maxWidth: size.measure } },
 });
 
 export const count = style({
   // A fixed room whatever it says, and before it says anything, so that no number moves what is
   // beside or under it. On a phone it takes the rest of its line, where the layout stands too.
-  flex: `1 1 calc(${size.tab} * 2)`,
+  flex: `1 1 calc(${size.word} * 2)`,
   minWidth: 0,
   minHeight: `calc(${text.sm} * ${font.leadingBody})`,
   overflowWrap: 'anywhere',
@@ -117,11 +117,11 @@ export const more = style({ display: 'grid', justifyItems: 'center', gap: space.
 
 export const nothing = style({ display: 'grid', justifyItems: 'start', gap: space.md });
 
-export const card = style({ maxWidth: size.sheet });
+export const card = style({ maxWidth: size.measure });
 
 export const pair = style({
   display: 'grid',
-  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${size.tab} * 2)), 1fr))`,
+  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, calc(${size.word} * 2)), 1fr))`,
   gap: space.md,
 });
 

@@ -60,7 +60,7 @@ export const poster = style({
   placeItems: 'center',
   flex: '0 0 auto',
   width: '36%',
-  maxWidth: `calc(${size.tab} * 2)`,
+  maxWidth: `calc(${size.word} * 2)`,
   aspectRatio: '210 / 295',
   overflow: 'hidden',
   backgroundColor: color.surface,
@@ -89,7 +89,7 @@ export const words = style({
   display: 'grid',
   gap: space.sm,
   // Beside the poster while there is room for a line of words, and under it otherwise.
-  flex: `1 1 calc(${size.tab} * 2.5)`,
+  flex: `1 1 calc(${size.word} * 2.5)`,
   minWidth: 0,
   overflowWrap: 'anywhere',
 });
@@ -175,7 +175,7 @@ export const row = style({
 export const rowWords = style({ display: 'grid', flex: '1 1 0', minWidth: 0 });
 
 /** Narrow enough for a rating and a button beside it, and no narrower. */
-export const viewingWords = style([rowWords, { flexBasis: `calc(${size.tab} * 2)` }]);
+export const viewingWords = style([rowWords, { flexBasis: `calc(${size.word} * 2)` }]);
 
 export const strong = style({
   fontWeight: font.weightStrong,
@@ -219,7 +219,7 @@ export const score = style({
 
 export const outOf = style({ color: color.muted, fontSize: text.sm });
 
-export const prose = style({ maxWidth: size.sheet });
+export const prose = style({ maxWidth: size.measure });
 
 export const sources = style({
   display: 'grid',

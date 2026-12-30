@@ -29,7 +29,7 @@ export const option = style({
   alignItems: 'center',
   justifyContent: 'center',
   minHeight: size.target,
-  minWidth: size.tab,
+  minWidth: size.word,
   paddingInline: space.sm,
   borderRadius: `calc(${radius.control} - ${size.border})`,
   fontSize: text.sm,

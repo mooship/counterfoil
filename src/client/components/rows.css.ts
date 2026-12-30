@@ -43,7 +43,7 @@ export const row = style(line);
 /** What there is to press goes under the words where there is no room beside them. */
 export const words = style({
   // Wide enough for a long word, or what there is to press goes below.
-  flex: `1 1 calc(2 * ${size.tab})`,
+  flex: `1 1 calc(2 * ${size.word})`,
   minWidth: 0,
   display: 'grid',
   gap: space.xxs,
