@@ -27,7 +27,7 @@ const reportSchema = z.object({
     .object({
       suggestionId: z.string(),
       outcome: suggestionOutcomeSchema,
-      reason: suggestionReasonSchema.nullable().describe("The owner's words."),
+      reason: suggestionReasonSchema.nullable().describe('Why the owner answered so.'),
     })
     .nullable()
     .describe('What the owner last answered to a suggestion of it.'),

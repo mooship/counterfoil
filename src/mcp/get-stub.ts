@@ -40,7 +40,7 @@ const shownSuggestionSchema = z.object({
   suggestionId: z.string(),
   reason: suggestionSchema.shape.reason.describe('Why the assistant suggested it.'),
   outcome: suggestionSchema.shape.outcome,
-  outcomeReason: suggestionSchema.shape.outcomeReason.describe("The owner's words."),
+  outcomeReason: suggestionSchema.shape.outcomeReason.describe('What the owner answered.'),
   suggestedAt: z.iso.datetime(),
 });
 
@@ -58,7 +58,7 @@ const output = z.object({
       ratedAfterSeason: stub.ratedAfterSeason
         .unwrap()
         .describe(`${RATED_AFTER_SEASON} Null if not known, and for a film.`),
-      reaction: stub.reaction.describe("The owner's words on the title as a whole."),
+      reaction: stub.reaction.describe('What the owner thought of the title as a whole.'),
       reasons: z.array(reasonSchema).describe(`${REASONS} Of the title as a whole.`),
       whereWatched: stub.whereWatched,
       tags: stub.tags,

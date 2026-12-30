@@ -980,8 +980,13 @@ test('the descriptions say what an assistant may not do', async () => {
   const { tools: listed } = await (await connectAs()).listTools();
   const described = new Map(listed.map((tool) => [tool.name, tool.description ?? '']));
 
-  for (const name of ['log_viewings', 'update_stubs', 'edit_viewing'])
-    expect(described.get(name)).toMatch(/Ratings and reactions come only from the owner/);
+  // The general rules are in the instructions, and each field says what is particular to it.
+  for (const name of ['log_viewings', 'update_stubs', 'edit_viewing']) {
+    const tool = listed.find((each) => each.name === name);
+    const said = new Map(fieldsIn(tool?.inputSchema));
+    expect(said.get('rating')?.description).toMatch(/only (if|as) the owner gave it/);
+    expect(said.get('reasons')?.description).toMatch(/named or agreed to/);
+  }
   expect(described.get('resolve_suggestions')).toMatch(/only what the owner answered/);
   for (const { name } of writers) {
     const tool = listed.find((each) => each.name === name);

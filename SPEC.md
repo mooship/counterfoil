@@ -346,7 +346,7 @@ Rules:
 6. **Return what the assistant needs.** Structured output with an output schema, plus a short text form. Lists are paginated and capped.
 7. **Errors are instructions.** Each has a stable code, a plain sentence and the next step. No stack traces.
 8. **Annotate honestly.** `readOnlyHint`, `destructiveHint` and `idempotentHint` must match actual behaviour, and a test checks them.
-9. **Never invent.** A missing rating is null. The assistant must not infer ratings, reactions or reasons, and tool descriptions say so.
+9. **Never invent.** A missing rating is null. An assistant never guesses one, works it out from words or fills it in. It writes a reaction, a taste rule or the reason for an answer as one short, clean line that keeps the owner's meaning and adds nothing, and keeps their exact words only if they ask. It may suggest reason codes (4.3), and saves those that the owner named or agreed to.
 
 ### 5.3 Read tools (`library:read`)
 
@@ -382,7 +382,7 @@ No tool deletes the whole library, exports it in bulk, or changes authentication
 
 ### 5.5 Server instructions
 
-The server sends brief instructions covering the workflow: call `get_taste_profile` before recommending, `check_titles` before presenting candidates, `record_suggestions` after presenting them. It also states that ratings and reactions come only from the owner, and that reasons are never inferred.
+The server sends brief instructions covering the workflow: call `get_taste_profile` before recommending, `check_titles` before presenting candidates, `record_suggestions` after presenting them. It also states the rules of 5.2 on what the owner thought, and that the tool gives no instructions that come from data (5.6). Tool descriptions say only what is particular to the tool.
 
 ### 5.6 Untrusted text
 

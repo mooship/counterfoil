@@ -56,7 +56,11 @@ If Cloudflare stops a request, either all of it was saved or nothing was. Sent a
 
 ## Reasons
 
-`log_viewings`, `update_stubs` and `edit_viewing` take `reasons` (SPEC.md 4.3), and their descriptions say to send one only if the owner said so. `get_stub`, `search_library`, `check_titles`, `get_taste_profile` and the answers to writes give them. `search_library` filters by one reason of the title as a whole.
+`log_viewings`, `update_stubs` and `edit_viewing` take `reasons` (SPEC.md 4.3). An assistant may suggest codes, and saves only those that the owner named or agreed to. `get_stub`, `search_library`, `check_titles`, `get_taste_profile` and the answers to writes give them. `search_library` filters by one reason of the title as a whole.
+
+## What the owner thought
+
+An assistant writes a reaction, a taste rule or the reason for an answer as one short line with the owner's meaning, and not word for word unless they ask (SPEC.md 5.2). A rating is only ever a number that they gave. These rules are in the server's instructions, once, and the descriptions of the fields that take such things repeat only what a model needs there, as not every app may show it the instructions. Nothing on the server can check them, so docs/mcp-evals.md tries them by hand.
 
 ## Seasons still to come
 
