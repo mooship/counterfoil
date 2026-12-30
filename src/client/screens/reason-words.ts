@@ -36,11 +36,19 @@ const words: Record<Reason, () => string> = {
   propaganda: m.reason_propaganda,
 };
 
+/*
+ * A newer server may send a code that this version of the app does not have, as it stays open
+ * over a deployment. Such a code is not shown, and is kept with the others.
+ */
+export const isKnown = (code: Reason): boolean => Object.hasOwn(words, code);
+
 export const reasonName = (code: Reason): string => words[code]();
 
-/** Each at most once, in the order of the list, as the server keeps them. */
-export const inOrder = (codes: readonly Reason[]): Reason[] =>
-  (Object.keys(reasonKinds) as Reason[]).filter((code) => codes.includes(code));
+/** Each at most once, in the order of the list, as the server keeps them. Unknown ones last. */
+export const inOrder = (codes: readonly Reason[]): Reason[] => [
+  ...(Object.keys(reasonKinds) as Reason[]).filter((code) => codes.includes(code)),
+  ...new Set(codes.filter((code) => !isKnown(code))),
+];
 
 /** Which kinds a rating offers. The server takes any code with any rating. */
 export function kindsFor(rating: number | null): ReasonKind[] {
@@ -51,4 +59,4 @@ export function kindsFor(rating: number | null): ReasonKind[] {
 
 /** As a list is written in the owner's language. */
 export const listOfReasons = (codes: readonly Reason[]): string =>
-  new Intl.ListFormat(languageTag()).format(codes.map(reasonName));
+  new Intl.ListFormat(languageTag()).format(codes.filter(isKnown).map(reasonName));

@@ -1576,6 +1576,43 @@ test('shows saved reasons that the rating would not offer, and keeps them', asyn
   });
 });
 
+test('keeps a reason that this version of the app does not have, whatever the rating', async () => {
+  const made = lamp();
+  const reasons = ['from_a_newer_version'] as never;
+  await phone();
+  const { sent } = serve({
+    entries: [
+      {
+        ...made,
+        viewings: [
+          {
+            id: id(301),
+            createdAt: '2026-01-01T00:00:00.000Z',
+            seasonNumber: null,
+            completed: true,
+            rating: 9,
+            reaction: null,
+            reasons,
+            watchedOn: null,
+            datePrecision: 'unknown',
+          },
+        ],
+      },
+    ],
+  });
+  const { screen } = await open(`/titles/${id(1)}`);
+  await screen.getByRole('button', { name: /Edit/ }).click();
+  const dialog = screen.getByRole('dialog');
+
+  await dialog.getByRole('radio', { name: '3' }).click();
+  await pill(dialog, 'Too slow').click();
+  await expect.element(dialog.getByText(/Removed/)).not.toBeInTheDocument();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(sent[0]?.body).toMatchObject({ reasons: ['too_slow', 'from_a_newer_version'] });
+});
+
 const tides = (stub: object = {}) =>
   entry(2, 'Lantern Bay', {
     kind: 'series',
