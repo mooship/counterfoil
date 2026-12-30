@@ -14,6 +14,9 @@ const ABOVE_PAGE = 2;
  */
 export const room = { left: createVar(), right: createVar(), end: createVar() };
 
+// How much of its own height a sheet that is out of sight is put down by.
+const travel = createVar();
+
 export const backdrop = style({
   position: 'fixed',
   zIndex: ABOVE_PAGE,
@@ -42,6 +45,7 @@ export const sheet = style({
   flexDirection: 'column',
   gap: space.md,
   vars: {
+    [travel]: '-1',
     [room.left]: `max(${space.lg}, env(safe-area-inset-left))`,
     [room.right]: `max(${space.lg}, env(safe-area-inset-right))`,
     [room.end]: `max(${space.lg}, env(safe-area-inset-bottom))`,
@@ -55,12 +59,19 @@ export const sheet = style({
   borderColor: 'transparent',
   containerType: 'inline-size',
   boxShadow: shadow.raised,
-  transitionProperty: 'transform, opacity',
+  // Not `transform` or `translate`. WebKit moves those off the main thread, and now and then
+  // draws the last frame of the move where the first one was.
+  transitionProperty: 'margin-bottom, opacity',
   // It has all of its own height to come up, and leaves at once.
   transitionDuration: motion.slow,
   transitionTimingFunction: motion.ease,
   selectors: {
-    '&[data-starting-style], &[data-ending-style]': { transform: 'translateY(100%)' },
+    // Its height is set by the sheet, as no percentage of a margin goes by it.
+    '&[data-starting-style], &[data-ending-style]': {
+      marginBottom: `calc(${travel} * var(--height, ${size.raisedHeight}))`,
+    },
+    // Put there at once, also when its height is told.
+    '&[data-starting-style]': { transitionProperty: 'none' },
     '&[data-ending-style]': { transitionDuration: motion.fast },
   },
   '@media': {
@@ -73,13 +84,13 @@ export const sheet = style({
       height: 'fit-content',
       transitionDuration: motion.fast,
       selectors: {
-        '&[data-starting-style], &[data-ending-style]': { transform: 'none', opacity: 0 },
+        '&[data-starting-style], &[data-ending-style]': { marginBottom: 'auto', opacity: 0 },
       },
     },
     // Nor is it put below for the frame before it comes up.
     [media.reducedMotion]: {
       transitionProperty: 'none',
-      selectors: { '&[data-starting-style], &[data-ending-style]': { transform: 'none' } },
+      vars: { [travel]: '0' },
     },
   },
 });

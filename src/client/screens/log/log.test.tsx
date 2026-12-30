@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -117,7 +118,7 @@ type Sent = { request: string; key: string | null; body: Record<string, unknown>
 type Server = {
   entries?: Entry[];
   catalogue?: () => Response;
-  preferences?: () => Response;
+  preferences?: () => Response | Promise<Response>;
   /** What to answer a write with, by its request. A thrown error is a lost connection. */
   write?: (sent: Sent, count: number) => Response | undefined;
 };
@@ -1017,6 +1018,48 @@ test('opening a viewing puts the focus on the first field as it is, and keeping 
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
 
   await expect.element(note).toHaveFocus();
+});
+
+test('focus that was moved while the form was on its way stays where it was put', async () => {
+  await phone();
+  const zone = Promise.withResolvers<Response>();
+  serve({ entries: [bay()], preferences: () => zone.promise });
+  const { screen } = await open(`/titles/${id(2)}`);
+  await screen.getByRole('button', { name: /Edit the viewing/ }).click();
+  const dialog = screen.getByRole('dialog', { name: 'Correct this viewing' });
+  await expect.element(dialog.getByRole('status')).toHaveTextContent('Loading.');
+
+  await userEvent.tab();
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await expect.element(close).toHaveFocus();
+  zone.resolve(Response.json({ timeZone: ZONE }));
+
+  await expect.element(dialog.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  await expect.element(close).toHaveFocus();
+});
+
+test('the sheet for a verdict is one from the wait to the form', async () => {
+  await phone();
+  const answer = Promise.withResolvers<Response>();
+  vi.stubGlobal('fetch', () => answer.promise);
+  const { LogSheet } = await loadLogSheet();
+  const screen = await render(
+    <QueryClientProvider client={createQueryClient()}>
+      <LogSheet
+        sheet={{ open: true, onOpenChange: () => {} }}
+        request={{ number: 1, mode: 'verdict', titleId: id(1) }}
+      />
+    </QueryClientProvider>,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Your verdict' });
+  await expect.element(dialog.getByRole('status')).toHaveTextContent('Loading.');
+  const waiting = dialog.element();
+
+  answer.resolve(Response.json(entry(1, 'The Lamp Room', { status: 'watched' })));
+
+  await expect.element(dialog.getByRole('button', { name: 'Save verdict' })).toBeVisible();
+  expect(dialog.element()).toBe(waiting);
+  await expect.element(dialog.getByRole('radio', { name: '1', exact: true })).toHaveFocus();
 });
 
 /** Notes, at each change of the page, how a stub and the sheet stood. */

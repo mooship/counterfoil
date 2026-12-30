@@ -26,3 +26,19 @@ test('comes in once, and not again for what takes its place', async () => {
   expect(top('Form')).toBe(place);
   expect(dialog('Form').hasAttribute('data-starting-style')).toBe(false);
 });
+
+// WebKit moves a transform off the main thread, and now and then draws the last frame of the move
+// where the first one was. That shows in one run of a hundred, so what causes it is asked here.
+test('comes up without a transform, from all of its own height below', async () => {
+  await page.viewport(393, 659);
+  await render(sheet('Rising'));
+  await expect.poll(() => dialog('Rising').getAnimations().length).toBeGreaterThan(0);
+  const moves = dialog('Rising').getAnimations() as CSSTransition[];
+
+  expect(moves.map((move) => move.transitionProperty)).toEqual(['margin-bottom']);
+  for (const move of moves) {
+    move.pause();
+    move.currentTime = 0;
+  }
+  expect(top('Rising')).toBeCloseTo(659, 0);
+});

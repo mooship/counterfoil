@@ -18,7 +18,7 @@ import { Problem, Waiting } from '../../states/states.tsx';
 import { listOfReasons } from '../reason-words.ts';
 import { nextSeason } from '../title-data.ts';
 import { ByHand, Ticket, ViewingFields } from './fields.tsx';
-import { Foot, firstField, Question, Unsaved } from './foot.tsx';
+import { Foot, firstField, focusArrived, Question, Unsaved } from './foot.tsx';
 import * as styles from './log.css.ts';
 import { addTitle, type NewTitle, refused } from './save.ts';
 import { type Outcome, type Saving, sendEverySeason, sendViewing } from './send.ts';
@@ -113,23 +113,16 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
     );
   }
   if (request.mode === 'verdict') {
-    if (wait) {
-      return (
-        <Sheet {...props.sheet} title={headingOf(request)} closeLabel={m.close()}>
-          {wait}
-        </Sheet>
-      );
-    }
-    const { stub } = entry.data as TitleEntry;
     // Only a title with a stub offers it.
+    if (!wait && !entry.data?.stub) return null;
     return (
-      stub && (
-        <VerdictSheet
-          sheet={props.sheet}
-          entry={{ ...(entry.data as TitleEntry), stub }}
-          returnFocus={props.returnFocus}
-        />
-      )
+      <VerdictSheet
+        sheet={props.sheet}
+        titleId={titleId}
+        entry={entry.data}
+        wait={wait}
+        returnFocus={props.returnFocus}
+      />
     );
   }
   return <Form request={request} start={entry.data} zone={zone} wait={wait} {...props} />;
@@ -228,6 +221,7 @@ function Form({
   // A form that comes after its wait takes the focus, which the sheet gave to something else.
   const wantsFocus = useRef(!isRead);
   const wantsSave = useRef(false);
+  const hasTabbed = useRef(false);
   const lastFocus = useRef<HTMLElement>(null);
   const client = useQueryClient();
   const write = useWrite();
@@ -332,17 +326,16 @@ function Form({
     set({ season: null, ...(values.season === 'every' && { date: blank.date }) });
   }
 
-  function arrived(node: HTMLDivElement | null) {
-    body.current = node;
-    if (!node || !wantsFocus.current) return;
-    wantsFocus.current = false;
-    firstField(node)?.focus({ preventScroll: true });
-  }
-
   function arrivedFields(node: HTMLDivElement | null) {
     if (!node || !wantsFocus.current) return;
     wantsFocus.current = false;
-    firstField(node)?.focus({ preventScroll: true });
+    focusArrived(node, hasTabbed.current);
+    hasTabbed.current = false;
+  }
+
+  function arrived(node: HTMLDivElement | null) {
+    body.current = node;
+    arrivedFields(node);
   }
 
   function arrivedKept(node: HTMLDivElement | null) {
@@ -714,6 +707,11 @@ function Form({
       title={headingOf(request)}
       closeLabel={m.close()}
       isTall={!isRead}
+      {...(!isRead && {
+        onTab: () => {
+          hasTabbed.current = true;
+        },
+      })}
       {...(isRead && {
         initialFocus: () =>
           request.mode === 'add'

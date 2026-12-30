@@ -14,6 +14,8 @@ type SheetProps = {
   returnFocus?: () => HTMLElement | null;
   /** As high as a sheet may be on a phone, for one whose content is on its way and is long. */
   isTall?: boolean;
+  /** Told that the person has moved by keyboard, so that what comes later can leave them be. */
+  onTab?: () => void;
   children: ReactNode;
 };
 
@@ -39,6 +41,23 @@ function aboveKeyboard(sheet: HTMLElement | null) {
   return () => {
     view.removeEventListener('resize', follow);
     view.removeEventListener('scroll', follow);
+  };
+}
+
+/** Tells the sheet how high it is, which is how far it has to come up and to go down. */
+function ownHeight(sheet: HTMLElement | null) {
+  if (!sheet) return;
+  const tell = () => sheet.style.setProperty('--height', `${sheet.offsetHeight}px`);
+  tell();
+  const sizes = new ResizeObserver(tell);
+  sizes.observe(sheet, { box: 'border-box' });
+  return () => sizes.disconnect();
+}
+
+function popup(sheet: HTMLElement | null) {
+  const ends = [ownHeight(sheet), aboveKeyboard(sheet)];
+  return () => {
+    for (const end of ends) end?.();
   };
 }
 
@@ -79,6 +98,7 @@ export function Sheet({
   initialFocus,
   returnFocus,
   isTall,
+  onTab,
   children,
 }: SheetProps) {
   const isShown = useEntrance(open);
@@ -87,11 +107,12 @@ export function Sheet({
       <Dialog.Portal>
         <Dialog.Backdrop ref={settleTickets} className={styles.backdrop} />
         <Dialog.Popup
-          ref={aboveKeyboard}
+          ref={popup}
           data-sheet
           className={isTall ? `${styles.sheet} ${styles.tall}` : styles.sheet}
           initialFocus={initialFocus}
           finalFocus={returnFocus}
+          onKeyDown={({ key }) => key === 'Tab' && onTab?.()}
         >
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>
