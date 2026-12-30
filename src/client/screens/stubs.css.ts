@@ -113,6 +113,9 @@ export const farDown = styleVariants({
   list: { ...unseen, containIntrinsicSize: `auto calc(${size.target} * 1.6)` },
 });
 
+/** That more is on its way, in the middle of the end of the list. */
+export const coming = style([quiet, { textAlign: 'center' }]);
+
 export const more = style({ display: 'grid', justifyItems: 'center', gap: space.xs });
 
 export const nothing = style({ display: 'grid', justifyItems: 'start', gap: space.md });

@@ -34,6 +34,10 @@ Open `/setup` first, and enter your `SETUP_TOKEN` to add a passkey. [Recovering 
 
 Every merge to `main` deploys by itself, once the owner has filled in the `production` environment. [Deploying](docs/deploying.md) says how, and what to do when a run fails.
 
+## Accessibility
+
+[Accessibility](ACCESSIBILITY.md) says what Counterfoil aims for, what has been checked, what is known to fall short and how to report a problem.
+
 ## Licence
 
 [Apache-2.0](LICENSE). Data from film and television catalogues has its own licences and is not covered by it.

@@ -26,6 +26,11 @@ const controlRule = {
     '&::placeholder': { color: color.muted, opacity: 1 },
     // An iPhone puts a date in the middle.
     '&::-webkit-date-and-time-value': { textAlign: 'start' },
+    // WebKit does not call a date `:focus-visible` while the focus is on a part of it.
+    '&[type="date"]:focus': {
+      outline: `${size.focus} solid ${color.accent}`,
+      outlineOffset: `calc(-1 * ${size.border})`,
+    },
   },
   '@supports': {
     // Only WebKit, which on a computer fills an empty date field faintly with today, so that it

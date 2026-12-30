@@ -133,6 +133,7 @@ export function useSections(wanted: View) {
           hasMore: watched.hasNextPage || gaveUp.hasNextPage || gaveUp.isError,
           isLoading: watched.isFetching || gaveUp.isFetching,
           hasFailed: watched.isFetchNextPageError || gaveUp.isError,
+          isComing: watched.isFetchingNextPage || gaveUp.isFetchingNextPage,
           onLoad: () => {
             if (watched.hasNextPage) watched.fetchNextPage({ cancelRefetch: false });
             else if (gaveUp.hasNextPage) gaveUp.fetchNextPage({ cancelRefetch: false });
@@ -143,6 +144,8 @@ export function useSections(wanted: View) {
           hasMore: active.isFetchNextPageError,
           isLoading: active.isFetching,
           hasFailed: active.isFetchNextPageError,
+          // The rest is read by itself, unless that fails.
+          isComing: !active.isFetchNextPageError,
           onLoad: () => active.fetchNextPage({ cancelRefetch: false }),
         },
     // A later page that fails behind a held list is a failed refresh of it.

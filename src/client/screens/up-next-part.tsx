@@ -66,6 +66,7 @@ export function Part<Item>({
           hasMore={list.hasNextPage}
           isLoading={list.isFetching}
           hasFailed={list.isFetchNextPageError}
+          isComing={list.isFetchingNextPage}
           onLoad={() => list.fetchNextPage({ cancelRefetch: false })}
           {...(more !== undefined && { more })}
           {...(done !== undefined && { done })}

@@ -4,13 +4,13 @@ import { Button } from '../../components/button.tsx';
 import { Choice } from '../../components/choice.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { TextField } from '../../components/text-field.tsx';
+import { pageHeading } from '../../frame/focus-heading.ts';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
 import { refusalOf, type TasteRule, useWrite } from '../../server/settings.ts';
 import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
-import { pageHeading } from './confirm-sheet.tsx';
 import { quoted } from './describe-write.ts';
 import * as styles from './settings.css.ts';
 

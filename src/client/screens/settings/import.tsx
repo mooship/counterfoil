@@ -5,13 +5,13 @@ import type { ImportSummary } from '#api/client-type.ts';
 import { exportLists } from '#domain/export-file.ts';
 import { Breakable } from '../../components/breakable.tsx';
 import { Button } from '../../components/button.tsx';
+import { pageHeading } from '../../frame/focus-heading.ts';
 import { formatDateTime, formatNumber, languageTag } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { importStateQuery, refreshLibrary } from '../../server/settings.ts';
 import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { StaleNotice } from '../../states/states.tsx';
-import { pageHeading } from './confirm-sheet.tsx';
 import { FailureNotice } from './failure-notice.tsx';
 import {
   type CheckedFile,

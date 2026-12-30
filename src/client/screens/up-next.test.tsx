@@ -314,6 +314,23 @@ test.for([
   },
 );
 
+test('at 320 pixels the answers to a suggestion keep their words on one line', async () => {
+  await page.viewport(320, 800);
+  serve();
+  const { screen } = await open();
+  const add = suggestedOf(screen)
+    .getByRole('button', { name: /^Add to Up next/ })
+    .first();
+  await expect.element(add).toBeVisible();
+  await document.fonts.ready;
+
+  const words = document.createTreeWalker(add.element(), NodeFilter.SHOW_TEXT).nextNode() as Node;
+  const range = document.createRange();
+  range.selectNodeContents(words);
+
+  expect(new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size).toBe(1);
+});
+
 test('on a phone the watchlist that is asked for keeps suggestions off the screen', async () => {
   await page.viewport(430, 932);
   serve({ hold: 'watchlist' });

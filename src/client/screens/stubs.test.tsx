@@ -295,6 +295,22 @@ test('the first of many in progress are shown while the rest is read, and nothin
   expect(first.getBoundingClientRect().top).toBe(top);
 });
 
+test('while later pages are read, the end of the list says so', async () => {
+  const { promise: rest, resolve: release } = Promise.withResolvers<undefined>();
+  serveManyInProgress(() => rest);
+  const { screen } = await open();
+  const said = () =>
+    screen
+      .getByRole('status')
+      .elements()
+      .filter((each) => each.textContent === 'Loading.');
+
+  await expect.poll(said).toHaveLength(1);
+  release(undefined);
+
+  await expect.poll(said).toHaveLength(0);
+});
+
 test('when the rest of what is in progress fails, what came stays, and it can be asked for again', async () => {
   let isBroken = true;
   serveManyInProgress(async () =>
@@ -310,6 +326,10 @@ test('when the rest of what is in progress fails, what came stays, and it can be
   await button(screen, 'Load more titles').click();
 
   await expect.poll(names).toEqual(['Lantern Bay', 'Vuurtoring', 'Tidewater', 'Halfway', 'Ember']);
+  // The first that is new, in the order of the screen.
+  await expect
+    .poll(() => document.activeElement?.closest('article')?.textContent)
+    .toContain('Vuurtoring');
 });
 
 const inProgress = (status: 'watching' | 'paused', ...ends: number[]) =>
@@ -1131,7 +1151,7 @@ test('the next page loads as the end comes near', async () => {
   await expect.element(screen.getByText('30 titles')).toBeInTheDocument();
 });
 
-test('a button loads the next page too, and keeps its focus to the end', async () => {
+test('a button loads the next page too, and focus goes to the first that is new', async () => {
   holdTheEnd();
   serve({ items: many.slice(0, 5), size: 3 });
   const { screen } = await open();
@@ -1141,7 +1161,10 @@ test('a button loads the next page too, and keeps its focus to the end', async (
   await userEvent.keyboard('{Enter}');
 
   await expect.poll(names).toHaveLength(5);
-  await expect.element(button(screen, 'All titles are shown')).toHaveFocus();
+  // What is new comes above the button, which would take focus out of sight with it.
+  await expect
+    .poll(() => document.activeElement?.closest('article')?.textContent)
+    .toContain(names()[3]);
 });
 
 test('a page that fails to load is asked for again only by hand', async () => {

@@ -1,5 +1,5 @@
 import { type FocusEvent, type RefObject, useEffect, useRef } from 'react';
-import { pageHeading } from './confirm-sheet.tsx';
+import { pageHeading } from '../../frame/focus-heading.ts';
 
 /**
  * For a part of a page whose buttons come and go. A button that goes leaves the focus nowhere,

@@ -4,6 +4,7 @@ import { m } from '../paraglide/messages.js';
 import { api } from '../server/api.ts';
 import { refusalOf, useWrite } from '../server/write.ts';
 import { useAttempt } from '../sign-in/use-attempt.ts';
+import { pageHeading } from './focus-heading.ts';
 import { keepClearOfStrip } from './keep-clear.ts';
 import { type Saved, SHOWN_FOR } from './page-context.ts';
 import * as styles from './saved.css.ts';
@@ -13,6 +14,9 @@ function useHeld() {
   const ref = useRef<HTMLDivElement>(null);
   const [isPointed, setIsPointed] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  /** Where the focus last was outside the message, and in which page. */
+  const lastOutside = useRef<HTMLElement>(null);
+  const lastPane = useRef<Element>(null);
 
   useEffect(() => {
     const message = ref.current?.parentElement;
@@ -24,6 +28,17 @@ function useHeld() {
     setIsPointed(message.matches(':hover'));
     listen('pointerenter', () => setIsPointed(true));
     listen('pointerleave', () => setIsPointed(false));
+    // Not only where it came from: from the end of the page it comes round by way of nothing.
+    const note = (target: Element | null) => {
+      if (!(target instanceof HTMLElement) || target === document.body) return;
+      if (message.contains(target)) return;
+      lastOutside.current = target;
+      lastPane.current = target.closest('[data-page]') ?? lastPane.current;
+    };
+    note(document.activeElement);
+    document.addEventListener('focusin', (event) => note(event.target as Element), {
+      signal: listening.signal,
+    });
     listen('focusin', () => setIsFocused(true));
     listen('focusout', (event) => {
       const next = (event as FocusEvent).relatedTarget as Node | null;
@@ -32,7 +47,16 @@ function useHeld() {
     return () => listening.abort();
   }, []);
 
-  return { isHeld: isPointed || isFocused, ref };
+  /** The message is about to go. Focus in it goes back, or would fall to the top of the page. */
+  function giveBack() {
+    if (!ref.current?.parentElement?.contains(document.activeElement)) return;
+    const last = lastOutside.current;
+    const next = last?.checkVisibility() ? last : pageHeading(lastPane.current);
+    // The message lies over the page, which is to stay where it was.
+    next?.focus({ preventScroll: true });
+  }
+
+  return { isHeld: isPointed || isFocused, ref, giveBack };
 }
 
 /** What can be done about what was saved: take it back, or put the message away. */
@@ -51,7 +75,7 @@ export function SavedActions({
   const write = useWrite();
   const { failure, isPending, attempt } = useAttempt();
   const close = useRef<HTMLDivElement>(null);
-  const { isHeld, ref } = useHeld();
+  const { isHeld, ref, giveBack } = useHeld();
   const isKept = isHeld || isPending;
   // Here, as there is nothing to keep clear of until something is said.
   useEffect(() => keepClearOfStrip(close.current?.closest('[role="region"]')), []);
@@ -95,7 +119,13 @@ export function SavedActions({
           </Button>
         )}
         <div ref={close}>
-          <Button kind="quiet" onClick={onClose}>
+          <Button
+            kind="quiet"
+            onClick={() => {
+              giveBack();
+              onClose();
+            }}
+          >
             {m.close()}
           </Button>
         </div>

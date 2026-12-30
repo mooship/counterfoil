@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { Row, Rows } from '../../components/rows.tsx';
 import { ShowMore } from '../../components/show-more.tsx';
+import { pageHeading } from '../../frame/focus-heading.ts';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
@@ -16,7 +17,6 @@ import {
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { EmptyState, StaleNotice } from '../../states/states.tsx';
 import { ActionLabel } from './action-label.tsx';
-import { pageHeading } from './confirm-sheet.tsx';
 import { quoted } from './describe-write.ts';
 import { RuleSheet } from './rule-sheet.tsx';
 import * as styles from './settings.css.ts';
