@@ -65,6 +65,12 @@ const rejected = [
   ['src/client/app.tsx', '#api/stubs.ts'],
   ['src/client/app.tsx', '../infrastructure/d1/stubs.ts'],
   ['src/client/app.tsx', '../worker.ts'],
+  ['src/domain/stub.ts', '../../e2e/test-setup.ts'],
+  ['src/application/log-viewings.ts', '../../e2e/test-setup.ts'],
+  ['src/infrastructure/d1/stubs.ts', '../../../e2e/test-setup.ts'],
+  ['src/api/stubs.ts', '../../e2e/test-setup.ts'],
+  ['src/mcp/tools.ts', '../../e2e/test-setup.ts'],
+  ['src/client/app.tsx', '../../e2e/test-setup.ts'],
 ] as const;
 
 /** Lints one invented file per case with the real configuration, and returns the rejected cases. */

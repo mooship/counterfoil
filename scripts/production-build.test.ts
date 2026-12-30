@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,18 +6,14 @@ import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
-import { createUseCases } from '#application/in-memory/use-cases.ts';
-import { libraryExportSchema } from '#domain/library-export.ts';
-import { sha256 } from '#infrastructure/sha-256.ts';
-import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
 import { scriptsIn, siteProblems } from './deploy/check-site.ts';
 import { fillIn, type WorkerConfig } from './deploy/output.ts';
 import { environment, secrets } from './deploy/rehearsal.ts';
 import type { Settings } from './deploy/settings.ts';
 import { testTheInstalledApp } from './pwa/installed.ts';
-import { addVirtualAuthenticator, openPage } from './sign-in/browser.ts';
-import { createD1Storage } from './storage/storage-under-test.ts';
+import { openPage } from './sign-in/browser.ts';
+import { addVirtualAuthenticator } from './sign-in/virtual-authenticator.ts';
 
 const vars = {
   INSTANCE_NAME: 'Stubs',
@@ -596,42 +591,6 @@ describe('in a browser', () => {
     await page.getByRole('button', { name: 'Add passkey' }).click();
   }
 
-  test('the owner adds the first passkey, signs in, stays signed in and signs out', async () => {
-    const { page, addresses, problems } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
-    await addVirtualAuthenticator(page);
-
-    await fillInSetup(page, 'Test phone');
-    await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();
-    await page.getByRole('link', { name: 'Go to sign in' }).click();
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('link', { name: 'Settings' }).click();
-    await page.getByRole('button', { name: 'Sign out' }).waitFor();
-
-    expect(await page.context().cookies()).toEqual([
-      expect.objectContaining({
-        name: '__Host-session',
-        domain: 'stubs.example',
-        path: '/',
-        httpOnly: true,
-        secure: true,
-        sameSite: 'Lax',
-      }),
-    ]);
-
-    await page.reload();
-    await page.getByRole('button', { name: 'Sign out' }).click();
-    await page.getByRole('button', { name: 'Sign in' }).waitFor();
-
-    expect(await page.context().cookies()).toEqual([]);
-    expect(addresses.join(' ')).not.toContain(vars.SETUP_TOKEN);
-    await expect.poll(() => JSON.stringify(signInServer.getLogs())).toContain('/api/sign-out');
-    expect(JSON.stringify(signInServer.getLogs())).not.toMatch(
-      /invented\+setup\+token|stubs\.example/,
-    );
-    // Asking whether anyone is signed in is answered with 401, which Chromium reports as an error.
-    expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
-  }, 30_000);
-
   test('the signed-in library needs no more JavaScript than its budget', async () => {
     const budgetServer = await serve(worker, vars);
     onTestFinished(() => budgetServer.close());
@@ -710,178 +669,6 @@ describe('in a browser', () => {
     },
   );
 
-  test('the owner logs, corrects and undoes by hand, and a lost answer logs nothing twice', async () => {
-    const logServer = await serve(worker, vars);
-    onTestFinished(() => logServer.close());
-    const { page } = await openPage(browser, logServer, vars.PUBLIC_ORIGIN);
-    // The catalogues are other people's, and a test asks nothing of them.
-    await page.route('**/api/catalogue/search', (route) =>
-      route.fulfill({ json: { matches: [], failures: [] } }),
-    );
-    await addVirtualAuthenticator(page);
-    await fillInSetup(page, 'Test phone');
-    await page.getByRole('link', { name: 'Go to sign in' }).click();
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    const form = page.getByRole('dialog');
-    const said = page.getByRole('region', { name: 'Last change' });
-    const viewings = page.getByRole('region', { name: 'Viewings' }).getByRole('listitem');
-    // Never today, which a browser ahead of the instance's time zone may reach first.
-    const save = async () => {
-      await form.getByRole('button', { name: 'Log viewing' }).click();
-      await form.waitFor({ state: 'hidden' });
-    };
-    async function addByHand(name: string, kind: 'Film' | 'Series') {
-      await page.getByRole('link', { name: 'Add', exact: true }).click();
-      await form.waitFor();
-      await form.getByRole('textbox', { name: 'Title' }).fill(name);
-      await form.getByRole('button', { name: `Add “${name}” by hand` }).click();
-      await form.getByText(kind, { exact: true }).click();
-      await form.getByRole('button', { name: 'I’ve seen it' }).click();
-      await form.getByText('Yesterday', { exact: true }).click();
-    }
-
-    /** From the list, which what was just saved on another tab is no part of. */
-    async function openStub(name: string) {
-      await page.getByRole('link', { name: 'Stubs' }).click();
-      const headings = page.getByRole('heading', { level: 1 });
-      await headings.filter({ hasText: 'Stubs' }).waitFor();
-      // The list stands beside an open title too. While the browser changes one screen into the
-      // next, a press that began before lands on the document, and opens nothing (#96).
-      await headings.filter({ hasNotText: 'Stubs' }).waitFor({ state: 'hidden' });
-      await page.getByRole('link', { name }).click();
-      // The page that was left stays until the new one is ready, and a series has its own
-      // button to edit a viewing, which would be pressed in its place.
-      await page.getByRole('heading', { name, level: 1 }).waitFor();
-    }
-
-    await addByHand('The Paper Lighthouse', 'Film');
-    await form.getByRole('radiogroup', { name: 'Rating' }).getByText('8').click();
-    await save();
-    await said.getByText('Logged a viewing of The Paper Lighthouse.').waitFor();
-
-    await addByHand('Lantern Bay', 'Series');
-    await save();
-    await openStub('Lantern Bay');
-    await viewings.getByText('Season 1').waitFor();
-
-    await openStub('The Paper Lighthouse');
-    await page.getByRole('button', { name: /Edit the viewing/ }).click();
-    await form.getByRole('radiogroup', { name: 'Rating' }).getByText('3').click();
-    await form.getByRole('button', { name: 'Save changes' }).click();
-    await viewings.getByText('Rated 3 out of 10').waitFor();
-    await said.getByRole('button', { name: 'Undo' }).click();
-    await viewings.getByText('Rated 8 out of 10').waitFor();
-
-    let isLost = false;
-    await page.route('**/api/viewings', async (route) => {
-      if (isLost) return route.fallback();
-      isLost = true;
-      // The server does it, and the answer never arrives.
-      const request = route.request();
-      await logServer.fetch('/api/viewings', {
-        method: 'POST',
-        headers: await request.allHeaders(),
-        body: request.postData() ?? '',
-      });
-      return route.abort();
-    });
-    await page.getByRole('button', { name: 'Watched it again' }).click();
-    await form.getByText('Don’t remember').click();
-    await form.getByRole('button', { name: 'Log viewing' }).click();
-    await form.getByText('The server could not be reached.', { exact: false }).waitFor();
-    await save();
-    await viewings.nth(1).waitFor();
-    expect(await viewings.count()).toBe(2);
-  }, 30_000);
-
-  /** An instance with nothing in it yet but the owner, who is signed in. */
-  async function openAsOwner(server: BuiltServer) {
-    const opened = await openPage(browser, server, vars.PUBLIC_ORIGIN);
-    const { page } = opened;
-    await addVirtualAuthenticator(page);
-    await fillInSetup(page, 'Test phone');
-    await page.getByRole('link', { name: 'Go to sign in' }).click();
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('link', { name: 'Settings' }).waitFor();
-    return opened;
-  }
-
-  test('the owner takes a copy of the library away, and puts it into another instance', async () => {
-    const exportServer = await serve(worker, vars);
-    onTestFinished(() => exportServer.close());
-    const { page, addresses, problems } = await openAsOwner(exportServer);
-    const database = await exportServer.database();
-    const { add, log } = createUseCases({
-      ...createD1Storage(database),
-      newId: createUuidV7({
-        now: Date.now,
-        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
-      }),
-      now: () => new Date(),
-      hash: sha256,
-      configuredTimeZone: 'UTC',
-    });
-    const name = '=Invented “Lantern”';
-    await add({ kind: 'film', name, year: 1998, isDifferent: true });
-    const titleId = await database.prepare('SELECT id FROM titles').first<string>('id');
-    // More than one part takes, in letters that take two bytes each.
-    const reaction = 'é'.repeat(4_000);
-    const days = Array.from({ length: 20 }, (_, index) => `1999-01-${index + 10}`);
-    await log(days.map((watchedOn) => ({ titleId, watchedOn, datePrecision: 'day', reaction })));
-
-    async function take(action: string, saving: string) {
-      await page.getByRole('button', { name: action }).click();
-      const save = page.getByRole('button', { name: saving });
-      const saved = page.waitForEvent('download');
-      await save.click();
-      const download = await saved;
-      const name = download.suggestedFilename();
-      return { name, text: readFileSync(await download.path(), 'utf8') };
-    }
-    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/export`);
-    const library = await take('Export everything', 'Save library file');
-    await page.reload();
-    const viewings = await take('Export viewings', 'Save viewings file');
-
-    expect(library.name).toMatch(/^counterfoil-library-\d{4}-\d\d-\d\d\.json$/);
-    const copy = libraryExportSchema.parse(JSON.parse(library.text));
-    expect(copy.titles.map((title) => title.name)).toEqual([name]);
-    expect(copy.viewings).toMatchObject(days.map((watchedOn) => ({ watchedOn, reaction })));
-    expect(addresses.filter((address) => address.endsWith('/part')).length).toBeGreaterThan(2);
-    expect(viewings.name).toMatch(/^counterfoil-viewings-.*\.csv$/);
-    expect(viewings.text).toMatch(/^\uFEFF"Title",/);
-    expect(viewings.text).toContain(`\r\n"'${name}","film",1998,,"1999-01-10","day","yes",`);
-    expect(addresses.join()).not.toMatch(/Invented|ticket/);
-    expect(await page.evaluate('caches.keys()')).toEqual([]);
-    expect(problems.filter((problem) => !problem.includes('401'))).toEqual([]);
-    await expect
-      .poll(() => JSON.stringify(exportServer.getLogs()))
-      .toMatch(/"?\/api\/export\/part/);
-    expect(JSON.stringify(exportServer.getLogs())).not.toMatch(/Invented|counterfoil-/);
-
-    const importServer = await serve(worker, vars);
-    onTestFinished(() => importServer.close());
-    const other = await openAsOwner(importServer);
-    // Listened for before the page is there, as the browser has to be told to.
-    const choosing = other.page.waitForEvent('filechooser');
-    await other.page.goto(`${vars.PUBLIC_ORIGIN}/settings/import`);
-    await other.page.getByRole('button', { name: 'Choose file' }).click();
-    const file = { name: library.name, mimeType: 'application/json' };
-    await (await choosing).setFiles({ ...file, buffer: Buffer.from(library.text) });
-    await other.page.getByRole('button', { name: 'Import library' }).click();
-    await other.page.getByRole('link', { name: 'See your stubs' }).click();
-    await other.page.getByRole('link', { name }).waitFor();
-
-    const again = await importServer.database();
-    const kept = 'SELECT id, stub_id, reaction, watched_on, created_at FROM viewings ORDER BY id';
-    expect((await again.prepare(kept).all()).results).toEqual(
-      (await database.prepare(kept).all()).results,
-    );
-    expect(other.addresses.join()).not.toMatch(/Invented/);
-    expect(other.problems.filter((problem) => !problem.includes('401'))).toEqual([]);
-    expect(JSON.stringify(importServer.getLogs())).not.toMatch(/Invented|counterfoil-/);
-  }, 60_000);
-
   // Only /setup itself is told not to be stored or changed, so nothing else may show the form.
   test.for(['/setup/', '/SETUP', '/Setup'])('%s is not the setup page', async (path) => {
     const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
@@ -924,134 +711,6 @@ describe('in a browser', () => {
 
     expect(new URL(page.url()).pathname).toBe('/setup');
     expect(await token.count()).toBe(0);
-  }, 30_000);
-
-  test('setup is closed to the next browser, even with the token', async () => {
-    const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
-
-    await fillInSetup(page, 'Another phone');
-
-    await page.getByText('Setup is closed, or the token is not right.').waitFor();
-  });
-
-  test('the owner lets an app in, undoes what it did in Activity, and disconnects it', async () => {
-    const appServer = await serve(worker, vars);
-    onTestFinished(() => appServer.close());
-    const callback = 'http://127.0.0.1:3118/callback';
-    const verifier = 'an-invented-verifier-that-is-long-enough-for-the-rule';
-    const registered = await appServer.fetch('/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_name: 'Example <b>assistant</b>',
-        redirect_uris: [callback],
-        token_endpoint_auth_method: 'none',
-      }),
-    });
-    const { client_id } = (await registered.json()) as { client_id: string };
-    const query = new URLSearchParams({
-      response_type: 'code',
-      client_id,
-      redirect_uri: callback,
-      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-      code_challenge_method: 'S256',
-      scope: 'library:read library:write',
-      state: 'invented-state',
-    });
-    const { page, problems } = await openPage(browser, appServer, vars.PUBLIC_ORIGIN);
-    await addVirtualAuthenticator(page);
-    await fillInSetup(page, 'Test phone');
-    await page.getByRole('heading', { name: 'Your passkey is ready' }).waitFor();
-
-    await page.goto(`${vars.PUBLIC_ORIGIN}/authorize?${query}`);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByText('Example assistant').waitFor();
-    // The library writes about an address like this one, and must not get to the log.
-    await page.goto(
-      `${vars.PUBLIC_ORIGIN}/authorize?client_id=https://invented@app.example/client.json`,
-    );
-    await page.getByRole('heading', { name: 'The app was not connected' }).waitFor();
-    await expect.poll(() => JSON.stringify(appServer.getLogs())).toContain('unexpectedLog');
-    await page.goto(`${vars.PUBLIC_ORIGIN}/authorize?${query}`);
-    await page.getByText('Read only').click();
-    const returned = page.waitForRequest((request) => request.url().startsWith(callback));
-    await page.getByRole('button', { name: 'Connect with passkey' }).click();
-
-    const answer = new URL((await returned).url()).searchParams;
-    expect(answer.get('state')).toBe('invented-state');
-    const exchanged = await appServer.fetch('/token', {
-      method: 'POST',
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        client_id,
-        code: answer.get('code') ?? '',
-        redirect_uri: callback,
-        code_verifier: verifier,
-      }),
-    });
-    const { access_token } = (await exchanged.json()) as { access_token: string };
-    const reached = await appServer.fetch('/mcp', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${access_token}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: { name: 'search_library', arguments: { text: 'invented words' } },
-      }),
-    });
-    expect(await reached.text()).toContain('Nothing in the library fits.');
-
-    // The app writes, and the owner undoes that and then ends the connection.
-    const DB = await appServer.database();
-    const connected = await DB.prepare('SELECT id, client_name AS name FROM connected_apps').first<{
-      id: string;
-      name: string;
-    }>();
-    const { add } = createUseCases({
-      ...createD1Storage(DB),
-      newId: createUuidV7({
-        now: Date.now,
-        randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
-      }),
-      now: () => new Date(),
-      hash: sha256,
-      configuredTimeZone: 'UTC',
-    });
-    await add(
-      { kind: 'film', name: 'Invented Lantern', year: 1998, isDifferent: true },
-      {
-        actor: 'assistant',
-        clientId: connected?.id ?? '',
-        clientName: connected?.name ?? '',
-        begunAt: new Date(0),
-      },
-    );
-    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/activity`);
-    await page.getByText(/^The app .*Example assistant/).waitFor();
-    await page.getByRole('button', { name: /^Undo this change to .*Invented Lantern/ }).click();
-    await page.getByText('Undone', { exact: true }).waitFor();
-    expect(await DB.prepare('SELECT count(*) AS left FROM titles').first('left')).toBe(0);
-    await page.goto(`${vars.PUBLIC_ORIGIN}/settings/apps`);
-    await page.getByRole('button', { name: /^Disconnect .*Example assistant/ }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
-    await page.getByText(/is disconnected\.$/).waitFor();
-    const refused = await appServer.fetch('/mcp', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    expect(refused.status).toBe(401);
-
-    // Nothing listens at the app's address here.
-    expect(problems.filter((problem) => !problem.includes('Failed to load'))).toEqual([]);
-    expect(JSON.stringify(appServer.getLogs())).not.toMatch(
-      new RegExp(`invented|assistant|${client_id}|${answer.get('code')}|${access_token}`),
-    );
   }, 30_000);
 });
 

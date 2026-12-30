@@ -99,6 +99,7 @@
                       "**/worker",
                       "**/worker.*",
                       "**/scripts/**",
+                      "**/e2e/**",
                       "**/node_modules/**"
                     ],
                     "message": "The domain layer may import only Zod and itself (SPEC.md 3.1)."
@@ -155,6 +156,7 @@
                       "**/worker",
                       "**/worker.*",
                       "**/scripts/**",
+                      "**/e2e/**",
                       "**/node_modules/**"
                     ],
                     "message": "The application layer may import only the domain (SPEC.md 3.1)."
@@ -215,6 +217,7 @@
                       "**/worker",
                       "**/worker.*",
                       "**/scripts/**",
+                      "**/e2e/**",
                       "**/node_modules/**"
                     ],
                     "message": "Infrastructure may import only the application and domain layers (SPEC.md 3.1)."
@@ -275,6 +278,7 @@
                       "**/worker",
                       "**/worker.*",
                       "**/scripts/**",
+                      "**/e2e/**",
                       "**/node_modules/**"
                     ],
                     "message": "The API may import only the application and domain layers (SPEC.md 3.1)."
@@ -337,6 +341,7 @@
                       "**/worker",
                       "**/worker.*",
                       "**/scripts/**",
+                      "**/e2e/**",
                       "**/node_modules/**"
                     ],
                     "message": "The MCP server may import only the application and domain layers (SPEC.md 3.1)."
@@ -395,6 +400,7 @@
                       "**/worker",
                       "**/worker.*",
                       "**/scripts/**",
+                      "**/e2e/**",
                       "**/node_modules/**"
                     ],
                     "message": "The client may import only the domain and the API client type (SPEC.md 3.1)."

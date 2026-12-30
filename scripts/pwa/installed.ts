@@ -3,7 +3,10 @@
  * run. Called from the tests of the production build, which alone may build. What runs in the page
  * is written as text, as coverage would otherwise count it, with counters that the page lacks.
  */
-import { globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import { type Browser, chromium, type Page } from 'playwright';
@@ -11,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createUseCases } from '#application/in-memory/use-cases.ts';
 import { sha256 } from '#infrastructure/sha-256.ts';
 import { createUuidV7 } from '#infrastructure/uuid-v7.ts';
-import { addVirtualAuthenticator } from '../sign-in/browser.ts';
+import { addVirtualAuthenticator } from '../sign-in/virtual-authenticator.ts';
 import { createD1Storage } from '../storage/storage-under-test.ts';
 import { nextBuild, serveOnThisComputer } from './behind.ts';
 
@@ -131,6 +134,11 @@ export function testTheInstalledApp(
       }
       await open('/');
       await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+      // Counted by the server, only once it is asked for.
+      const counted = page.waitForResponse('**/api/stubs/labels');
+      await page.getByRole('button', { name: 'Filters' }).click();
+      await counted;
+      await page.keyboard.press('Escape');
 
       const all = await cached();
       expect(Object.keys(all)).toHaveLength(1);
@@ -323,6 +331,32 @@ export function testTheInstalledApp(
       // Asking a server that was not there for a page is reported by Chromium itself.
       expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
     });
+  });
+
+  test('a server that failed to answer says so when it is closed', async () => {
+    const server = await serveOnThisComputer(built(), values);
+    const database = await server.database();
+    await database.prepare('ALTER TABLE sessions RENAME TO elsewhere').run();
+    await fetch(`${server.origin}/api/passkeys`, { headers: { Cookie: 'session=unknown' } });
+    // A deployment without its page, which cannot be read.
+    server.deployNext(mkdtempSync(join(tmpdir(), 'no-build-')));
+    await expect(fetch(`${server.origin}/`)).rejects.toThrow();
+
+    await expect(server.close()).rejects.toThrow(/500 GET \/api\/passkeys.*ENOENT/s);
+  });
+
+  test('a request that the browser gave up is no failure of the server', async () => {
+    const server = await serveOnThisComputer(built(), values);
+    const socket = connect(Number(new URL(server.origin).port), 'localhost');
+    // The server says to go on once it has begun on the request.
+    socket.write(
+      'POST /api/auth/sign-in HTTP/1.1\r\nHost: localhost\r\n' +
+        'Content-Length: 10\r\nExpect: 100-continue\r\n\r\n',
+    );
+    await once(socket, 'data');
+    socket.destroy();
+
+    await expect(server.close()).resolves.toBeUndefined();
   });
 
   test('the manifest and the page name icons that are built, and the colours of the themes', async () => {
