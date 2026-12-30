@@ -434,7 +434,9 @@ test('another file is checked if the first was not imported', async () => {
 
   await expect.element(checked()).toBeVisible();
   expect(alert().elements()).toEqual([]);
-  expect(asked().filter((route) => route === 'POST /api/import')).toHaveLength(2);
+  // The server’s copy of the first is gone before the second is sent.
+  const starts = asked().filter((route) => /^(DELETE|POST) \/api\/import$/.test(route));
+  expect(starts).toEqual(['POST /api/import', 'DELETE /api/import', 'POST /api/import']);
 });
 
 test('an answer from something in front of the server leaves it open', async () => {
@@ -529,13 +531,197 @@ test('a library that another import filled is not taken for this one', async () 
   await expect.element(alert(unclear)).toBeVisible();
   await button('Import library').click();
 
-  await expect.element(alert('so nothing was imported')).toBeVisible();
+  await expect.element(page.getByText(cannotTell, { exact: false })).toBeVisible();
   expect(page.getByText('Done.', { exact: false }).elements()).toEqual([]);
+  expect(claims()).toEqual([]);
   await expect.element(page.getByRole('heading', { level: 1, name: 'Import' })).toHaveFocus();
-  // Said once.
-  expect(
-    page.getByText('There is something in your library', { exact: false }).elements(),
-  ).toHaveLength(1);
+});
+
+const cannotTell = 'can no longer be told whether';
+const claims = () =>
+  page.getByText(/nothing (has been|was) imported|was imported before/i).elements();
+
+/** An import that went through, and the server’s note of it gone, as after about a day. */
+async function loseTheNote() {
+  const served = serve();
+  const passkey = vi.spyOn(navigator.credentials, 'get').mockResolvedValue(proof);
+  served.instead['POST /api/import/finish'] = [
+    () => {
+      Object.assign(served.state, { ...done, finished: null });
+      return lost();
+    },
+  ];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+  return { ...served, passkey };
+}
+
+/** The next time the server is asked what became of the file, it waits to be let go. */
+function holdTheAnswer({ instead, state }: ReturnType<typeof serve>) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  instead['GET /api/import'] = [() => promise.then(() => Response.json(state))];
+  return resolve;
+}
+
+const asking = () => page.getByRole('status').filter({ hasText: 'Checking what happened' });
+const violations = async () => (await axe.run(document.body)).violations.map(({ id }) => id);
+
+/** A lost request to import, and then something else in a library that was empty. */
+async function loseItAndAddATitle() {
+  const served = serve();
+  const passkey = vi.spyOn(navigator.credentials, 'get').mockResolvedValue(proof);
+  served.instead['POST /api/import/finish'] = [lost];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+  served.state.isLibraryEmpty = false;
+  const times = (route: string) => served.asked().filter((each) => each === route).length;
+  return { ...served, passkey, times };
+}
+
+test.for([
+  [
+    'Import library',
+    () => button('Import library').click(),
+    () => alert('so nothing was imported'),
+  ],
+  [
+    'Cancel',
+    () => button('Cancel').click(),
+    () => page.getByText('Cancelled. Nothing was imported.'),
+  ],
+  ['Choose another file', () => choose(whole), () => alert('so nothing was imported')],
+] as const)(
+  'an import still waiting beside a library with something in it was not done, says %s',
+  async ([pressed, press, said]) => {
+    const { instead, state, passkey, times } = await loseItAndAddATitle();
+    if (pressed === 'Choose another file') {
+      instead['POST /api/import'] = [() => refuse(409, 'library_not_empty')];
+    }
+
+    await press();
+
+    await expect.element(said()).toBeVisible();
+    expect(page.getByText(cannotTell, { exact: false }).elements()).toEqual([]);
+    expect(page.getByRole('link', { name: 'See your stubs' }).elements()).toEqual([]);
+    await expect.poll(() => state.waiting).toBeNull();
+    expect(times('DELETE /api/import')).toBe(1);
+    expect(times('POST /api/import/finish')).toBe(1);
+    expect(times('POST /api/import/options')).toBe(1);
+    expect(passkey).toHaveBeenCalledOnce();
+  },
+);
+
+test.for([
+  ['Cancel', () => button('Cancel').click()],
+  ['Choose another file', () => choose(whole)],
+] as const)('%s still says so if the copy cannot be deleted', async ([, press]) => {
+  const { instead } = await loseItAndAddATitle();
+  instead['DELETE /api/import'] = [lost];
+  instead['POST /api/import'] = [() => refuse(409, 'library_not_empty')];
+
+  await press();
+
+  await expect.element(page.getByText(/nothing was imported/i)).toBeVisible();
+  expect(page.getByText(cannotTell, { exact: false }).elements()).toEqual([]);
+});
+
+test.for([
+  ['Cancel', () => button('Cancel').click()],
+  ['Choose another file', () => choose(whole)],
+] as const)(
+  'where to look, after %s, covers a library of only rules or activity',
+  async ([, press]) => {
+    await loseTheNote();
+
+    await press();
+
+    const message = page.getByText(cannotTell, { exact: false });
+    await expect.element(message).toBeVisible();
+    expect(message.element().textContent).toContain('taste rules');
+    expect(message.element().textContent).toContain('Activity');
+  },
+);
+
+test.for([
+  ['Cancel', () => button('Cancel').click()],
+  ['Import library', () => button('Import library').click()],
+] as const)('nothing is claimed by %s once the note of the import is gone', async ([, press]) => {
+  const { passkey, sent } = await loseTheNote();
+
+  await press();
+
+  await expect.element(page.getByText(cannotTell, { exact: false })).toBeVisible();
+  expect(claims()).toEqual([]);
+  await expect.element(page.getByRole('link', { name: 'See your stubs' })).toBeVisible();
+  await expect.element(page.getByRole('heading', { level: 1, name: 'Import' })).toHaveFocus();
+  expect(sent.filter(({ route }) => route === 'DELETE /api/import')).toHaveLength(1);
+  expect(passkey).toHaveBeenCalledOnce();
+});
+
+test('another file is not used once the note of the first import is gone', async () => {
+  const { asked } = await loseTheNote();
+
+  await choose(whole);
+
+  await expect.element(page.getByText(cannotTell, { exact: false })).toBeVisible();
+  await expect
+    .element(page.getByText('your other file was not used', { exact: false }))
+    .toBeVisible();
+  expect(claims()).toEqual([]);
+  expect(asked().filter((route) => route === 'POST /api/import')).toHaveLength(1);
+});
+
+test.for([
+  ['light', 'Cancel'],
+  ['dark', 'Choose another file'],
+  ['light', 'Import library'],
+] as const)('in %s, %s says that the server is being asked', async ([theme, pressed]) => {
+  document.documentElement.setAttribute('data-theme', theme);
+  const served = serve();
+  usePasskey();
+  served.instead['POST /api/import/finish'] = [lost];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+  const answer = holdTheAnswer(served);
+
+  if (pressed === 'Choose another file') await choose(whole);
+  else await button(pressed).click();
+
+  await expect.element(asking()).toBeVisible();
+  expect(await violations()).toEqual([]);
+  answer();
+  await expect.poll(() => asking().elements()).toEqual([]);
+});
+
+test.for(['light', 'dark'])('what cannot be told is accessible in the %s theme', async (theme) => {
+  document.documentElement.setAttribute('data-theme', theme);
+  await loseTheNote();
+
+  await button('Cancel').click();
+
+  await expect.element(page.getByText(cannotTell, { exact: false })).toBeVisible();
+  expect(await violations()).toEqual([]);
+});
+
+test('another file takes the place of one that was checked and never imported', async () => {
+  const { asked } = serve();
+  await open();
+  await choose(whole);
+  await expect.element(checked()).toBeVisible();
+
+  await choose({ ...whole, titles: [] });
+
+  await expect.element(page.getByText('Titles0')).toBeInTheDocument();
+  await expect.element(checked()).toBeVisible();
+  expect(alert().elements()).toEqual([]);
+  expect(asked().filter((route) => route === 'POST /api/import')).toHaveLength(2);
+  expect(asked()).not.toContain('POST /api/import/finish');
 });
 
 test('a connection that is lost for good while checking says that nothing was imported', async () => {

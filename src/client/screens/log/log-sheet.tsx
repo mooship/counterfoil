@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import { todayIn } from '#domain/day.ts';
 import type { Status } from '#domain/status.ts';
 import type { StubColour } from '#domain/stub-colour.ts';
@@ -96,26 +96,30 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
 
   const isUnread = request.mode !== 'add' && !entry.data;
   const isUndated = request.mode === 'edit' && !zone;
+  let wait: ReactNode;
   if (isUnread || isUndated) {
     const error = entry.error ?? (isUndated ? preferences.error : null);
-    return (
-      <Sheet {...props.sheet} title={headingOf(request)} closeLabel={m.close()}>
-        {error ? (
-          <Problem
-            message={error.message}
-            action={m.try_again()}
-            onAction={() => {
-              entry.refetch();
-              preferences.refetch();
-            }}
-          />
-        ) : (
-          <Waiting />
-        )}
-      </Sheet>
+    wait = error ? (
+      <Problem
+        message={error.message}
+        action={m.try_again()}
+        onAction={() => {
+          entry.refetch();
+          preferences.refetch();
+        }}
+      />
+    ) : (
+      <Waiting />
     );
   }
   if (request.mode === 'verdict') {
+    if (wait) {
+      return (
+        <Sheet {...props.sheet} title={headingOf(request)} closeLabel={m.close()}>
+          {wait}
+        </Sheet>
+      );
+    }
     const { stub } = entry.data as TitleEntry;
     // Only a title with a stub offers it.
     return (
@@ -128,7 +132,7 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
       )
     );
   }
-  return <Form request={request} start={entry.data} zone={zone} {...props} />;
+  return <Form request={request} start={entry.data} zone={zone} wait={wait} {...props} />;
 }
 
 type FormRequest = Exclude<LogRequest, { mode: 'verdict' }>;
@@ -182,11 +186,20 @@ function Form({
   request,
   start,
   zone,
+  wait,
   sheet,
   onSaved,
   onUndone,
   returnFocus,
-}: Props & { request: FormRequest; start: TitleEntry | undefined; zone: string | undefined }) {
+}: Props & {
+  request: FormRequest;
+  start: TitleEntry | undefined;
+  zone: string | undefined;
+  /** Said in place of the form while what it starts from is still to be read. */
+  wait: ReactNode;
+}) {
+  // The sheet is one from the wait to the form, so that it rises once.
+  const [isRead, setIsRead] = useState(!wait);
   const viewing =
     request.mode === 'edit'
       ? start?.viewings.find(({ id }) => id === request.viewingId)
@@ -195,8 +208,7 @@ function Form({
     viewing && zone ? valuesOf(viewing, zone) : blank,
   );
   const [seen, setSeen] = useState(() => seenIn(start));
-  const [first] = useState<Chosen | null>(() => (start ? libraryTitle(start) : null));
-  const [chosen, setChosen] = useState(first);
+  const [chosen, setChosen] = useState<Chosen | null>(() => (start ? libraryTitle(start) : null));
   const [values, setValues] = useState(initial);
   const [text, setText] = useState('');
   const [missing, setMissing] = useState<Missing>();
@@ -213,7 +225,8 @@ function Form({
   /** A log as it was first sent, to be sent again as it was until it is answered. */
   const sent = useRef<Sent>(null);
   const body = useRef<HTMLDivElement>(null);
-  const wantsFocus = useRef(false);
+  // A form that comes after its wait takes the focus, which the sheet gave to something else.
+  const wantsFocus = useRef(!isRead);
   const wantsSave = useRef(false);
   const lastFocus = useRef<HTMLElement>(null);
   const client = useQueryClient();
@@ -221,6 +234,15 @@ function Form({
   const writeBack = useWrite();
   const say = useSaved();
   const { failure, isPending, attempt, clear } = useAttempt();
+
+  if (!isRead && !wait) {
+    const values = viewing && zone ? valuesOf(viewing, zone) : blank;
+    setIsRead(true);
+    setInitial(values);
+    setValues(values);
+    setSeen(seenIn(start));
+    setChosen(start ? libraryTitle(start) : null);
+  }
 
   const titleId = chosen?.source === 'library' ? chosen.titleId : '';
   const entry = useQuery({ ...titleQuery(titleId), enabled: sheet.open && titleId !== '' }).data;
@@ -687,190 +709,197 @@ function Form({
   return (
     <Sheet
       open={guard.open}
-      onOpenChange={guard.onOpenChange}
+      // With nothing to lose yet, it is closed as it is.
+      onOpenChange={isRead ? guard.onOpenChange : sheet.onOpenChange}
       title={headingOf(request)}
       closeLabel={m.close()}
-      initialFocus={() =>
-        request.mode === 'add'
-          ? (body.current?.querySelector<HTMLElement>('[name="title"]') ?? null)
-          : firstField(body.current)
-      }
+      isTall={!isRead}
+      {...(isRead && {
+        initialFocus: () =>
+          request.mode === 'add'
+            ? (body.current?.querySelector<HTMLElement>('[name="title"]') ?? null)
+            : firstField(body.current),
+      })}
       {...(returnFocus && { returnFocus })}
     >
-      <form
-        className={styles.form}
-        onSubmit={submit}
-        onFocus={({ target }) => {
-          if (body.current?.contains(target)) lastFocus.current = target;
-        }}
-        noValidate
-      >
-        <div
-          ref={arrived}
-          className={chosen ? styles.fields : styles.searching}
-          key={chosen?.source ?? 'search'}
+      {isRead ? (
+        <form
+          className={styles.form}
+          onSubmit={submit}
+          onFocus={({ target }) => {
+            if (body.current?.contains(target)) lastFocus.current = target;
+          }}
+          noValidate
         >
-          {chosen === null ? (
-            <TitleSearch
-              text={text}
-              onText={setText}
-              onHeld={(item) => choose(libraryTitle(item))}
-              onMatch={(match) => choose(matchTitle(match))}
-              onHand={() => choose({ source: 'hand', kind: 'film', name: text.trim(), year: '' })}
-            />
-          ) : (
-            <>
-              {chosen.source === 'hand' ? (
-                <ByHand
-                  title={chosen}
-                  missing={missing}
-                  onChange={(next) => {
-                    setChosen(next);
-                    setMissing(undefined);
-                    setClash(undefined);
-                  }}
-                />
-              ) : (
-                <Ticket title={chosen} />
-              )}
-              {request.mode === 'add' && (
-                <div>
-                  <button type="button" className={styles.change} onClick={() => choose(null)}>
-                    {m.change_title()}
-                  </button>
-                </div>
-              )}
-              {!isChoosing && (
-                <div ref={arrivedFields} className={styles.viewing}>
-                  <ViewingFields
-                    values={values}
-                    saved={initial}
-                    set={set}
-                    isSeries={kindOf(chosen) === 'series'}
-                    isNew={request.mode !== 'edit'}
-                    entry={entry}
-                    kept={initial.date === 'kept' ? viewing : undefined}
-                    today={zone && todayIn(zone, new Date())}
-                    isUnfinished={!initial.finished}
+          <div
+            ref={arrived}
+            className={chosen ? styles.fields : styles.searching}
+            key={chosen?.source ?? 'search'}
+          >
+            {chosen === null ? (
+              <TitleSearch
+                text={text}
+                onText={setText}
+                onHeld={(item) => choose(libraryTitle(item))}
+                onMatch={(match) => choose(matchTitle(match))}
+                onHand={() => choose({ source: 'hand', kind: 'film', name: text.trim(), year: '' })}
+              />
+            ) : (
+              <>
+                {chosen.source === 'hand' ? (
+                  <ByHand
+                    title={chosen}
                     missing={missing}
+                    onChange={(next) => {
+                      setChosen(next);
+                      setMissing(undefined);
+                      setClash(undefined);
+                    }}
                   />
-                  {offersWant && (
-                    <div>
-                      <Button
-                        kind="quiet"
-                        onClick={() => {
-                          // The button goes, so what it goes back to takes the focus.
-                          wantsSave.current = true;
-                          setIsSeen(false);
-                        }}
-                      >
-                        {m.not_watched_yet()}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-              {request.mode === 'edit' && (
-                <div>
-                  <Button kind="danger" pending={isPending} onClick={remove}>
-                    {m.delete_viewing()}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-        <Foot
-          isPlain={!chosen && !guard.isAsking}
-          isPending={isPending}
-          failure={
-            <>
-              {failure && added && <p>{m.added_only({ name: added.name })}</p>}
-              {failure?.message}
-            </>
-          }
-        >
-          {clash && (
-            <div className={styles.choices}>
-              <Button
-                kind="quiet"
-                onClick={() => {
-                  const known = client.fetchQuery(titleQuery(clash.titleId));
-                  attempt(async () => choose(libraryTitle(await known)));
-                }}
-              >
-                {m.use_that_one()}
-              </Button>
-              {clash.isDifferent && (
-                <Button
-                  kind="quiet"
-                  onClick={() => {
-                    setIsDifferent(true);
-                    setClash(undefined);
-                    if (chosen) attempt(() => save(chosen, true));
-                  }}
-                >
-                  {m.it_is_different()}
-                </Button>
-              )}
-            </div>
-          )}
-          {guard.isAsking ? (
-            <Unsaved
-              onKeep={() => {
-                guard.keep();
-                lastFocus.current?.focus();
-              }}
-              onDiscard={guard.discard}
-            />
-          ) : isReplacing ? (
-            <Question
-              question={replacing()}
-              keep={m.keep_editing()}
-              act={m.replace_confirm()}
-              onKeep={() => {
-                setIsReplacing(false);
-                lastFocus.current?.focus();
-              }}
-              onAct={() => {
-                if (chosen) attempt(() => save(chosen, isDifferent));
-                setIsReplacing(false);
-              }}
-            />
-          ) : isChoosing && chosen ? (
-            <div ref={arrivedKept} className={styles.kept}>
-              <Button pending={isPending} onClick={() => confirm('want')}>
-                {m.save_for_later()}
-              </Button>
-              <div className={styles.choices}>
-                {kindOf(chosen) === 'series' && (
-                  <div className={styles.side}>
-                    <Button kind="quiet" pending={isPending} onClick={() => confirm('watching')}>
-                      {m.start_watching()}
+                ) : (
+                  <Ticket title={chosen} />
+                )}
+                {request.mode === 'add' && (
+                  <div>
+                    <button type="button" className={styles.change} onClick={() => choose(null)}>
+                      {m.change_title()}
+                    </button>
+                  </div>
+                )}
+                {!isChoosing && (
+                  <div ref={arrivedFields} className={styles.viewing}>
+                    <ViewingFields
+                      values={values}
+                      saved={initial}
+                      set={set}
+                      isSeries={kindOf(chosen) === 'series'}
+                      isNew={request.mode !== 'edit'}
+                      entry={entry}
+                      kept={initial.date === 'kept' ? viewing : undefined}
+                      today={zone && todayIn(zone, new Date())}
+                      isUnfinished={!initial.finished}
+                      missing={missing}
+                    />
+                    {offersWant && (
+                      <div>
+                        <Button
+                          kind="quiet"
+                          onClick={() => {
+                            // The button goes, so what it goes back to takes the focus.
+                            wantsSave.current = true;
+                            setIsSeen(false);
+                          }}
+                        >
+                          {m.not_watched_yet()}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {request.mode === 'edit' && (
+                  <div>
+                    <Button kind="danger" pending={isPending} onClick={remove}>
+                      {m.delete_viewing()}
                     </Button>
                   </div>
                 )}
-                <div className={styles.side}>
-                  <Button kind="quiet" onClick={haveSeen}>
-                    {m.seen_it()}
+              </>
+            )}
+          </div>
+          <Foot
+            isPlain={!chosen && !guard.isAsking}
+            isPending={isPending}
+            failure={
+              <>
+                {failure && added && <p>{m.added_only({ name: added.name })}</p>}
+                {failure?.message}
+              </>
+            }
+          >
+            {clash && (
+              <div className={styles.choices}>
+                <Button
+                  kind="quiet"
+                  onClick={() => {
+                    const known = client.fetchQuery(titleQuery(clash.titleId));
+                    attempt(async () => choose(libraryTitle(await known)));
+                  }}
+                >
+                  {m.use_that_one()}
+                </Button>
+                {clash.isDifferent && (
+                  <Button
+                    kind="quiet"
+                    onClick={() => {
+                      setIsDifferent(true);
+                      setClash(undefined);
+                      if (chosen) attempt(() => save(chosen, true));
+                    }}
+                  >
+                    {m.it_is_different()}
                   </Button>
+                )}
+              </div>
+            )}
+            {guard.isAsking ? (
+              <Unsaved
+                onKeep={() => {
+                  guard.keep();
+                  lastFocus.current?.focus();
+                }}
+                onDiscard={guard.discard}
+              />
+            ) : isReplacing ? (
+              <Question
+                question={replacing()}
+                keep={m.keep_editing()}
+                act={m.replace_confirm()}
+                onKeep={() => {
+                  setIsReplacing(false);
+                  lastFocus.current?.focus();
+                }}
+                onAct={() => {
+                  if (chosen) attempt(() => save(chosen, isDifferent));
+                  setIsReplacing(false);
+                }}
+              />
+            ) : isChoosing && chosen ? (
+              <div ref={arrivedKept} className={styles.kept}>
+                <Button pending={isPending} onClick={() => confirm('want')}>
+                  {m.save_for_later()}
+                </Button>
+                <div className={styles.choices}>
+                  {kindOf(chosen) === 'series' && (
+                    <div className={styles.side}>
+                      <Button kind="quiet" pending={isPending} onClick={() => confirm('watching')}>
+                        {m.start_watching()}
+                      </Button>
+                    </div>
+                  )}
+                  <div className={styles.side}>
+                    <Button kind="quiet" onClick={haveSeen}>
+                      {m.seen_it()}
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : (
-            chosen && (
-              <Button
-                type="submit"
-                pending={isPending}
-                // The second half of a double press on "I've seen it" would land here.
-                onClick={(event) => event.detail > 1 && event.preventDefault()}
-              >
-                {action}
-              </Button>
-            )
-          )}
-        </Foot>
-      </form>
+            ) : (
+              chosen && (
+                <Button
+                  type="submit"
+                  pending={isPending}
+                  // The second half of a double press on "I've seen it" would land here.
+                  onClick={(event) => event.detail > 1 && event.preventDefault()}
+                >
+                  {action}
+                </Button>
+              )
+            )}
+          </Foot>
+        </form>
+      ) : (
+        wait
+      )}
     </Sheet>
   );
 }

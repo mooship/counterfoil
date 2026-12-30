@@ -76,8 +76,18 @@ export const sheet = style({
         '&[data-starting-style], &[data-ending-style]': { transform: 'none', opacity: 0 },
       },
     },
-    [media.reducedMotion]: { transitionProperty: 'none' },
+    // Nor is it put below for the frame before it comes up.
+    [media.reducedMotion]: {
+      transitionProperty: 'none',
+      selectors: { '&[data-starting-style], &[data-ending-style]': { transform: 'none' } },
+    },
   },
+});
+
+/** Or the sheet would grow all at once as a long form took the place of the wait for it. */
+export const tall = style({
+  height: `calc(${size.raisedHeight} - var(--covered, 0%))`,
+  '@media': { [media.wide]: { height: 'fit-content' } },
 });
 
 export const header = style({

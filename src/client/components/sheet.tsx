@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
 import { button } from './button.css.ts';
 import * as styles from './sheet.css.ts';
 
@@ -12,6 +12,8 @@ type SheetProps = {
   initialFocus?: () => HTMLElement | null;
   /** Where focus goes once it is closed, if what opened it may be gone. Null leaves it to that. */
   returnFocus?: () => HTMLElement | null;
+  /** As high as a sheet may be on a phone, for one whose content is on its way and is long. */
+  isTall?: boolean;
   children: ReactNode;
 };
 
@@ -55,6 +57,19 @@ function settleTickets(sheet: HTMLElement | null) {
   );
 }
 
+/**
+ * A dialog that is open as it is mounted is taken to have been there, and does not come in. So a
+ * sheet is mounted closed and opened at once, unless it takes the place of one that is up, as
+ * the verdict does of the wait for it.
+ */
+function useEntrance(open: boolean) {
+  const [isUp, setIsUp] = useState(
+    () => document.querySelector('[data-sheet][data-open]') !== null,
+  );
+  useLayoutEffect(() => setIsUp(true), []);
+  return open && isUp;
+}
+
 /** Rises from the bottom on a phone, and opens in the middle of a wider screen. */
 export function Sheet({
   open,
@@ -63,15 +78,18 @@ export function Sheet({
   closeLabel,
   initialFocus,
   returnFocus,
+  isTall,
   children,
 }: SheetProps) {
+  const isShown = useEntrance(open);
   return (
-    <Dialog.Root open={open} onOpenChange={(isOpen) => onOpenChange(isOpen)}>
+    <Dialog.Root open={isShown} onOpenChange={(isOpen) => onOpenChange(isOpen)}>
       <Dialog.Portal>
         <Dialog.Backdrop ref={settleTickets} className={styles.backdrop} />
         <Dialog.Popup
           ref={aboveKeyboard}
-          className={styles.sheet}
+          data-sheet
+          className={isTall ? `${styles.sheet} ${styles.tall}` : styles.sheet}
           initialFocus={initialFocus}
           finalFocus={returnFocus}
         >
