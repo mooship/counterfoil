@@ -188,6 +188,24 @@ test('closing the message with the keyboard gives the focus back to where it cam
   await expect.element(button).toHaveFocus();
 });
 
+test('focus that reaches Close as soon as it is drawn still has somewhere to go back to', async () => {
+  serve();
+  const screen = await open();
+  const button = screen.getByRole('button', { name: 'Change something' });
+  const close = screen.getByRole('button', { name: 'Close' });
+  // Told of it before React has run what it leaves until after the drawing.
+  const drawn = new MutationObserver(() => (close.query() as HTMLElement | null)?.focus());
+  drawn.observe(document.body, { childList: true, subtree: true });
+  await button.click();
+  await expect.element(close).toHaveFocus();
+  drawn.disconnect();
+
+  await userEvent.keyboard('{Enter}');
+
+  await expect.element(close).not.toBeInTheDocument();
+  await expect.element(button).toHaveFocus();
+});
+
 test('closing the message puts the focus on the heading when what had it has gone', async () => {
   serve();
   const screen = await open();
@@ -241,6 +259,8 @@ async function openTitle(width: number) {
     ],
   });
   const screen = await render(<App router={router} queryClient={createQueryClient()} />);
+  // The browser may still be laying the window out at its last width when the page is first drawn.
+  if (width === 1200) await expect.element(screen.getByText('The list')).toBeVisible();
   await screen.getByRole('button', { name: 'Change something' }).click();
   await expect.element(screen.getByRole('button', { name: 'Close' })).toBeVisible();
   return screen;
@@ -300,5 +320,26 @@ test.for(layouts)(
       .element(screen.getByRole('heading', { level: 1, name: 'The Lamp Room' }))
       .toHaveFocus();
     expect(window.scrollY).toBe(scrollY);
+  },
+);
+
+test.for([
+  ['narrow to wide', 430, 1200],
+  ['wide to narrow', 1200, 430],
+] as const)(
+  'a window that goes from %s keeps the title as it is, and what had focus on it',
+  async ([, from, to]) => {
+    const screen = await openTitle(from);
+    const last = screen.getByRole('button', { name: 'Last on the page' });
+    const before = last.element() as HTMLElement;
+    before.focus();
+
+    await page.viewport(to, 800);
+
+    const list = screen.getByText('The list');
+    if (to === 1200) await expect.element(list).toBeVisible();
+    else await expect.element(list).not.toBeVisible();
+    expect(last.element()).toBe(before);
+    expect(document.activeElement).toBe(before);
   },
 );

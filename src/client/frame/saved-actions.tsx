@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../components/button.tsx';
 import { m } from '../paraglide/messages.js';
 import { api } from '../server/api.ts';
@@ -18,7 +18,9 @@ function useHeld() {
   const lastOutside = useRef<HTMLElement>(null);
   const lastPane = useRef<Element>(null);
 
-  useEffect(() => {
+  // At once: the buttons can have the focus as soon as they are drawn, and what had it before
+  // would then never be noted.
+  useLayoutEffect(() => {
     const message = ref.current?.parentElement;
     if (!message) return;
     const listening = new AbortController();
