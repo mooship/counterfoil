@@ -336,6 +336,8 @@ test('the pages of Settings are reached by keyboard', async () => {
 
 /** Settings with a clock that only the test moves, up to the code of the time zone. */
 async function openWithStillClock() {
+  // Had already, so that the wait for it cannot use up the time that the clock measures.
+  await loadTimeZone();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const { screen } = await open('/settings');
   // React holds back a screen that was slow to fetch, by the same clock.
