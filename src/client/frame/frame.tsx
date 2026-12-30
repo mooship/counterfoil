@@ -303,11 +303,10 @@ function Page({
     <Waiting drawn={path === '/' ? 'library' : 'page'} />
   );
 
-  // A pane beside a list is a region of its own, named by its heading.
-  const Element = isBeside ? 'section' : 'div';
-
+  // A pane beside a list is a region of its own, named by its heading, and with no name a
+  // section is none. One element at every width, or a change of width would draw the page anew.
   return (
-    <Element
+    <section
       className={isBeside ? styles.aside : styles.page}
       data-page
       {...(isBeside && { 'aria-labelledby': headingId(path) })}
@@ -352,7 +351,7 @@ function Page({
           )}
         </Suspense>
       </CatchBoundary>
-    </Element>
+    </section>
   );
 }
 
