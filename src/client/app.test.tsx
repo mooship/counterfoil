@@ -1901,14 +1901,21 @@ test('an offline device is given no outline', async () => {
 });
 
 test.for([
-  [430, 932, 'light'],
-  [430, 932, 'dark'],
-  [1440, 900, 'light'],
-  [1440, 900, 'dark'],
+  [430, 932, 'light', '100%'],
+  [430, 932, 'dark', '100%'],
+  [1440, 900, 'light', '100%'],
+  [1440, 900, 'dark', '100%'],
+  // Large text puts the tabs in two rows: of two, or of three and one, or four of one.
+  [320, 640, 'light', '200%'],
+  [430, 932, 'dark', '200%'],
+  [390, 844, 'light', '150%'],
+  [320, 640, 'light', '300%'],
+  [700, 800, 'light', '200%'],
 ] as const)(
-  'at %i by %i in the %s theme the outline is where the bar will be',
-  async ([width, height, theme]) => {
+  'at %i by %i in the %s theme with %s text the outline is where the bar will be',
+  async ([width, height, theme, textSize]) => {
     await page.viewport(width, height);
+    document.documentElement.style.fontSize = textSize;
     document.documentElement.setAttribute('data-theme', theme);
     serve();
     const { screen } = await open('/');
