@@ -110,6 +110,15 @@ describe('the weekly backup', () => {
     expect(backup).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}steps:$/m);
   });
 
+  test('hands on whether copies were kept, and no other word of the run', () => {
+    expect(backup).toContain(
+      `\n    outputs:\n      copies: ${expression('steps.backup.outputs.copies')}\n`,
+    );
+    expect(backup).toMatch(/^ {8}id: backup\n {8}run: node scripts\/weekly-backup\.ts$/m);
+    expect(weekly).toContain(`COPIES: ${expression('needs.backup.outputs.copies')}`);
+    expect(readFileSync('scripts/weekly-backup.ts', 'utf8')).toContain('weeklyOutputs(outcome)');
+  });
+
   test('uses the same pinned actions as the deployment', () => {
     const actions = (text: string) => text.match(/uses: \S+/g);
     expect(actions(backup)).toEqual(actions(job));

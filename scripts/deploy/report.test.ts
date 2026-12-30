@@ -38,6 +38,8 @@ function report(changes: Record<string, string>, from = job): string {
     HEAD: 'abc',
     REPOSITORY: 'https://github.example/a/b',
     OPEN: '',
+    COPIES: '',
+    COPIES_GUIDE: 'docs/deploying.md#deleting-everything',
   };
   execFileSync('bash', ['-e', '-c', scriptOf(from)], {
     env: { PATH: `${folder}:${process.env['PATH']}`, ...environment, ...changes },
@@ -122,4 +124,44 @@ test('a weekly backup that works closes its own issue, and no other', () => {
   expect(report({ RESULT: 'success' }, weeklyJob)).toBe('');
   const OPEN = '3 main is not deployed\n7 The weekly backup does not work\n';
   expect(report({ RESULT: 'success', OPEN }, weeklyJob)).toMatch(/^issue close 7 --comment .+\n$/s);
+});
+
+const copies = 'Copies from before a deletion may still be kept';
+const kept = { RESULT: 'success', COPIES: 'kept' };
+
+test('copies that could not be removed open one issue, and each further failure adds to it', () => {
+  const asked = report(kept, weeklyJob);
+  expect(asked).toContain(`issue create --title ${copies} --body`);
+  expect(asked).toContain('https://run.example/1');
+  expect(asked).toContain('docs/deploying.md#deleting-everything');
+  expect(asked).toContain('--label bug --label infra');
+  // There is a new backup, so nothing may say otherwise.
+  expect(asked).not.toContain('no new');
+  expect(asked).not.toContain('does not work');
+  // The issue is public.
+  expect(asked).not.toMatch(/weekly\/|backup\/|KV|namespace|counterfoil-backups/);
+
+  writeFileSync(join(folder, 'asked'), '');
+  const again = report({ ...kept, OPEN: `8 ${copies}\n` }, weeklyJob);
+  expect(again).toMatch(/^issue comment 8 --body .+https:\/\/run\.example\/1.+\n$/s);
+  expect(again).not.toContain('issue create');
+});
+
+test('a run that has removed them closes that issue, and no other', () => {
+  const OPEN = `3 main is not deployed\n8 ${copies}\n`;
+  expect(report({ RESULT: 'success', OPEN }, weeklyJob)).toMatch(/^issue close 8 --comment .+\n$/s);
+});
+
+test('a run that made no backup says nothing of the copies', () => {
+  const OPEN = `7 The weekly backup does not work\n8 ${copies}\n`;
+  expect(report({ RESULT: 'failure', OPEN }, weeklyJob)).toMatch(/^issue comment 7 /);
+  expect(readFileSync(join(folder, 'asked'), 'utf8')).not.toContain('issue close');
+  expect(readFileSync(join(folder, 'asked'), 'utf8')).not.toContain('comment 8');
+});
+
+test('a backup that works closes the issue about backups, while the copies are still kept', () => {
+  const OPEN = '7 The weekly backup does not work\n';
+  const asked = report({ ...kept, OPEN }, weeklyJob);
+  expect(asked).toContain('issue close 7 ');
+  expect(asked).toContain(`issue create --title ${copies}`);
 });

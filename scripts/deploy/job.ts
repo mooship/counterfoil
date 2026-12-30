@@ -23,7 +23,12 @@ export type World = {
   print: (line: string) => void;
 };
 
-export type Outcome = { ok: boolean; issue?: Issue };
+export type Outcome = {
+  ok: boolean;
+  issue?: Issue;
+  /** A weekly backup was made, and copies that a deletion made due may still be there. */
+  copiesKept?: true;
+};
 
 export type Job = {
   world: World;

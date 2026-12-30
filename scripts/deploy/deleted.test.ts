@@ -170,7 +170,7 @@ test('cut off half-way, what is left never counts as whole, and the next run fin
     },
   });
 
-  expect(await world.backUpWeekly()).toEqual({ ok: true });
+  expect(await world.backUpWeekly()).toEqual({ ok: true, copiesKept: true });
 
   expect(keysOf(old).map((key) => key.slice(old.length + 1))).toEqual([
     'part-0001',

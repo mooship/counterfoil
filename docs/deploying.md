@@ -152,13 +152,13 @@ A run and a deployment never work at the same time: whichever comes second waits
 
 A deletion writes more than a dozen rows for each title, and the free plan lets an account write 100,000 rows a day. So a very large library may have to wait for the next day, or may use up the day's writes, after which this app and others on the same account may save nothing until midnight UTC. It is done as a whole or not at all, so one that is refused has deleted nothing.
 
-**If the weekly workflow does not run, the backups stay for good**: it is [switched off](#when-it-stops-without-failing), [paused](#work-is-paused) or failing. A run that could not remove them warns, and the next one tries again. To remove them by hand, open the Cloudflare dashboard, go to **Storage & Databases** → **Workers KV** → `counterfoil-backups`, and delete every key that begins with `weekly/` or `backup/` and has a date before the deletion in its name. Leave the key `passed`, and any other.
+**If the weekly workflow does not run, the backups stay for good**: it is [switched off](#when-it-stops-without-failing), [paused](#work-is-paused) or failing. A run that could not remove them, or could not find out whether any are due, warns and is still green, as its backup is good. It opens an issue called "Copies from before a deletion may still be kept", adds a comment to it for each further such run, and closes it once a run has removed what was due. The next run tries again. If it keeps failing, read the warning at the end of the **Back up** job. To remove them by hand, open the Cloudflare dashboard, go to **Storage & Databases** → **Workers KV** → `counterfoil-backups`, and delete every key that begins with `weekly/` or `backup/` and has a date before the deletion in its name. Leave the key `passed`, and any other. A later run closes the issue.
 
 A restore puts back a library as it was, and with it no record of a deletion. So no run removes copies for a deletion that was made in the database before it.
 
 ### When it fails
 
-An issue called "The weekly backup does not work" is opened. Each further failure adds a comment to it, and it closes by itself when a later run works. The earlier backups are still there. Read the end of the **Back up** job, then start another run.
+An issue called "The weekly backup does not work" is opened. Copies of deleted data that could not be removed have [an issue of their own](#deleting-everything). Each further failure adds a comment to it, and it closes by itself when a later run works. The earlier backups are still there. Read the end of the **Back up** job, then start another run.
 
 - **"AGENT_PAUSED is set."** Nothing is backed up while work is [paused](#work-is-paused), either.
 - **The environment is not filled in, incomplete or invalid.** It needs `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `BACKUPS_KV_ID`.

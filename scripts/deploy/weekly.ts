@@ -78,6 +78,10 @@ async function removeDeleted(
   if (untimed > 0) say('::warning::Some stored names say no time, so those were left.');
 }
 
+/** For the job that keeps the issue, which holds none of the secrets. Only a fixed word. */
+export const weeklyOutputs = ({ copiesKept }: Outcome): string =>
+  copiesKept ? 'copies=kept\n' : '';
+
 /**
  * Copies the library to the owner's own storage, checks the copy, records when it was taken,
  * and then removes the copies from before a deletion, and the oldest. That record is all that
@@ -119,15 +123,19 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
     await recordBackup(query, takenAtOf(name), world.now()).catch(
       warn('its time could not be recorded, so Settings will not show it.'),
     );
-    await removeDeleted(query, storage, name, say).catch(
-      warn(
-        'copies from before everything was deleted could not be removed. The next weekly backup tries again.',
-      ),
+    const copiesKept = await removeDeleted(query, storage, name, say).then(
+      () => false,
+      (error: unknown) => {
+        warn(
+          'copies from before everything was deleted could not be removed. The next weekly backup tries again.',
+        )(error);
+        return true;
+      },
     );
     await removeOldWeekly(storage).catch(() =>
       say('Old backups could not be removed. The next weekly backup tries again.'),
     );
-    return { ok: true };
+    return { ok: true, ...(copiesKept && { copiesKept }) };
   });
 }
 

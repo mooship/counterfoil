@@ -1,13 +1,16 @@
+import { appendFileSync } from 'node:fs';
 import { network } from './deploy/cloudflare.ts';
 import { createRepository } from './deploy/repository.ts';
 import { takeEnvironment } from './deploy/settings.ts';
-import { backUpWeekly } from './deploy/weekly.ts';
+import { backUpWeekly, weeklyOutputs } from './deploy/weekly.ts';
 
-const { ok } = await backUpWeekly({
+const outcome = await backUpWeekly({
   ...network,
   environment: takeEnvironment(process.env),
   repository: createRepository(process.cwd()),
   now: () => new Date(),
   print: (line) => process.stdout.write(`${line}\n`),
 });
-if (!ok) process.exitCode = 1;
+const outputs = process.env['GITHUB_OUTPUT'];
+if (outputs) appendFileSync(outputs, weeklyOutputs(outcome));
+if (!outcome.ok) process.exitCode = 1;
