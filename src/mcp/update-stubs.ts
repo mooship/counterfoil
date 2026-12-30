@@ -18,7 +18,8 @@ export const updateStubsTool = defineWriteTool({
     version: 'The version that came with it.',
     status: 'Needed if the title has no stub yet.',
     rating: 'The overall rating, from 1 to 10, only as the owner gave it.',
-    reaction: 'What the owner thought of the title as a whole. It replaces what is there.',
+    reaction:
+      'What the owner thought of the title as a whole, in one short line that adds nothing. It replaces what is there.',
     reasons:
       'All the reasons that the title as a whole is to have, each named or agreed to by the owner. They replace what is there.',
     whereWatched: 'Such as a cinema or a service, as the owner said it.',

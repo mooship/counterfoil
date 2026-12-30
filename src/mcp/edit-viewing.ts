@@ -27,7 +27,8 @@ export const editViewingTool = defineWriteTool({
     datePrecision:
       'Goes with a new date, as how much of it the owner gave. "In March" is a month. "unknown" goes with no date.',
     rating: 'From 1 to 10, only as the owner gave it. For a season, it is of that season.',
-    reaction: 'What the owner thought of this viewing. It replaces what is there.',
+    reaction:
+      'What the owner thought of this viewing, in one short line that adds nothing. It replaces what is there.',
     reasons:
       'All the reasons of this viewing, each named or agreed to by the owner. They replace what is there.',
   },

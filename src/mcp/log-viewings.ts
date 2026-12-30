@@ -23,7 +23,8 @@ export const logViewingsTool = defineWriteTool({
     datePrecision:
       'How much of the date the owner gave. "Last night" is a day, and "in March" is a month. "unknown" goes with no date.',
     rating: 'From 1 to 10, only if the owner gave it. For a season, it is of that season.',
-    reaction: 'What the owner thought, in one short line. Leave it out if they said nothing.',
+    reaction:
+      'What the owner thought, in one short line that adds nothing. Leave it out if they said nothing.',
     reasons: 'Why, as codes the owner named or agreed to. For a season, it is of that season.',
     isRewatch:
       'True only if the owner says that this was another time than one that is logged. It matters only if the day is not known.',
