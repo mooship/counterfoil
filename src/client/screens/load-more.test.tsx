@@ -80,3 +80,13 @@ test('focus that has moved on stays where it is when the answer comes', async ()
   await expect.element(screen.getByRole('link', { name: 'Two' })).toBeVisible();
   await expect.element(elsewhere).toHaveFocus();
 });
+
+test('more that comes by itself is said where it can be seen, with no button there', async () => {
+  const screen = await render(<List hasMore={false} isComing />);
+
+  const status = screen.getByRole('status');
+  await expect.element(status).toHaveTextContent('Loading.');
+  // Asked of the page, as what is clipped by what is around it still has a size of its own.
+  const { left, top, height } = status.element().getBoundingClientRect();
+  expect(document.elementFromPoint(left + 2, top + height / 2)).toBe(status.element());
+});

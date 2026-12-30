@@ -70,7 +70,7 @@ export function LoadMore({
   const isShown = hasMore || isHeld;
   // One element whether there is a button or not, so that the status in it is never a new one.
   return (
-    <div ref={place} className={isShown ? styles.more : visuallyHidden}>
+    <div ref={place} className={isShown || isSaid ? styles.more : visuallyHidden}>
       {hasFailed && (
         <p role="alert" className={styles.quiet}>
           {m.load_failed()}
