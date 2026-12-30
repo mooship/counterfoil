@@ -40,7 +40,16 @@ const output = z.object({
 
 /** Kept by the server, long, or of no use for seeing what a write did. */
 const LEFT_OUT = new Set([
-  ...['id', 'createdAt', 'updatedAt', 'version', 'titleId', 'stubId', 'colour'],
+  ...[
+    'id',
+    'createdAt',
+    'updatedAt',
+    'version',
+    'titleId',
+    'stubId',
+    'colour',
+    'watchlistPosition',
+  ],
   ...['overview', 'alternativeNames', 'imageRef', 'externalIds'],
   ...['source', 'sourceLicence', 'refreshedAt'],
 ]);

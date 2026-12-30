@@ -54,6 +54,10 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     message: 'One of these titles is not on the watchlist, so nothing was moved.',
     nextStep: 'Read the watchlist again, and name only titles that are on it.',
   },
+  too_many_to_move: {
+    message: 'Too many titles share one place there, so nothing was moved.',
+    nextStep: 'Move the title to the top of the watchlist instead.',
+  },
   title_exists: {
     message: 'The library has a title of this kind and name already.',
     nextStep: 'Use one of the titles given here. If it is none of them, say that it is different.',

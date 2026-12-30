@@ -16,6 +16,7 @@ const refusalStatuses = {
   record_not_found: 404,
   title_exists: 409,
   not_on_watchlist: 409,
+  too_many_to_move: 409,
   held_by_another: 409,
   already_linked: 409,
   kind_differs: 409,

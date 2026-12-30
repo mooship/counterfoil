@@ -800,6 +800,18 @@ async function readText(client: Client, name: string, input: object) {
   return { heading, lines: lines.map((line) => JSON.parse(line)) };
 }
 
+test('a move on the watchlist shows no numbers of places', async () => {
+  const [first, second] = [make.title(), make.title()];
+  await save({ title: first, stub: make.stub(first, { status: 'want' }) });
+  await save({ title: second, stub: make.stub(second, { status: 'want' }) });
+  const client = await connectAs();
+  await call(client, 'order_watchlist', { ...key(), titleIds: [second.id] });
+
+  const { lines } = await readText(client, 'list_changes', { limit: 1 });
+
+  expect(JSON.stringify(lines)).not.toContain('watchlistPosition');
+});
+
 test('an undo says what it took away, and of which title', async () => {
   const title = make.title({ name: 'Paper Heron' });
   await save({ title });

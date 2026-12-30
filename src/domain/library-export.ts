@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { changeSchema } from './change.ts';
 import { EXPORT_FORMAT, type ExportList } from './export-file.ts';
 import { losesFields } from './loses-fields.ts';
+import { MAX_FILED_PLACE } from './order-watchlist.ts';
 import { preferencesSchema } from './preferences.ts';
 import { idSchema, timestampSchema } from './record.ts';
 import { seasonSchema } from './season.ts';
@@ -53,8 +54,9 @@ const seasonsFromSchema = writtenSchema.extend({
   answeredAt: timestampSchema.nullable().default(null),
 });
 
-const isPossibleVersion = (stub: { version: number } | null) =>
-  !stub || stub.version <= MAX_STUB_VERSION;
+const isPossibleStub = (stub: { version: number; watchlistPosition: number | null } | null) =>
+  !stub ||
+  (stub.version <= MAX_STUB_VERSION && Math.abs(stub.watchlistPosition ?? 0) <= MAX_FILED_PLACE);
 
 /** What the file says of itself, before its lists. */
 export const exportAboutSchema = z.strictObject({
@@ -72,7 +74,7 @@ export const exportRecordSchemas = {
     seasons: z.array(seasonSchema.extend(writtenSchema.shape)).max(MAX_SEASONS),
     seasonsFrom: seasonsFromSchema.nullable(),
   }),
-  stubs: stubSchema.refine(isPossibleVersion),
+  stubs: stubSchema.refine(isPossibleStub),
   viewings: viewingRecordSchema,
   suggestions: suggestionSchema,
   tasteRules: tasteRuleSchema,
@@ -81,8 +83,7 @@ export const exportRecordSchemas = {
     .refine(({ clientId }) => (clientId ?? '').length <= MAX_CLIENT_ID_LENGTH)
     .refine(
       (change) =>
-        change.entity !== 'stub' ||
-        (isPossibleVersion(change.before) && isPossibleVersion(change.after)),
+        change.entity !== 'stub' || (isPossibleStub(change.before) && isPossibleStub(change.after)),
     ),
 } satisfies Record<ExportList, z.ZodType>;
 

@@ -4,7 +4,12 @@ import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { type Library, type ListedStub, MAX_LABELS } from '#application/ports/library.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import { NEVER_ANSWERED } from '#application/ports/seasons.ts';
-import { isWatchlist, positionOf, WATCHLIST_STEP } from '#domain/order-watchlist.ts';
+import {
+  isWatchlist,
+  MAX_DATED_PLACE,
+  positionOf,
+  WATCHLIST_STEP,
+} from '#domain/order-watchlist.ts';
 import type { Cursor } from '#domain/page.ts';
 import { wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
@@ -339,7 +344,7 @@ async function sortedStubs(
 }
 
 /** As `positionOf`, which a test holds this against. */
-const position = sql<number>`coalesce(${stubs.watchlistPosition}, ${stubs.createdAt} * ${sql.raw(String(WATCHLIST_STEP))})`;
+const position = sql<number>`coalesce(${stubs.watchlistPosition}, min(${stubs.createdAt} * ${sql.raw(String(WATCHLIST_STEP))}, ${sql.raw(String(MAX_DATED_PLACE))}))`;
 
 /**
  * The watchlist, which starts from the index on the status and sorts what it finds, as little

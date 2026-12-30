@@ -56,7 +56,7 @@ If Cloudflare stops a request, either all of it was saved or nothing was. Sent a
 
 ## The order of the watchlist
 
-`search_library` with `statuses` as `want` alone gives the watchlist in the owner's order, and the first is next up. `order_watchlist` puts 1 to 25 titles in the order sent, after the title in `after` or at the top, only when the owner asks. It is one change with one undo, takes no `seen`, and refuses all of it as `not_on_watchlist` if a title or `after` is not on the list. To sort the whole list, an assistant reads every page, agrees the order with the owner and sends 25 at a time, each request after the last title of the one before. Those are separate changes, undone newest first. Positions are not shown to assistants (SPEC.md 4.2).
+`search_library` with `statuses` as `want` alone gives the watchlist in the owner's order, and with no other filter the first is next up. `order_watchlist` puts 1 to 25 titles in the order sent, after the title in `after` or at the top, only when the owner asks. It is one change with one undo, takes no `seen`, and refuses all of it as `not_on_watchlist` if a title or `after` is not on the list. A move that would have to push down more than 30 titles that are tied or packed together is refused as `too_many_to_move`; the top always has room. To sort the whole list, an assistant reads every page, agrees the order with the owner and sends 25 at a time, each request after the last title of the one before. Those are separate changes, undone newest first. Positions are not shown to assistants (SPEC.md 4.2).
 
 ## Seasons seen
 

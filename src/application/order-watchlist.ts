@@ -21,10 +21,10 @@ export function orderWatchlist(
 ): Promise<RequestResult> {
   const request = { operation: 'order_watchlist', input, sender };
   return answerRequest(ports, request, async ({ at, change }) => {
-    const every = (code: 'not_on_watchlist' | 'conflict') =>
+    const every = (code: 'not_on_watchlist' | 'too_many_to_move' | 'conflict') =>
       input.titleIds.map(() => ({ reply: refuse(code) }));
     const moves = movesFor(await ports.library.listWatchlist(), input);
-    if (!moves) return every('not_on_watchlist');
+    if (typeof moves === 'string') return every(moves);
 
     const titleIds = [...new Set([...input.titleIds, ...moves.keys()])];
     const stubs = new Map<string, Stub>();

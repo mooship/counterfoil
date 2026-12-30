@@ -258,6 +258,25 @@ describe.each(implementations)('%s', (_name, create) => {
     );
     expect(old.items.map(({ title }) => title.name)).toEqual(names.slice(0, 5));
   });
+
+  test('one made far ahead sorts as one at the furthest place, and can be moved past', async () => {
+    const make = createExamples();
+    const far = make.title({ name: 'Far' });
+    const near = make.title({ name: 'Near' });
+    await saveAll(storage.library, [
+      make.creation({
+        title: far,
+        stub: make.stub(far, { status: 'want', createdAt: new Date('2300-01-01T00:00:00Z') }),
+      }),
+      make.creation({ title: near, stub: make.stub(near, { status: 'want' }) }),
+    ]);
+
+    expect(await actor.names()).toEqual(['Near', 'Far']);
+    const listed = await storage.library.listWatchlist();
+    expect(listed.every(({ position }) => Number.isSafeInteger(position))).toBe(true);
+    await actor.order({ titleIds: [near.id], after: far.id });
+    expect(await actor.names()).toEqual(['Far', 'Near']);
+  });
 });
 
 describe('in D1, when requests meet', () => {
