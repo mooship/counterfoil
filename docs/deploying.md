@@ -211,7 +211,7 @@ A 200 writes no log line. A 503 writes one, with `database_unavailable` or `misc
 
 You need this only if a run says so, or if your data is wrong. Only you do this: an agent never does.
 
-**Pause first.** On this repository's page in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment or weekly backup starts its work while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI** and **Actions** → **Weekly backup**, and wait until no run on `main` is in progress in either before you change anything.
+**Pause first**, unless you only [practise a restore](#practise-a-restore). On this repository's page in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment or weekly backup starts its work while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI** and **Actions** → **Weekly backup**, and wait until no run on `main` is in progress in either before you change anything.
 
 **Then get the tools**, once for each computer:
 
@@ -219,7 +219,7 @@ You need this only if a run says so, or if your data is wrong. Only you do this:
 2. Install [pnpm](https://pnpm.io/installation), which fetches the other tools.
 3. On this repository's page, choose **Code** → **Download ZIP**, and unpack it.
 4. Open a terminal. On a Mac that is the Terminal app. Type `cd` and a space, drag the unpacked folder onto the window, and press Enter.
-5. Enter these lines, one at a time. The first is needed only for a download, because the tools expect a folder that Git knows. The last opens Cloudflare in your browser, where you sign in and allow it.
+5. Enter these lines, one at a time. The first is needed only for a download, because the tools expect a folder that Git knows. The last opens Cloudflare in your browser, where you sign in and allow it. To [restore a backup](#restore-a-backup), leave the last out: that uses a token of its own.
 
    ```sh
    git init
@@ -260,12 +260,18 @@ The database is then without that migration, and the next deployment would apply
 
 Backups last longer than bookmarks. There are two kinds, and neither removes the other's. The [weekly](#the-weekly-backup) ones have names that begin with `weekly/`, and the last 12 are kept. Those of deployments begin with `backup/`. Every deployment that has a migration to apply makes one, also if it fails later. The latest five from before a real change to the database are kept, and apart from those the latest five of runs that changed nothing. So failed runs cannot push out the ones you may need. They hold your library, but no passkeys and no connected apps.
 
-A backup goes into a new database, so nothing is overwritten.
+You need the tools from [Doing it by hand](#doing-it-by-hand), and an up-to-date copy of the code, but no sign-in with `cf`.
 
-If an issue about a rollback is open, deal with it first. While it is open the last step here is held back, and the app would stay on the old database.
+A backup goes into a new database, so nothing is overwritten. The command refuses a database that has tables, so it does not write into the one that the app uses. It does not know which other database you meant, so check the ID that you give it.
 
-1. In Cloudflare, make a D1 database with a new name, and note its ID.
-2. Give the terminal what it needs. The first line waits for the API token, and does not show it. If you no longer have the token, make one with **D1 Edit** and **Workers KV Storage Edit**, and delete it afterwards.
+If an issue about a rollback is open, deal with it first. While it is open step 7 is held back, and the app would stay on the old database.
+
+**Limits.** A restore writes every row, and several more for the indexes. The free plan lets an account write 100,000 rows a day, so a library of a few thousand titles may not fit in one day. Once that is used up, this app and others in the account may save nothing until midnight UTC. A free account can have 10 databases.
+
+1. In the Cloudflare dashboard, open **Storage & Databases** → **D1 SQL database** → **Create Database**. Give it a new name, not `counterfoil`. For a database that the app will use, set the location hint nearest to you, as it cannot be moved later. Open it and note its **Database ID**.
+2. Note two more IDs. The **Account ID** is under **Workers & Pages** → **Account Details**. The ID of `counterfoil-backups` is under **Storage & Databases** → **Workers KV**.
+3. Make a token for this alone: **Manage account** → **Settings** → **Access management** → **Account API tokens** → **Create token**, with a custom token for this account, ending the next day. It needs two permissions of the account and no others: **D1** **Edit** and **Workers KV Storage** **Read**. D1 **Edit** for the account reaches every database in it, the live one too, so keep the token to yourself and delete it when you are done.
+4. Give the terminal what it needs. Enter these lines one at a time. The first waits for you to paste the token and press Enter, and shows neither a question nor the token.
 
    ```sh
    read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN
@@ -274,17 +280,47 @@ If an issue about a rollback is open, deal with it first. While it is open the l
    export NEW_DATABASE_ID=<ID of the new database>
    ```
 
-3. List the backups, then restore the one you want. After `weekly/` or `backup/`, each name has the date and time in UTC. A weekly one that did not pass its checks is not in the list.
+5. List the backups, then restore the one you want.
 
    ```sh
    pnpm backup:restore
    pnpm backup:restore <name of the backup>
    ```
 
-   It ends by comparing every row. If it stops before that, delete the new database and start again.
+   The weekly ones come first and then those of deployments, each with the oldest first. After `weekly/` or `backup/`, each name has the date and time in UTC. Take the newest from before what went wrong, and copy the whole name. A weekly one that did not pass its checks is not in the list. A deployment's may be, so choose a weekly one if both would do.
 
-4. **If you are restoring because a migration did harm, stop here until a merge has corrected or removed it.** The new database does not have that migration yet, so a run would apply it again and do the same harm. Leave `AGENT_PAUSED` on meanwhile.
-5. In GitHub, set `D1_DATABASE_ID` to the new ID and `AGENT_PAUSED` to `false`. Re-run the latest run on `main`. It brings the database up to date, and points the app at it.
-6. Open `/setup` and enter the setup token, because the new database knows no passkey. Then connect your apps again.
+   It worked if the last line is `Restored <number> rows from <name>, and compared every one.` Each row in the new database is then the same as in the backup. It says nothing of what was added to the library after the backup was taken. If it stops before that line, see [If a restore stops](#if-a-restore-stops).
+
+6. **If you are restoring because a migration did harm, stop here until a merge has corrected or removed it.** The new database does not have that migration yet, so a run would apply it again and do the same harm. Leave `AGENT_PAUSED` on meanwhile.
+7. In GitHub, under **Settings** → **Environments** → **production**, set the secret `D1_DATABASE_ID` to the new ID. Set the variable `AGENT_PAUSED` to `false`. Re-run the latest run on `main`. It brings the database up to date, and points the app at it.
+8. Open `/setup` and enter the setup token, because the new database knows no passkey. Then connect your apps again.
+9. Delete the token in Cloudflare, and close the terminal.
 
 Keep the old database until you are sure.
+
+#### Practise a restore
+
+This shows that a backup can be restored, without touching the app. There is nothing to pause. Follow steps 1 to 5 above with a database named `counterfoil-practice`, and take the newest `weekly/` backup, which is the last line that begins so. **Stop there.** Do not change `D1_DATABASE_ID` or anything else in GitHub.
+
+Then clear up, as the practice database holds a copy of your library:
+
+1. In the dashboard, open `counterfoil-practice`, and check the name and the ID before you delete it under **Settings**. Never delete `counterfoil`.
+2. Delete the token.
+3. Close the terminal. If you downloaded the code for this, delete the folder.
+
+#### If a restore stops
+
+The command says why in one line. Unless the table says otherwise, delete the new database, make another, give its ID in `NEW_DATABASE_ID` and run it again.
+
+| It says                                                       | What to do                                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `Set … first.`                                                | Enter the lines of step 4 that are missing. All four are needed, also to list the backups. Keep the database |
+| `There are no backups.`                                       | `BACKUPS_KV_ID` is probably of other storage                                                                 |
+| `Cloudflare refused to …` with 401 or 403                     | The token, its permissions or the account ID is wrong. Correct it, and run again                             |
+| `Cloudflare refused to …` with 404                            | One of the IDs is wrong. Correct it, and run again                                                           |
+| `A part of the backup is not there.`                          | The name is probably mistyped. It takes two minutes to say so. Run it again with the whole name              |
+| `That database is not empty. …`                               | It is in use, or an earlier try got part of the way. Check the ID                                            |
+| `Update this copy of the repository. …`                       | Download the code again. Keep the database                                                                   |
+| `The tables could not be made. …`                             | Read the reason below it                                                                                     |
+| `Cloudflare refused to read the database` with another number | It says this also when writing fails. If the reason is a daily limit, wait until after midnight UTC          |
+| `Not the same as the backup: …`                               | That is a mistake in the code. Keep `D1_DATABASE_ID` as it is, and open an issue                             |
