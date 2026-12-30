@@ -2,7 +2,7 @@ import { recipe } from '@vanilla-extract/recipes';
 import { hover } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
 
-const { color, font, radius, size, space } = tokens;
+const { color, font, radius, size, space, text } = tokens;
 
 export const button = recipe({
   base: {
@@ -33,6 +33,15 @@ export const button = recipe({
         borderColor: color.line,
         color: color.ink,
         '@media': { [hover]: { selectors: { '&:hover': { borderColor: color.ink } } } },
+      },
+      // Words alone, for what is offered on each of many rows.
+      plain: {
+        backgroundColor: 'transparent',
+        borderColor: 'transparent',
+        color: color.muted,
+        fontSize: text.sm,
+        textDecoration: 'underline',
+        '@media': { [hover]: { selectors: { '&:hover': { color: color.ink } } } },
       },
       danger: {
         backgroundColor: color.danger,

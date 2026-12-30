@@ -30,7 +30,7 @@ export const FIRST_AIRING =
   'Of a season: its first airing anywhere, which may not be when it can be seen where the owner is.';
 
 export const LOCAL_DATE =
-  "The owner's own date for the season, which decides where there is one. Null if none.";
+  "The owner's own date for the season, which decides where there is one, if the catalogue lists the season. Null if none.";
 
 export const UP_TO_DATE =
   'A series that is being watched, with every season that is out finished, that has not ended.';

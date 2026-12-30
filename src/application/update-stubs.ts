@@ -37,7 +37,9 @@ type Item = UpdateStubs['stubs'][number];
 /** Why an item cannot set its date, if it cannot. */
 function dateRefusal({ entry, stub }: StubDraft, { localSeasonDate }: Item) {
   if (!localSeasonDate) return null;
-  if (entry.title.kind !== 'series') return 'season_not_allowed';
+  // An import can bring a date on a film, which has to be possible to clear.
+  const isSet = localSeasonDate.date !== null;
+  if (isSet && entry.title.kind !== 'series') return 'season_not_allowed';
   const isFull = withDate(stub, localSeasonDate).length > MAX_LOCAL_SEASON_DATES;
   return isFull ? 'too_many_season_dates' : null;
 }

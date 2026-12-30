@@ -7,7 +7,7 @@ export const buttonClass = styles.button;
 type ButtonProps = {
   /** Names the action: "Log viewing", never "Submit". */
   children: ReactNode;
-  kind?: 'primary' | 'quiet' | 'danger';
+  kind?: 'primary' | 'quiet' | 'plain' | 'danger';
   type?: 'button' | 'submit';
   /** Stops a second press, but keeps focus where it is. */
   pending?: boolean;

@@ -34,10 +34,10 @@ export type RefreshStep = {
   now: Date;
 };
 
-/** With the stock that the owner chose for the stub, if any. */
 /** With the owner's own day for it, which decides where there is one. */
 type ListedSeason = Season & { localDate: string | null };
 
+/** With the stock that the owner chose for the stub, if any. */
 type NewSeason = { title: Title; colour: StubColour | null; season: ListedSeason };
 
 type TitleSeason = ListedSeason & { isNew: boolean };

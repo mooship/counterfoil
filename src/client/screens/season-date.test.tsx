@@ -95,13 +95,14 @@ function serve(start: ReturnType<typeof entry>, write?: () => Response | undefin
     const instead = write?.();
     if (instead) return instead;
     const [{ localSeasonDate }] = body.stubs;
-    state.entry = entry(
+    const written = entry(
       start.seasons.map((each) =>
         each.number === localSeasonDate.season
           ? season(each.number, each.premieredOn, localSeasonDate.date)
           : each,
       ),
     );
+    state.entry = { ...written, viewings: start.viewings };
     return Response.json({ isRepeat: false, items: [{ outcome: 'saved', writeId, records: [] }] });
   });
   return { sent };
@@ -212,6 +213,77 @@ test('asks for a date before it saves, and keeps the sheet when the server refus
   await expect.element(dialog).toBeVisible();
   const { violations } = await axe.run(document.body);
   expect(violations).toEqual([]);
+});
+
+test('a date stays on one line', async () => {
+  serve(entry(dated()));
+
+  const screen = await open();
+
+  await expect.element(rows(screen).first()).toBeVisible();
+  const text = rows(screen)
+    .elements()
+    .map((row) => row.textContent);
+  expect(text[0]).toContain('1\u00a0March\u00a02013');
+  expect(text[1]).toContain('2\u00a0April\u00a02027');
+  expect(text[1]).toContain('1\u00a0March\u00a02014');
+});
+
+const viewing = (seasonNumber: number, completed = true) => ({
+  id: id(200 + seasonNumber),
+  stubId: id(101),
+  seasonNumber,
+  watchedOn: '2015-01-01',
+  datePrecision: 'day' as const,
+  completed,
+  rating: null,
+  reaction: null,
+  reasons: [],
+  createdAt: '2015-01-01T00:00:00.000Z',
+});
+
+test('offers a date only for a season that is still to be watched, or has one', async () => {
+  const seasons = [1, 2, 3, 4].map((number) =>
+    season(number, '2013-03-01', number === 2 ? '2014-01-01' : null),
+  );
+  const viewings = [viewing(1), viewing(2), viewing(3, false)];
+  serve({ ...entry(seasons), viewings: viewings as never });
+
+  const screen = await open();
+
+  await expect.element(rows(screen).first()).toBeVisible();
+  const offered = screen.getByRole('button', { name: /date for season/ });
+  expect(offered.elements().map((button) => button.textContent)).toEqual([
+    'Change dateChange date for season 2',
+    'Set dateSet date for season 3',
+    'Set dateSet date for season 4',
+  ]);
+  const { height, width } = offered.first().element().getBoundingClientRect();
+  expect(Math.min(height, width)).toBeGreaterThanOrEqual(44);
+});
+
+test('keeps the focus when clearing a date takes its button away', async () => {
+  serve({ ...entry(dated()), viewings: [viewing(2)] as never });
+  const screen = await open();
+
+  await screen.getByRole('button', { name: 'Change date for season 2' }).click();
+  await screen.getByRole('dialog').getByRole('button', { name: 'Clear date' }).click();
+
+  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole('button', { name: /date for season 2/ }))
+    .not.toBeInTheDocument();
+  await expect.poll(() => document.activeElement?.tagName).toBe('BUTTON');
+});
+
+test('a season that only the owner has dated counts as out for what was said before', async () => {
+  const start = entry([season(1, '2013-03-01'), season(2, null, '2020-01-01')]);
+  const stub = { ...start.stub, ratedAfterSeason: 1 };
+  serve({ ...start, stub: stub as never });
+
+  const screen = await open();
+
+  await expect.element(screen.getByText('Your verdict, after season 1.')).toBeVisible();
 });
 
 test('a title without a stub offers no date of one’s own', async () => {

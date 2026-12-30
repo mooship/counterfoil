@@ -1433,7 +1433,7 @@ Null means that nothing is recorded: say so, and never infer a rating, a reactio
                     "items": {
                       "properties": {
                         "localDate": {
-                          "description": "The owner's own date for the season, which decides where there is one. Null if none.",
+                          "description": "The owner's own date for the season, which decides where there is one, if the catalogue lists the season. Null if none.",
                           "format": "date",
                           "type": "string",
                         },
@@ -2753,7 +2753,7 @@ The seasons of a series come soon after it is added, and series that may still g
                       "type": "null",
                     },
                   ],
-                  "description": "The owner's own date for the season, which decides where there is one. Null if none.",
+                  "description": "The owner's own date for the season, which decides where there is one, if the catalogue lists the season. Null if none.",
                 },
                 "name": {
                   "maxLength": 500,
@@ -3561,7 +3561,7 @@ Then tell the owner what was logged, by the names in the answer.",
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -3932,7 +3932,7 @@ Then tell the owner what was logged, by the names in the answer.",
         "openWorldHint": false,
         "readOnlyHint": false,
       },
-      "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags, where they watched it, or their own local date for a season. A catalogue's date of a season is its first airing anywhere; the local date is when the owner can see it, and decides what is out, still to come or new. Set, change or clear it only when the owner asks. Use it to put a title on the watchlist too, with the status want. Use log_viewings when they watched something.
+      "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags, where they watched it, or their own local date for a season. A catalogue's date of a season is its first airing anywhere; the local date is when the owner can see it, and decides what is out, still to come or new, of a season that the catalogue lists. For a season it does not list, the date is kept and decides nothing. Set, change or clear it only when the owner asks. Use it to put a title on the watchlist too, with the status want. Use log_viewings when they watched something.
 A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change, and read the title with get_stub first if you replace or clear anything: without seen, that is refused.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3967,7 +3967,7 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
                     },
                     "season": {
                       "description": "The number of the season, from 1.",
-                      "maximum": 9007199254740991,
+                      "maximum": 9999,
                       "minimum": 1,
                       "type": "integer",
                     },
@@ -4429,7 +4429,7 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -5282,7 +5282,7 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -6017,7 +6017,7 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -6755,7 +6755,7 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -7509,7 +7509,7 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -8333,7 +8333,7 @@ The overall rating of a film follows if it is the same as that of its only viewi
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -9063,7 +9063,7 @@ To take back what you have just logged, use undo_change with its writeId, which 
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -9773,7 +9773,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },
@@ -10179,7 +10179,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                                   "type": "string",
                                 },
                                 "season": {
-                                  "maximum": 9007199254740991,
+                                  "maximum": 9999,
                                   "minimum": 1,
                                   "type": "integer",
                                 },

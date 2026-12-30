@@ -1,5 +1,6 @@
 import { recordIdOf } from '#domain/change.ts';
-import { aYearBefore, dayOfSeason, localDateOf } from '#domain/season.ts';
+import { aYearBefore, localDateOf } from '#domain/season.ts';
+import { dayOfSeason } from '#domain/season-day.ts';
 import { SEEN_STATUSES, type Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
 import { externalIdKey, type Title } from '#domain/title.ts';

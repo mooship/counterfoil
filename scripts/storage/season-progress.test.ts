@@ -68,6 +68,8 @@ type Scenario = {
   status?: Status;
   asked?: Date;
   relinked?: boolean;
+  /** The owner's own dates, by season. */
+  local?: [number, string][];
 };
 
 const on = (number: number, premieredOn: string | null): Season => ({
@@ -101,6 +103,28 @@ const scenarios: Scenario[] = [
     isUpToDate: false,
     seasons: [on(1, null), on(2, '2020-01-01')],
     watched: [2],
+  },
+  {
+    name: 'an undated season before one that the owner says is out',
+    isUpToDate: false,
+    seasons: [on(1, null), on(2, null)],
+    watched: [2],
+    local: [[2, '2020-01-01']],
+  },
+  {
+    name: 'an undated season before one that the owner has put off',
+    isUpToDate: true,
+    seasons: [on(1, '2019-01-01'), on(2, null), on(3, '2020-01-01')],
+    watched: [1, 3],
+    local: [[3, '2027-01-01']],
+  },
+  {
+    name: 'ended, with a season that the owner has still to get',
+    isUpToDate: true,
+    endYear: 2025,
+    seasons: [...two, on(3, '2025-01-01')],
+    watched: [1, 2],
+    local: [[3, '2027-01-01']],
   },
   { name: 'nothing out yet', isUpToDate: false, seasons: [on(1, '2027-01-01')] },
   { name: 'ended', isUpToDate: false, endYear: 2025, ...both },
@@ -143,6 +167,9 @@ async function arrange(actor: ReturnType<typeof actorOn>, scenario: Scenario) {
   ].map((viewing) => ({ titleId: titleId, ...viewing }));
   if (viewings.length > 0) await actor.log(viewings, owner);
   await actor.update([{ titleId: titleId, status: scenario.status ?? 'watching' }], owner);
+  for (const [season, date] of scenario.local ?? []) {
+    await actor.update([{ titleId, localSeasonDate: { season, date } }], owner);
+  }
   if (scenario.relinked) {
     const [entry] = await ports.library.findEntries([titleId]);
     if (!entry) throw new Error('There is no title');
@@ -169,9 +196,18 @@ async function saidBy(actor: ReturnType<typeof actorOn>, ids: readonly string[])
     });
     return (await response.json()) as { items: { title: { id: string }; isUpToDate: boolean }[] };
   };
+  // A page of the tool holds fewer than there are scenarios.
   const search = async (filter: object) => {
-    const answer = await toolAnswer(actor, searchLibraryTool, filter);
-    return (answer as { items: { titleId: string; isUpToDate: boolean }[] }).items;
+    type Found = { items: { titleId: string; isUpToDate: boolean }[]; next: string | null };
+    const found: Found['items'] = [];
+    let after: string | null = null;
+    do {
+      const sent = { ...filter, ...(after !== null && { after }) };
+      const page = (await toolAnswer(actor, searchLibraryTool, sent)) as Found;
+      found.push(...page.items);
+      after = page.next;
+    } while (after !== null);
+    return found;
   };
   const listed = await post({ limit: 50 });
   const found = await search({ limit: 20 });
@@ -233,7 +269,7 @@ describe.each([
       ids.filter((_, index) => scenarios[index]?.isUpToDate === wanted).sort();
     expect(yes).toEqual({ list: where(true), searchLibrary: where(true) });
     expect(no).toEqual({ list: where(false), searchLibrary: where(false) });
-    // Eighteen series are written first, which takes a while in D1 with coverage counted.
+    // Twenty-one series are written first, which takes a while in D1 with coverage counted.
   }, 30_000);
 
   test('a list that is asked about each week and gets no answer grows old', async () => {

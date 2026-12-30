@@ -256,6 +256,27 @@ describe.each([
     expect(codesIn(await setDate(actor, titleId, '2027-01-01'))).toEqual(['season_not_allowed']);
   });
 
+  // Only a file that was imported can put one there.
+  test('a date that a film came with can be cleared', async () => {
+    const actor = await create();
+    const added = acceptedIn(await actor.add({ kind: 'film', name: 'Silt' }, owner));
+    const titleId = added.title?.id ?? '';
+    await actor.update([{ titleId, status: 'want' }], owner);
+    const [entry] = await actor.ports.library.findEntries([titleId]);
+    if (!entry?.stub) throw new Error('There is no stub');
+    const before = entry.stub;
+    const after = { ...before, localSeasonDates: [{ season: 2, date: '2027-01-01' }], version: 2 };
+    const made = { id: actor.ports.newId(), clientId: null, clientName: null };
+    const change = { ...made, actor: 'owner' as const, operation: 'import' };
+    await actor.ports.library.save([
+      { changes: [{ ...change, createdAt: actor.ports.now(), entity: 'stub', before, after }] },
+    ]);
+
+    const cleared = acceptedIn(await setDate(actor, titleId, null));
+
+    expect(cleared.stub?.localSeasonDates).toEqual([]);
+  });
+
   test('a title takes no more dates than it has room for', async () => {
     const actor = await create();
     const titleId = await arrange(actor);

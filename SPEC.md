@@ -612,7 +612,7 @@ Stub, overall rating, reasons, reaction, viewings, tags, suggestion history, sou
 
 After a lost answer, pressing again sends the same season, never the next. Where a press takes away the button that had focus, the new main action takes it.
 
-Seasons appear as rows with their own ratings and dates. A date from the catalogue reads as the first airing anywhere. Where the title has a stub, each numbered season takes a date of the owner's own, set, changed and cleared in a sheet, with Undo, which is shown first and said to be theirs. The overall rating, reasons and note are set and changed in a sheet of their own, with Undo, which one button opens: none on a title only saved for later, unless it has a rating, reasons or a note. Each viewing shows its reasons. Once a season after the one that the verdict covers (4.3) is out, the page says "after season N".
+Seasons appear as rows with their own ratings and dates. A date from the catalogue reads as the first airing anywhere. Where the title has a stub, a numbered season that is not finished, or that has a date of the owner's own, offers to set, change and clear that date in a sheet, with Undo. The owner's date is shown first and said to be theirs. Any season can be dated through an assistant. The overall rating, reasons and note are set and changed in a sheet of their own, with Undo, which one button opens: none on a title only saved for later, unless it has a rating, reasons or a note. Each viewing shows its reasons. Once a season after the one that the verdict covers (4.3) is out, the page says "after season N".
 
 ### 9.4 Log a viewing
 

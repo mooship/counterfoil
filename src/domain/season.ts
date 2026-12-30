@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { pageFields } from './page.ts';
 import { textSchema } from './record.ts';
+import { type Dated, dayOfSeason } from './season-day.ts';
 
 /** What a catalogue says of a season. Null is what it does not know. */
 export const seasonSchema = z.object({
@@ -18,8 +19,10 @@ export type Season = z.infer<typeof seasonSchema>;
  * kept apart from the catalogue's, which a refresh or a link to another record may replace.
  */
 export const localSeasonDateSchema = z.strictObject({
-  season: z.int().min(1),
-  date: z.iso.date(),
+  // Room for a catalogue that numbers its seasons by year, and no more.
+  season: z.int().min(1).max(9999),
+  // There is no year 0, though the format allows it.
+  date: z.iso.date().refine((date) => !date.startsWith('0000'), { error: 'There is no year 0' }),
 });
 
 /** Far more than anyone would set, and few enough that a batch of stubs stays small. */
@@ -34,17 +37,8 @@ export const localSeasonDatesSchema = z
   });
 export type LocalSeasonDate = z.infer<typeof localSeasonDateSchema>;
 
-type Dated = Pick<Season, 'premieredOn'> & { localDate?: string | null };
-
 export const localDateOf = (dates: readonly LocalSeasonDate[], number: number): string | null =>
   dates.find(({ season }) => season === number)?.date ?? null;
-
-/**
- * The one rule of which day a season goes by: the owner's, where they gave one, and otherwise
- * the catalogue's. The list of stubs and that of new seasons follow it in SQL.
- */
-export const dayOfSeason = ({ premieredOn, localDate }: Dated): string | null =>
-  localDate ?? premieredOn;
 
 /** The seasons with the day that each goes by in the place of the catalogue's. */
 export const inLocalDays = <Listed extends Pick<Season, 'number' | 'premieredOn'>>(

@@ -803,7 +803,7 @@
   "change_date_of": "Change date for season {season}",
   "season_date_heading": "Your date for season {season}",
   "season_date_field": "Date",
-  "season_date_help": "When you can watch it where you are. This date then says whether the season is out and whether it is new.",
+  "season_date_help": "When you can watch it where you are. For a season that the catalogue lists, this date then says whether it is out and whether it is new.",
   "save_date": "Save date",
   "clear_date": "Clear date",
   "said_date_saved": "Saved your date for season {season} of {name}.",

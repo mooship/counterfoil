@@ -597,7 +597,7 @@ test('what can be followed on the page is reached by keyboard, in order', async 
     .toHaveFocus();
 
   const reached: string[] = [];
-  for (let press = 0; press < 10; press += 1) {
+  for (let press = 0; press < 9; press += 1) {
     await userEvent.tab();
     reached.push(document.activeElement?.textContent ?? '');
   }
@@ -608,7 +608,6 @@ test('what can be followed on the page is reached by keyboard, in order', async 
     'Change rating and note',
     'EditEdit the viewing of 24 December 2026',
     'EditEdit the viewing of 2024',
-    'Set dateSet date for season 1',
     'Set dateSet date for season 2',
     'TVmaze',
     'CC BY-SA 4.0',

@@ -1,11 +1,12 @@
 import { type ReactNode, useId, useState } from 'react';
+import { dayOfSeason } from '#domain/season-day.ts';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { Button } from '../components/button.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { formatDate, formatNumber, languageTag } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import type { TitleEntry } from '../server/queries.ts';
-import { premiereOf } from './premiere.ts';
+import { premiereOf, unbrokenDay } from './premiere.ts';
 import { isKnown, listOfReasons, reasonName } from './reason-words.ts';
 import { ratingOf } from './stub-face.ts';
 import * as styles from './title.css.ts';
@@ -49,9 +50,7 @@ export function Keepsake({ entry: { title, stub, seasons } }: SectionProps) {
   const after = stub?.ratedAfterSeason ?? null;
   const isBehind =
     after !== null &&
-    seasons.some(
-      (each) => each.number > after && (each.localDate ?? each.premieredOn) && !each.isDue,
-    );
+    seasons.some((each) => each.number > after && dayOfSeason(each) && !each.isDue);
   const hasWords = Boolean(
     stub?.reaction || stub?.reasons.length || stub?.tags.length || stub?.whereWatched || isBehind,
   );
@@ -194,9 +193,9 @@ function SeasonDates({
   }
   return (
     <>
-      <span>{m.season_local({ date: formatDate(localDate, 'day') })}</span>
+      <span>{m.season_local({ date: unbrokenDay(localDate) })}</span>
       {season?.premieredOn && (
-        <span>{m.season_first_airing({ date: formatDate(season.premieredOn, 'day') })}</span>
+        <span>{m.season_first_airing({ date: unbrokenDay(season.premieredOn) })}</span>
       )}
     </>
   );
@@ -217,6 +216,11 @@ export function Seasons({
       <ul className={styles.rows}>
         {rows.map(({ number, season, rating, isWatched }) => {
           const localDate = dates.find((each) => each.season === number)?.date ?? null;
+          const isFinished = viewings.some(
+            (each) => each.seasonNumber === number && each.completed,
+          );
+          // Twelve seasons would otherwise have twelve. An assistant can date any of them.
+          const offersDate = stub && number > 0 && (localDate !== null || !isFinished);
           return (
             <li key={number} className={styles.row}>
               <div className={stub ? styles.viewingWords : styles.rowWords}>
@@ -237,9 +241,9 @@ export function Seasons({
               ) : (
                 isWatched && <p className={styles.muted}>{m.season_watched()}</p>
               )}
-              {stub && number > 0 && (
+              {offersDate && (
                 <div className={styles.correct}>
-                  <Button kind="quiet" onClick={() => onDate(number)}>
+                  <Button kind="plain" onClick={() => onDate(number)}>
                     <span aria-hidden="true">
                       {localDate === null ? m.set_date() : m.change_date()}
                     </span>
