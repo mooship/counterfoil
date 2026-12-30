@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import type { StubColour } from '#domain/stub-colour.ts';
 import { Button } from '../components/button.tsx';
 import { CheckGroup } from '../components/check-group.tsx';
@@ -10,10 +10,12 @@ import { Detail, Row, Rows } from '../components/rows.tsx';
 import { Segmented } from '../components/segmented.tsx';
 import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
+import { ShowMore } from '../components/show-more.tsx';
 import { BlankStub, Stub } from '../components/stub.tsx';
 import { StubRow } from '../components/stub-row.tsx';
 import { TextArea } from '../components/text-area.tsx';
 import { TextField } from '../components/text-field.tsx';
+import { EmptyState, Problem, StaleNotice, Waiting } from '../states/states.tsx';
 import * as styles from './gallery.css.ts';
 
 const colours = [1, 2, 3, 4, 5, 6] as const satisfies StubColour[];
@@ -50,6 +52,80 @@ const themes = ['System', 'Light', 'Dark', 'Plain'];
 function chooseTheme(theme: string) {
   if (theme === 'System') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme.toLowerCase());
+}
+
+const rowNames = ['First row', 'Second row', 'Third row'];
+const nothingToFetch = () => {};
+
+/** A list that is at its first row, with the rest to be asked for, and one that failed. */
+function MoreRows() {
+  const [count, setCount] = useState(1);
+  const place = useRef<HTMLDivElement>(null);
+  const list = {
+    data: { pages: rowNames.slice(0, count) },
+    hasNextPage: count < rowNames.length,
+    isFetchingNextPage: false,
+    isFetchNextPageError: false,
+    error: null,
+    fetchNextPage: () => setCount(count + 1),
+  };
+  const words = { label: 'Show earlier rows', loadingLabel: 'Loading.' };
+
+  return (
+    <>
+      <div ref={place}>
+        <Rows>
+          {rowNames.slice(0, count).map((name) => (
+            <Row key={name} name={name} headingLevel={3}>
+              <Detail>Invented.</Detail>
+            </Row>
+          ))}
+        </Rows>
+      </div>
+      <ShowMore list={list} place={place} {...words} />
+      <p>While the next page is on its way:</p>
+      <ShowMore
+        list={{ ...list, isFetchingNextPage: true, hasNextPage: true }}
+        place={place}
+        {...words}
+        label="Show more on the way"
+      />
+      <p>Once it has failed:</p>
+      <ShowMore
+        list={{
+          ...list,
+          hasNextPage: true,
+          isFetchNextPageError: true,
+          error: new Error('The next page did not load.'),
+          fetchNextPage: nothingToFetch,
+        }}
+        place={place}
+        {...words}
+        label="Ask for it again"
+      />
+    </>
+  );
+}
+
+/** A part of the gallery, named by its heading. */
+function Part({
+  name,
+  narrow = false,
+  children,
+}: {
+  name: string;
+  narrow?: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className={narrow ? styles.narrow : styles.section} aria-labelledby={id}>
+      <h2 id={id} className={styles.heading}>
+        {name}
+      </h2>
+      {children}
+    </section>
+  );
 }
 
 /** Every component in every state, for development and visual tests only. */
@@ -140,6 +216,36 @@ export function Gallery() {
           <p>Nothing printed on it yet.</p>
         </BlankStub>
       </section>
+
+      <Part name="Ticket that stands alone" narrow>
+        <BlankStub below={<Button>Go on</Button>}>
+          <p>Torn across, with what to do on the part that tears off.</p>
+        </BlankStub>
+      </Part>
+
+      <Part name="Loading">
+        <Waiting />
+        <Waiting drawn="page" />
+        <Waiting drawn="library" />
+        <Waiting drawn="part" />
+        <Waiting drawn="ticket" room="Where the words of a ticket will be." />
+        <Waiting drawn="list" />
+      </Part>
+
+      <Part name="Empty">
+        <EmptyState title="Nothing here yet">
+          <p>What will be here is said on a blank ticket.</p>
+        </EmptyState>
+      </Part>
+
+      <Part name="Failed" narrow>
+        <Problem message="The page did not load." action="Try again" onAction={nothingToFetch} />
+        <StaleNotice isStale onRetry={nothingToFetch} />
+      </Part>
+
+      <Part name="Show more" narrow>
+        <MoreRows />
+      </Part>
 
       <section className={styles.narrow}>
         <h2 className={styles.heading}>Fields</h2>
