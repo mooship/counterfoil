@@ -21,10 +21,7 @@ export const titleFields = {
 };
 
 export const REASONS =
-  'Why, as codes from a fixed list: what the owner picked or said, never inferred.';
-
-export const REASONS_RULE =
-  'Reasons are codes from a fixed list that say why. Send one only if the owner said so, and never infer one from a rating, a reaction or their tone.';
+  'Why, as codes from a fixed list: what the owner picked, named or agreed to.';
 
 export const RATED_AFTER_SEASON =
   'The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons.';

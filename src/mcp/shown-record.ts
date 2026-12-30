@@ -56,7 +56,7 @@ export const shownRecordSchema = z.discriminatedUnion('entity', [
     suggestionId: z.string(),
     outcome: suggestion.outcome,
     reason: cutText.describe('Why the assistant suggested it.'),
-    outcomeReason: cutText.describe("The owner's words."),
+    outcomeReason: cutText.describe('What the owner answered.'),
   }),
   z.object({
     entity: z.literal('taste_rule'),

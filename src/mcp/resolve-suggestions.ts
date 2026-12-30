@@ -24,7 +24,8 @@ export const resolveSuggestionsTool = defineWriteTool({
     suggestionId: 'From record_suggestions, check_titles or get_stub.',
     outcome:
       'accepted if they want to watch it, dismissed if they do not, already_seen if they have.',
-    reason: "Why, in the owner's own words. Leave it out if they gave no reason.",
+    reason:
+      'Why, as the owner meant it, in one short line that adds nothing. Leave it out if they gave no reason.',
   },
   isDestructive: false,
   write: (ports, { suggestions }, sender) =>
