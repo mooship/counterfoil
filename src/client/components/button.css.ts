@@ -40,6 +40,8 @@ export const button = recipe({
         borderColor: 'transparent',
         color: color.muted,
         fontSize: text.sm,
+        // It has no box, so its words are what lines up with what is around it.
+        paddingInline: 0,
         textDecoration: 'underline',
         '@media': { [hover]: { selectors: { '&:hover': { color: color.ink } } } },
       },

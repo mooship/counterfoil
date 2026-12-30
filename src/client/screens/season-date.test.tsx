@@ -273,7 +273,7 @@ test('keeps the focus when clearing a date takes its button away', async () => {
   await expect
     .element(screen.getByRole('button', { name: /date for season 2/ }))
     .not.toBeInTheDocument();
-  await expect.poll(() => document.activeElement?.tagName).toBe('BUTTON');
+  await expect.poll(() => document.activeElement?.textContent).toBe('Log a viewing');
 });
 
 test('a season that only the owner has dated counts as out for what was said before', async () => {
