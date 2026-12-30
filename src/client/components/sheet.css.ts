@@ -84,6 +84,12 @@ export const sheet = style({
   },
 });
 
+/** Or the sheet would grow all at once as a long form took the place of the wait for it. */
+export const tall = style({
+  height: `calc(${size.raisedHeight} - var(--covered, 0%))`,
+  '@media': { [media.wide]: { height: 'fit-content' } },
+});
+
 export const header = style({
   position: 'sticky',
   top: 0,

@@ -568,6 +568,84 @@ function holdTheAnswer({ instead, state }: ReturnType<typeof serve>) {
 const asking = () => page.getByRole('status').filter({ hasText: 'Checking what happened' });
 const violations = async () => (await axe.run(document.body)).violations.map(({ id }) => id);
 
+/** A lost request to import, and then something else in a library that was empty. */
+async function loseItAndAddATitle() {
+  const served = serve();
+  const passkey = vi.spyOn(navigator.credentials, 'get').mockResolvedValue(proof);
+  served.instead['POST /api/import/finish'] = [lost];
+  await open();
+  await choose(whole);
+  await button('Import library').click();
+  await expect.element(alert(unclear)).toBeVisible();
+  served.state.isLibraryEmpty = false;
+  const times = (route: string) => served.asked().filter((each) => each === route).length;
+  return { ...served, passkey, times };
+}
+
+test.for([
+  [
+    'Import library',
+    () => button('Import library').click(),
+    () => alert('so nothing was imported'),
+  ],
+  [
+    'Cancel',
+    () => button('Cancel').click(),
+    () => page.getByText('Cancelled. Nothing was imported.'),
+  ],
+  ['Choose another file', () => choose(whole), () => alert('so nothing was imported')],
+] as const)(
+  'an import still waiting beside a library with something in it was not done, says %s',
+  async ([pressed, press, said]) => {
+    const { instead, state, passkey, times } = await loseItAndAddATitle();
+    if (pressed === 'Choose another file') {
+      instead['POST /api/import'] = [() => refuse(409, 'library_not_empty')];
+    }
+
+    await press();
+
+    await expect.element(said()).toBeVisible();
+    expect(page.getByText(cannotTell, { exact: false }).elements()).toEqual([]);
+    expect(page.getByRole('link', { name: 'See your stubs' }).elements()).toEqual([]);
+    await expect.poll(() => state.waiting).toBeNull();
+    expect(times('DELETE /api/import')).toBe(1);
+    expect(times('POST /api/import/finish')).toBe(1);
+    expect(times('POST /api/import/options')).toBe(1);
+    expect(passkey).toHaveBeenCalledOnce();
+  },
+);
+
+test.for([
+  ['Cancel', () => button('Cancel').click()],
+  ['Choose another file', () => choose(whole)],
+] as const)('%s still says so if the copy cannot be deleted', async ([, press]) => {
+  const { instead } = await loseItAndAddATitle();
+  instead['DELETE /api/import'] = [lost];
+  instead['POST /api/import'] = [() => refuse(409, 'library_not_empty')];
+
+  await press();
+
+  await expect.element(page.getByText(/nothing was imported/i)).toBeVisible();
+  expect(page.getByText(cannotTell, { exact: false }).elements()).toEqual([]);
+});
+
+test.for([
+  ['Cancel', () => button('Cancel').click()],
+  ['Choose another file', () => choose(whole)],
+] as const)(
+  'where to look, after %s, covers a library of only rules or activity',
+  async ([, press]) => {
+    await loseTheNote();
+
+    await press();
+
+    const message = page.getByText(cannotTell, { exact: false });
+    await expect.element(message).toBeVisible();
+    expect(message.element().textContent).toContain('taste rules');
+    expect(message.element().textContent).toContain('Activity');
+  },
+);
+
 test.for([
   ['Cancel', () => button('Cancel').click()],
   ['Import library', () => button('Import library').click()],

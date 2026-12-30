@@ -131,6 +131,15 @@ export const forgetImport = (id: string) => send('DELETE', '/api/import', { id }
 
 const importState = () => answered(ask(api.import.$get()));
 
+type ImportState = Awaited<ReturnType<typeof importState>>;
+
+/**
+ * Still waiting beside a library that has something in it, so it was not imported and cannot be.
+ * Read before it is forgotten, as the server then has nothing left to tell it by.
+ */
+const isShutOut = ({ waiting, isLibraryEmpty }: ImportState, id: string) =>
+  waiting === id && !isLibraryEmpty;
+
 /** The server alone knows which file became the library, if an answer was lost. */
 const isFinished = async (id: string) => (await importState()).finished === id;
 
@@ -139,8 +148,10 @@ const isFinished = async (id: string) => (await importState()).finished === id;
  * day, and after that a library with something in it says neither that this one was, nor that it
  * was not.
  */
-async function outcomeOf(id: string): Promise<'imported' | 'not imported' | 'unknown'> {
-  const { finished, isLibraryEmpty } = await importState();
+function outcomeOf(
+  { finished, isLibraryEmpty }: ImportState,
+  id: string,
+): 'imported' | 'not imported' | 'unknown' {
   if (finished === id) return 'imported';
   return isLibraryEmpty ? 'not imported' : 'unknown';
 }
@@ -169,9 +180,17 @@ export async function finishImport(
   }: { isUnclear: boolean; onAsked: () => void; onProved: () => void },
 ): Promise<'imported' | 'unknown'> {
   if (isUnclear) {
-    const outcome = await outcomeOf(id).catch(() => {
+    const state = await importState().catch(() => {
       throw new ImportUnclear();
     });
+    if (isShutOut(state, id)) {
+      // As the server would answer, without a passkey being asked for to hear it.
+      throw new RequestFailed({
+        code: 'library_not_empty',
+        message: m.refused_library_not_empty(),
+      });
+    }
+    const outcome = outcomeOf(state, id);
     if (outcome === 'unknown') await forgetImport(id).catch(() => {});
     if (outcome !== 'not imported') return outcome;
     onAsked();
@@ -200,9 +219,14 @@ export async function finishImport(
 /** Gives up an import that ended unclear, and tells what had become of it. */
 export async function cancelUnclear(id: string) {
   try {
-    // First, so that a request still on its way finds nothing to import.
+    if (isShutOut(await importState(), id)) {
+      // Should this fail, the server forgets it by itself in a day.
+      await forgetImport(id).catch(() => {});
+      return 'not imported';
+    }
+    // Before the outcome is read, so that a request still on its way finds nothing to import.
     await forgetImport(id);
-    return await outcomeOf(id);
+    return outcomeOf(await importState(), id);
   } catch {
     throw new ImportUnclear();
   }
