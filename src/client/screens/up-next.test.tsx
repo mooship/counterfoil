@@ -942,30 +942,56 @@ async function openOrder(server: Server = { watchlist: three }) {
   const { screen, history } = await open();
   await watchlistOf(screen).getByRole('button', { name: 'Change order' }).click();
   const sheet = screen.getByRole('dialog', { name: 'Watchlist order' });
-  await expect.element(sheet.getByRole('listitem').first()).toBeVisible();
-  const row = (name: string) => sheet.getByRole('listitem').filter({ hasText: name });
-  const move = (name: string, how: string) => row(name).getByRole('button', { name: how });
-  const names = () =>
+  await expect.element(sheet.getByRole('radio').first()).toBeVisible();
+  // Up and still, before places are read.
+  await expect.poll(() => sheet.element().getAnimations().length).toBe(0);
+  const radio = (name: string) => sheet.getByRole('radio', { name: new RegExp(`${name}$`) });
+  const choose = (name: string) => radio(name).click();
+  const button = (how: string) => sheet.getByRole('button', { name: how });
+  const element = (how: string) => button(how).element() as HTMLElement;
+  const rows = () =>
     sheet
-      .getByRole('listitem')
+      .getByRole('radio')
       .elements()
-      .map((each) => each.querySelector('p')?.textContent);
-  return { ...served, screen, history, sheet, move, names };
+      .map((each) => each.closest('label') as HTMLElement);
+  const names = () => rows().map((row) => row.lastElementChild?.textContent);
+  const posted = () => served.sent.filter(({ method }) => method === 'POST');
+  return { ...served, screen, history, sheet, radio, choose, button, element, rows, names, posted };
 }
 
-test('the order can be changed in a sheet, which has every title', async () => {
-  const { names, move } = await openOrder({ watchlist: three, size: 2 });
+const WAYS = ['Move to top', 'Move up', 'Move down'];
+const unavailable = (element: (how: string) => HTMLElement) =>
+  WAYS.filter((how) => element(how).getAttribute('aria-disabled') === 'true');
+
+test('the sheet has every title with its place, and nothing to move until one is chosen', async () => {
+  const { names, sheet, element, posted, rows } = await openOrder({ watchlist: three, size: 2 });
 
   await expect.poll(names).toEqual(['Salt Orchard', 'Paper Comet', 'Glass Harbour']);
-  for (const [name, how] of [
-    ['Salt Orchard', 'Move to top'],
-    ['Salt Orchard', 'Move up'],
-    ['Glass Harbour', 'Move down'],
-  ] as const) {
-    await expect.element(move(name, how)).toHaveAttribute('aria-disabled', 'true');
-    await expect.element(move(name, how)).toHaveAccessibleDescription(name);
-  }
-  expect(move('Paper Comet', 'Move up').element().hasAttribute('aria-disabled')).toBe(false);
+  await expect.element(sheet.getByRole('radiogroup', { name: 'Watchlist' })).toBeVisible();
+  expect(rows().map((row) => row.textContent)).toEqual([
+    '1Salt Orchard',
+    '2Paper Comet',
+    '3Glass Harbour',
+  ]);
+  for (const row of rows()) expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(43.9);
+  await expect.element(sheet.getByText('Choose a title.')).toBeVisible();
+  expect(unavailable(element)).toEqual(WAYS);
+  element('Move down').click();
+  expect(posted()).toEqual([]);
+});
+
+test('the buttons are for the chosen title, and those at its end cannot act', async () => {
+  const { choose, button, element, sheet, posted } = await openOrder();
+
+  await choose('Salt Orchard');
+  expect(unavailable(element)).toEqual(['Move to top', 'Move up']);
+  await expect.element(button('Move down')).toHaveAccessibleDescription('Salt Orchard');
+  await expect.element(sheet.getByText('Choose a title.')).not.toBeVisible();
+  element('Move up').click();
+  expect(posted()).toEqual([]);
+
+  await choose('Glass Harbour');
+  expect(unavailable(element)).toEqual(['Move down']);
 });
 
 test.for([
@@ -976,55 +1002,41 @@ test.for([
 ] as const)(
   '%s: %s by keyboard keeps focus on the button and says where it is',
   async ([name, how, body, said]) => {
-    const { sent, move, sheet } = await openOrder();
-    const button = move(name, how).element() as HTMLElement;
-    button.focus();
+    const { posted, choose, radio, element, button, sheet } = await openOrder();
+    await choose(name);
+    element(how).focus();
 
     await userEvent.keyboard('{Enter}');
 
     await expect.element(sheet.getByRole('status')).toHaveTextContent(said);
     const moved = three.find(({ title }) => title.name === name)?.title.id;
-    expect(sent.filter(({ method }) => method === 'POST')).toEqual([
+    expect(posted()).toEqual([
       { method: 'POST', path: '/api/watchlist/order', body: { titleIds: [moved], ...body } },
     ]);
-    await expect.element(move(name, how)).toHaveFocus();
+    await expect.element(button(how)).toHaveFocus();
+    await expect.element(radio(name)).toBeChecked();
   },
 );
 
-test('a button at the end of the list does nothing', async () => {
-  const { sent, move } = await openOrder();
+test('arrow keys choose, Tab reaches the buttons, and closing returns the focus', async () => {
+  const { radio, button, sheet, screen } = await openOrder();
+  (radio('Salt Orchard').element() as HTMLElement).focus();
 
-  // Told apart from a press that Playwright would wait on: it is marked as unavailable.
-  (move('Salt Orchard', 'Move up').element() as HTMLElement).click();
+  await userEvent.keyboard('{ArrowDown}');
+  await expect.element(radio('Paper Comet')).toBeChecked();
+  await userEvent.tab();
+  await expect.element(button('Move to top')).toHaveFocus();
+  await userEvent.tab();
+  await userEvent.tab();
+  await expect.element(button('Move down')).toHaveFocus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(sheet.getByRole('status')).toHaveTextContent('Paper Comet, 3 of 3');
+  await expect.element(button('Move down')).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
 
-  expect(sent.filter(({ method }) => method === 'POST')).toEqual([]);
-});
-
-test('one move is made at a time, and a refusal is said', async () => {
-  let answer = (_: Response) => {};
-  const held = new Promise<Response>((resolve) => {
-    answer = resolve;
-  });
-  const { sent, move, sheet } = await openOrder({ watchlist: three });
-  // Only the move is held, and not what the screen asks for besides.
-  const served = window.fetch;
-  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
-    if (address !== '/api/watchlist/order') return served(address, init);
-    await served(address, init);
-    return held;
-  });
-
-  await move('Glass Harbour', 'Move up').click();
-  (move('Paper Comet', 'Move up').element() as HTMLElement).click();
-  expect(sent.filter(({ method }) => method === 'POST')).toHaveLength(1);
-  answer(Response.json({ error: { code: 'not_on_watchlist', message: 'No.' } }, { status: 409 }));
-
-  // By the row that was pressed, which may be far down a long list.
-  const alert = () => sheet.getByRole('alert').element();
   await expect
-    .element(sheet.getByRole('alert'))
-    .toHaveTextContent('The watchlist has changed, so nothing was moved.');
-  expect(alert().closest('li')?.textContent).toContain('Glass Harbour');
+    .element(watchlistOf(screen).getByRole('button', { name: 'Change order' }))
+    .toHaveFocus();
 });
 
 /** Holds the answer to a move until `answer` is called. */
@@ -1044,83 +1056,93 @@ function holdTheMove() {
 
 const films30 = Array.from({ length: 30 }, (_, at) => wanted(at + 20, `Film ${at + 1}`));
 
-test('a refusal far down a long list is brought into view', async () => {
-  const served: Server = { watchlist: films30 };
-  const { move, sheet, state } = await openOrder(served);
-  state.write = () =>
-    Response.json({ error: { code: 'conflict', message: 'No.' } }, { status: 409 });
-  await move('Film 29', 'Move down').click();
+test('presses made while a move is on its way are made after it', async () => {
+  const { choose, element, sheet, posted } = await openOrder();
+  await choose('Glass Harbour');
+  const answer = holdTheMove();
 
-  await expect.element(sheet.getByRole('alert')).toBeInViewport();
+  element('Move up').click();
+  element('Move up').click();
+  // One at a time.
+  await expect.poll(posted).toHaveLength(1);
+  answer();
+
+  await expect.element(sheet.getByRole('status')).toHaveTextContent('Glass Harbour, 1 of 3');
+  expect(posted().map(({ body }) => body)).toEqual([
+    { titleIds: [id(7)], after: id(3) },
+    { titleIds: [id(7)] },
+  ]);
 });
 
-test.for(['Move up', 'Move down'] as const)(
-  'after %s the button is where it was on the screen',
+test('a refusal is said by the buttons, and the presses that waited are dropped', async () => {
+  const { choose, element, sheet, posted, state } = await openOrder({ watchlist: films30 });
+  state.write = () =>
+    Response.json({ error: { code: 'not_on_watchlist', message: 'No.' } }, { status: 409 });
+  await choose('Film 29');
+  const answer = holdTheMove();
+
+  element('Move up').click();
+  element('Move up').click();
+  answer();
+
+  const alert = sheet.getByRole('alert');
+  await expect.element(alert).toHaveTextContent('The watchlist has changed, so nothing was moved.');
+  await expect.element(alert).toBeInViewport();
+  expect(alert.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    element('Move up').getBoundingClientRect().top,
+  );
+  await frames();
+  expect(posted()).toHaveLength(1);
+});
+
+test.for(['Move up', 'Move down', 'Move to top'] as const)(
+  '%s leaves the buttons where they are and the title in view',
   async (how) => {
-    const { move, sheet, names } = await openOrder({ watchlist: films30 });
-    const button = move('Film 15', how).element() as HTMLElement;
-    // Up and still, before places are read.
-    await expect.poll(() => sheet.element().getAnimations().length).toBe(0);
-    button.scrollIntoView({ block: 'center' });
-    const { top } = button.getBoundingClientRect();
+    const { choose, radio, element, names, sheet } = await openOrder({ watchlist: films30 });
+    await choose('Film 15');
+    const row = radio('Film 15').element().closest('label') as HTMLElement;
+    const list = row.parentElement as HTMLElement;
+    // At the edge that it is about to cross.
+    row.scrollIntoView({ block: how === 'Move down' ? 'end' : 'start' });
+    const { top } = element(how).getBoundingClientRect();
 
-    button.click();
+    element(how).click();
 
-    await expect.poll(() => names().indexOf('Film 15')).not.toBe(14);
-    await expect.poll(() => Math.abs(button.getBoundingClientRect().top - top)).toBeLessThan(1);
-    await expect.element(sheet).toBeVisible();
+    const at = { 'Move up': 13, 'Move down': 15, 'Move to top': 0 }[how];
+    await expect.poll(() => names().indexOf('Film 15')).toBe(at);
+    await frames();
+    const inList = row.getBoundingClientRect();
+    expect(inList.top).toBeGreaterThanOrEqual(list.getBoundingClientRect().top - 1);
+    expect(inList.bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1);
+    expect(element(how).getBoundingClientRect().top).toBe(top);
+    expect(element(how).getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      sheet.element().getBoundingClientRect().bottom,
+    );
   },
 );
 
-test('a title that is moved to the top is followed there', async () => {
-  const { move, sheet } = await openOrder({ watchlist: films30 });
-  const button = move('Film 29', 'Move to top');
-
-  await button.click();
-
-  await expect.element(sheet.getByRole('status')).toHaveTextContent('Film 29, 1 of 30');
-  expect(sheet.element().scrollTop).toBe(0);
-  await expect.element(button).toBeInViewport();
-  await expect.element(button).toHaveFocus();
-});
-
-test('the row that moved last is marked, and only that one', async () => {
-  const { move, sheet, screen } = await openOrder();
-  const marked = () =>
-    sheet
-      .getByRole('listitem')
-      .elements()
-      .filter((row) => Number.parseFloat(getComputedStyle(row, '::before').borderLeftWidth) > 0)
-      .map((row) => row.querySelector('p')?.textContent);
-  expect(marked()).toEqual([]);
-
-  await move('Glass Harbour', 'Move up').click();
-  await expect.poll(marked).toEqual(['Glass Harbour']);
-  await move('Salt Orchard', 'Move down').click();
-
-  await expect.poll(marked).toEqual(['Salt Orchard']);
-  await expect.element(screen.getByRole('dialog')).toBeVisible();
-});
-
-test('while a slow move is made, the other buttons are shown as unavailable', async () => {
-  const { move } = await openOrder();
+test('only a slow move shows the buttons to be unavailable, and the rows stay as they are', async () => {
+  const { choose, element, button, rows } = await openOrder();
+  await choose('Paper Comet');
   const answer = holdTheMove();
-  const pressedButton = move('Glass Harbour', 'Move up');
-  const other = move('Salt Orchard', 'Move down');
+  const look = () => rows().map((row) => `${row.className} ${getComputedStyle(row).color}`);
+  const before = look();
 
-  await pressedButton.click();
+  await button('Move up').click();
   // Not at once, or they would flicker on every fast answer.
-  expect(other.element().hasAttribute('aria-disabled')).toBe(false);
-  await expect.element(other).toHaveAttribute('aria-disabled', 'true');
-  await expect.element(pressedButton).toHaveFocus();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(unavailable(element)).toEqual([]);
+  await expect.poll(() => unavailable(element), { timeout: 3000 }).toEqual(WAYS);
+  expect(look()).toEqual(before);
+  await expect.element(button('Move up')).toHaveFocus();
   answer();
 
-  await expect.poll(() => other.element().hasAttribute('aria-disabled')).toBe(false);
-  await expect.element(pressedButton).toHaveFocus();
+  await expect.poll(() => unavailable(element)).toEqual(['Move to top', 'Move up']);
+  await expect.element(button('Move up')).toHaveFocus();
 });
 
 test('the place that is said is the one in the list as it then is', async () => {
-  const { move, sheet, state } = await openOrder();
+  const { choose, button, sheet, state } = await openOrder();
   const fetched = window.fetch;
   vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
     const answer = await fetched(address, init);
@@ -1131,19 +1153,21 @@ test('the place that is said is the one in the list as it then is', async () => 
     return answer;
   });
 
-  await move('Glass Harbour', 'Move up').click();
+  await choose('Glass Harbour');
+  await button('Move up').click();
 
   await expect.element(sheet.getByRole('status')).toHaveTextContent('Glass Harbour, 3 of 4');
 });
 
 test('a move that is saved but cannot be read back is not said to be done', async () => {
-  const { move, sheet, state, names } = await openOrder();
+  const { choose, button, sheet, state, names } = await openOrder();
   state.write = () => {
     state.fail = 'watchlist';
     return Response.json({ items: [{ outcome: 'saved', writeId: id(901), records: [] }] });
   };
 
-  await move('Glass Harbour', 'Move up').click();
+  await choose('Glass Harbour');
+  await button('Move up').click();
 
   await expect.element(sheet.getByRole('alert')).toBeVisible();
   await expect.element(sheet.getByRole('status')).toHaveTextContent('');
@@ -1155,41 +1179,68 @@ test('a move that is saved but cannot be read back is not said to be done', asyn
 
 test('a list that grows past a page during a move keeps its rows and the focus', async () => {
   const served: Server = { watchlist: three, size: 3 };
-  const { move, names, state } = await openOrder(served);
+  const { choose, element, button, names, state } = await openOrder(served);
   state.write = () => {
     state.watchlist = [...state.watchlist, wanted(9, 'Newcomer')];
     return Response.json({ items: [{ outcome: 'saved', writeId: id(901), records: [] }] });
   };
   const fetched = window.fetch;
+  let isAsked = false;
   // The second page never comes, so that the list is not whole for as long as the test looks.
-  vi.stubGlobal('fetch', (address: string, init?: RequestInit) =>
-    String(init?.body).includes('"after":"3"')
-      ? new Promise<Response>(() => {})
-      : fetched(address, init),
-  );
-  const button = move('Paper Comet', 'Move up').element() as HTMLElement;
+  vi.stubGlobal('fetch', (address: string, init?: RequestInit) => {
+    if (!String(init?.body).includes('"after":"3"')) return fetched(address, init);
+    isAsked = true;
+    return new Promise<Response>(() => {});
+  });
+  await choose('Paper Comet');
+  const pressedButton = element('Move up');
 
-  await move('Paper Comet', 'Move up').click();
-  await expect.poll(() => button.getAttribute('aria-busy')).toBeNull();
+  await button('Move up').click();
+  await expect.poll(() => isAsked).toBe(true);
   await frames();
 
-  expect(button.isConnected).toBe(true);
-  expect(document.activeElement).toBe(button);
+  expect(pressedButton.isConnected).toBe(true);
+  expect(document.activeElement).toBe(pressedButton);
   expect(names()).toHaveLength(3);
+});
+
+test('the buttons of the order leave the list usable on the smallest phone', async () => {
+  await page.viewport(320, 568);
+  document.documentElement.style.fontSize = '200%';
+  const { sheet, rows, element } = await openOrder();
+
+  const list = rows()[0]?.parentElement as HTMLElement;
+  expect(list.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    element('Move to top').getBoundingClientRect().top,
+  );
+  expect(list.clientHeight).toBeGreaterThanOrEqual(80);
+  expect(sheet.element().scrollHeight).toBeLessThanOrEqual(sheet.element().clientHeight + 1);
+});
+
+test('the three buttons share one line on a phone', async () => {
+  await page.viewport(393, 659);
+  const { element } = await openOrder();
+
+  expect(new Set(WAYS.map((how) => element(how).getBoundingClientRect().top)).size).toBe(1);
 });
 
 test('the sheet for the order fits 320 pixels with text at twice the size', async () => {
   await page.viewport(320, 800);
   document.documentElement.style.fontSize = '200%';
   const long = wanted(9, 'Antidisestablishmentarianismantidisestablishmentarianism');
-  const { sheet } = await openOrder({ watchlist: [long, ...three] });
+  const { sheet, choose, rows } = await openOrder({ watchlist: [long, ...three] });
+  await choose('Salt Orchard');
 
   const element = sheet.element();
   expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
-  for (const button of element.querySelectorAll('button')) {
-    const { width, height } = button.getBoundingClientRect();
+  for (const target of [...element.querySelectorAll('button'), ...rows()]) {
+    const { width, height } = target.getBoundingClientRect();
     expect(Math.min(width, height)).toBeGreaterThanOrEqual(43.9);
   }
+  // Room for the list between the title and the buttons.
+  const list = rows()[0]?.parentElement;
+  expect(list?.clientHeight).toBeGreaterThanOrEqual(150);
+  expect(element.scrollHeight).toBeLessThanOrEqual(element.clientHeight + 1);
   expect(await problems()).toEqual([]);
 });
 

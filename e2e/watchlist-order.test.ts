@@ -1,6 +1,6 @@
 /*
- * That a title stays under the finger which moves it. Only real taps at one place on the screen
- * can show it, as what is under them after a move is what the next tap would press.
+ * That taps at one place keep moving one title, which stays in view. Only real taps at one place on
+ * the screen can show it, as what is under them after a move is what the next tap would press.
  */
 import type { Page } from '@playwright/test';
 import { owner } from '#application/in-memory/use-cases.ts';
@@ -31,14 +31,30 @@ async function seedWatchlist({ library, database }: Instance) {
 }
 
 /** The names of the rows, in their order. */
-const order = (page: Page) => page.locator('[role="dialog"] li p:first-child').allTextContents();
+const order = (page: Page) =>
+  page.locator('[role="radiogroup"] label > span:last-child').allTextContents();
 
-/** The row and the button that a finger at this place would press. */
-const under = (page: Page, x: number, y: number) =>
-  page.evaluate<string>(`(() => {
-    const button = document.elementFromPoint(${x}, ${y})?.closest('button');
-    const name = button?.closest('li')?.querySelector('p')?.textContent;
-    return name ? name + ': ' + button.textContent : 'no button of a row';
+/**
+ * What a finger at this place would press, the chosen title, whether its row is wholly in view,
+ * and how much of the list is left blank above the first row and below the last. As a string,
+ * since it runs in the page and the journeys are not typed for one.
+ */
+const seen = (page: Page, x: number, y: number) =>
+  page.evaluate<{ under: string; chosen: string; isInView: boolean; blank: number }>(`(() => {
+    const list = document.querySelector('[role="radiogroup"]');
+    const row = list.querySelector(':checked').closest('label');
+    const view = list.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    return {
+      under: document.elementFromPoint(${x}, ${y})?.closest('button')?.textContent ?? 'no button',
+      chosen: row.lastElementChild.textContent,
+      isInView: box.top >= view.top - 1 && box.bottom <= view.bottom + 1,
+      blank: Math.round(Math.max(
+        0,
+        list.firstElementChild.getBoundingClientRect().top - view.top,
+        view.bottom - list.lastElementChild.getBoundingClientRect().bottom,
+      )),
+    };
   })()`);
 
 const moved = (names: string[], name: string, to: number) => {
@@ -46,7 +62,6 @@ const moved = (names: string[], name: string, to: number) => {
   return [...rest.slice(0, to), name, ...rest.slice(to)];
 };
 
-/** Near the top and near the end a sheet cannot scroll as far as a row moves. */
 const CASES = [
   { where: 'near the top', from: 2, way: 'Move up', step: -1, taps: 4 },
   { where: 'in the middle', from: 30, way: 'Move up', step: -1, taps: 4 },
@@ -68,7 +83,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     for (const { where, from, way, step, taps } of CASES) {
       await page.getByRole('button', { name: 'Change order' }).click();
       const sheet = page.getByRole('dialog', { name: 'Watchlist order' });
-      await expect(sheet.getByRole('listitem')).toHaveCount(COUNT);
+      await expect(sheet.getByRole('radio')).toHaveCount(COUNT);
       // Up and still, or a tap would land where the sheet no longer is.
       await expect
         .poll(() =>
@@ -80,38 +95,33 @@ for (const motion of ['no-preference', 'reduce'] as const) {
         .toBe(true);
       const before = await order(page);
       const name = before[from] ?? '';
-      const button = sheet
-        .getByRole('listitem')
-        .filter({ hasText: name })
-        .getByRole('button', { name: way });
-      if (where === 'near the end') {
-        await sheet.evaluate((each) => each.scrollTo(0, each.scrollHeight));
-      } else if (where === 'in the middle') {
-        await button.evaluate((each) => each.scrollIntoView({ block: 'center' }));
-      }
-      const box = await button.boundingBox();
+      await sheet.getByText(name, { exact: true }).tap();
+      const box = await sheet.getByRole('button', { name: way }).boundingBox();
       if (!box) throw new Error('There is no button');
       const x = Math.round(box.x + box.width / 2);
       const y = Math.round(box.y + box.height / 2);
       const last = step < 0 ? 0 : COUNT - 1;
+      const kept = { under: way, chosen: name, isInView: true, blank: 0 };
 
-      expect(await under(page, x, y), where).toBe(`${name}: ${way}`);
+      expect(await seen(page, x, y), where).toEqual(kept);
 
       let at: number = from;
       for (let tap = 0; tap < taps; tap += 1) {
         await page.touchscreen.tap(x, y);
         at = step < 0 ? Math.max(last, at + step) : Math.min(last, at + step);
         await expect.poll(() => order(page), where).toEqual(moved(before, name, at));
-        await expect(sheet.locator('[aria-busy]')).toHaveCount(0);
-        expect(await under(page, x, y), where).toBe(`${name}: ${way}`);
+        await expect.poll(() => seen(page, x, y), where).toEqual(kept);
       }
 
-      // And as fast as a finger goes, without waiting for any answer.
-      for (let tap = 0; tap < 4; tap += 1) await page.touchscreen.tap(x, y);
-      await expect(sheet.locator('[aria-busy]')).toHaveCount(0);
-      const names = await order(page);
-      expect(names, where).toEqual(moved(before, name, names.indexOf(name)));
-      expect(await under(page, x, y), where).toBe(`${name}: ${way}`);
+      // And as fast as a finger goes, without waiting for any answer, back the other way.
+      const back = step < 0 ? 'Move down' : 'Move up';
+      const other = await sheet.getByRole('button', { name: back }).boundingBox();
+      if (!other) throw new Error('There is no button');
+      for (let tap = 0; tap < 4; tap += 1) {
+        await page.touchscreen.tap(other.x + other.width / 2, other.y + other.height / 2);
+      }
+      await expect.poll(() => order(page), where).toEqual(moved(before, name, at - 4 * step));
+      await expect.poll(() => seen(page, x, y), where).toEqual(kept);
 
       await sheet.getByRole('button', { name: 'Close' }).click();
       await expect(sheet).toBeHidden();

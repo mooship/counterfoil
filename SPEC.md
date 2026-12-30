@@ -624,7 +624,7 @@ A bottom sheet on phones and a dialog on desktop, in this order: title, season i
 
 ### 9.5 Up next
 
-The watchlist in the owner's order (4.2), with the first marked "Next up" and a way to change the order without dragging, a "New seasons" section for series the owner has watched, and a "Suggested by Claude" section with reasons and two actions: Add to Up next, Not for me. "Not for me" asks why and allows skipping.
+The watchlist in the owner's order (4.2), with the first marked "Next up" and a way to change the order without dragging: a list of every title in which one is chosen, and one set of "Move to top", "Move up" and "Move down" that stays at the foot and acts on it. It also has a "New seasons" section for series the owner has watched, and a "Suggested by Claude" section with reasons and two actions: Add to Up next, Not for me. "Not for me" asks why and allows skipping.
 
 ### 9.6 Settings
 
