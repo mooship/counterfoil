@@ -445,6 +445,50 @@ test('opened at its address on a wide screen, the list is beside it', async () =
   await expect.poll(() => screen.getByRole('heading', { level: 1 }).elements()).toHaveLength(1);
 });
 
+test('opened at its address on a wide screen, the blank stands where the ticket will', async () => {
+  await wide();
+  localStorage.setItem('signed-in', 'yes');
+  const lantern = entry(1);
+  let answerCheck: (response: Response) => void = () => {};
+  let answerTitle: (response: Response) => void = () => {};
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string) => {
+      if (path === '/api/sessions') {
+        return new Promise<Response>((resolve) => {
+          answerCheck = resolve;
+        });
+      }
+      if (path === `/api/titles/${lantern.title.id}`) {
+        return new Promise<Response>((resolve) => {
+          answerTitle = resolve;
+        });
+      }
+      return Response.json({ items: [], next: null });
+    }),
+  );
+  const { screen } = await open(`/titles/${lantern.title.id}`);
+  const pane = () => screen.getByRole('region', { name: 'Title' }).element();
+  const top = (selector: string) => pane().querySelector(selector)?.getBoundingClientRect().top;
+  await expect.element(screen.getByRole('region', { name: 'Title' })).toBeInTheDocument();
+  await drawn();
+  const whileChecking = top('[role="status"]:not(:empty)');
+
+  answerCheck(Response.json({}));
+
+  await expect.element(screen.getByRole('link', { name: 'Close' })).toBeVisible();
+  await drawn();
+  const whileLoading = top('[role="status"]:not(:empty)');
+
+  answerTitle(Response.json(lantern));
+
+  const heading = screen.getByRole('heading', { level: 1, name: 'Lantern Bay' });
+  await expect.element(heading).toBeVisible();
+  const ticket = heading.element().closest('article')?.getBoundingClientRect().top;
+  expect(whileChecking).toBe(ticket);
+  expect(whileLoading).toBe(ticket);
+});
+
 /** The names given to elements for the browser to carry from one view to the next. */
 function watchTransitions() {
   const named: string[][] = [];

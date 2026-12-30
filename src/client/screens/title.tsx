@@ -61,6 +61,15 @@ export function TitleScreen({ params }: TitleScreenProps) {
 
   if (isMissing) return <Missing />;
 
+  // In the ticket's place until there is one to print, and otherwise under it.
+  const pending =
+    !data &&
+    (error ? (
+      <Problem message={error.message} action={m.try_again()} onAction={() => refetch()} />
+    ) : (
+      <Waiting drawn="part" />
+    ));
+
   return (
     <>
       {!isBeside && <Leave />}
@@ -82,9 +91,12 @@ export function TitleScreen({ params }: TitleScreenProps) {
           </div>
         </ViewTransition>
       ) : (
-        <h1 {...headingProps} className={visuallyHidden}>
-          {name}
-        </h1>
+        <>
+          <h1 {...headingProps} className={visuallyHidden}>
+            {name}
+          </h1>
+          {pending}
+        </>
       )}
       {isBeside && <Leave />}
       {data && (
@@ -122,10 +134,8 @@ export function TitleScreen({ params }: TitleScreenProps) {
           <About entry={data} />
           <Sources entry={data} />
         </>
-      ) : error ? (
-        <Problem message={error.message} action={m.try_again()} onAction={() => refetch()} />
       ) : (
-        <Waiting drawn="part" />
+        title && pending
       )}
       {log.Form && (
         <log.Form
