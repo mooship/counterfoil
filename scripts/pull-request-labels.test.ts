@@ -75,7 +75,7 @@ test.for(['## 12. ', '## 14. ', '## 18. '])(
     const from = specification.indexOf(`\n${heading}`) + 1;
     const next = specification.indexOf('\n## ', from) + 1;
     const original = specification.slice(from, next || undefined);
-    const changed = original.replace('\n', '\nA new rule.\n');
+    const changed = `${original}A new rule.\n`;
     const [start, end] = [
       specification.slice(0, from),
       specification.slice(from + original.length),
