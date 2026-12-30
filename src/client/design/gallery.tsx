@@ -128,6 +128,16 @@ function Part({
   );
 }
 
+/** One of several states that look much alike, under its name. */
+function Variant({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className={styles.variant}>
+      <h3 className={styles.variantName}>{name}</h3>
+      {children}
+    </div>
+  );
+}
+
 /** Every component in every state, for development and visual tests only. */
 export function Gallery() {
   const [torn, setTorn] = useState(false);
@@ -224,12 +234,24 @@ export function Gallery() {
       </Part>
 
       <Part name="Loading">
-        <Waiting />
-        <Waiting drawn="page" />
-        <Waiting drawn="library" />
-        <Waiting drawn="part" />
-        <Waiting drawn="ticket" room="Where the words of a ticket will be." />
-        <Waiting drawn="list" />
+        <Variant name="A line">
+          <Waiting />
+        </Variant>
+        <Variant name="A page">
+          <Waiting drawn="page" />
+        </Variant>
+        <Variant name="The library">
+          <Waiting drawn="library" />
+        </Variant>
+        <Variant name="A part of a page">
+          <Waiting drawn="part" />
+        </Variant>
+        <Variant name="A ticket of known words">
+          <Waiting drawn="ticket" room="Where the words of a ticket will be." />
+        </Variant>
+        <Variant name="A list">
+          <Waiting drawn="list" />
+        </Variant>
       </Part>
 
       <Part name="Empty">

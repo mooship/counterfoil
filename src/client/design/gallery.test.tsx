@@ -84,6 +84,15 @@ test('shows a ticket that stands alone, and what waits, is empty or failed', asy
     .toBeVisible();
   // A page, the library, a part, a ticket, a list and a line.
   expect(section('Loading').getByText('Loading.').elements()).toHaveLength(6);
+  const variants = section('Loading').getByRole('heading', { level: 3 }).elements();
+  expect(variants.map((heading) => heading.textContent)).toEqual([
+    'A line',
+    'A page',
+    'The library',
+    'A part of a page',
+    'A ticket of known words',
+    'A list',
+  ]);
   await expect
     .element(section('Empty').getByRole('heading', { name: 'Nothing here yet' }))
     .toBeVisible();

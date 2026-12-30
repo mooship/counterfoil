@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, useEffect, useRef, useState } from 'react';
+import { Activity, type RefObject, useEffect, useRef, useState } from 'react';
 import { m } from '../paraglide/messages.js';
 import { forgetSignIn, rememberSignIn, wasSignedIn } from '../server/device.ts';
 import { dropLibrary, leaveSession, resetFailed, sessionQuery } from '../server/queries.ts';
@@ -12,7 +12,7 @@ import { setOpening } from '../states/states.tsx';
 import { Frame } from './frame.tsx';
 import { loadSignInPage } from './load-sign-in-page.ts';
 import type { Tab } from './tabs.ts';
-import { useFetched } from './use-fetched.ts';
+import { SLOW_AFTER, useFetched } from './use-fetched.ts';
 
 /**
  * Sign-in stands in front of the page that was asked for, at its address, so there is no
@@ -40,6 +40,12 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
   useKeptMark(session);
   // Whoever is signed in does not wait for it.
   const signInPage = useFetched(session === 'out' || session === 'ended', loadSignInPage);
+  // So does what comes after a wait that was seen, or after a failure.
+  const hasWaited = useHasWaited(
+    !isIn && (session === undefined ? isChecking : !signInPage.value),
+    (session === undefined && !isIn && !isChecking) || signInPage.hasFailed,
+    entranceRef,
+  );
 
   function enter() {
     entranceRef.current = true;
@@ -61,18 +67,16 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
   if (session === undefined && !isIn) {
     return isChecking ? (
       <main className={page.page}>
-        <p className={page.waiting}>{m.waiting_session()}</p>
+        <p role="status" className={page.waiting}>
+          {m.waiting_session()}
+        </p>
       </main>
     ) : (
       <UnreachablePage
         title={m.unreachable_title()}
         message={m.unreachable()}
-        takesFocus={hasBeenIn}
-        onRetry={() => {
-          // The button goes, and the heading of the page takes the focus it had.
-          entranceRef.current = true;
-          refetch();
-        }}
+        takesFocus
+        onRetry={() => refetch()}
       />
     );
   }
@@ -93,7 +97,7 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
         (signInPage.value ? (
           <signInPage.value
             hasEnded={session === 'ended'}
-            takesFocus={hasBeenIn}
+            takesFocus={hasBeenIn || hasWaited}
             onSignedIn={enter}
             onClear={session === 'ended' ? clear : undefined}
           />
@@ -102,17 +106,45 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
           <UnreachablePage
             title={m.problem_title()}
             message={m.sign_in_failed()}
-            takesFocus={hasBeenIn}
+            takesFocus
             action={signInPage.retryLabel}
             onRetry={signInPage.retry}
           />
         ) : (
           <main className={page.page}>
-            <p className={page.waiting}>{m.loading()}</p>
+            <p role="status" className={page.waiting}>
+              {m.loading()}
+            </p>
           </main>
         ))}
     </>
   );
+}
+
+/**
+ * Whether, at any time so far, a wait was long enough to be seen, or something failed. A frame
+ * that is drawn after that is told through `entranceRef`, at once: the answer can come before
+ * anything is drawn again.
+ */
+function useHasWaited(
+  isWaiting: boolean,
+  hasFailed: boolean,
+  entranceRef: RefObject<boolean>,
+): boolean {
+  const [hasWaited, setHasWaited] = useState(false);
+  if (!hasWaited && hasFailed) setHasWaited(true);
+  useEffect(() => {
+    if (hasFailed) entranceRef.current = true;
+  }, [hasFailed, entranceRef]);
+  useEffect(() => {
+    if (!isWaiting) return;
+    const timer = setTimeout(() => {
+      entranceRef.current = true;
+      setHasWaited(true);
+    }, SLOW_AFTER);
+    return () => clearTimeout(timer);
+  }, [isWaiting, entranceRef]);
+  return hasWaited;
 }
 
 /**

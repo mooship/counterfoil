@@ -227,6 +227,7 @@ test('a slow start says what it waits for, and a quick one does not flash', asyn
 
   const waiting = screen.getByText('Checking whether you are signed in.');
   await expect.element(waiting).toBeInTheDocument();
+  await expect.element(waiting).toHaveAttribute('role', 'status');
   const { animationDelay, animationFillMode } = getComputedStyle(waiting.element());
   expect(Number.parseFloat(animationDelay)).toBeGreaterThanOrEqual(0.3);
   // Unseen until the delay is over.
@@ -1699,16 +1700,14 @@ test.for(['Try again', 'the network returns'] as const)(
 /** A server that never answers, until the request is given up, as `fetch` then does. */
 function hungCheck() {
   const asked: AbortSignal[] = [];
-  let answer: (response: Response) => void = () => {};
   const sessions = (init?: RequestInit) =>
-    new Promise<Response>((resolve, reject) => {
-      answer = resolve;
+    new Promise<Response>((_, reject) => {
       const signal = init?.signal;
       if (!signal) return;
       asked.push(signal);
       signal.addEventListener('abort', () => reject(signal.reason));
     });
-  return { sessions, asked, answerLate: () => answer(signedOut()) };
+  return { sessions, asked };
 }
 
 test.for(['a marked device', 'a device without the mark'] as const)(
@@ -1717,7 +1716,8 @@ test.for(['a marked device', 'a device without the mark'] as const)(
     if (device === 'a marked device') markDevice();
     const hung = hungCheck();
     const { state, fetch } = serve({ sessions: hung.sessions, items: silt });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    // Only what the test moves on counts towards the limit.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { screen, queryClient } = await open('/');
     await expect.poll(() => hung.asked.length).toBeGreaterThan(0);
 
@@ -1728,7 +1728,7 @@ test.for(['a marked device', 'a device without the mark'] as const)(
 
     await expect
       .element(screen.getByRole('heading', { name: 'The server cannot be reached' }))
-      .toBeVisible();
+      .toHaveFocus();
     expect(hung.asked.at(-1)?.aborted).toBe(true);
     expect(queryClient.getQueryData(['stubs', 'active', 'all'])).toBeUndefined();
 
@@ -1737,12 +1737,52 @@ test.for(['a marked device', 'a device without the mark'] as const)(
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.element(screen.getByText('Silt')).toBeVisible();
     expect(stubRequests(fetch)).toBeGreaterThan(before);
+  },
+);
 
-    // Too late to say anything, whatever it says.
-    hung.answerLate();
-    await vi.advanceTimersByTimeAsync(10_000);
-    await expect.element(screen.getByText('Silt')).toBeVisible();
-    expect(localStorage.getItem(MARK)).toBe('yes');
+test('on a device without the mark, focus follows a failed check, and each try after it', async () => {
+  const check = heldCheck();
+  const { state } = serve({ sessions: check.sessions, items: silt });
+  const { screen } = await open('/');
+  const unreachable = screen.getByRole('heading', { name: 'The server cannot be reached' });
+  await expect.element(screen.getByText('Checking whether you are signed in.')).toBeInTheDocument();
+
+  check.lose();
+  await expect.element(unreachable).toHaveFocus();
+
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await expect.element(screen.getByText('Checking whether you are signed in.')).toBeInTheDocument();
+  check.lose();
+  await expect.element(unreachable).toHaveFocus();
+
+  state.sessions = undefined;
+  await screen.getByRole('button', { name: 'Try again' }).click();
+  await expect.element(heading(screen, 'Stubs')).toHaveFocus();
+});
+
+test.for([
+  ['yes', 'Stubs', 'yes'],
+  ['no', 'Counterfoil', null],
+] as const)(
+  'after a wait that was seen, a %s moves focus to the heading of %s',
+  async ([answer, name, mark]) => {
+    const check = heldCheck();
+    serve({ sessions: check.sessions, items: silt });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { screen } = await open('/');
+    await expect
+      .element(screen.getByText('Checking whether you are signed in.'))
+      .toBeInTheDocument();
+    // The wait is being timed once a frame has gone by.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await vi.advanceTimersByTimeAsync(500);
+    vi.useRealTimers();
+
+    check[answer]();
+
+    await expect.element(heading(screen, name)).toHaveFocus();
+    // Written after the page is drawn, and would otherwise outlast this test.
+    await expect.poll(() => localStorage.getItem(MARK)).toBe(mark);
   },
 );
 

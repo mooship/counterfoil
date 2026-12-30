@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { BlankStub } from '../components/stub.tsx';
@@ -9,6 +9,9 @@ const reduceMotion = (value: string) =>
   cdp().send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value }],
   });
+
+// Another file's library, left in storage, changes what is drawn for this one.
+beforeEach(() => localStorage.clear());
 
 afterEach(async () => {
   await reduceMotion('');

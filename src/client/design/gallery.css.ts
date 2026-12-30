@@ -3,7 +3,7 @@ import { sectionHeading } from './headings.ts';
 import { plain } from './themes/plain.ts';
 import { tokens } from './tokens.css.ts';
 
-const { size, space } = tokens;
+const { color, size, space, text } = tokens;
 
 export const heading = style(sectionHeading);
 
@@ -19,6 +19,10 @@ export const page = style({
 export const section = style({ display: 'grid', gap: space.md });
 
 export const narrow = style([section, { maxWidth: size.measure }]);
+
+export const variant = style({ display: 'grid', gap: space.xs });
+
+export const variantName = style({ margin: 0, color: color.muted, fontSize: text.sm });
 
 export const row = style({ display: 'flex', flexWrap: 'wrap', gap: space.sm });
 
