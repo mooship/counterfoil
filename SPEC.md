@@ -258,11 +258,11 @@ A **reason** says why in one tap: a code from a fixed list in the domain, each p
 
 | Praise | Complaint |
 |---|---|
-| `great_characters`, `gripping`, `smart_ideas`, `great_setting`, `funny`, `proper_ending` | `loose_plot`, `too_slow`, `weak_characters`, `weak_ending`, `propaganda` |
+| `great_characters`, `gripping`, `smart_ideas`, `great_setting`, `beautiful_visuals`, `funny`, `proper_ending` | `loose_plot`, `too_slow`, `weak_characters`, `weak_ending`, `propaganda` |
 
 - A viewing has its own reasons, and a stub has those of its overall verdict. They are not tags.
 - They are optional, and any code goes with any rating. They are a set: no repeats, in the order of the list. None is an empty list.
-- A code may be added. One that is in use is never removed or given another meaning.
+- A code may be added. One that is in use is never removed or given another meaning. An open app that does not have a code leaves it out of what it shows, and keeps it through a correction.
 - A film's first viewing gives its reasons to a stub that has none, only if the stub's rating is that of the viewing. Correcting the only viewing of a film corrects the stub's too, if they were those of the viewing and the stub ends up with its rating.
 - Writing the overall reasons moves the season that the verdict covers, as a rating or reaction does.
 

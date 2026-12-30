@@ -19,6 +19,7 @@ test('are each praise or a complaint', () => {
     'gripping',
     'smart_ideas',
     'great_setting',
+    'beautiful_visuals',
     'funny',
     'proper_ending',
   ]);
