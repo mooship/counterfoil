@@ -85,37 +85,50 @@ export function useSections(wanted: View) {
   useEffect(() => {
     if (isReadingOn) active.fetchNextPage({ cancelRefetch: false });
   });
+  // Asking again can find more pages than before. What was last whole stays until the new one is,
+  // or the sections below the first would leave the screen and come back.
+  const [whole, setWhole] = useState<{ kind: TitleKind | undefined; data: typeof active.data }>();
+  if (isWhole && (whole?.data !== active.data || whole?.kind !== shown.kind))
+    setWhole({ kind: shown.kind, data: active.data });
+  const held = !isWhole && whole && whole.kind === shown.kind ? whole.data : undefined;
+  const isDrawnWhole = isWhole || held !== undefined;
   // Asked for once nothing is to come above it, so that nothing on the screen moves down.
   const gaveUp = useInfiniteQuery({
     ...gaveUpQuery(shown.kind),
-    enabled: isWhole && !watched.hasNextPage,
+    enabled: isDrawnWhole && !watched.hasNextPage,
   });
   const next = useNextView(wanted, shown);
   if (next.isReady) setShown(wanted);
 
   // Worked out here and not within the sections, or the compiler would make those anew whenever
   // anything about a query is, and a letter that is typed would draw all of a long library again.
-  const inProgress = itemsOf(active.data, stubId);
+  const inProgress = itemsOf(held ?? active.data, stubId);
   const seen = itemsOf(watched.data, stubId);
   const leftOff = itemsOf(gaveUp.data, stubId);
   const isAllSeenThere = !watched.hasNextPage;
   // Only the first section is there until all that comes above the others is, so that none moves.
   const sections = {
     watching: inProgress.filter(isToWatchOn),
-    upToDate: isWhole
+    upToDate: isDrawnWhole
       ? inProgress.filter((item) => item.stub.status === 'watching' && !isToWatchOn(item))
       : [],
-    paused: isWhole ? inProgress.filter(({ stub }) => stub.status === 'paused') : [],
-    watched: isWhole ? seen : [],
-    gaveUp: isWhole && isAllSeenThere ? leftOff : [],
+    paused: isDrawnWhole ? inProgress.filter(({ stub }) => stub.status === 'paused') : [],
+    watched: isDrawnWhole ? seen : [],
+    gaveUp: isDrawnWhole && isAllSeenThere ? leftOff : [],
   };
+
+  const items = Object.values(sections).flat();
 
   return {
     shown,
     sections,
-    items: Object.values(sections).flat(),
-    hasMore: !isWhole || watched.hasNextPage || gaveUp.data === undefined || gaveUp.hasNextPage,
-    more: isWhole
+    items,
+    /** All that is on the device to search, which includes what is not drawn yet. */
+    loaded: isDrawnWhole ? items : [...inProgress, ...seen, ...leftOff],
+    isWhole: isDrawnWhole,
+    hasMore:
+      !isDrawnWhole || watched.hasNextPage || gaveUp.data === undefined || gaveUp.hasNextPage,
+    more: isDrawnWhole
       ? {
           hasMore: watched.hasNextPage || gaveUp.hasNextPage || gaveUp.isError,
           isLoading: watched.isFetching || gaveUp.isFetching,
@@ -132,7 +145,11 @@ export function useSections(wanted: View) {
           hasFailed: active.isFetchNextPageError,
           onLoad: () => active.fetchNextPage({ cancelRefetch: false }),
         },
-    isStale: active.isRefetchError || watched.isRefetchError,
+    // A later page that fails behind a held list is a failed refresh of it.
+    isStale:
+      active.isRefetchError ||
+      watched.isRefetchError ||
+      (held !== undefined && active.isFetchNextPageError),
     refetch: () => {
       active.refetch();
       watched.refetch();

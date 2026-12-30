@@ -143,6 +143,16 @@ test('preloads the Latin font, in its two files, and no other', () => {
   expect(fonts.filter((font) => !files.has(font))).toEqual([]);
 });
 
+test('declares the two Latin files that the page preloads, and not only their name', () => {
+  const css = [...files].filter(([name]) => name.endsWith('.css')).map(([, source]) => source);
+  const faces = css.join('').match(/@font-face\s*\{[^}]*\}/g) ?? [];
+  const preloads = [...(files.get('index.html') ?? '').matchAll(/<link[^>]*rel="preload"[^>]*>/g)];
+  const fonts = preloads.map(([link]) => /href="([^"]+)"/.exec(link)?.[1] ?? '');
+
+  expect(fonts).toHaveLength(2);
+  expect(fonts.filter((font) => !faces.some((face) => face.includes(font)))).toEqual([]);
+});
+
 test('loads fonts from this site only', () => {
   const css = [...files].filter(([name]) => name.endsWith('.css')).map(([, source]) => source);
 
@@ -594,6 +604,28 @@ describe('in a browser', () => {
   afterAll(async () => {
     await browser.close();
     await signInServer.close();
+  });
+
+  // A family that is named but not declared looks like any other, so the browser is asked.
+  test.for([
+    ['the sign-in page', '/'],
+    ['the consent page', '/authorize?client_id=example'],
+  ] as const)('%s draws its heading in Archivo', async ([, path]) => {
+    const { page } = await openPage(browser, signInServer, vars.PUBLIC_ORIGIN);
+    await page.goto(`${vars.PUBLIC_ORIGIN}${path}`);
+    await page.getByRole('heading', { level: 1 }).waitFor();
+
+    // As text, since this file has none of the browser's types.
+    const drawn = () =>
+      page.evaluate(`document.fonts.ready.then(() => {
+        const { fontWeight, fontStretch } = getComputedStyle(document.querySelector('h1'));
+        return [...document.fonts]
+          .filter((face) => face.status === 'loaded' && face.family.includes('Archivo'))
+          .filter((face) => face.stretch === fontStretch && face.weight.includes(fontWeight))
+          .map((face) => face.family.replaceAll('"', ''));
+      })`);
+
+    await expect.poll(drawn).toContain('Archivo Variable');
   });
 
   async function fillInSetup(page: Page, name: string) {

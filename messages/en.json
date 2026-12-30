@@ -166,6 +166,7 @@
   "search_label": "Search your library",
   "searching": "Searching.",
   "search_partial": "Only what is already on this device was searched.",
+  "search_rest_waiting": "Not all of your library has loaded yet.",
   "results_count": [
     {
       "declarations": [

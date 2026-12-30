@@ -14,6 +14,8 @@ import { reloadPage } from './frame/reload.ts';
 import { createAppRouter, type Page } from './frame/routes.tsx';
 import { type Tab, tabs } from './frame/tabs.ts';
 import { useSheet } from './frame/use-sheet.ts';
+import { openLibrary } from './screens/open-library.ts';
+import { forgetAhead } from './server/ahead.ts';
 import { api, ask } from './server/api.ts';
 import { createQueryClient, LoadFailure } from './server/queries.ts';
 
@@ -248,6 +250,43 @@ test('a visitor signs in, and is then on the page that was asked for', async () 
 
   await expect.element(heading(screen, 'Up next')).toHaveFocus();
   expect(router.history.location.pathname).toBe('/up-next');
+});
+
+test('a refusal asked for ahead, before signing in, does not end the session that follows', async () => {
+  serve({ session: false, items: [listed(1, 'Invented Lantern')] });
+  usePasskey();
+  // What public/theme.js leaves behind on a marked device whose session has expired.
+  localStorage.setItem('signed-in', 'yes');
+  const path = '/api/stubs/search';
+  window.ahead = {
+    '/api/auth/session': Promise.resolve(new Response(null, { status: 204 })),
+    [`${path}{"statuses":["watching","paused"]}`]: Promise.resolve(signedOut()),
+    [`${path}{"statuses":["watched"],"order":"latest"}`]: Promise.resolve(signedOut()),
+  };
+  onTestFinished(forgetAhead);
+  const queryClient = createQueryClient();
+  await openLibrary(queryClient);
+  const router = createAppRouter({ history: createMemoryHistory({ initialEntries: ['/'] }) });
+  const screen = await render(<App router={router} queryClient={queryClient} />);
+
+  await screen.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect.element(screen.getByRole('heading', { name: 'Invented Lantern' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign in' }).elements()).toEqual([]);
+});
+
+test('a sign-out in another tab that was heard before the app was there is acted on', async () => {
+  serve({ items: [listed(1, 'Invented Lantern')] });
+  localStorage.setItem('signed-in', 'yes');
+  window.earlySignOut = {
+    channel: new BroadcastChannel('counterfoil-session'),
+    isSignedOut: true,
+  };
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  expect(localStorage.getItem('signed-in')).toBeNull();
 });
 
 /** A screen with something half done, and a request that the server may refuse. */

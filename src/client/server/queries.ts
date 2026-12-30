@@ -27,7 +27,15 @@ export const sessionQuery = queryOptions({
     // What was asked for beside a check that failed is never answered, so it is dropped as the
     // next one starts, and asked for again. Here, as that may be before anything is drawn.
     if (client.getQueryData(SESSION_KEY) === undefined) dropLibrary(client);
-    return (await check) ? 'in' : 'out';
+    // Without a yes, what was asked for ahead was refused or cannot be trusted, and nobody who
+    // signs in afterwards may be given it.
+    let isIn = false;
+    try {
+      isIn = await check;
+    } finally {
+      if (!isIn) forgetAhead();
+    }
+    return isIn ? 'in' : 'out';
   },
   // Changed only by signing in, signing out and a refusal, never by asking again.
   staleTime: Number.POSITIVE_INFINITY,

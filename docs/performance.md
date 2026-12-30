@@ -23,20 +23,20 @@ The other figures gate nothing.
 30 December 2026, Apple M4 with 10 cores, macOS (Darwin 27.3.0), Lighthouse 13.9.1. Medians of
 5 runs, with the lowest and highest, unless said otherwise. KB is 1,000 bytes.
 
-| Measure                                          | Budget         | Sign-in page             | Library of 2,000 titles                                     |
-| ------------------------------------------------ | -------------- | ------------------------ | ----------------------------------------------------------- |
-| LCP, first visit, simulated by Lighthouse        | 1.8s           | 0.93s (0.92 to 0.93)     | 0.97s (0.97 to 0.98)                                        |
-| LCP, first visit, really slowed                  | 1.8s           | **2.84s (2.83 to 2.84)** | **2.63s (2.62 to 2.64)**                                    |
-| INP                                              | 150ms          | not measured             | 32ms (32 to 40), and 16ms (16 to 24) with 1,778 stubs drawn |
-| CLS                                              | 0.02           | 0                        | 0                                                           |
-| Initial JavaScript, gzip                         | 150 KB         | 145.5 KB                 | 141.1 KB                                                    |
-| Initial CSS, gzip                                | 20 KB          | 6.5 KB                   | 6.7 KB                                                      |
-| Shell ready on repeat visit                      | 500ms          | not measured             | 141ms (140 to 151)                                          |
-| Local library search                             | 50ms           |                          | 0.6ms, p95 1.3ms, of 50 searches                            |
-| API reads, server time at p95                    | 100ms          |                          | 7ms for the slowest of 17 reads, 100 requests each          |
-| Lighthouse performance                           | 100            | 100                      | 100                                                         |
-| Lighthouse accessibility, best practices and SEO | 100            | 100                      | 100                                                         |
-| Lighthouse agentic browsing                      | all that apply | all pass                 | all pass                                                    |
+| Measure                                          | Budget         | Sign-in page             | Library of 2,000 titles                                           |
+| ------------------------------------------------ | -------------- | ------------------------ | ----------------------------------------------------------------- |
+| LCP, first visit, simulated by Lighthouse        | 1.8s           | 0.93s (0.92 to 0.93)     | 0.98s (0.97 to 0.98)                                              |
+| LCP, first visit, really slowed                  | 1.8s           | **2.87s (2.86 to 2.88)** | **2.65s (2.64 to 2.66)**                                          |
+| INP                                              | 150ms          | not measured             | 32ms (32 to 40), and 16ms (under 16 to 24) with 1,728 stubs drawn |
+| CLS                                              | 0.02           | 0                        | 0                                                                 |
+| Initial JavaScript, gzip                         | 150 KB         | 146.0 KB                 | 141.6 KB                                                          |
+| Initial CSS, gzip                                | 20 KB          | 6.9 KB                   | 7.2 KB                                                            |
+| Shell ready on repeat visit                      | 500ms          | not measured             | 138ms (136 to 145)                                                |
+| Local library search                             | 50ms           |                          | 0.5ms, p95 1.3ms, of 50 searches                                  |
+| API reads, server time at p95                    | 100ms          |                          | 7ms for the slowest of 17 reads, 100 requests each                |
+| Lighthouse performance                           | 100            | 100                      | 100                                                               |
+| Lighthouse accessibility, best practices and SEO | 100            | 100                      | 100                                                               |
+| Lighthouse agentic browsing                      | all that apply | all pass                 | all pass                                                          |
 
 The agentic browsing checks that apply are the accessibility tree, layout shift and `llms.txt`.
 The WebMCP and ARD checks do not apply.
@@ -65,14 +65,17 @@ libraries or rendering on the server, both of which SPEC.md 2 has settled.
 ## What was done for it
 
 Before and after, by the same measures: the library's LCP went from 2.32s to 0.97s simulated, and
-from 4.14s to 2.63s really slowed (3 runs before). Typing with the whole library drawn went from
-200ms (200 to 208, 3 runs) to 16ms.
+from 4.14s to 2.65s really slowed (3 runs before, when the build did not yet declare the font and so
+did not draw with it). Typing with the whole library drawn went from 200ms (200 to 208, 3 runs) to
+16ms.
 
 - `public/theme.js` asks for the session and the library's first pages while the app is on its way.
   `src/client/server/ahead.ts` hands the answers over, behind the same check of the session.
 - The app takes those answers in before it draws, for at most 100ms. Blank tickets, once drawn, stay
   for 300ms, as React takes no fallback away sooner. This is why the shell on a repeat visit is
   later than it was, at 56ms.
+- The build had dropped the style sheet that declares the font, so the app had never been drawn
+  in Archivo. It is now, and every figure here was measured so.
 - The Latin letters of the font are cut to the widths and weights in use: 45 KB in place of 90 KB.
   `pnpm fonts` makes the files.
 - Of many series in progress, the first page is drawn while the rest is read. With 480 of them the

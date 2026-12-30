@@ -67,3 +67,19 @@ test('an answer that is slow to come does not hold up the app', async () => {
 
   expect(client.getQueryData(sessionQuery.queryKey)).toBeUndefined();
 });
+
+test.for([
+  ['says no', () => Promise.resolve(new Response(null, { status: 204 }))],
+  ['cannot be checked', () => Promise.resolve(new Response(null, { status: 500 }))],
+] as const)('what was asked for is dropped when the session %s', async ([, session]) => {
+  vi.stubGlobal('fetch', vi.fn());
+  window.ahead = {
+    '/api/auth/session': session(),
+    [ACTIVE]: Promise.resolve(page()),
+    [WATCHED]: Promise.resolve(page()),
+  };
+
+  await openLibrary(createQueryClient());
+
+  expect(window.ahead).toBeUndefined();
+});

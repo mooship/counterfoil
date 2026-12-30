@@ -4,7 +4,6 @@ import { media } from './media.ts';
 import { dark } from './themes/dark.ts';
 import { light } from './themes/light.ts';
 import { tokens } from './tokens.css.ts';
-import './fonts/archivo.css';
 
 const darkStyle = { vars: assignVars(tokens, dark), colorScheme: 'dark' };
 

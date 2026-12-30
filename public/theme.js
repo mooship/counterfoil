@@ -32,6 +32,16 @@ if (location.pathname === '/' && navigator.onLine) {
   } catch {
     // As it is without a choice.
   }
+  // Another tab may sign out while this one is still loading, and what was answered before that
+  // must not be drawn. The app takes over this channel (server/sign-out-channel.ts), so that
+  // nothing said on it is missed in between.
+  const early = { channel: new BroadcastChannel('counterfoil-session'), isSignedOut: false };
+  early.channel.onmessage = () => {
+    early.isSignedOut = true;
+    delete window.ahead;
+  };
+  window.earlySignOut = early;
+
   const session = fetch('/api/auth/session').catch(() => undefined);
   const ahead = { '/api/auth/session': session };
   const path = '/api/stubs/search';

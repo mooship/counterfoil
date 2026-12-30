@@ -128,6 +128,8 @@ function useFound(
     /** Whether what is listed is what was narrowed, which lags while there is nothing yet. */
     isListNarrowed: list.isNarrowed,
     isWaiting,
+    /** Whether the server has not answered, so that only what is on the device was searched. */
+    isDeviceOnly: isNarrowed && answer === undefined,
     /** The server could not be asked, so only what is on the device was searched. */
     isPartial: isNarrowed && (hasFailed || isPaused),
     canRetry: hasFailed,
@@ -148,8 +150,10 @@ export function StubsScreen() {
   const filtersButton = useRef<HTMLDivElement>(null);
   const kindSwitch = useRef<HTMLDivElement>(null);
   const library = useSections({ kind, order });
-  const found = useFound(text, filters, kind, library.items);
+  const found = useFound(text, filters, kind, library.loaded);
   const { isNarrowed, isWaiting } = found;
+
+  const isRestWaiting = found.isDeviceOnly && !library.isWhole;
 
   const count = isNarrowed ? found.items.length : library.items.length;
   const hasMore = isNarrowed ? found.hasMore : library.hasMore;
@@ -314,9 +318,12 @@ export function StubsScreen() {
         onClear={() => setFilters({})}
         onEmptied={() => filtersButton.current?.querySelector('button')?.focus()}
       />
-      <div className={found.isPartial ? styles.notice : visuallyHidden}>
+      <div className={found.isPartial || isRestWaiting ? styles.notice : visuallyHidden}>
         <p role="status" className={styles.quiet}>
           {found.isPartial && m.search_partial()}
+        </p>
+        <p role="status" className={styles.quiet}>
+          {isRestWaiting && m.search_rest_waiting()}
         </p>
         {found.isPartial && found.canRetry && (
           <Button
@@ -376,7 +383,7 @@ export function StubsScreen() {
           {...sheet}
           filters={filters}
           onChange={setFilters}
-          loaded={library.items}
+          loaded={library.loaded}
           count={isWaiting || hasMore || !isNarrowed ? undefined : count}
         />
       )}

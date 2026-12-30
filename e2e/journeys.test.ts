@@ -284,6 +284,40 @@ for (const mark of ['with', 'without']) {
   });
 }
 
+test('a tab that is still loading takes nothing with it that another has signed out of', async ({
+  page,
+  context,
+  instance,
+}) => {
+  await seedSession(context, instance);
+  await instance.library.log([{ titleId: await seedFilm(instance), rating: 7 }], owner);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: FILM })).toBeVisible();
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  await page.route('**/assets/signed-in-app-*.js', async (route) => {
+    await released;
+    await route.continue();
+  });
+  const answered: string[] = [];
+  page.on('response', (response) => {
+    if (response.url().includes('/api/')) answered.push(new URL(response.url()).pathname);
+  });
+  await page.reload({ waitUntil: 'commit' });
+  await expect.poll(() => answered.length).toBeGreaterThanOrEqual(3);
+
+  const other = await context.newPage();
+  await other.goto('/settings');
+  await other.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(other.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  release();
+
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  // Signed out as the other tab is, and not merely refused, which would keep the library behind.
+  await expect(page.getByRole('button', { name: 'Clear this device' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: FILM, includeHidden: true })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('signed-in'))).toBeNull();
+});
+
 test('asks for nothing of the library for someone who is not signed in', async ({ page }) => {
   const asked: string[] = [];
   page.on('request', (request) => {

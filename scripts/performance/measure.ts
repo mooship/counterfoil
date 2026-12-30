@@ -163,6 +163,14 @@ async function sizes(url: string, instance: Instance | undefined, ready: (page: 
   });
 }
 
+/** Or a session that was not taken up would have the sign-in page measured as the library. */
+function reachedLibrary(audits: Record<string, { details?: unknown }>) {
+  const asked = (audits['network-requests']?.details as { items?: { url: string }[] })?.items;
+  if (!asked?.some((item) => item.url.endsWith('/api/stubs/search'))) {
+    throw new Error('Lighthouse did not reach the signed-in library');
+  }
+}
+
 /**
  * LCP with the network and the processor really slowed, as Lighthouse simulates them. Its
  * simulation takes a page whose first paint is its largest to need none of its modules, so there
@@ -177,9 +185,10 @@ async function slowedLcp(url: string, instance: Instance | undefined) {
         port: DEBUG_PORT,
         logLevel: 'error',
         throttlingMethod: 'devtools',
-        onlyAudits: ['largest-contentful-paint', 'cumulative-layout-shift'],
+        onlyAudits: ['largest-contentful-paint', 'cumulative-layout-shift', 'network-requests'],
       }),
     );
+    if (instance) reachedLibrary(result?.lhr.audits ?? {});
     const value = result?.lhr.audits['largest-contentful-paint']?.numericValue;
     if (value === undefined) throw new Error('Lighthouse gave no LCP');
     times.push(value);
@@ -211,10 +220,7 @@ async function audit(url: string, instance: Instance | undefined) {
     const { lhr } = result;
     version = lhr.lighthouseVersion;
     if (lhr.runtimeError) throw new Error(lhr.runtimeError.message);
-    const asked = (lhr.audits['network-requests']?.details as { items?: { url: string }[] })?.items;
-    if (instance && !asked?.some((item) => item.url.endsWith('/api/stubs/search'))) {
-      throw new Error('Lighthouse did not reach the signed-in library');
-    }
+    if (instance) reachedLibrary(lhr.audits);
     const scores: Record<string, number> = {};
     const failed: Record<string, string> = {};
     const agentic: Record<string, string> = {};
