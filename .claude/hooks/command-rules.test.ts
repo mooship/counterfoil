@@ -227,6 +227,15 @@ test.for([
   expect(commandProblem(command)).toContain('Only the owner');
 });
 
+// gh hands the flag on, and the extension runs.
+test.for([
+  'gh extension exec foo --help',
+  'gh ext exec foo --help',
+  'gh extensions exec foo --help',
+])('is not fooled into taking a run of an extension for a request for help: %j', (command) => {
+  expect(commandProblem(command)).toContain('Name the repository');
+});
+
 test('never merges past a check', () => {
   expect(commandProblem('gh pr merge 3 -R mooship/counterfoil --squash --admin')).toContain(
     '--admin',
@@ -323,6 +332,14 @@ test.for([
   'cf auth logout',
   'cf auth delete list',
   'cf frobnicate',
+  // A later argument that is also the word that starts a package.
+  'npx cf dns records delete x',
+  'npx cf r2 buckets delete run',
+  'npx cf kv namespaces delete exec',
+  'npm exec -- cf dns records delete x',
+  'pnpm exec cf r2 buckets delete run',
+  'pnpm dlx cf dns records delete dlx',
+  'yarn cf dns records delete x',
 ])('leaves production to the deployment workflow: %j', (command) => {
   expect(commandProblem(command)).toContain('Only the deployment workflow');
 });
