@@ -22,10 +22,20 @@ export async function startSignIn(ports: SignInPorts): Promise<object> {
   return ports.ceremony.askForProof(await newChallenge(ports, reason));
 }
 
-/** The token is for the owner's browser alone, and is not kept here. */
+/** Ends the session that a token belongs to, if it is still open. */
+async function endSessionOf({ store, secrets }: SignInPorts, token: string, now: Date) {
+  const session = await store.findSession(await secrets.hash(token), now);
+  if (session) await store.deleteSession(session.id, { sessionId: session.id, now });
+}
+
+/**
+ * The token is for the owner's browser alone, and is not kept here. The one that the browser
+ * came with, if it did, is of no use afterwards, so a copy of it does not outlive the sign-in.
+ */
 export async function signIn(
   ports: SignInPorts,
   proof: PasskeyProof,
+  previousToken?: string,
 ): Promise<{ token: string; expiresAt: Date } | undefined> {
   const passkey = await checkPasskey(ports, proof, reason);
   if (!passkey) return undefined;
@@ -36,6 +46,7 @@ export async function signIn(
     { id: ports.newId(), passkeyId: passkey.id, expiresAt, createdAt: now, updatedAt: now },
     await ports.secrets.hash(token),
   );
+  if (previousToken) await endSessionOf(ports, previousToken, now);
   return { token, expiresAt };
 }
 

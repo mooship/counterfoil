@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft 16, 24 December 2026 |
 | Project | Counterfoil (open source, Apache-2.0) |
-| First instance | Stubs, at `stubs.timothybrits.co.za` |
+| First instance | Stubs, at `counterfoil.timothybrits.co.za` |
 | Audience | The maintainer, contributors and coding agents |
 
 A counterfoil is the part of a ticket you keep. Counterfoil keeps yours: what you watched, what you thought of it, and why. The first instance is called Stubs.
@@ -293,7 +293,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `deletions` | `deleted_at`: one row for each time that everything was deleted, by the database's clock. Like the changes, it never changes, and it has no other column. In no export or backup |
 | `preferences` | `time_zone`: one row at most, for what the owner chose in Settings for the whole instance. Null leaves it to the environment |
 | `passkeys`, `sessions`, `used_challenges`, `used_setup_tokens`, `setup_reopenings` | See section 7 |
-| `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash`, `connected_at`, `last_used_at`, `expires_at` |
+| `connected_apps` | `client_id`, `client_name`, `redirect_host`, `scopes` (a JSON array), `refresh_token_hash` (of the latest, and after a space the key of the MACs), `connected_at`, `last_used_at`, `expires_at` |
 | `import_parts` | `import_id`, `number`, `kind`, `bytes`, `content` (JSON), `created_at`: a file on its way in, until it is the library or is forgotten. Of an import that is done, its ID and the time it was done stay for a day. In no export or backup |
 | `recent_registrations` | One row that counts the apps that registered in the last hour |
 
@@ -485,13 +485,13 @@ A weekly scheduled job refreshes series in the library that have not ended, skip
 - The signing key is derived from `SETUP_TOKEN` with HKDF and a label of its own. Rotating the token voids unanswered challenges and leaves sessions open. The token must be 32 random bytes in base64, because anyone can test guesses against a challenge.
 - A setup token works once, and stays used even if its passkey is deleted.
 - Sessions use a random token stored only as a hash. The cookie is `__Host-`, `Secure`, `HttpOnly` and `SameSite=Lax`. `Strict` would drop it when Claude sends the owner to `/authorize`.
-- Sessions last 30 days, renewed on use, 90 days at most. Settings lists and revokes them.
+- Sessions last 30 days, renewed on use, 90 days at most. Settings lists and revokes them. Signing in ends the session that the browser already had.
 - Adding or deleting a passkey, exporting everything, importing or deleting all data requires a fresh passkey check. Without one for adding, a borrowed session could become permanent. An export needs more than one request, so its check gives a ticket that is good for ten minutes, for that session and that kind of file. The check for an import is for that one file. Deleting a passkey also ends its sessions and the exports it allowed, and the last passkey cannot be deleted.
 - On `http://localhost` only, the cookie is called `session` and is not `Secure`, because Safari refuses a `__Host-` cookie there.
 
 ### 7.2 OAuth for MCP
 
-- Authorisation code flow with PKCE (S256 only), refresh token rotation and audience-bound tokens. An access token lasts an hour, and a connection 30 days from its last refresh. A code that is used twice ends the connection, and so does a refresh token that has been replaced. An app may use the token before its latest until it has used the latest, in case an answer was lost. D1 holds a hash of the latest one, because KV may not know it yet, and the app is then asked to wait.
+- Authorisation code flow with PKCE (S256 only), refresh token rotation and audience-bound tokens. An access token lasts an hour, and a connection 30 days from its last refresh and one year from its approval, after which the owner approves the app again. A code that is used twice ends the connection, and so does a refresh token that has been replaced. Nothing is changed for a code or token that the connection was not given, and a token request that repeats a field or carries another kind of token is refused. An app revokes its own connection by showing its client ID and one of its tokens. An app may use the token before its latest until it has used the latest, in case an answer was lost. Each refresh token carries a MAC, made with a random key that the connection's row in D1 holds, so that every one ever given out is told from a made-up one without a list. The row also holds a hash of the latest, because KV may not know it yet, and the app is then asked to wait. A connection from before there were MACs goes on without them.
 - Support Client ID Metadata Documents, with Dynamic Client Registration as a fallback for older clients. Ten apps may register in an hour, because anyone can, and KV's daily writes are limited.
 - Return 401 with a `WWW-Authenticate` header pointing to the protected resource metadata. Its `resource` must exactly equal the MCP URL.
 - Redirect URIs must match exactly. Allow `https://claude.ai/api/mcp/auth_callback` by default, loopback addresses for local tools, and extra entries through configuration.
@@ -811,7 +811,7 @@ The app has no privacy page. It is made for one person, and [docs/deploying.md](
 | Passkey names and public keys, never a fingerprint or face | D1 | Until removed |
 | Sessions, as scrambled codes | D1 | 30 unused days, 90 days at most |
 | Setup codes that were used, scrambled | D1 | For good |
-| Connected apps and their tokens | D1 and KV | A connection ends after 30 unused days. Its details are cleared at the next sign-in, and other records of it in KV last up to 90 days |
+| Connected apps and their tokens | D1 and KV | A connection ends after 30 unused days, or a year after its approval. Its details are cleared at the next sign-in, and other records of it in KV last up to 90 days |
 | A library file being imported | D1, beside the library | Until the import is done or cancelled, and otherwise about a day. After an import only its ID and the time are kept, also for about a day |
 | Catalogue answers and posters | Cloudflare's cache | Up to 30 days |
 | Logs, traces and errors (14.2) | Cloudflare | Logs and traces up to 7 days. Cloudflare states no period for Workers Issues |
@@ -1064,7 +1064,7 @@ Limits as read on 24 December 2026: 100,000 requests a day, 10ms of CPU time per
 - There are no preview deployments or preview URLs.
 - release-please maintains versions and the changelog from commit messages, for people who run their own copy.
 - Workers Logs, traces and Issues are on, following 14.2. Smart placement is on, and the Workers cache is off, as answers are private to the owner. Settings shows the last run and result of each scheduled job.
-- `stubs.timothybrits.co.za` is a Worker custom domain. The passkey relying-party ID is that full hostname, not the parent domain. Changing the hostname later invalidates passkeys and the Claude connection.
+- `counterfoil.timothybrits.co.za` is a Worker custom domain. The passkey relying-party ID is that full hostname, not the parent domain. Changing the hostname later invalidates passkeys and the Claude connection.
 
 ---
 

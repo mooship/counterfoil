@@ -6,6 +6,10 @@
   Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 
+/icon.svg
+  ! Content-Type
+  Content-Type: image/svg+xml; charset=utf-8
+
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate

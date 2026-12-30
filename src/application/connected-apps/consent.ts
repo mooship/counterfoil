@@ -111,6 +111,7 @@ export async function connectApp(
       redirectHost: request.redirect.host,
       scopes,
       refreshTokenHash: null,
+      refreshTokenKey: null,
       connectedAt: null,
       lastUsedAt: null,
       expiresAt: new Date(now.getTime() + COLLECT_WITHIN_MS),

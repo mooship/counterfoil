@@ -70,7 +70,9 @@ test('says who asks and where the key goes, and that a name proves nothing', asy
   await expect.element(screen.getByText('claude.ai')).toBeVisible();
   await expect.element(screen.getByText(/An app chooses its own name/)).toBeVisible();
   await expect.element(screen.getByText(/link that someone sent you/)).toBeVisible();
-  await expect.element(screen.getByText(/not been used for about 30 days/)).toBeVisible();
+  await expect
+    .element(screen.getByText(/not been used for about 30 days, and for a year at most/))
+    .toBeVisible();
   await expect.element(screen.getByText(/this device/)).not.toBeInTheDocument();
 });
 

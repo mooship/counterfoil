@@ -1,26 +1,45 @@
-import { and, desc, eq, gt, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
-import type { ConnectedApp, ConnectedAppStore } from '#application/ports/connected-apps.ts';
+import {
+  CONNECTION_LIFE_MS,
+  type ConnectedApp,
+  type ConnectedAppStore,
+} from '#application/ports/connected-apps.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import { connectedApps, recentRegistrations } from './schema.ts';
 
 /** Far more than one person needs. The newest come first, because the IDs sort by time. */
 const MOST_LISTED = 100;
 
-function toApp({ updatedAt: _updatedAt, ...app }: typeof connectedApps.$inferSelect): ConnectedApp {
-  return app;
+function toApp({
+  updatedAt: _updatedAt,
+  refreshTokenHash: kept,
+  ...app
+}: typeof connectedApps.$inferSelect): ConnectedApp {
+  const [refreshTokenHash = null, refreshTokenKey = null] = kept?.split(' ') ?? [];
+  return { ...app, refreshTokenHash, refreshTokenKey };
 }
 
 export function createD1ConnectedAppStore(d1: D1Database): ConnectedAppStore {
   const db = drizzle(d1);
-  const isConnected = (id: string, now: Date) =>
-    and(eq(connectedApps.id, id), gt(connectedApps.expiresAt, now));
+  /** Approved no earlier than this is still within its life. */
+  const oldestApproval = (now: Date) => new Date(now.getTime() - CONNECTION_LIFE_MS);
+  const isCurrent = (now: Date) =>
+    and(gt(connectedApps.expiresAt, now), gt(connectedApps.createdAt, oldestApproval(now)));
+  const isConnected = (id: string, now: Date) => and(eq(connectedApps.id, id), isCurrent(now));
 
   return withSafeErrors<ConnectedAppStore>({
     async add(app, by) {
       const now = by.now.getTime();
       const [, added] = await db.batch([
-        db.delete(connectedApps).where(lte(connectedApps.expiresAt, by.now)),
+        db
+          .delete(connectedApps)
+          .where(
+            or(
+              lte(connectedApps.expiresAt, by.now),
+              lte(connectedApps.createdAt, oldestApproval(by.now)),
+            ),
+          ),
         // One statement, so that the session cannot end in between. In the order of the columns.
         db
           .insert(connectedApps)
@@ -44,10 +63,17 @@ export function createD1ConnectedAppStore(d1: D1Database): ConnectedAppStore {
       const rows = await db
         .select()
         .from(connectedApps)
-        .where(gt(connectedApps.expiresAt, now))
+        .where(isCurrent(now))
         .orderBy(desc(connectedApps.id))
         .limit(MOST_LISTED);
-      return rows.map(toApp);
+      // When it ends if it is used, which its life cuts short. `find` gives the time as stored,
+      // which `renew` compares with.
+      return rows.map(toApp).map((app) => ({
+        ...app,
+        expiresAt: new Date(
+          Math.min(app.expiresAt.getTime(), app.createdAt.getTime() + CONNECTION_LIFE_MS),
+        ),
+      }));
     },
 
     async connect(id, { now, expiresAt }) {
@@ -72,10 +98,14 @@ export function createD1ConnectedAppStore(d1: D1Database): ConnectedAppStore {
       return meta.changes === 1;
     },
 
-    async keepRefreshTokenHash(id, expiresAt, hash) {
+    async keepRefreshToken(id, expiresAt, { refreshTokenHash, refreshTokenKey }) {
       const { meta } = await db
         .update(connectedApps)
-        .set({ refreshTokenHash: hash })
+        .set({
+          refreshTokenHash: refreshTokenKey
+            ? `${refreshTokenHash} ${refreshTokenKey}`
+            : refreshTokenHash,
+        })
         .where(and(eq(connectedApps.id, id), eq(connectedApps.expiresAt, expiresAt)));
       return meta.changes === 1;
     },

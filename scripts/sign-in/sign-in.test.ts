@@ -341,6 +341,36 @@ test('a session in use is renewed once a day, and ends at 90 days all the same',
   expect((await use()).status).toBe(401);
 });
 
+test('signing in again ends the session that the browser already had, and no other', async () => {
+  const old = await instance.signIn(device);
+  const elsewhere = await instance.signIn(device);
+  const proof = device.prove(await ask());
+
+  const response = await instance.send('POST', '/api/auth/sign-in', {
+    cookie: old,
+    body: { proof },
+  });
+
+  expect(response.status).toBe(204);
+  const next = (response.headers.get('Set-Cookie') ?? '').split(';')[0] ?? '';
+  const statusOf = async (cookie: string) =>
+    (await instance.send('GET', '/api/sessions', { cookie })).status;
+  expect(await statusOf(old)).toBe(401);
+  expect(await statusOf(elsewhere)).toBe(200);
+  expect(await statusOf(next)).toBe(200);
+});
+
+test('a sign-in that fails leaves the session that the browser had', async () => {
+  const cookie = await instance.signIn(device);
+
+  await instance.send('POST', '/api/auth/sign-in', {
+    cookie,
+    body: { proof: newDevice().prove(await ask()) },
+  });
+
+  expect((await instance.send('GET', '/api/sessions', { cookie })).status).toBe(200);
+});
+
 test('signing out ends the session itself, not only the cookie', async () => {
   const cookie = await instance.signIn(device);
   // Also due for renewal, whose cookie must not outlive the sign-out.

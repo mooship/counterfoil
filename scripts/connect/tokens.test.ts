@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Authenticator } from '../sign-in/authenticator.ts';
 import {
@@ -17,6 +17,7 @@ import {
   createApp,
   mcpUrl,
   postForm,
+  register,
   registeredApp,
   tokensIn,
 } from './app.ts';
@@ -58,6 +59,19 @@ const errorIn = async (response: Response) => {
   return [response.status, error];
 };
 const statusWith = async (token: string) => (await callMcp(instance, token)).status;
+/** The part of a refresh token that the OAuth library made, which is all of an older one. */
+const libraryPart = (token: string) => token.split('.', 1)[0] ?? '';
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+/** The app's connection as it would be if it dated from before tokens carried a MAC. */
+async function connectOlder(app: Awaited<ReturnType<typeof registeredApp>>) {
+  const tokens = await app.connect(cookie, owner);
+  const refresh_token = libraryPart(tokens.refresh_token);
+  await database.d1
+    .prepare('UPDATE connected_apps SET refresh_token_hash = ?1')
+    .bind(sha256(refresh_token))
+    .run();
+  return { ...tokens, refresh_token };
+}
 const rowCount = () =>
   database.d1.prepare('SELECT count(*) AS n FROM connected_apps').first<number>('n');
 
@@ -374,13 +388,91 @@ test('when the database fails after a code was used, nobody gets in with it', as
   expect(await rowCount()).toBe(0);
 });
 
+test('a replaced refresh token is known, however many came after it', async () => {
+  const app = await registeredApp(instance);
+  const { refresh_token: own } = await app.connect(cookie, owner);
+  let stolen = own;
+  for (let time = 0; time < 5; time += 1)
+    stolen = (await tokensIn(await app.refresh(stolen))).refresh_token;
+
+  expect(await errorIn(await app.refresh(own))).toEqual([400, 'invalid_grant']);
+
+  expect(await rowCount()).toBe(0);
+  expect(await errorIn(await app.refresh(stolen))).toEqual([400, 'invalid_grant']);
+});
+
+test('what is kept of refresh tokens does not grow', async () => {
+  const app = await registeredApp(instance);
+  let { refresh_token } = await app.connect(cookie, owner);
+  const size = () =>
+    database.d1
+      .prepare('SELECT length(refresh_token_hash) AS size FROM connected_apps')
+      .first<number>('size');
+  const before = await size();
+
+  for (let time = 0; time < 3; time += 1)
+    ({ refresh_token } = await tokensIn(await app.refresh(refresh_token)));
+
+  expect(await size()).toBe(before);
+});
+
+test('an older connection goes on, with the latest refresh token and the one before', async () => {
+  const app = await registeredApp(instance);
+  const first = await connectOlder(app);
+
+  const second = await tokensIn(await app.refresh(first.refresh_token));
+  const third = await tokensIn(await app.refresh(first.refresh_token));
+
+  expect(await statusWith(third.access_token)).toBe(200);
+  expect((await app.refresh(third.refresh_token)).status).toBe(200);
+  expect(second.refresh_token).toBe(libraryPart(second.refresh_token));
+});
+
+test('a replaced refresh token of an older connection ends it', async () => {
+  const app = await registeredApp(instance);
+  const first = await connectOlder(app);
+  const second = await tokensIn(await app.refresh(first.refresh_token));
+  const third = await tokensIn(await app.refresh(second.refresh_token));
+
+  expect(await errorIn(await app.refresh(first.refresh_token))).toEqual([400, 'invalid_grant']);
+
+  expect(await statusWith(third.access_token)).toBe(401);
+  expect(await rowCount()).toBe(0);
+});
+
+test('while KV is behind, the latest refresh token of an older connection is told to wait', async () => {
+  const app = await registeredApp(instance);
+  const { refresh_token } = await connectOlder(app);
+  await instance.kv.delete(instance.kvKeys().find((name) => name.startsWith('grant:')) ?? '');
+
+  expect(await errorIn(await app.refresh(refresh_token))).toEqual([503, 'temporarily_unavailable']);
+  expect(await rowCount()).toBe(1);
+});
+
+test('knowing the ID of an older connection does not end it, and its app can', async () => {
+  const app = await registeredApp(instance);
+  const { access_token, refresh_token } = await connectOlder(app);
+  const { id, grantId } = namesInKv();
+  pass(5 * MINUTE);
+
+  for (const token of [id, `${id}:x:y`]) {
+    await app.refresh(token);
+    await postForm(instance, '/token', { token, client_id: app.clientId });
+  }
+  await postForm(instance, '/token', { token: `${id}:${grantId}:y`, client_id: app.clientId });
+  expect(await statusWith(access_token)).toBe(200);
+
+  await postForm(instance, '/token', { token: refresh_token, client_id: app.clientId });
+  expect(await rowCount()).toBe(0);
+});
+
 test('only a hash of the refresh token is stored', async () => {
   const { refresh_token } = await (await registeredApp(instance)).connect(cookie, owner);
 
   const row = JSON.stringify(await database.d1.prepare('SELECT * FROM connected_apps').first());
 
-  expect(row).toContain(createHash('sha256').update(refresh_token).digest('hex'));
-  expect(row).not.toContain(refresh_token.split(':')[2]);
+  expect(row).toContain(sha256(libraryPart(refresh_token)));
+  expect(row).not.toContain(refresh_token.split(':')[2]?.split('.')[0]);
 });
 
 test('refusals are not written to the console', async () => {
@@ -443,11 +535,332 @@ test('a revoked app is refused on its next request, and cannot renew', async () 
 test('an app can end its own connection', async () => {
   const app = await registeredApp(instance);
   const { access_token } = await app.connect(cookie, owner);
+  const revoke = () =>
+    postForm(instance, '/token', { token: access_token, client_id: app.clientId });
 
-  expect((await postForm(instance, '/token', { token: access_token })).status).toBe(200);
-  expect((await postForm(instance, '/token', { token: access_token })).status).toBe(200);
+  expect((await revoke()).status).toBe(200);
+  expect((await revoke()).status).toBe(200);
 
   expect(await statusWith(access_token)).toBe(401);
+});
+
+test.for(['the latest', 'the one before it'])(
+  'an app can end its own connection with a refresh token, %s',
+  async (which) => {
+    const app = await registeredApp(instance);
+    const first = await app.connect(cookie, owner);
+    const second = await tokensIn(await app.refresh(first.refresh_token));
+    const token = which === 'the latest' ? second.refresh_token : first.refresh_token;
+
+    await postForm(instance, '/token', { token, client_id: app.clientId });
+
+    expect(await statusWith(second.access_token)).toBe(401);
+    expect(await rowCount()).toBe(0);
+  },
+);
+
+test('an app with a secret ends its connection only with that secret', async () => {
+  const registered = (await (
+    await register(instance, { token_endpoint_auth_method: 'client_secret_basic' })
+  ).json()) as { client_id: string; client_secret: string };
+  const app = createApp(instance, registered.client_id);
+  const escaped = (text: string) =>
+    [...text].map((letter) => `%${letter.charCodeAt(0).toString(16)}`).join('');
+  const basic = (secret: string) => ({
+    // As RFC 6749 has it, with escapes that a client may use for any character.
+    Authorization: `Basic ${btoa(`${escaped(app.clientId)}:${escaped(secret)}`)}`,
+  });
+  const code = await app.approve(cookie, owner);
+  const { access_token } = await tokensIn(
+    await postForm(
+      instance,
+      '/token',
+      {
+        grant_type: 'authorization_code',
+        redirect_uri: claudeCallback,
+        code_verifier: app.verifier,
+        code,
+      },
+      basic(registered.client_secret),
+    ),
+  );
+  const revoke = (headers: object) =>
+    postForm(instance, '/token', { token: access_token }, headers);
+
+  expect(await errorIn(await revoke(basic('wrong')))).toEqual([401, 'invalid_client']);
+  expect(await statusWith(access_token)).toBe(200);
+
+  expect((await revoke(basic(registered.client_secret))).status).toBe(200);
+  expect(await statusWith(access_token)).toBe(401);
+});
+
+test.for([
+  ['nothing', {}],
+  ['a Bearer header', { Authorization: 'Bearer x' }],
+  ['the word Basic', { Authorization: 'Basic' }],
+  ['no Base64', { Authorization: 'Basic %' }],
+  ['no colon', { Authorization: `Basic ${btoa('app')}` }],
+  ['a broken escape', { Authorization: `Basic ${btoa('%:secret')}` }],
+] as const)('a revocation that names no app is told so: %s', async ([, headers]) => {
+  const { access_token } = await (await registeredApp(instance)).connect(cookie, owner);
+
+  const response = await postForm(instance, '/token', { token: access_token }, headers);
+
+  expect(await errorIn(response)).toEqual([401, 'invalid_client']);
+  expect(response.headers.has('WWW-Authenticate')).toBe(
+    'Authorization' in headers && headers.Authorization.startsWith('Basic'),
+  );
+  expect(await statusWith(access_token)).toBe(200);
+});
+
+test('an app that names itself beside a Bearer header can end its connection', async () => {
+  const app = await registeredApp(instance);
+  const { access_token } = await app.connect(cookie, owner);
+
+  await postForm(
+    instance,
+    '/token',
+    { token: access_token, client_id: app.clientId },
+    { Authorization: `Bearer ${access_token}` },
+  );
+
+  expect(await statusWith(access_token)).toBe(401);
+});
+
+/** The ID of the one connection, and of its grant. Neither is a secret. */
+function namesInKv() {
+  const key = instance.kvKeys().find((name) => name.startsWith('grant:')) ?? '';
+  const [, id = '', grantId = ''] = key.split(':');
+  return { id, grantId };
+}
+
+test.for([
+  ['revoking the ID', (id: string) => ({ token: id })],
+  ['revoking a made-up token', (id: string) => ({ token: `${id}:x:y` })],
+  [
+    'revoking a made-up token of the right grant',
+    (id: string, grantId: string) => ({ token: `${id}:${grantId}:y` }),
+  ],
+  ['the ID as a code', (id: string) => ({ grant_type: 'authorization_code', code: id })],
+  [
+    'a made-up code',
+    (id: string, grantId: string) => ({
+      grant_type: 'authorization_code',
+      code: `${id}:${grantId}:y`,
+    }),
+  ],
+  [
+    'a made-up refresh token',
+    (id: string) => ({ grant_type: 'refresh_token', refresh_token: `${id}:x:y` }),
+  ],
+  [
+    'a made-up refresh token of the right grant',
+    (id: string, grantId: string) => ({
+      grant_type: 'refresh_token',
+      refresh_token: `${id}:${grantId}:y`,
+    }),
+  ],
+] as const)('knowing what names a connection does not end it: %s', async ([, request]) => {
+  const app = await registeredApp(instance);
+  const tokens = await app.connect(cookie, owner);
+  const { id, grantId } = namesInKv();
+  pass(5 * MINUTE);
+  instance.kvWrites.length = 0;
+
+  await postForm(instance, '/token', request(id, grantId));
+  await postForm(instance, '/token', { client_id: app.clientId, ...request(id, grantId) });
+
+  expect(instance.kvWrites).toEqual([]);
+  expect(await statusWith(tokens.access_token)).toBe(200);
+  expect((await app.refresh(tokens.refresh_token)).status).toBe(200);
+});
+
+test('a refresh token without its own MAC changes nothing', async () => {
+  const app = await registeredApp(instance);
+  const tokens = await app.connect(cookie, owner);
+  const other = await (await registeredApp(instance)).connect(cookie, owner);
+  const [, mac = ''] = tokens.refresh_token.split('.');
+  const [, macOfOther = ''] = other.refresh_token.split('.');
+  const own = libraryPart(tokens.refresh_token);
+  pass(5 * MINUTE);
+
+  for (const token of [own, `${own}.`, `${own}.${macOfOther}`, `${own.slice(0, -1)}.${mac}`]) {
+    expect(await errorIn(await app.refresh(token)), token).toEqual([400, 'invalid_grant']);
+    await postForm(instance, '/token', { token, client_id: app.clientId });
+  }
+
+  expect(await statusWith(tokens.access_token)).toBe(200);
+  expect((await app.refresh(tokens.refresh_token)).status).toBe(200);
+});
+
+test('nothing that is sent as a refresh token ends a connection before it has one', async () => {
+  const app = await registeredApp(instance);
+  const code = await app.approve(cookie, owner);
+  const { id, grantId } = namesInKv();
+
+  for (const token of [code, `${id}:${grantId}:y`])
+    expect(await errorIn(await app.refresh(token))).toEqual([400, 'invalid_grant']);
+
+  expect((await app.exchange(code)).status).toBe(200);
+});
+
+/** An app that publishes a key and signs its requests with it, as `private_key_jwt`. */
+async function signingApp() {
+  const algorithm = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' };
+  const { privateKey, publicKey } = await crypto.subtle.generateKey(algorithm, true, [
+    'sign',
+    'verify',
+  ]);
+  const clientId = 'https://app.example/client.json';
+  const key = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'one', alg: 'ES256' };
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      client_id: clientId,
+      client_name: 'Signing assistant',
+      redirect_uris: [claudeCallback],
+      token_endpoint_auth_method: 'private_key_jwt',
+      token_endpoint_auth_signing_alg: 'ES256',
+      jwks: { keys: [key] },
+    }),
+  );
+  const encode = (part: object) => Buffer.from(JSON.stringify(part)).toString('base64url');
+  const sign = async (iss: unknown = clientId) => {
+    const now = Math.floor(instance.now() / 1000);
+    const claims = { iss, sub: clientId, aud: publicOrigin, jti: randomUUID(), iat: now };
+    const signed = `${encode({ alg: 'ES256', kid: 'one' })}.${encode({ ...claims, exp: now + 60 })}`;
+    const signature = await crypto.subtle.sign(algorithm, privateKey, Buffer.from(signed));
+    return `${signed}.${Buffer.from(signature).toString('base64url')}`;
+  };
+  const signedWith = (client_assertion: string) => ({
+    client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+    client_assertion,
+    // It says who the app is.
+    client_id: undefined,
+  });
+  return { app: createApp(instance, clientId), sign, signedWith };
+}
+
+test('an app that signs its requests ends its connection by its signature alone', async () => {
+  const { app, sign, signedWith } = await signingApp();
+  const code = await app.approve(cookie, owner);
+  const { access_token: token } = await tokensIn(
+    await app.exchange(code, signedWith(await sign())),
+  );
+  const revoke = (assertion: string) =>
+    postForm(instance, '/token', { token, ...signedWith(assertion) });
+  const forged = `${(await sign()).split('.', 2).join('.')}.${'A'.repeat(86)}`;
+
+  for (const assertion of [forged, 'x', 'x.y.z', await sign(1)])
+    expect(await errorIn(await revoke(assertion))).toEqual([401, 'invalid_client']);
+  expect(await statusWith(token)).toBe(200);
+
+  expect((await revoke(await sign())).status).toBe(200);
+  expect(await statusWith(token)).toBe(401);
+});
+
+test('only the app that holds a token can revoke it, and the answer does not say', async () => {
+  const app = await registeredApp(instance);
+  const other = await registeredApp(instance);
+  const tokens = await app.connect(cookie, owner);
+
+  for (const token of [tokens.access_token, tokens.refresh_token]) {
+    expect((await postForm(instance, '/token', { token, client_id: other.clientId })).status).toBe(
+      200,
+    );
+  }
+
+  expect(await statusWith(tokens.access_token)).toBe(200);
+  expect((await app.refresh(tokens.refresh_token)).status).toBe(200);
+});
+
+/** Two connections, the first of which has had its token replaced twice. */
+async function twoConnections() {
+  const a = await registeredApp(instance, { client_name: 'A' });
+  const replaced = await a.connect(cookie, owner);
+  const previous = await tokensIn(await a.refresh(replaced.refresh_token));
+  const latest = await tokensIn(await a.refresh(previous.refresh_token));
+  const b = await registeredApp(instance, { client_name: 'B' });
+  const tokensOfB = await b.connect(cookie, owner);
+  const rows = () =>
+    database.d1
+      .prepare('SELECT * FROM connected_apps ORDER BY id')
+      .all()
+      .then(({ results }) => results);
+  const idOfB = (await rows())[1]?.['id'] as string;
+  return { a, b, replaced, previous, latest, tokensOfB, rows, idOfB };
+}
+
+test.for(['replaced', 'previous', 'latest'] as const)(
+  'a request that carries a %s refresh token and a code changes nothing',
+  async (which) => {
+    const connections = await twoConnections();
+    const { a, b, latest, tokensOfB, rows, idOfB } = connections;
+    const before = await rows();
+    instance.kvWrites.length = 0;
+
+    const response = await a.refresh(connections[which].refresh_token, { code: idOfB });
+
+    expect(await errorIn(response)).toEqual([400, 'invalid_request']);
+    expect(await rows()).toEqual(before);
+    expect(instance.kvWrites).toEqual([]);
+    expect((await a.refresh(latest.refresh_token)).status).toBe(200);
+    expect((await b.refresh(tokensOfB.refresh_token)).status).toBe(200);
+  },
+);
+
+test('a connection that the owner ended gets no tokens, whatever else the request carries', async () => {
+  const { a, latest, rows, idOfB } = await twoConnections();
+  const idOfA = (await rows())[0]?.['id'] as string;
+  await instance.send('DELETE', `/api/connected-apps/${idOfA}`, { cookie });
+
+  const response = await a.refresh(latest.refresh_token, { code: idOfB });
+
+  expect(await errorIn(response)).toEqual([400, 'invalid_request']);
+  expect(await rowCount()).toBe(1);
+});
+
+test.for([
+  'grant_type=refresh_token&grant_type=authorization_code&refresh_token=a',
+  'grant_type=refresh_token&refresh_token=a&refresh_token=b',
+  'grant_type=refresh_token&refresh_token=a&client_id=a&client_id=b',
+  'grant_type=refresh_token&refresh_token=a&token=b',
+  'grant_type=authorization_code&code=a&refresh_token=b',
+  'token=a&code=b',
+  'token=a&token=b',
+  'grant_type=&token=a&refresh_token=b',
+])('a request to /token that says too much is refused: %s', async (body) => {
+  const response = await instance.request('/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+
+  expect(await errorIn(response)).toEqual([400, 'invalid_request']);
+});
+
+test('a connection ends a year after its approval, however often it is renewed', async () => {
+  const app = await registeredApp(instance);
+  const approved = instance.now();
+  let tokens = await app.connect(cookie, owner);
+  const ends = approved + 365 * DAY;
+  while (instance.now() + 29 * DAY < ends) {
+    pass(29 * DAY);
+    tokens = await tokensIn(await app.refresh(tokens.refresh_token));
+  }
+  pass(ends - instance.now() - MINUTE);
+  tokens = await tokensIn(await app.refresh(tokens.refresh_token));
+  expect(await statusWith(tokens.access_token)).toBe(200);
+  const listed = await instance.send('GET', '/api/connected-apps', {
+    cookie: await instance.signIn(owner),
+  });
+  expect(await listed.json()).toMatchObject({
+    connectedApps: [{ expiresAt: new Date(ends).toISOString() }],
+  });
+
+  pass(MINUTE);
+
+  expect(await statusWith(tokens.access_token)).toBe(401);
+  expect(await errorIn(await app.refresh(tokens.refresh_token))).toEqual([400, 'invalid_grant']);
 });
 
 test('the owner sees which apps are connected, and can end one', async () => {

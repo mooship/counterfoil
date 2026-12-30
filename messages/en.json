@@ -117,7 +117,7 @@
   "consent_access_label": "What it may do",
   "consent_access_missing": "Choose what the app may do.",
   "consent_read_only": "It asks to see every title, rating, date and note in your library. It cannot change anything.",
-  "consent_lasts": "It stays connected until it has not been used for about 30 days.",
+  "consent_lasts": "It stays connected until it has not been used for about 30 days, and for a year at most.",
   "consent_connect": "Connect with passkey",
   "consent_decline": "Do not connect",
   "consent_telling": "Telling the app.",

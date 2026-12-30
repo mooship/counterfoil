@@ -44,7 +44,7 @@ export function publicAuthRoutes(ports: SignInPorts, cookie: SessionCookie) {
       .post('/sign-in', async (context) => {
         const body = await readJsonBody(context, signInSchema);
         if (!body) return failure(context, 'invalid_input');
-        const signedIn = await signIn(ports, body.proof);
+        const signedIn = await signIn(ports, body.proof, cookie.read(context));
         if (!signedIn) return failure(context, 'passkey_refused');
         cookie.write(context, signedIn.token, signedIn.expiresAt, ports.now());
         return context.body(null, 204);

@@ -431,7 +431,11 @@ export const connectedApps = sqliteTable(
     clientName: text('client_name').notNull(),
     redirectHost: text('redirect_host').notNull(),
     scopes: text('scopes', { mode: 'json' }).$type<Scope[]>().notNull(),
-    /** Of the refresh token given out last. It tells a copied token from one that KV does not have yet. */
+    /**
+     * Of the refresh token given out last, which tells a copied token from one that KV does not
+     * have yet. After a space comes the key of the MAC that each of them carries. A connection
+     * from before they had one has the hash alone.
+     */
     refreshTokenHash: text('refresh_token_hash'),
     /** Null until the app has collected its first tokens, which it can do once. */
     connectedAt: integer('connected_at', { mode: 'timestamp_ms' }),
