@@ -188,6 +188,24 @@ test('closing the message with the keyboard gives the focus back to where it cam
   await expect.element(button).toHaveFocus();
 });
 
+test('focus that reaches Close as soon as it is drawn still has somewhere to go back to', async () => {
+  serve();
+  const screen = await open();
+  const button = screen.getByRole('button', { name: 'Change something' });
+  const close = screen.getByRole('button', { name: 'Close' });
+  // Told of it before React has run what it leaves until after the drawing.
+  const drawn = new MutationObserver(() => (close.query() as HTMLElement | null)?.focus());
+  drawn.observe(document.body, { childList: true, subtree: true });
+  await button.click();
+  await expect.element(close).toHaveFocus();
+  drawn.disconnect();
+
+  await userEvent.keyboard('{Enter}');
+
+  await expect.element(close).not.toBeInTheDocument();
+  await expect.element(button).toHaveFocus();
+});
+
 test('closing the message puts the focus on the heading when what had it has gone', async () => {
   serve();
   const screen = await open();
