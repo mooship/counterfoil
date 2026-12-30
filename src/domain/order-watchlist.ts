@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Change } from './change.ts';
 import { idSchema } from './record.ts';
 import type { Status } from './status.ts';
 import type { Stub } from './stub.ts';
@@ -45,7 +46,8 @@ export const MAX_FILED_PLACE = 8_500_000_000_000_000;
 
 /**
  * As many as one move may write besides what it moves. Each is a stub in the trail of
- * changes, whole, twice over, and the database takes 2 MB at once.
+ * changes, whole, twice over, and the database takes 2 MB at once. With the 25 that a request
+ * names, one move writes 55 at most.
  */
 const MAX_PUSHED = 30;
 
@@ -68,6 +70,17 @@ export function positionAfter(
   const wasWanted = before?.status === 'want';
   if (status !== 'want') return wasWanted ? null : watchlistPosition;
   return wasWanted ? watchlistPosition : joinsAt;
+}
+
+/**
+ * Whether a change moved a title that was on the watchlist and stayed: a change of order.
+ * Joining or leaving is not one.
+ */
+export function isReorder(change: Change): boolean {
+  if (change.entity !== 'stub') return false;
+  const { before, after } = change;
+  if (before?.status !== 'want' || after?.status !== 'want') return false;
+  return before.watchlistPosition !== after.watchlistPosition;
 }
 
 /** A list of what is only waiting is in the order of the watchlist, unless another is asked for. */

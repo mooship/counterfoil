@@ -1,5 +1,6 @@
 import { type Change, recordIdOf } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
+import { isReorder } from '#domain/order-watchlist.ts';
 import { MAX_PAGE_SIZE } from '#domain/page.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Undo } from '#domain/undo-change.ts';
@@ -14,7 +15,7 @@ import {
   type WritePorts,
 } from './answer-request.ts';
 import { canonicalJson } from './canonical-json.ts';
-import type { ChangeLog, RecordedChange } from './ports/change-log.ts';
+import type { ChangeLog, RecordedChange, Reorder } from './ports/change-log.ts';
 import type { LibraryEntry } from './ports/library.ts';
 import type { Taste } from './ports/taste.ts';
 import { recordIn } from './writes.ts';
@@ -146,6 +147,26 @@ async function changeBehind(
   return found ? { changeId: found.id, operation: found.operation } : null;
 }
 
+/**
+ * The newest change of order made after `after` that still stands, and what a write must find
+ * unchanged to rely on there being no other. An undo cancels what it undid, so of a change and
+ * the undos of it and of them, the last stands only if they are odd in number.
+ */
+async function newerOrder(after: string, changeLog: ChangeLog) {
+  const rows = await changeLog.listReordersAfter(after);
+  /** How long each run of undos is, by the time at which its last one was undone. */
+  const runs = new Map<number, number>();
+  let standing: Reorder | undefined;
+  for (const row of rows) {
+    const isUndo = row.operation === 'undo_change';
+    const length = 1 + (isUndo ? (runs.get(row.createdAt.getTime()) ?? 0) : 0);
+    if (row.undoneAt) runs.set(row.undoneAt.getTime(), length);
+    else if (length % 2 === 1) standing = row;
+  }
+  const known = rows.filter(({ undoneAt }) => !undoneAt).map(({ id }) => id);
+  return { standing, unlessReordered: { after, known } };
+}
+
 /** How many taste rules these changes would make active. */
 function activatedBy(changes: readonly Change[]): number {
   return changes.filter(
@@ -211,6 +232,15 @@ export function undoChange(ports: UndoPorts, input: Undo, sender: Sender): Promi
       return [{ reply: refuse('already_undone', now ? [now] : [], blockedBy) }];
     }
 
+    // A change of order is worked out from the order before it, so the newest goes first.
+    const order = changes.some(isReorder)
+      ? await newerOrder(changes.at(-1)?.id ?? found.id, changeLog)
+      : undefined;
+    if (order?.standing) {
+      const { id: changeId, operation } = order.standing;
+      return [{ reply: refuse('newer_change', [], { changeId, operation }) }];
+    }
+
     const obstacles = obstaclesTo(changes, entries, current);
     const [first] = obstacles;
     if (first) {
@@ -236,7 +266,7 @@ export function undoChange(ports: UndoPorts, input: Undo, sender: Sender): Promi
     return [
       {
         reply: accept('saved', someOf(records), { removed: someOf(removed) }),
-        write: { changes: reversed, undoes },
+        write: { changes: reversed, undoes, unlessReordered: order?.unlessReordered },
       },
     ];
   });

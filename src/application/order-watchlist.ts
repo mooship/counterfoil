@@ -20,7 +20,7 @@ export function orderWatchlist(
   sender: Sender,
 ): Promise<RequestResult> {
   const request = { operation: 'order_watchlist', input, sender };
-  return answerRequest(ports, request, async ({ at, change }) => {
+  return answerRequest(ports, request, async ({ change }) => {
     const every = (code: 'not_on_watchlist' | 'too_many_to_move' | 'conflict') =>
       input.titleIds.map(() => ({ reply: refuse(code) }));
     const moves = movesFor(await ports.library.listWatchlist(), input);
@@ -35,7 +35,9 @@ export function orderWatchlist(
     }
     const changes = [...moves].map(([titleId, watchlistPosition]) => {
       const before = stubs.get(titleId) as Stub;
-      const after = { ...before, watchlistPosition, version: before.version + 1, updatedAt: at };
+      // `updatedAt` stays: a move says nothing of the stub, and would stand in the way of undoing
+      // what was said before it.
+      const after = { ...before, watchlistPosition, version: before.version + 1 };
       stubs.set(titleId, after);
       return change('stub', before, after);
     });

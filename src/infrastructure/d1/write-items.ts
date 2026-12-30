@@ -90,6 +90,9 @@ export function itemsIn(writes: readonly CheckedWrite[], newId: NewId) {
         })),
       ),
     },
+    unreordered: writes.flatMap(({ writeId, unlessReordered }) =>
+      unlessReordered ? [{ writeId, ...unlessReordered }] : [],
+    ),
     undone: writes.flatMap(({ writeId, changes: [first], undoes }) =>
       undoes.map((id) => ({ writeId, id, at: first.createdAt.getTime() })),
     ),

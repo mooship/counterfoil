@@ -1,5 +1,6 @@
 import { type Change, recordIdOf } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
+import { isReorder } from '#domain/order-watchlist.ts';
 import type { KeyedRequest, Library, SaveResult, Write } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import {
@@ -58,7 +59,17 @@ function isRefused(write: CheckedWrite, state: InMemoryState): boolean {
         isTaken(change, state),
     ) ||
     !meetsExpectations(write, state) ||
+    isOvertaken(write, state) ||
     write.undoes.some((id) => recorded.get(id)?.undoneAt !== null)
+  );
+}
+
+function isOvertaken({ unlessReordered }: CheckedWrite, state: InMemoryState): boolean {
+  if (!unlessReordered) return false;
+  const { after, known } = unlessReordered;
+  return state.changes.some(
+    (change) =>
+      change.id > after && !change.undoneAt && !known.includes(change.id) && isReorder(change),
   );
 }
 

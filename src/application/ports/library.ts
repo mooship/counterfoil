@@ -45,6 +45,11 @@ export type Write = {
   changes: readonly Change[];
   /** Changes that this write reverses, which are marked as undone. */
   undoes?: readonly string[] | undefined;
+  /**
+   * Refuses the write if a change of the watchlist's order has been made after `after`, other
+   * than those `known`, and is not undone: one that landed since they were read.
+   */
+  unlessReordered?: { after: string; known: readonly string[] } | undefined;
 };
 
 export type WriteResult =

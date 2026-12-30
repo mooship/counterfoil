@@ -8,6 +8,12 @@ export type RecordedChange = Change & {
   writeId: string | null;
 };
 
+/** As much of a change of the watchlist's order as tells whether it still stands. */
+export type Reorder = Pick<
+  RecordedChange,
+  'id' | 'writeId' | 'operation' | 'createdAt' | 'undoneAt'
+>;
+
 /** Read only, because `Library.save` is the one way to add to it. */
 export type ChangeLog = {
   findChange(id: string): Promise<RecordedChange | null>;
@@ -18,6 +24,8 @@ export type ChangeLog = {
    * was if it is gone. Null for anything else. One result for each ID, in the same order.
    */
   findTitlesOf(recordIds: readonly string[]): Promise<(TitleRef | null)[]>;
+  /** The changes of order that were made after this change, oldest first. */
+  listReordersAfter(changeId: string): Promise<Reorder[]>;
   /** Newest first. */
   listChanges(
     filter: { recordId?: string | undefined },

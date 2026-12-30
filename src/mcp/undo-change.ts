@@ -10,7 +10,7 @@ export const undoChangeTool = defineWriteTool({
   title: 'Undo a change',
   description: [
     'Puts back what one write changed, whoever made it: you, another app or the owner. Everything that was written together goes back together. Use it if the owner asks, or for a mistake that you have just made, and tell them.',
-    'It is refused if something newer depends on that write. An undo is a write too, so undoing it brings the change back.',
+    'It is refused if something newer depends on that write. A move on the watchlist is also refused while a newer move stands, so undo the newest first. An undo is a write too, so undoing it brings the change back.',
     'Send the writeId that a tool gave you, or a changeId from list_changes, and not both.',
   ].join('\n'),
   input: z

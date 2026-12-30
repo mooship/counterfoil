@@ -55,9 +55,9 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     nextStep: 'Read the watchlist again, and name only titles that are on it.',
   },
   too_many_to_move: {
-    message: 'Too many titles share one place there, so nothing was moved.',
+    message: 'There is no room left at that place, so nothing was moved.',
     nextStep:
-      'Tell the owner, and ask them what to do. Do not put it anywhere they did not ask for.',
+      'Tell the owner that moving it to the top or to the end of the list works, and ask them what to do. Do not put it anywhere they did not ask for.',
   },
   title_exists: {
     message: 'The library has a title of this kind and name already.',

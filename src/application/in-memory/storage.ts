@@ -1,5 +1,5 @@
 import { recordIdOf } from '#domain/change.ts';
-import { isWatchlist, positionOf } from '#domain/order-watchlist.ts';
+import { isReorder, isWatchlist, positionOf } from '#domain/order-watchlist.ts';
 import { holdsWords, nameKey, wordsIn } from '#domain/search-text.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
@@ -230,6 +230,8 @@ export function createInMemoryStorage(newId: NewId): {
         return title && 'alternativeNames' in title ? refOf(title) : null;
       });
     },
+    listReordersAfter: async (changeId) =>
+      state.changes.filter((change) => change.id > changeId && isReorder(change)).sort(byId),
     listChanges: async ({ recordId }, page) =>
       pageOf(
         state.changes.filter((change) => recordId === undefined || recordIdOf(change) === recordId),
