@@ -59,5 +59,16 @@ export const button = recipe({
         color: color.muted,
       },
     },
+    isUnavailable: {
+      true: {
+        cursor: 'default',
+        backgroundColor: color.surface,
+        // Dashed, so that it is told apart from one that can be pressed without its colour.
+        borderStyle: 'dashed',
+        borderColor: color.line,
+        color: color.muted,
+        '@media': { [hover]: { selectors: { '&:hover': { borderColor: color.line } } } },
+      },
+    },
   },
 });

@@ -1,0 +1,107 @@
+import { z } from 'zod';
+import { idSchema } from './record.ts';
+import type { Status } from './status.ts';
+import type { Stub } from './stub.ts';
+import type { StubFilter } from './stub-filter.ts';
+
+/*
+ * The watchlist is in the order of a whole number on each stub, lowest first and then by the
+ * ID of the stub. Numbers are far apart, so that a move writes what it moves and no more.
+ */
+
+/** As many as one request moves. A longer order is sent in parts, each after the one before. */
+const MAX_MOVED = 25;
+
+export const orderWatchlistSchema = z
+  .strictObject({
+    /** In the order that they are to have. */
+    titleIds: z
+      .array(idSchema)
+      .min(1)
+      .max(MAX_MOVED)
+      .refine((ids) => new Set(ids).size === ids.length, { error: 'Each title once' }),
+    /** The title that they follow. Without it they go to the top. */
+    after: idSchema.optional(),
+  })
+  .refine(({ titleIds, after }) => after === undefined || !titleIds.includes(after), {
+    error: 'No title follows itself',
+  });
+export type OrderWatchlist = z.infer<typeof orderWatchlistSchema>;
+
+/** The distance between titles that are put somewhere, where there is room for it. */
+export const WATCHLIST_STEP = 1000;
+
+/** Far above the first title, so that there is room between for more. */
+const ABOVE_TOP = 1_000_000_000;
+
+/** A title that joins goes last: the time in microseconds, and its place among those that join with it. */
+export const joiningPosition = (at: Date, place: number) => at.getTime() * WATCHLIST_STEP + place;
+
+/** A stub from before places were kept, or from an old file, is where one made then would join. */
+export const positionOf = ({
+  watchlistPosition,
+  createdAt,
+}: Pick<Stub, 'watchlistPosition' | 'createdAt'>) =>
+  watchlistPosition ?? joiningPosition(createdAt, 0);
+
+/** The place a stub is to have once its status is this: kept, given or taken away. */
+export function positionAfter(
+  before: Stub | null,
+  { status, watchlistPosition }: { status: Status; watchlistPosition: number | null },
+  joinsAt: number,
+): number | null {
+  const wasWanted = before?.status === 'want';
+  if (status !== 'want') return wasWanted ? null : watchlistPosition;
+  return wasWanted ? watchlistPosition : joinsAt;
+}
+
+/** A list of what is only waiting is in the order of the watchlist, unless another is asked for. */
+export const isWatchlist = ({ statuses }: Pick<StubFilter, 'statuses'>) =>
+  statuses?.length === 1 && statuses[0] === 'want';
+
+export type Placed = { titleId: string; position: number };
+
+/**
+ * The new positions of the titles that have to be written, or null if a title is not on the
+ * list. Those that are named go between their neighbours. Where there is no room, the ones
+ * that follow are pushed down too, as far as is needed.
+ */
+export function movesFor(
+  list: readonly Placed[],
+  { titleIds, after }: OrderWatchlist,
+): Map<string, number> | null {
+  const byId = new Map(list.map((each) => [each.titleId, each]));
+  const moved = titleIds.flatMap((id) => byId.get(id) ?? []);
+  const rest = list.filter(({ titleId }) => !titleIds.includes(titleId));
+  const at = after === undefined ? 0 : rest.findIndex(({ titleId }) => titleId === after) + 1;
+  if (moved.length < titleIds.length || (after !== undefined && at === 0)) return null;
+
+  const ordered = [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+  if (ordered.every((each, place) => each === list[place])) return new Map();
+
+  const lower = rest[at - 1]?.position;
+  const upper = rest[at]?.position;
+  // Where nothing follows, something comes before, or the list would be as it was.
+  const low = lower ?? (upper ?? 0) - ABOVE_TOP;
+  const gap = upper === undefined ? Number.POSITIVE_INFINITY : upper - low;
+  const step = Math.min(WATCHLIST_STEP, Math.floor(gap / (moved.length + 1)));
+
+  if (step >= 1) {
+    const first =
+      upper === undefined ? low + step : low + Math.floor((gap - step * (moved.length - 1)) / 2);
+    return new Map(moved.map(({ titleId }, place) => [titleId, first + place * step]));
+  }
+
+  let last = low;
+  const moves = new Map<string, number>();
+  const push = ({ titleId }: Placed) => {
+    last += WATCHLIST_STEP;
+    moves.set(titleId, last);
+  };
+  for (const each of moved) push(each);
+  for (const each of rest.slice(at)) {
+    if (each.position > last) break;
+    push(each);
+  }
+  return moves;
+}

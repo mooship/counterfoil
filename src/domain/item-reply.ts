@@ -18,6 +18,7 @@ export const refusalCodeSchema = z.enum([
   'status_needed',
   'too_many_season_dates',
   'title_exists',
+  'not_on_watchlist',
   'dismissed_before',
   'seen_before',
   'suggestion_not_found',

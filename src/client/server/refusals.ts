@@ -35,6 +35,7 @@ const refusals = {
   newer_change: m.refused_newer_change,
   rule_not_found: m.refused_rule_not_found,
   too_many_rules: m.refused_too_many_rules,
+  not_on_watchlist: m.refused_not_on_watchlist,
 } satisfies Record<ApiError['code'] | 'not_all_saved', () => string> & Record<string, () => string>;
 
 /** By the code where this app knows it, and as the server said it where it does not. */

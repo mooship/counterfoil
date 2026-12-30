@@ -84,6 +84,12 @@ test.for<[Entity, object | null, object | null, string]>([
     'A viewing was logged. Watched on 20 December 2026. Your reasons: Funny.',
   ],
   ['stub', stub, { ...stub, colour: 3 }, 'The colour of its stub was changed.'],
+  [
+    'stub',
+    { ...stub, status: 'want', watchlistPosition: 2 },
+    { ...stub, status: 'want', watchlistPosition: 1 },
+    'Its place on the watchlist was changed.',
+  ],
   ['stub', stub, { ...stub }, 'Something small changed.'],
   // As read before an update of the app, with no reasons at all.
   [

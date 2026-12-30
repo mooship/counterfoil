@@ -159,6 +159,8 @@ let example: ReturnType<typeof createExample>;
 let titleId: string;
 /** A series with seasons, for the routes that need one. */
 let seriesId: string;
+/** A title on the watchlist, for the route that orders it. */
+let wantedId: string;
 
 /** A series of two seasons that are out. */
 async function addSeries() {
@@ -194,6 +196,7 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
   'POST /api/stubs/search': { body: () => ({ text: 'paper' }), keyed: false },
   'POST /api/new-seasons/search': { body: () => ({ limit: 5 }), keyed: false },
   'PATCH /api/stubs': { body: () => ({ stubs: [{ titleId, rating: 9 }] }), keyed: true },
+  'POST /api/watchlist/order': { body: () => ({ titleIds: [wantedId] }), keyed: true },
   'POST /api/titles': { body: () => ({ kind: 'film', name: 'Lantern Bay' }), keyed: true },
   'POST /api/titles/link': {
     body: () => ({ titleId, provider: 'wikidata', externalId: 'Q900001' }),
@@ -294,6 +297,10 @@ describe('every route', () => {
 describe.each(Object.entries(bodies))('%s', (route, { body, keyed }) => {
   beforeEach(async () => {
     if (route.endsWith('-season')) seriesId = await addSeries();
+    if (route.endsWith('/order')) {
+      wantedId = (await example.addTitle({ name: 'Salt Orchard' })).id;
+      await example.update([{ titleId: wantedId, status: 'want' }]);
+    }
   });
 
   test('does what it is asked, and its answer is never stored', async () => {

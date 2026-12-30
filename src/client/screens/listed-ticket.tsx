@@ -5,6 +5,7 @@ import { Stub } from '../components/stub.tsx';
 import { StubRow } from '../components/stub-row.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { ListTabContext, ShownPathContext } from '../frame/page-context.ts';
+import { m } from '../paraglide/messages.js';
 import type { ListedStub } from '../server/queries.ts';
 import type { ListLayout } from './list-layout.ts';
 import * as styles from './listed-ticket.css.ts';
@@ -45,7 +46,13 @@ export function ListedTicket({
   headingLevel,
   isUpToDate,
   hidesStatus = false,
-}: ListedStub & { layout: ListLayout; headingLevel: 2 | 3 | 4; hidesStatus?: boolean }) {
+  isNext = false,
+}: ListedStub & {
+  layout: ListLayout;
+  headingLevel: 2 | 3 | 4;
+  hidesStatus?: boolean;
+  isNext?: boolean;
+}) {
   const { isOpen, ...linkTo } = useTitleLink(title.id);
   // Only a stub that is being opened or closed is named. With all of them named, every change
   // of the list would start a view transition, which holds up typing and moves focus back.
@@ -55,6 +62,8 @@ export function ListedTicket({
     name: title.name,
     details: detailsOf(title),
     ...(!hidesStatus && { status: statusLabel(stub.status, isUpToDate) }),
+    // Where the status would be, and in words.
+    ...(isNext && { status: m.next_up() }),
     rating: stub.rating === null ? undefined : ratingOf(stub.rating),
     colour: stub.colour ?? stubColourFor(title.id),
     headingLevel,

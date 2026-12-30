@@ -24,6 +24,11 @@ export const stubSchema = recordSchema.extend({
   /** The owner's own days for seasons of a series. Changes, replies and exports from before have none. */
   localSeasonDates: localSeasonDatesSchema.default([]),
   tags: nameSetSchema,
+  /**
+   * Where the title is on the watchlist, lowest first. Null unless it is wanted, and for one
+   * that has no place yet, which `positionOf` gives. Changes and exports from before have none.
+   */
+  watchlistPosition: z.int().nullable().default(null),
   /** One more with every write to the stub or its viewings. */
   version: z.int().min(1),
 });

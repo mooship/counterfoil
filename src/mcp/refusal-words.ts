@@ -28,6 +28,8 @@ const nextStepsHere: Partial<Record<Refusal, string>> = {
     'Send a status too if the owner said how it stands, and ask the owner if they did not. For a film they saw or a season they watched, use log_viewings.',
   too_many_season_dates:
     'Tell the owner that the series has as many local season dates as it can take, and ask which one to clear.',
+  not_on_watchlist:
+    'Read the watchlist with search_library and the status want. If a title is missing from it, tell the owner, and put it there only if they ask.',
   title_exists:
     'Use the titleId of a title given here if it is the one that is meant. If that is not certain, ask the owner. Send isDifferent in a new request only if it is another one. No status was set or changed: if the owner gave one, see with get_stub how the title stands, tell them if it differs, and set it with update_stubs. A stub here is of the title before it.',
   dismissed_before:

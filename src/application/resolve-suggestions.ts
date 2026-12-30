@@ -1,4 +1,5 @@
 import type { LibraryRecord } from '#domain/library-record.ts';
+import { joiningPosition } from '#domain/order-watchlist.ts';
 import type { ResolveSuggestions } from '#domain/resolve-suggestions.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
@@ -66,11 +67,12 @@ function answerTime({ answeredAt }: Titles, titleId: string, { at }: Making): Da
 }
 
 /** What accepting a title without a stub makes: a place on the watchlist. */
-function wanted(titleId: string, { at, newId }: Making): Stub {
+function wanted(titleId: string, { at, newId }: Making, place: number): Stub {
   const made = { id: newId(), createdAt: at, updatedAt: at, titleId, version: 1 };
   const unsaid = { rating: null, reaction: null, ratedAfterSeason: null, whereWatched: null };
   const empty = { reasons: [], colour: null, localSeasonDates: [], tags: [] };
-  return { ...made, ...unsaid, ...empty, status: 'want' };
+  const watchlistPosition = joiningPosition(at, place);
+  return { ...made, ...unsaid, ...empty, status: 'want', watchlistPosition };
 }
 
 /** What one item came to, before it is known how the whole request leaves things. */
@@ -92,7 +94,7 @@ function take(draft: Draft, item: Answer, titles: Titles, make: Making): Step {
   draft.suggestion = { ...next, updatedAt };
   const { titleId, outcome } = draft.suggestion;
   if (outcome === 'accepted' && !stubs.has(titleId)) {
-    const stub = wanted(titleId, make);
+    const stub = wanted(titleId, make, added.size);
     stubs.set(titleId, stub);
     added.set(titleId, stub);
   }

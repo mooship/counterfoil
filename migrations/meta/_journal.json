@@ -99,6 +99,13 @@
       "when": 1798661088487,
       "tag": "0013_local_season_dates",
       "breakpoints": false
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798665534870,
+      "tag": "0014_watchlist_order",
+      "breakpoints": false
     }
   ]
 }

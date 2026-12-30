@@ -217,6 +217,9 @@ export function Gallery() {
           <Button kind="quiet">Add to Up next</Button>
           <Button kind="danger">Delete everything</Button>
           <Button pending>Saving</Button>
+          <Button kind="quiet" isUnavailable>
+            Move up
+          </Button>
         </div>
       </section>
 

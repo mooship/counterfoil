@@ -1,5 +1,6 @@
 import { todayIn } from '#domain/day.ts';
 import type { EditViewing } from '#domain/edit-viewing.ts';
+import { joiningPosition, positionAfter } from '#domain/order-watchlist.ts';
 import { isSameReasons } from '#domain/reasons.ts';
 import { isLatest, type Stub } from '#domain/stub.ts';
 import type { Title } from '#domain/title.ts';
@@ -99,8 +100,11 @@ export function editViewing(
 
     const after = { ...made, updatedAt: at };
     const isOnly = entry.viewings.length === 1;
+    const changed = stubAfter(stub, title, { before: viewing, after, isOnly });
     const stubNow = {
-      ...stubAfter(stub, title, { before: viewing, after, isOnly }),
+      ...changed,
+      // Finished, it leaves the watchlist.
+      watchlistPosition: positionAfter(stub, changed, joiningPosition(at, 0)),
       version: stub.version + 1,
       updatedAt: at,
     };

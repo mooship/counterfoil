@@ -54,6 +54,7 @@ export function createExamples() {
     ratedAfterSeason: null,
     localSeasonDates: [],
     tags: [],
+    watchlistPosition: null,
     version: 1,
     ...values,
   });

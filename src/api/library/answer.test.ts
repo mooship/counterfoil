@@ -34,6 +34,7 @@ const expected: Record<RefusalCode, number> = {
   status_needed: 422,
   too_many_season_dates: 422,
   catalogue_failed: 502,
+  not_on_watchlist: 409,
 };
 
 test.each(Object.entries(expected) as [RefusalCode, number][])(

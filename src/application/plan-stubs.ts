@@ -1,4 +1,5 @@
 import type { ItemReply } from '#domain/item-reply.ts';
+import { joiningPosition, positionAfter } from '#domain/order-watchlist.ts';
 import { ratedAfterSeason } from '#domain/season-progress.ts';
 import type { Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
@@ -52,6 +53,7 @@ function draftOf(entry: LibraryEntry, { at, newId }: Making): StubDraft {
     ratedAfterSeason: null,
     localSeasonDates: [],
     tags: [],
+    watchlistPosition: null,
     version: 0,
   };
   return {
@@ -67,11 +69,15 @@ function draftOf(entry: LibraryEntry, { at, newId }: Making): StubDraft {
 function finish(
   { entry, stub: draft, hasStatus, viewings }: StubDraft,
   { at, change }: Making,
+  /** Among the titles of the request, for the order of those that join the watchlist. */
+  place: number,
 ): { stub: Stub; write?: Write } {
   const changed = viewings.filter((viewing) => !entry.viewings.includes(viewing));
   const { kind } = entry.title;
   const marker = ratedAfterSeason({ kind, before: entry.stub, after: draft, viewings });
-  const marked = { ...draft, ratedAfterSeason: marker };
+  const joinsAt = joiningPosition(at, place);
+  const watchlistPosition = positionAfter(entry.stub, draft, joinsAt);
+  const marked = { ...draft, ratedAfterSeason: marker, watchlistPosition };
   const isSame = !hasStatus || canonicalJson(marked) === canonicalJson(entry.stub);
   if (changed.length === 0 && isSame) {
     return { stub: marked };
@@ -118,7 +124,7 @@ export async function planStubs<Item extends { titleId: string }>(
   const finished = new Map<StubDraft, ReturnType<typeof finish>>();
   return steps.map((step) => {
     if (step.reply) return { reply: step.reply };
-    const { stub, write } = finished.get(step.draft) ?? finish(step.draft, make);
+    const { stub, write } = finished.get(step.draft) ?? finish(step.draft, make, finished.size);
     finished.set(step.draft, { stub, ...(write && { write }) });
     const { hasStatus, viewings } = step.draft;
     const stubRecord = { entity: 'stub', record: stub } as const;

@@ -12,6 +12,7 @@ import { listNewSeasons } from '#application/list-new-seasons.ts';
 import { listStubs } from '#application/list-stubs.ts';
 import { logEverySeason } from '#application/log-every-season.ts';
 import { type LogPorts, logViewings } from '#application/log-viewings.ts';
+import { orderWatchlist } from '#application/order-watchlist.ts';
 import type { Page } from '#application/ports/page.ts';
 import type { Seasons } from '#application/ports/seasons.ts';
 import type { Taste } from '#application/ports/taste.ts';
@@ -31,6 +32,7 @@ import { editViewingSchema } from '#domain/edit-viewing.ts';
 import { finishSeasonSchema } from '#domain/finish-season.ts';
 import { logEverySeasonSchema } from '#domain/log-every-season.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
+import { orderWatchlistSchema } from '#domain/order-watchlist.ts';
 import { cursorText, pageInAddressSchema } from '#domain/page.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
 import { listNewSeasonsSchema } from '#domain/season.ts';
@@ -85,6 +87,10 @@ export function libraryRoutes(ports: LibraryPorts) {
     .post('/new-seasons/search', body(listNewSeasonsSchema), async (context) => {
       const page = await listNewSeasons(ports, context.req.valid('json'));
       return context.json(pageOf(page, withShownTitle), 200);
+    })
+    .post('/watchlist/order', requestKey, body(orderWatchlistSchema), async (context) => {
+      const sender = ownerWith(context.req.valid('header'), context.var.begunAt);
+      return answerItems(context, await orderWatchlist(ports, context.req.valid('json'), sender));
     })
     .get('/stubs/labels', noQuery, async (context) =>
       context.json(await library.countLabels(), 200),

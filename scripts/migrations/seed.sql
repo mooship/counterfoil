@@ -13,9 +13,9 @@ INSERT INTO seasons (id, title_id, number, name, episode_count, premiered_on, cr
 	('season-0', 'title-series', 0, 'Specials', NULL, NULL, 1, 1),
 	('season-1', 'title-series', 1, NULL, 8, '2021-03-04', 1, 1);
 INSERT INTO season_refreshes (title_id, provider, external_id, end_year, answered_at, created_at, updated_at) VALUES ('title-series', 'example', 'x-2', 2023, 1, 1, 1);
-INSERT INTO stubs (id, title_id, status, rating, reaction, reasons, where_watched, colour, rated_after_season, local_season_dates, version, created_at, updated_at) VALUES
-	('stub-film', 'title-film', 'watched', 9, 'Slow, and all the better for it', '["great_setting","too_slow"]', 'Cinema', 3, NULL, '[]', 2, 1, 1),
-	('stub-series', 'title-series', 'watching', NULL, NULL, '[]', NULL, NULL, 1, '[{"season":2,"date":"2027-03-01"}]', 1, 2, 2);
+INSERT INTO stubs (id, title_id, status, rating, reaction, reasons, where_watched, colour, rated_after_season, local_season_dates, version, created_at, updated_at, watchlist_position) VALUES
+	('stub-film', 'title-film', 'watched', 9, 'Slow, and all the better for it', '["great_setting","too_slow"]', 'Cinema', 3, NULL, '[]', 2, 1, 1, NULL),
+	('stub-series', 'title-series', 'watching', NULL, NULL, '[]', NULL, NULL, 1, '[{"season":2,"date":"2027-03-01"}]', 1, 2, 2, 1000000);
 INSERT INTO viewings (id, stub_id, season_number, watched_on, date_precision, completed, rating, reaction, reasons, created_at, updated_at) VALUES
 	('viewing-film', 'stub-film', NULL, '2024-05-06', 'day', 1, 8, 'The foghorn scene', '["gripping"]', 1, 1),
 	('viewing-series', 'stub-series', 1, NULL, 'unknown', 0, NULL, 'Warm neighbours', '[]', 2, 2);

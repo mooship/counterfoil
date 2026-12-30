@@ -68,6 +68,7 @@ const file = {
       ratedAfterSeason: 1,
       localSeasonDates: [{ season: 1, date: '2027-03-01' }],
       tags: ['dark'],
+      watchlistPosition: null,
       version: 1,
     },
   ],

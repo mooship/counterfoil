@@ -7,6 +7,7 @@ import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
 import { logEverySeasonSchema } from '#domain/log-every-season.ts';
 import { logViewingsSchema } from '#domain/log-viewings.ts';
+import { orderWatchlistSchema } from '#domain/order-watchlist.ts';
 import { recordSuggestionsSchema } from '#domain/record-suggestions.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
 import type { Season } from '#domain/season.ts';
@@ -23,6 +24,7 @@ import { editViewing } from '../edit-viewing.ts';
 import { finishSeason } from '../finish-season.ts';
 import { logEverySeason } from '../log-every-season.ts';
 import { type LogPorts, logViewings } from '../log-viewings.ts';
+import { orderWatchlist } from '../order-watchlist.ts';
 import type { Jobs } from '../ports/jobs.ts';
 import type { NewId } from '../ports/new-id.ts';
 import type { Seasons } from '../ports/seasons.ts';
@@ -66,6 +68,8 @@ export function createUseCases(ports: Ports) {
       editViewing(ports, editViewingSchema.parse(input), sender),
     remove: (input: object, sender = assistant) =>
       deleteViewing(ports, deleteViewingSchema.parse(input), sender),
+    order: (input: object, sender = assistant) =>
+      orderWatchlist(ports, orderWatchlistSchema.parse(input), sender),
     add: (input: object, sender = assistant) => {
       // A status is not part of the schema, which is what the app's API takes.
       const { status, ...said } = input as { status?: Status };

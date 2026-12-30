@@ -1,6 +1,7 @@
 import { type Change, recordIdOf } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
 import { MAX_PAGE_SIZE } from '#domain/page.ts';
+import type { Stub } from '#domain/stub.ts';
 import type { Undo } from '#domain/undo-change.ts';
 import { seasonFitsKind } from '#domain/viewing.ts';
 import { activeRules } from './active-rules.ts';
@@ -39,12 +40,29 @@ function someOf(records: readonly LibraryRecord[]): LibraryRecord[] {
 }
 
 /**
+ * Whether a change moved a stub that stayed. Only then does its place on the watchlist count.
+ * Otherwise the place is not what the change was about, and it may have been moved since, or
+ * have been numbered after the change was recorded.
+ */
+function isMove({ entity, before, after }: Change): boolean {
+  if (entity !== 'stub' || !before || !after) return false;
+  return before.watchlistPosition !== after.watchlistPosition;
+}
+
+/**
  * The version of a stub only counts its writes, so an undone write leaves it higher. The season
  * that a rating came after is worked out, and a change that older code recorded has none.
  */
-function isSame(one: LibraryRecord['record'] | null, other: LibraryRecord['record'] | null) {
-  const content = (record: typeof one) =>
-    canonicalJson(record && { ...record, version: null, ratedAfterSeason: null });
+function isSame(
+  one: LibraryRecord['record'] | null,
+  other: LibraryRecord['record'] | null,
+  withPlace: boolean,
+) {
+  const content = (record: typeof one) => {
+    const worked = { version: null, ratedAfterSeason: null };
+    const place = withPlace ? {} : { watchlistPosition: null };
+    return canonicalJson(record && { ...record, ...worked, ...place });
+  };
   return content(one) === content(other);
 }
 
@@ -98,7 +116,9 @@ function obstaclesTo(
   const own = new Set(changes.map(recordIdOf));
   const changed = changes
     .map((change) => ({ change, id: recordIdOf(change) }))
-    .filter(({ change, id }) => !isSame(change.after, current.get(id)?.record ?? null))
+    .filter(({ change, id }) => {
+      return !isSame(change.after, current.get(id)?.record ?? null, isMove(change));
+    })
     .map(({ id }) => id);
   const missingTitles = changes.flatMap(titleIdOf).filter((id) => !current.has(id));
   const inTheWay = entries
@@ -117,9 +137,12 @@ async function changeBehind(
   changeLog: ChangeLog,
 ): Promise<{ changeId: string; operation: string } | null> {
   const { items } = await changeLog.listChanges({ recordId: id }, { limit: MAX_PAGE_SIZE });
-  const found = items.findLast(
-    ({ after, undoneAt }) => undoneAt === null && isSame(after, now?.record ?? null),
-  );
+  const open = items.filter(({ undoneAt }) => undoneAt === null);
+  const record = now?.record ?? null;
+  // The one that left the record in this very place, and failing that one that did not move it.
+  const found =
+    open.findLast(({ after }) => isSame(after, record, true)) ??
+    open.findLast((change) => !isMove(change) && isSame(change.after, record, false));
   return found ? { changeId: found.id, operation: found.operation } : null;
 }
 
@@ -130,12 +153,19 @@ function activatedBy(changes: readonly Change[]): number {
   ).length;
 }
 
+/** A stub as it was, but in the place it has now, unless it is the place that is undone. */
+function restored(change: Change, before: Stub, now: Stub): Stub {
+  const kept = before.status === 'want' ? now.watchlistPosition : null;
+  const watchlistPosition = isMove(change) ? before.watchlistPosition : kept;
+  return { ...before, watchlistPosition, version: now.version + 1 };
+}
+
 /** The change that puts back what the given one changed, from the record as it is now. */
-function reversalOf({ before }: Change, now: LibraryRecord | null) {
+function reversalOf(change: Change, now: LibraryRecord | null) {
   const after =
-    before && 'version' in before && now?.entity === 'stub'
-      ? { ...before, version: now.record.version + 1 }
-      : before;
+    change.entity === 'stub' && change.before && now?.entity === 'stub'
+      ? restored(change, change.before, now.record)
+      : change.before;
   return { before: now?.record ?? null, after };
 }
 
@@ -176,7 +206,7 @@ export function undoChange(ports: UndoPorts, input: Undo, sender: Sender): Promi
     if (found.undoneAt) {
       const id = recordIdOf(found);
       const now = current.get(id) ?? null;
-      const isBack = isSame(found.after, now?.record ?? null);
+      const isBack = isSame(found.after, now?.record ?? null, isMove(found));
       const blockedBy = isBack ? await changeBehind({ id, now }, changeLog) : null;
       return [{ reply: refuse('already_undone', now ? [now] : [], blockedBy) }];
     }

@@ -50,6 +50,10 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     message: 'This title has as many local season dates as it can take.',
     nextStep: 'Clear one that is no longer needed first.',
   },
+  not_on_watchlist: {
+    message: 'One of these titles is not on the watchlist, so nothing was moved.',
+    nextStep: 'Read the watchlist again, and name only titles that are on it.',
+  },
   title_exists: {
     message: 'The library has a title of this kind and name already.',
     nextStep: 'Use one of the titles given here. If it is none of them, say that it is different.',

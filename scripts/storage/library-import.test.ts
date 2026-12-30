@@ -129,7 +129,8 @@ async function fillLibrary() {
     viewing(own, null, { seasonNumber: 0, completed: false }),
   ];
   const film = title({ name: 'Silt', genres: ['Drama'] });
-  const seen = stub(film, { tags: ['a'], colour: 3, whereWatched: 'The Rex' });
+  const place = { watchlistPosition: 1_798_000_000_000_000 };
+  const seen = stub(film, { tags: ['a'], colour: 3, whereWatched: 'The Rex', ...place });
   const gone = title({ name: 'Taken away again' });
   await saveAll(library, [
     creation({

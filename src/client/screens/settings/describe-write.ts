@@ -109,6 +109,13 @@ function seasonDateWords(before: Dates = [], after: Dates = []): string[] {
     });
 }
 
+/** Joining and leaving the watchlist are told by the status, so only a move is told here. */
+const isMoved = (before: RecordOf<'stub'> | null, after: RecordOf<'stub'>) =>
+  before?.status === 'want' &&
+  after.status === 'want' &&
+  // Changes read before the app was updated have no places.
+  (before.watchlistPosition ?? null) !== (after.watchlistPosition ?? null);
+
 function stubWords({ before, after }: ChangeTo<'stub'>): string[] {
   if (!after) return [m.did_remove_stub()];
   return [
@@ -120,6 +127,7 @@ function stubWords({ before, after }: ChangeTo<'stub'>): string[] {
     ...(isSame(before?.tags ?? [], after.tags) ? [] : [m.did_change_tags()]),
     ...((before?.colour ?? null) === after.colour ? [] : [m.did_change_colour()]),
     ...seasonDateWords(before?.localSeasonDates, after.localSeasonDates),
+    ...(isMoved(before, after) ? [m.did_move_watchlist()] : []),
   ];
 }
 

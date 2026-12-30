@@ -140,6 +140,14 @@ function serve(server: Server = {}) {
     }
     sent.push({ method, path, body });
     if (state.write) return state.write();
+    if (path === '/api/watchlist/order') {
+      const [moving] = body.titleIds;
+      const found = state.watchlist.filter(({ title }) => title.id === moving);
+      const rest = state.watchlist.filter(({ title }) => title.id !== moving);
+      const at = rest.findIndex(({ title }) => title.id === body.after) + 1;
+      state.watchlist = [...rest.slice(0, at), ...found, ...rest.slice(at)];
+      return Response.json({ items: [{ outcome: 'saved', writeId: id(901), records: [] }] });
+    }
     if (path === '/api/changes/undo') {
       state.suggestions = before;
       state.watchlist = beforeList;
@@ -358,9 +366,19 @@ test('tickets on the watchlist do not each say that they are on it', async () =>
   const { screen } = await open();
 
   await expect.element(watchlistOf(screen).getByText('Salt Orchard')).toBeVisible();
-  expect(watchlistOf(screen).getByRole('article').first().element().textContent).toBe(
-    'Salt OrchardFilm, 2011',
+  expect(watchlistOf(screen).getByRole('article').nth(1).element().textContent).toBe(
+    'Paper CometFilm, 2011',
   );
+});
+
+test('the first ticket of the watchlist says that it is next up', async () => {
+  serve();
+
+  const { screen } = await open();
+
+  await expect.element(watchlistOf(screen).getByText('Salt Orchard')).toBeVisible();
+  const tickets = watchlistOf(screen).getByRole('article').elements();
+  expect(tickets.map((each) => each.textContent?.includes('Next up'))).toEqual([true, false]);
 });
 
 const films = (count: number) =>
@@ -915,4 +933,117 @@ test('after a press on a button of a card, the next stub takes focus without a r
   const look = getComputedStyle(next.element());
   expect(look.outlineStyle).toBe('none');
   expect(look.boxShadow).toBe('none');
+});
+
+const three = [wanted(3, 'Salt Orchard'), wanted(4, 'Paper Comet'), wanted(7, 'Glass Harbour')];
+
+async function openOrder(server: Server = { watchlist: three }) {
+  const served = serve(server);
+  const { screen, history } = await open();
+  await watchlistOf(screen).getByRole('button', { name: 'Change order' }).click();
+  const sheet = screen.getByRole('dialog', { name: 'Watchlist order' });
+  await expect.element(sheet.getByRole('listitem').first()).toBeVisible();
+  const row = (name: string) => sheet.getByRole('listitem').filter({ hasText: name });
+  const move = (name: string, how: string) => row(name).getByRole('button', { name: how });
+  const names = () =>
+    sheet
+      .getByRole('listitem')
+      .elements()
+      .map((each) => each.querySelector('p')?.textContent);
+  return { ...served, screen, history, sheet, move, names };
+}
+
+test('the order can be changed in a sheet, which has every title', async () => {
+  const { names, move } = await openOrder({ watchlist: three, size: 2 });
+
+  await expect.poll(names).toEqual(['Salt Orchard', 'Paper Comet', 'Glass Harbour']);
+  for (const [name, how] of [
+    ['Salt Orchard', 'Move to top'],
+    ['Salt Orchard', 'Move up'],
+    ['Glass Harbour', 'Move down'],
+  ] as const) {
+    await expect.element(move(name, how)).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(move(name, how)).toHaveAccessibleDescription(name);
+  }
+  expect(move('Paper Comet', 'Move up').element().hasAttribute('aria-disabled')).toBe(false);
+});
+
+test.for([
+  ['Glass Harbour', 'Move to top', {}, 'Glass Harbour, 1 of 3'],
+  ['Glass Harbour', 'Move up', { after: id(3) }, 'Glass Harbour, 2 of 3'],
+  ['Paper Comet', 'Move up', {}, 'Paper Comet, 1 of 3'],
+  ['Salt Orchard', 'Move down', { after: id(4) }, 'Salt Orchard, 2 of 3'],
+] as const)(
+  '%s: %s by keyboard keeps focus on the button and says where it is',
+  async ([name, how, body, said]) => {
+    const { sent, move, sheet } = await openOrder();
+    const button = move(name, how).element() as HTMLElement;
+    button.focus();
+
+    await userEvent.keyboard('{Enter}');
+
+    await expect.element(sheet.getByRole('status')).toHaveTextContent(said);
+    const moved = three.find(({ title }) => title.name === name)?.title.id;
+    expect(sent.filter(({ method }) => method === 'POST')).toEqual([
+      { method: 'POST', path: '/api/watchlist/order', body: { titleIds: [moved], ...body } },
+    ]);
+    await expect.element(move(name, how)).toHaveFocus();
+  },
+);
+
+test('a button at the end of the list does nothing', async () => {
+  const { sent, move } = await openOrder();
+
+  // Told apart from a press that Playwright would wait on: it is marked as unavailable.
+  (move('Salt Orchard', 'Move up').element() as HTMLElement).click();
+
+  expect(sent.filter(({ method }) => method === 'POST')).toEqual([]);
+});
+
+test('one move is made at a time, and a refusal is said', async () => {
+  let answer = (_: Response) => {};
+  const held = new Promise<Response>((resolve) => {
+    answer = resolve;
+  });
+  const { sent, move, sheet } = await openOrder({ watchlist: three });
+  // Only the move is held, and not what the screen asks for besides.
+  const served = window.fetch;
+  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
+    if (address !== '/api/watchlist/order') return served(address, init);
+    await served(address, init);
+    return held;
+  });
+
+  await move('Glass Harbour', 'Move up').click();
+  (move('Paper Comet', 'Move up').element() as HTMLElement).click();
+  expect(sent.filter(({ method }) => method === 'POST')).toHaveLength(1);
+  answer(Response.json({ error: { code: 'not_on_watchlist', message: 'No.' } }, { status: 409 }));
+
+  await expect
+    .element(sheet.getByRole('alert'))
+    .toHaveTextContent('This title is no longer on the watchlist, so nothing was moved.');
+});
+
+test('the sheet for the order fits 320 pixels with text at twice the size', async () => {
+  await page.viewport(320, 800);
+  document.documentElement.style.fontSize = '200%';
+  const long = wanted(9, 'Antidisestablishmentarianismantidisestablishmentarianism');
+  const { sheet } = await openOrder({ watchlist: [long, ...three] });
+
+  const element = sheet.element();
+  expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+  for (const button of element.querySelectorAll('button')) {
+    const { width, height } = button.getBoundingClientRect();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(43.9);
+  }
+  expect(await problems()).toEqual([]);
+});
+
+test('a watchlist of one has no order to change', async () => {
+  serve({ watchlist: [wanted(3, 'Salt Orchard')] });
+
+  const { screen } = await open();
+
+  await expect.element(watchlistOf(screen).getByText('Salt Orchard')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Change order' }).elements()).toEqual([]);
 });

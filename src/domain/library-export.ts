@@ -24,7 +24,8 @@ export const EXPORT_VERSION = 4;
 /**
  * Version 1 had no `ratedAfterSeason` on a stub, which is read as not known, versions 1 and 2
  * had no `reasons` on stubs and viewings, and versions 1 to 3 had no `localSeasonDates` on a
- * stub. Both lists are read as empty.
+ * stub. Both lists are read as empty. Versions 1 to 3 had no `watchlistPosition` either, so what
+ * is waiting comes in the order it was added, the oldest first.
  */
 const READ_VERSIONS = [1, 2, 3, EXPORT_VERSION] as const;
 

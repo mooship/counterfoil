@@ -171,6 +171,12 @@ const examples: Record<string, () => Promise<{ input: object; path: string }>> =
       path: `/api/titles/${title.id}`,
     };
   },
+  async order_watchlist() {
+    const [first, second] = [make.title(), make.title()];
+    await save({ title: first, stub: make.stub(first, { status: 'want' }) });
+    await save({ title: second, stub: make.stub(second, { status: 'want' }) });
+    return { input: { titleIds: [second.id] }, path: `/api/titles/${second.id}` };
+  },
   async add_title() {
     const byHand = { name: `A film by hand ${key().idempotencyKey}`, year: 1987 };
     return { input: { kind: 'film', byHand }, path: '/api/changes?limit=1' };
@@ -247,7 +253,7 @@ test('there is a tool for each in SPEC.md 5.4, as destructive as it says there, 
     isDestructive: answer === 'Yes',
   }));
 
-  expect(rows).toHaveLength(9);
+  expect(rows).toHaveLength(10);
   expect(
     writers.map(({ name, config }) => ({
       name,
