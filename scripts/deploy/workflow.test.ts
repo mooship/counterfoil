@@ -1,5 +1,7 @@
-import { globSync, readFileSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { configurationNames } from '#infrastructure/configuration.ts';
 import { limits } from './limits.ts';
 import { backupSettingNames, settingNames } from './settings.ts';
@@ -108,6 +110,57 @@ describe('the weekly backup', () => {
     ]);
     expect(weekly.match(/\{\{ *secrets\./g)).toHaveLength(backupSettingNames.length);
     expect(backup).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}steps:$/m);
+  });
+
+  test('hands on whether copies were kept, and no other word of the run', () => {
+    expect(backup).toContain(
+      `\n    outputs:\n      copies: ${expression('steps.backup.outputs.copies')}\n`,
+    );
+    expect(backup).toMatch(/^ {8}id: backup\n {8}run: node scripts\/weekly-backup\.ts$/m);
+    expect(weekly).toContain(`COPIES: ${expression('needs.backup.outputs.copies')}`);
+  });
+
+  /** Runs the script itself, with a backup that only says how it went. */
+  async function runTheBackup(copiesKept: boolean, outputs: string) {
+    vi.resetModules();
+    vi.doMock('./weekly.ts', async (original) => ({
+      ...(await original<typeof import('./weekly.ts')>()),
+      backUpWeekly: async () => ({ ok: true, ...(copiesKept && { copiesKept }) }),
+    }));
+    vi.stubEnv('GITHUB_OUTPUT', outputs);
+    onTestFinished(() => {
+      vi.doUnmock('./weekly.ts');
+      vi.unstubAllEnvs();
+    });
+    await import('../weekly-backup.ts');
+  }
+
+  test.for([
+    [true, 'earlier=line\ncopies=kept\n'],
+    [false, 'earlier=line\n'],
+  ] as const)(
+    'the script adds to the outputs of its step, copies kept: %s',
+    async ([kept, text]) => {
+      const folder = mkdtempSync(join(tmpdir(), 'counterfoil-outputs-'));
+      onTestFinished(() => rmSync(folder, { recursive: true }));
+      const outputs = join(folder, 'outputs');
+      writeFileSync(outputs, 'earlier=line\n');
+
+      await runTheBackup(kept, outputs);
+
+      expect(readFileSync(outputs, 'utf8')).toBe(text);
+    },
+  );
+
+  test('the script runs where there are no outputs to add to', async () => {
+    await expect(runTheBackup(true, '')).resolves.toBeUndefined();
+  });
+
+  test('closes the issue about copies with no more than is known', () => {
+    expect(weekly).toContain(
+      'A later weekly run left nothing that was due and could be removed: $RUN',
+    );
+    expect(weekly).not.toContain('removed what was due');
   });
 
   test('uses the same pinned actions as the deployment', () => {

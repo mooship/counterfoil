@@ -395,7 +395,7 @@ export function createStandIn(options: Options) {
     const set = version?.upload.bindings.find(({ name }) => name === 'PUBLIC_ORIGIN')?.text;
     const self = set ?? origin;
     const headers = { ...securityHeaders } as Record<string, string>;
-    if (path === '/healthz') {
+    if (path === '/health') {
       const broken = faults.brokenCommits.has(commit);
       return Response.json({ status: 'ok' }, { status: broken ? 503 : 200, headers });
     }

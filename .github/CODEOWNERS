@@ -6,11 +6,13 @@
 /.github/ @mooship
 AGENTS.md @mooship
 CLAUDE.md @mooship
+/SPEC.md @mooship
 /coverage-policy.ts @mooship
 /scripts/deploy/ @mooship
 /scripts/migrations/ @mooship
 /scripts/check-migrations.ts @mooship
 /scripts/deploy-production.ts @mooship
 /scripts/local-d1.ts @mooship
+/scripts/pull-request-labels.ts @mooship
 /scripts/restore-backup.ts @mooship
 /scripts/weekly-backup.ts @mooship

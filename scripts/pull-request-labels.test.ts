@@ -7,9 +7,10 @@ import { labelsFor, readBase, readHead } from './pull-request-labels.ts';
 
 const specification = readFileSync('SPEC.md', 'utf8');
 const migrations = new Map([['0000_first.sql', 'CREATE TABLE a (id text);']]);
-const before = { specification, migrations };
+const productionBuild = readFileSync('scripts/production-build.test.ts', 'utf8');
+const before = { specification, migrations, productionBuild };
 const withMigration = (sql: string) => ({
-  specification,
+  ...before,
   migrations: new Map([...migrations, ['0001_second.sql', sql]]),
 });
 
@@ -41,12 +42,83 @@ test.for(['## 12. ', '## 14. ', '## 18. '])(
   },
 );
 
+test.for([
+  ['raised', 'INITIAL_JAVASCRIPT_BYTES = 150_000;', 'INITIAL_JAVASCRIPT_BYTES = 200_000;'],
+  ['renamed', /INITIAL_JAVASCRIPT_BYTES/g, 'LIMIT'],
+  ['loosened', '(INITIAL_JAVASCRIPT_BYTES)', '(INITIAL_JAVASCRIPT_BYTES * 2)'],
+] as const)('a first-load limit that is %s needs the owner', ([, from, to]) => {
+  const changed = productionBuild.replace(from, to);
+  expect(changed).not.toBe(productionBuild);
+
+  expect(labelsFor(before, { ...before, productionBuild: changed })).toEqual(['needs-owner']);
+});
+
+const firstLoadTest = "test('the signed-in library needs no more JavaScript than its budget'";
+
+test.for([
+  ['skipped', firstLoadTest, firstLoadTest.replace('test(', 'test.skip(')],
+  ['skipped with its group', "describe('in a browser'", "describe.skip('in a browser'"],
+  ['commented out', `  ${firstLoadTest}`, `  /*\n  ${firstLoadTest}`],
+  ['left out by another test alone', "test('robots may", "test.only('robots may"],
+  ['ended early', 'const before = addresses.length;', 'return;'],
+  ['measuring less', ".filter((path) => path.endsWith('.js'));", '.filter(() => false);'],
+] as const)('a first-load test that is %s needs the owner', ([, from, to]) => {
+  const changed = productionBuild.replace(from, to);
+  expect(changed).not.toBe(productionBuild);
+
+  expect(labelsFor(before, { ...before, productionBuild: changed })).toEqual(['needs-owner']);
+});
+
+test.for(['## 12. ', '## 14. ', '## 18. '])(
+  'a second heading "%s" cannot hide a change',
+  (heading) => {
+    const from = specification.indexOf(`\n${heading}`) + 1;
+    const next = specification.indexOf('\n## ', from) + 1;
+    const original = specification.slice(from, next || undefined);
+    const changed = `${original}A new rule.\n`;
+    const [start, end] = [
+      specification.slice(0, from),
+      specification.slice(from + original.length),
+    ];
+
+    for (const hidden of [start + original + changed + end, start + changed + original + end]) {
+      expect(labelsFor(before, { ...before, specification: hidden })).toEqual(['needs-owner']);
+    }
+  },
+);
+
+test('a first-load limit that cannot be found needs the owner, but other tests there do not', () => {
+  const gone = { ...before, productionBuild: '' };
+  expect(labelsFor(gone, gone)).toEqual(['needs-owner']);
+  expect(
+    labelsFor(before, {
+      ...before,
+      productionBuild: `${productionBuild}\ntest('more', () => {});`,
+    }),
+  ).toEqual([]);
+});
+
 test('new destructive SQL is labelled, but not what is already on main', () => {
   const after = withMigration('DROP TABLE a;');
 
   expect(labelsFor(before, after)).toEqual(['destructive-sql']);
   expect(labelsFor(after, after)).toEqual([]);
 });
+
+test('the specification has a code owner, like the other guardrails', () => {
+  expect(readFileSync('.github/CODEOWNERS', 'utf8')).toMatch(/^\/SPEC\.md @mooship$/m);
+});
+
+test.for(['scripts/pull-request-labels.ts', 'scripts/weekly-backup.ts'])(
+  '%s is guarded, by its owner and by the label',
+  (path) => {
+    expect(readFileSync('.github/CODEOWNERS', 'utf8')).toContain(`\n/${path} @mooship\n`);
+    const workflow = readFileSync('.github/workflows/pull-request.yml', 'utf8');
+    const [, pattern = ''] = /grep -E '([^']+)' <<< "\$files"/.exec(workflow) ?? [];
+    expect(path).toMatch(new RegExp(pattern));
+    expect('scripts/pull-request-title.ts').not.toMatch(new RegExp(pattern));
+  },
+);
 
 test('compares a merge commit with the branch it would be merged into', () => {
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-labels-'));
@@ -62,6 +134,8 @@ test('compares a merge commit with the branch it would be merged into', () => {
     git(folder, 'init', '--quiet', '--initial-branch=main');
     mkdirSync(join(folder, 'migrations'));
     writeFileSync(join(folder, 'SPEC.md'), specification);
+    mkdirSync(join(folder, 'scripts'));
+    writeFileSync(join(folder, 'scripts/production-build.test.ts'), productionBuild);
     writeFileSync(join(folder, 'migrations/0000_first.sql'), 'CREATE TABLE a (id text);');
     commit('main');
     writeFileSync(join(folder, 'migrations/0001_second.sql'), 'DELETE FROM a;');

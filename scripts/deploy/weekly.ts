@@ -54,17 +54,17 @@ async function recordBackup(query: Query, takenAt: Date, now: Date): Promise<voi
 /**
  * What the Worker cannot do when everything is deleted, as it cannot reach the backups. It only
  * records when. Seven days later, every copy from before then goes. A missing or impossible
- * record removes nothing.
+ * record removes nothing. Returns whether copies were left because nothing says when they are from.
  */
 async function removeDeleted(
   query: Query,
   storage: Storage,
   made: string,
   say: (line: string) => void,
-): Promise<void> {
+): Promise<boolean> {
   // A live version from before this has no such table.
   const table = await query("SELECT name FROM sqlite_master WHERE name = 'deletions'");
-  if (table.length === 0) return;
+  if (table.length === 0) return false;
   const now = await databaseTime(query);
   const [row] = await query(
     `SELECT max(deleted_at) AS deleted_at FROM deletions
@@ -72,11 +72,16 @@ async function removeDeleted(
     [now.getTime() - DAYS_COPIES_STAY * DAY],
   );
   const deletedAt = row?.['deleted_at'];
-  if (typeof deletedAt !== 'number') return;
+  if (typeof deletedAt !== 'number') return false;
   const { removed, untimed } = await removeTakenUpTo(storage, new Date(deletedAt), made);
   if (removed > 0) say('Copies from before everything was deleted were removed.');
   if (untimed > 0) say('::warning::Some stored names say no time, so those were left.');
+  return untimed > 0;
 }
+
+/** For the job that keeps the issue, which holds none of the secrets. Only a fixed word. */
+export const weeklyOutputs = ({ copiesKept }: Outcome): string =>
+  copiesKept ? 'copies=kept\n' : '';
 
 /**
  * Copies the library to the owner's own storage, checks the copy, records when it was taken,
@@ -119,15 +124,16 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
     await recordBackup(query, takenAtOf(name), world.now()).catch(
       warn('its time could not be recorded, so Settings will not show it.'),
     );
-    await removeDeleted(query, storage, name, say).catch(
+    const copiesKept = await removeDeleted(query, storage, name, say).catch((error: unknown) => {
       warn(
         'copies from before everything was deleted could not be removed. The next weekly backup tries again.',
-      ),
-    );
+      )(error);
+      return true;
+    });
     await removeOldWeekly(storage).catch(() =>
       say('Old backups could not be removed. The next weekly backup tries again.'),
     );
-    return { ok: true };
+    return { ok: true, ...(copiesKept && { copiesKept }) };
   });
 }
 

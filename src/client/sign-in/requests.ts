@@ -46,11 +46,10 @@ export async function send(
 
 /** Asked before the browser leaves to turn an app down, because offline it would end on a page of its own. */
 export async function checkConnection(): Promise<void> {
-  try {
-    await send('GET', '/healthz');
-  } catch {
+  // Any answer will do. A slow database makes this address answer 503, with the server in reach.
+  await fetchWithSession('/health').catch(() => {
     throw new RequestFailed({ message: m.failure_not_connected() });
-  }
+  });
 }
 
 export async function signOut(): Promise<void> {

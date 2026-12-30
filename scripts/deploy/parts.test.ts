@@ -187,14 +187,14 @@ test.each([
   ['the setting of the owner’s domain', 'max-age=31536000; includeSubDomains; preload', []],
   ['a longer time', 'max-age=63072000', []],
   ['another order', 'includeSubDomains; max-age=31536000', []],
-  ['a short time', 'max-age=86400', ['/healthz lacks Strict-Transport-Security']],
-  ['one that is switched off', 'max-age=0', ['/healthz lacks Strict-Transport-Security']],
-  ['no time', 'includeSubDomains', ['/healthz lacks Strict-Transport-Security']],
+  ['a short time', 'max-age=86400', ['/health lacks Strict-Transport-Security']],
+  ['one that is switched off', 'max-age=0', ['/health lacks Strict-Transport-Security']],
+  ['no time', 'includeSubDomains', ['/health lacks Strict-Transport-Security']],
 ])('browsers must keep to HTTPS for a year or more: %s', async (_, header, expected) => {
   const headers = { ...securityHeaders, 'Strict-Transport-Security': header };
   const answer = async () => Response.json({ status: 'ok' }, { headers });
   const problems = await siteProblems(answer, 'https://stubs.example', []);
-  expect(problems.filter((problem) => problem.startsWith('/healthz'))).toEqual(expected);
+  expect(problems.filter((problem) => problem.startsWith('/health'))).toEqual(expected);
 });
 
 test('the checks after going live need two passes in a row, and end in time', async () => {

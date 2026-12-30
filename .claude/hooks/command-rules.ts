@@ -9,6 +9,9 @@ const settingsAreTheOwners =
 
 const approvals = 'Only the owner approves a pull request or a deployment.';
 
+const mainIsForPullRequests = 'Only a merged pull request changes main.';
+const workflowsStayOn = 'Only the owner switches a workflow off.';
+
 const ownersSettings =
   /\/(rulesets|branches\/[^/]+\/protection|secrets|variables|environments|transfer|permissions|collaborators|keys|hooks|default-setup|automated-security-fixes|vulnerability-alerts|private-vulnerability-reporting)(\/|\?|$)/;
 
@@ -137,10 +140,25 @@ function apiProblem(words: string[]): string | null {
     ? method.toUpperCase() !== 'GET'
     : fields.length > 0 || values.has('--input');
   if (!writes) return null;
+  // As GitHub reads it: without the empty and the dot parts of the path.
+  const target = rest.replace(/\/(\.?\/)+/g, '/');
+  if (writesMainReference(target, fields, values)) return mainIsForPullRequests;
+  if (/^\/actions\/workflows\/[^/]+\/disable/.test(target)) return workflowsStayOn;
   if (/^\/pulls\/\d+\/merge/.test(rest)) return 'Merge with gh pr merge and --match-head-commit.';
   if (/^\/pulls\/\d+\/reviews/.test(rest) && !fields.includes('event=COMMENT')) return approvals;
   if (/\/pending_deployments/.test(rest)) return approvals;
   return /^\/?(\?|$)/.test(rest) || ownersSettings.test(rest) ? settingsAreTheOwners : null;
+}
+
+/** Whether a write through the API would move, make or remove the reference of `main`. */
+function writesMainReference(rest: string, fields: string[], values: Options['values']): boolean {
+  // `gh` puts the branch that is checked out in place of {branch} and of :branch.
+  if (/^\/git\/refs?\/heads\/(main|\{branch\}|:branch)\/?([?#]|$)/i.test(rest)) return true;
+  if (!/^\/git\/refs\/?([?#]|$)/i.test(rest)) return false;
+  // What a file holds cannot be seen, so it may name main.
+  const fromFile = (values.get('--field') ?? []).some((field) => field.startsWith('ref=@'));
+  const names = fields.some((field) => /^ref=refs\/heads\/(main|\{branch\}|:branch)$/i.test(field));
+  return names || fromFile || values.has('--input');
 }
 
 function otherRepository(name: string): string {
@@ -161,9 +179,11 @@ function ghProblem(words: string[]): string | null {
   if (['--version', 'help', 'version'].includes(first)) return null;
 
   const { values, positional } = parseOptions(words, ghOptions);
-  // To gh, -h can also be --homepage or --host.
-  if (onlyAsksForHelp(words, ['--help'])) return null;
   const [subject = '', action = '', ...targets] = positional;
+  // gh hands the flags of an extension on to it, and it runs.
+  const runsExtension = /^(ext|extensions?)$/.test(subject) && action === 'exec' && !!targets[0];
+  // To gh, -h can also be --homepage or --host.
+  if (!runsExtension && onlyAsksForHelp(words, ['--help'])) return null;
   const named = [
     ...(values.get('--repo') ?? []),
     ...targets.flatMap((word) => /^https:\/\/github\.com\/([^/]+\/[^/?#]+)/.exec(word)?.[1] ?? []),
@@ -178,6 +198,7 @@ function ghProblem(words: string[]): string | null {
   if (['repo', 'secret', 'variable', 'ruleset'].includes(subject) && !readsSettings) {
     return settingsAreTheOwners;
   }
+  if (subject === 'workflow' && action === 'disable') return workflowsStayOn;
   if (subject !== 'pr') return null;
   if (action === 'review' && words.some((word) => /^(-\w*a|--approve)/.test(word)))
     return approvals;
@@ -246,38 +267,56 @@ function cfProblem(words: string[]): string | null {
   return 'Only the deployment workflow changes what is on Cloudflare (SPEC.md 18.4). Here, cf may only look things up, and traces only with cf o11y telemetry query --preview, in that order. For local work, use pnpm cf, which never reaches an account.';
 }
 
-/**
- * The words after `cf`, also installed as `cloudflare`, where a package manager starts it. `pnpm cf`
- * is a script without a login, but `pnpm cloudflare` is the program itself.
- */
-function cfStartedBy(program: string, words: string[]): string[] | null {
-  const starter = words.findIndex((word) => /^(dlx|exec|run|x)$/.test(word));
+const cfName = /^(cf|cloudflare)(?:@.*)?$/;
+const startsPackage = /^(dlx|exec|run|x)$/;
+
+/** The words after `cf`, if it is the first program named after the word at `starter`. */
+function cfAfter(program: string, words: string[], starter: number): string[] | null {
   const runs = words.slice(starter + 1);
   const position = runs.findIndex((word) => !word.startsWith('-'));
-  const [, name] = /^(cf|cloudflare)(?:@.*)?$/.exec(runs[position] ?? '') ?? [];
+  const [, name] = cfName.exec(runs[position] ?? '') ?? [];
   const isScript =
     name === 'cf' &&
     !/^(dlx|exec|x)$/.test(words[starter] ?? '') &&
-    ['npm', 'pnpm'].includes(program);
+    ['bun', 'npm', 'pnpm'].includes(program);
   return name && !isScript ? runs.slice(position + 1) : null;
+}
+
+/**
+ * The words after `cf`, also installed as `cloudflare`, where a package manager starts it. `pnpm cf`
+ * is a script without a login, but `pnpm cloudflare` is the program itself. The word that starts a
+ * package may be before the name, or a mere argument after it, so both readings are returned.
+ */
+function cfStartedBy(program: string, words: string[]): string[][] {
+  const named = words.findIndex((word) => cfName.test(word));
+  const readings = [
+    words.findIndex((word) => startsPackage.test(word)),
+    words.slice(0, Math.max(named, 0)).findIndex((word) => startsPackage.test(word)),
+  ];
+  return readings.flatMap((starter) => {
+    const runs = cfAfter(program, words, starter);
+    return runs ? [runs] : [];
+  });
 }
 
 /** Returns why shell text must not run, or null. This catches mistakes, not a determined attacker. */
 export function commandProblem(shellText: string): string | null {
   for (const [program, ...words] of commandsIn(shellText)) {
     const wrangler = words.findIndex((word) => /^wrangler(@|$)/.test(word));
-    const runsPackages = ['bunx', 'npm', 'npx', 'pnpm', 'pnpx', 'yarn'].includes(program ?? '');
+    const runsPackages = ['bun', 'bunx', 'npm', 'npx', 'pnpm', 'pnpx', 'yarn'].includes(
+      program ?? '',
+    );
     const cf =
       program === 'cf' || program === 'cloudflare'
-        ? words
+        ? [words]
         : runsPackages
           ? cfStartedBy(program ?? '', words)
-          : null;
+          : [];
     const problem =
       (program === 'gh' && ghProblem(words)) ||
       (program === 'wrangler' && wranglerProblem(words)) ||
       (runsPackages && wrangler !== -1 && wranglerProblem(words.slice(wrangler + 1))) ||
-      (cf && cfProblem(cf));
+      cf.map(cfProblem).find(Boolean);
     if (problem) return problem;
   }
   return null;

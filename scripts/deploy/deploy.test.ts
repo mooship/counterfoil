@@ -386,7 +386,7 @@ describe('a version that fails its checks', () => {
     expect(ok).toBe(false);
     expect(world.liveCommit()).toBe(old);
     expect(issue?.title).toBe(`Deployment of ${broken.slice(0, 7)} failed`);
-    expect(issue?.body).toContain('- /healthz answers 503 and not 200');
+    expect(issue?.body).toContain('- /health answers 503 and not 200');
     expect(issue?.body).toContain(`${old.slice(0, 7)} is live again`);
 
     // The issue may never have been opened, so the next run asks for it again.
@@ -476,7 +476,7 @@ describe('a run that was cut off after going live', () => {
     // The one that was left is what holds back the next, and the one that serves is broken.
     expect(issue?.title).toContain(cut.slice(0, 7));
     expect(issue?.body).toContain(`${old.slice(0, 7)} is live, and fails its checks too`);
-    expect(issue?.body).toContain('- /healthz answers 503 and not 200');
+    expect(issue?.body).toContain('- /health answers 503 and not 200');
     expect(world.liveCommit()).toBe(old);
   });
 });

@@ -166,7 +166,7 @@ test('turning the app down takes no passkey', async () => {
       decision: 'cancel',
     });
   expect(navigator.credentials.get).not.toHaveBeenCalled();
-  expect(fetched.mock.calls.map(([path]) => path)).toEqual(['/healthz']);
+  expect(fetched.mock.calls.map(([path]) => path)).toEqual(['/health']);
 });
 
 test('offline, turning the app down stays here and says that nothing was connected', async () => {
@@ -185,6 +185,16 @@ test('offline, turning the app down stays here and says that nothing was connect
     button.getBoundingClientRect().top,
   );
   expect(sent).toEqual([]);
+});
+
+test('a server that answers that it is unwell has still been reached', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ status: 'unavailable' }, { status: 503 }));
+  const sent = catchForm();
+  const screen = await show(asking);
+
+  await screen.getByRole('button', { name: 'Do not connect' }).click();
+
+  await expect.poll(() => sent).toHaveLength(1);
 });
 
 /** The page at /authorize as the Worker sends it. */

@@ -385,8 +385,9 @@ test('the page describes itself, and sets the theme before it paints', () => {
   expect([...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>/g)]).toEqual([]);
 });
 
-test('the health check says nothing but its status', async () => {
-  const response = await server.fetch('/healthz');
+// The old address stays for a rollback, and for apps that are still open.
+test.for(['/health', '/healthz'])('%s says nothing but the status', async (path) => {
+  const response = await server.fetch(path);
 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ status: 'ok' });
@@ -533,7 +534,7 @@ describe('the checks after a release, on the app with the settings that a releas
   test('find an app that has lost its setup token', async () => {
     const without = await serve(released, {});
     onTestFinished(() => without.close());
-    expect(await look(without)).toContain('/healthz answers 503 and not 200');
+    expect(await look(without)).toContain('/health answers 503 and not 200');
   });
 
   test('find a page that has lost its content policy', async () => {
@@ -558,7 +559,7 @@ describe('the checks after a release, on the app with the settings that a releas
 
     const silent = await siteProblems(() => Promise.reject(new Error(origin)), origin, []);
     expect(silent).toHaveLength(6);
-    expect(silent[0]).toBe('/healthz does not answer');
+    expect(silent[0]).toBe('/health does not answer');
   });
 
   test('see a database that does not work, and tell a stranger nothing about it', async () => {

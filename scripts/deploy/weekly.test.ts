@@ -5,6 +5,7 @@ import { createCloudflare } from './cloudflare.ts';
 import { changeOneRow, openRehearsal, type Rehearsal, secrets } from './rehearsal.ts';
 import { restore } from './restore.ts';
 import { Refusal } from './stand-in.ts';
+import { weeklyOutputs } from './weekly.ts';
 
 // Each backup starts a database of its own, which takes seconds on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -324,6 +325,44 @@ test('a backup counts even if an old one could not be removed', async () => {
 
   expect(await world.backUpWeekly()).toEqual({ ok: true });
   expect(said()).toContain('Old backups could not be removed');
+});
+
+test('copies that are due and could not be removed are reported, and the backup counts', async () => {
+  addEarlier(2);
+  await world.query("INSERT INTO deletions (id, deleted_at) VALUES ('invented', ?)", [
+    world.now() - week,
+  ]);
+  world.faults.removals = true;
+
+  const failed = await world.backUpWeekly();
+  expect(failed).toEqual({ ok: true, copiesKept: true });
+  expect(weeklyOutputs(failed)).toBe('copies=kept\n');
+  expect(whole('weekly')).toHaveLength(3);
+
+  world.faults.removals = false;
+  const worked = await world.backUpWeekly();
+  expect(worked).toEqual({ ok: true });
+  expect(weeklyOutputs(worked)).toBe('');
+});
+
+test('copies whose names say no time were left, so copies count as kept', async () => {
+  world.kv.set('weekly/invented/manifest', '{}');
+  world.kv.set('weekly/invented/checked', 'yes');
+  await world.query("INSERT INTO deletions (id, deleted_at) VALUES ('invented', ?)", [
+    world.now() - week,
+  ]);
+
+  const outcome = await world.backUpWeekly();
+
+  expect(outcome).toEqual({ ok: true, copiesKept: true });
+  expect(said()).toContain('::warning::Some stored names say no time');
+});
+
+test('old backups beyond those that are kept are not reported as copies that were due', async () => {
+  addEarlier(14);
+  world.faults.removals = true;
+
+  expect(await world.backUpWeekly()).toEqual({ ok: true });
 });
 
 test.for([
