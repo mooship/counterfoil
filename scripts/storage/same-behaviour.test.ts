@@ -525,18 +525,24 @@ test('both versions sort names in any script the same way', async () => {
       "'",
       '$',
       '.',
+      '…',
+      'The ',
+      'a ',
+      'An ',
     ],
   );
   const name = fc.array(letters, { minLength: 1, maxLength: 4 }).map((parts) => parts.join(''));
 
+  const titled = fc.record({ name, originalLanguage: fc.constantFrom(null, 'en', 'en-GB', 'fr') });
+
   await fc.assert(
-    fc.asyncProperty(fc.array(name, { minLength: 2, maxLength: 12 }), async (written) => {
+    fc.asyncProperty(fc.array(titled, { minLength: 2, maxLength: 12 }), async (written) => {
       await local.empty();
       const make = createExamples();
       const writes = written
-        .filter((each) => each.trim() !== '')
+        .filter((each) => each.name.trim() !== '')
         .map((each) => {
-          const title = make.title({ name: each });
+          const title = make.title(each);
           return make.creation({ title, stub: make.stub(title) });
         });
       const found = [];

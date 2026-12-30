@@ -49,13 +49,27 @@ function carryOn(status: HTMLElement | null) {
  * tickets, and the words for whoever cannot see them. Offline it would wait for ever, so it says
  * that instead.
  */
-export function Waiting({ drawn }: { drawn?: keyof typeof styles.drawn }) {
+export function Waiting({
+  drawn,
+  room,
+}: {
+  drawn?: keyof typeof styles.drawn;
+  /** What a ticket will say, where that is known: it is drawn as high, with nothing to be seen. */
+  room?: string;
+}) {
   // Which holds elements, as a paragraph may not.
-  const Status = drawn === 'library' ? 'div' : 'p';
+  const Status = drawn === 'library' || drawn === 'ticket' ? 'div' : 'p';
   return useIsOnline() ? (
     <Status ref={carryOn} role="status" className={drawn ? styles.drawn[drawn] : styles.waiting}>
       <span className={drawn && visuallyHidden}>{m.loading()}</span>
       {drawn === 'library' && <LibraryBlanks />}
+      {drawn === 'ticket' && (
+        <BlankStub>
+          <p className={styles.unseen} aria-hidden="true">
+            {room}
+          </p>
+        </BlankStub>
+      )}
     </Status>
   ) : (
     <p role="status" className={styles.quiet}>

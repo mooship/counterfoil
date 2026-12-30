@@ -35,7 +35,11 @@ export function keepClearOfStrip(strip: Element | null | undefined) {
 export function measureBar(bar: HTMLElement | null) {
   if (!bar) return;
   const { style } = document.documentElement;
-  const observer = new ResizeObserver(() => {
+  const observer = new ResizeObserver(([size]) => {
+    // WebKit first reports a bar that is not laid out yet, as nothing by nothing. Reading its
+    // height then would lay it out while sizes are still being reported, which WebKit writes up as
+    // an error. Its true size is reported next.
+    if (!size?.contentRect.height) return;
     style.setProperty('--bar', `${bar.parentElement?.offsetHeight ? bar.offsetHeight : 0}px`);
   });
   observer.observe(bar);

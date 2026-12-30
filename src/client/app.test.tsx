@@ -516,51 +516,80 @@ test.for([
   [1440, '', 'list'],
 ] as const)(
   'at %ipx %s as a %s the search and first stubs stay where they are drawn',
-  async ([width, fontSize, layout]) => {
-    await page.viewport(width, 900);
-    document.documentElement.style.fontSize = fontSize;
-    localStorage.setItem('layout', layout);
-    const items = ['Silt', 'Kite', 'Dune'].map((name, at) =>
-      listed(at + 1, name, { status: 'watching' }),
-    );
-    let finish = () => {};
-    const rest = new Promise<void>((done) => {
-      finish = done;
-    });
-    // As on a device that was signed in, with more to come until what was given up on is known.
-    markDevice();
-    const check = heldCheck();
-    serve({
-      sessions: check.sessions,
-      items,
-      next: null,
-      library: (init) =>
-        String(init?.body).includes('"dropped"')
-          ? rest.then(() => Response.json({ items: [], next: null }))
-          : undefined,
-    });
-    const { screen } = await open('/');
-    await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
-    await document.fonts.ready;
-    const waiting = screen.getByText('Loading.').element().parentElement as Element;
-    const blanks = firstScreen(waiting.querySelector('[data-blank="search"]'), [
-      ...waiting.querySelectorAll('[data-blank="stub"]'),
-    ]);
-    const real = () =>
-      firstScreen(screen.getByRole('searchbox').element(), screen.getByRole('article').elements());
-    const count = () => document.querySelector('search > p')?.textContent;
-
-    check.yes();
-    await expect.poll(count).toBe('More than 3 titles');
-    await expect.element(screen.getByRole('heading', { name: 'Silt' })).toBeVisible();
-    expectAt(blanks, real(), 'blank to first answer');
-    const first = real();
-
-    finish();
-    await expect.poll(count).toBe('3 titles');
-    expectAt(first, real(), 'first answer to final');
+  async (size) => {
+    await expectDrawnAsItArrives(size, 'watching');
   },
 );
+
+test.for([
+  // Narrow enough on every system for the longest order to be wider than its room.
+  [280, '200%', 'list'],
+  [320, '200%', 'grid'],
+  [430, '', 'grid'],
+  [1440, '', 'grid'],
+  [320, '200%', 'list'],
+  [430, '', 'list'],
+  [1440, '', 'list'],
+] as const)(
+  'at %ipx %s as a %s, with nothing being watched, they are drawn where they arrive',
+  async (size) => {
+    const seen = ['Silt', 'Kite', 'Dune'].map((name, at) => listed(at + 1, name));
+    markDevice();
+    // What the device saw the last time that it showed the library.
+    serve({ items: seen });
+    const before = await open('/');
+    await expect.element(before.screen.getByRole('heading', { name: 'Watched' })).toBeVisible();
+    await before.screen.unmount();
+
+    await expectDrawnAsItArrives(size, 'watched');
+  },
+);
+
+async function expectDrawnAsItArrives(
+  [width, fontSize, layout]: readonly [number, string, 'grid' | 'list'],
+  status: 'watching' | 'watched',
+) {
+  await page.viewport(width, 900);
+  document.documentElement.style.fontSize = fontSize;
+  localStorage.setItem('layout', layout);
+  const items = ['Silt', 'Kite', 'Dune'].map((name, at) => listed(at + 1, name, { status }));
+  let finish = () => {};
+  const rest = new Promise<void>((done) => {
+    finish = done;
+  });
+  // As on a device that was signed in, with more to come until what was given up on is known.
+  markDevice();
+  const check = heldCheck();
+  serve({
+    sessions: check.sessions,
+    items,
+    next: null,
+    library: (init) =>
+      String(init?.body).includes('"dropped"')
+        ? rest.then(() => Response.json({ items: [], next: null }))
+        : undefined,
+  });
+  const { screen } = await open('/');
+  await expect.element(screen.getByText('Loading.')).toBeInTheDocument();
+  await document.fonts.ready;
+  const waiting = screen.getByText('Loading.').element().parentElement as Element;
+  const blanks = firstScreen(waiting.querySelector('[data-blank="search"]'), [
+    ...waiting.querySelectorAll('[data-blank="stub"]'),
+  ]);
+  const real = () =>
+    firstScreen(screen.getByRole('searchbox').element(), screen.getByRole('article').elements());
+  const count = () => document.querySelector('search > p')?.textContent;
+
+  check.yes();
+  await expect.poll(count).toBe('More than 3 titles');
+  await expect.element(screen.getByRole('heading', { name: 'Silt' })).toBeVisible();
+  expectAt(blanks, real(), 'blank to first answer');
+  const first = real();
+
+  finish();
+  await expect.poll(count).toBe('3 titles');
+  expectAt(first, real(), 'first answer to final');
+}
 
 test('what is drawn for the library fits a narrow phone with large text', async () => {
   await page.viewport(320, 640);

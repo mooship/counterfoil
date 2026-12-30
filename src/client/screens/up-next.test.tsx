@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
@@ -277,6 +277,42 @@ test('new seasons keep their heading while they are asked for', async () => {
 
   await expect.element(region(screen, 'New seasons').getByText('Loading.')).toBeInTheDocument();
 });
+
+test.for([
+  [1280, ''],
+  [430, ''],
+  [320, '200%'],
+] as const)(
+  'at %ipx %s the watchlist stays put when there turn out to be no new seasons',
+  async ([width, fontSize]) => {
+    await page.viewport(width, 800);
+    document.documentElement.style.fontSize = fontSize;
+    onTestFinished(() => {
+      document.documentElement.style.fontSize = '';
+    });
+    serve({ seasons: [] });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const served = window.fetch;
+    vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
+      if (address.startsWith('/api/new-seasons')) await held;
+      return served(address, init);
+    });
+    const { screen } = await open();
+    // The rest is shown after a moment, though new seasons are still being asked for.
+    await expect.element(screen.getByText('Salt Orchard')).toBeVisible();
+    await document.fonts.ready;
+    const top = () => watchlistOf(screen).element().getBoundingClientRect().top;
+    const before = top();
+
+    answer();
+
+    await expect.element(screen.getByText(/No new seasons just now/)).toBeVisible();
+    expect(Math.abs(top() - before)).toBeLessThan(1);
+  },
+);
 
 test('on a phone the watchlist that is asked for keeps suggestions off the screen', async () => {
   await page.viewport(430, 932);

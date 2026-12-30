@@ -42,3 +42,23 @@ export function keepOrder(order: StubOrder): void {
     // It lasts until the page is closed.
   }
 }
+
+const TOP_KEY = 'library-top';
+
+/** Whether the library opened on what was watched, with nothing in progress above it. */
+export function readStartsWatched(): boolean {
+  try {
+    return localStorage.getItem(TOP_KEY) === 'watched';
+  } catch {
+    return false;
+  }
+}
+
+/** For what is drawn before the library has come the next time, which is higher with its sort. */
+export function keepStartsWatched(startsWatched: boolean): void {
+  try {
+    localStorage.setItem(TOP_KEY, startsWatched ? 'watched' : 'in progress');
+  } catch {
+    // The next opening then draws what it would for something in progress.
+  }
+}

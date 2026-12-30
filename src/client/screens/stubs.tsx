@@ -27,7 +27,14 @@ import {
 } from '../server/queries.ts';
 import { StaleNotice } from '../states/states.tsx';
 import { chipsOf, type Filters } from './filters.ts';
-import { keepLayout, keepOrder, type ListLayout, readLayout, readOrder } from './list-layout.ts';
+import {
+  keepLayout,
+  keepOrder,
+  keepStartsWatched,
+  type ListLayout,
+  readLayout,
+  readOrder,
+} from './list-layout.ts';
 import { loadFilterSheet } from './load-filter-sheet.ts';
 import { LoadMore } from './load-more.tsx';
 import * as screen from './screens.css.ts';
@@ -170,6 +177,14 @@ export function StubsScreen() {
   // Sections with nothing in them may mean an empty library, or one with titles only in Up next.
   const hasNothing = !isNarrowed && text === '' && count === 0 && !hasMore;
   const all = useInfiniteQuery({ ...stubsQuery, enabled: hasNothing });
+  // Of the whole library, which is what is drawn as it opens.
+  const { watching, upToDate, paused, watched } = library.sections;
+  const startsWatched =
+    watching.length + upToDate.length + paused.length === 0 && watched.length > 0;
+  const isOfAll = library.shown.kind === undefined;
+  useEffect(() => {
+    if (isOfAll) keepStartsWatched(startsWatched);
+  }, [isOfAll, startsWatched]);
   const isEmpty =
     hasNothing && library.shown.kind === undefined && all.data?.pages[0]?.items.length === 0;
 

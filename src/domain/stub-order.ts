@@ -61,9 +61,28 @@ const fold = (name: string) =>
     letter < '\u0080' ? letter.toLowerCase() : (table.get(letter) ?? letter),
   ).join('');
 
+/** A name, and the language of its title, which says what counts as an article in it. */
+export type Named = { name: string; originalLanguage: string | null };
+
+/** What may follow an article without being more of the name. */
+export const SIGNS = ' !"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~¡¿«»·‘’‚“”„‹›–—―•…';
+
+/**
+ * A name as it is sorted: without a leading article, where more of the name follows it. Hardly any
+ * language but English starts a name with "The", so it is one in any. "A" and "An" are words of
+ * other languages too, and are left unless the title is in English. `listings.ts` does the same.
+ */
+function withoutArticle({ name, originalLanguage }: Named): string {
+  const isEnglish = /^(en(-.*)?|english)$/i.test(originalLanguage ?? '');
+  const article = (isEnglish ? /^(the|an?) +/i : /^the +/i).exec(name);
+  if (!article) return name;
+  const rest = name.slice(article[0].length);
+  return Array.from(rest).every((letter) => SIGNS.includes(letter)) ? name : rest;
+}
+
 /** What names are sorted by: those that start with a to z, and then all the others. */
-export function nameSortKey(name: string): string {
-  const folded = fold(name);
+export function nameSortKey(named: Named): string {
+  const folded = fold(withoutArticle(named));
   return `${/^[a-z]/.test(folded) ? '0' : '1'}${folded}`;
 }
 
@@ -79,12 +98,12 @@ function compareText(one: string, other: string): number {
   return left.length - right.length;
 }
 
-export const compareNames = (one: string, other: string): number =>
+export const compareNames = (one: Named, other: Named): number =>
   compareText(nameSortKey(one), nameSortKey(other));
 
 /** The heading that a name stands under from A to Z. */
-export function letterOf(name: string): string {
-  const [rank, first = ''] = nameSortKey(name);
+export function letterOf(named: Named): string {
+  const [rank, first = ''] = nameSortKey(named);
   return rank === '0' ? first.toUpperCase() : '#';
 }
 

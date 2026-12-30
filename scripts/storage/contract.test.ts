@@ -1207,6 +1207,49 @@ describe.each(implementations)('%s', (_name, create) => {
       }
     });
 
+    test.for(STUB_ORDERS)(
+      'names that tie in %s go without their article, across the end of a page',
+      async (order) => {
+        for (const [name, originalLanguage] of [
+          ['The Glass Orchard', null],
+          ['A Harbour', 'en'],
+          ['A Casa', 'pt'],
+          ['A Zither', null],
+          ['The', null],
+          ['An ...', 'en'],
+          ['Theory of Tides', 'en'],
+          ['Hollow', 'en'],
+          ['The 3 Rooms', 'en'],
+          ['THE  Écho', 'fr'],
+        ] as const) {
+          const title = make.title({ name, originalLanguage });
+          await save(make.creation({ title, stub: make.stub(title, { rating: 6 }) }));
+        }
+
+        for (const limit of [1, 2, 4, 50]) {
+          const all = await readAll(
+            (page) => storage.library.listStubs({}, { ...page, order }, '2026-12-27'),
+            limit,
+          );
+          expect([limit, all.map(({ title }) => title.name)]).toEqual([
+            limit,
+            [
+              ...[
+                'A Casa',
+                'A Zither',
+                'An ...',
+                'THE  Écho',
+                'The Glass Orchard',
+                'A Harbour',
+                'Hollow',
+              ],
+              ...['The', 'Theory of Tides', 'The 3 Rooms'],
+            ],
+          ]);
+        }
+      },
+    );
+
     test('a sorted page goes on from the start of its group if its last stub has gone', async () => {
       for (const name of ['Alpha', 'Bravo', 'Charlie']) {
         const title = make.title({ name });

@@ -8,7 +8,7 @@ import type { Cursor } from '#domain/page.ts';
 import { wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
-import { foldedLetters, nameSortKey, type StubOrder, sortedBy } from '#domain/stub-order.ts';
+import { foldedLetters, nameSortKey, SIGNS, type StubOrder, sortedBy } from '#domain/stub-order.ts';
 import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
 import type { DatePrecision } from '#domain/viewing-date.ts';
@@ -219,26 +219,50 @@ async function stubsAsTheyStand(
 const ranked = (folded: SQL) =>
   sql`case when ${folded} glob '[a-z]*' then '0' else '1' end || ${folded}`;
 
+/** How much of a name is a leading article and its space, as `nameSortKey` has it. */
+const articleLength = sql`case
+  when lower(${titles.name}) glob 'the *' then 4
+  when not (lower(coalesce(${titles.originalLanguage}, '')) in ('en', 'english')
+    or lower(coalesce(${titles.originalLanguage}, '')) glob 'en-*') then 0
+  when lower(${titles.name}) glob 'an *' then 3
+  when lower(${titles.name}) glob 'a *' then 2
+  else 0
+end`;
+
+/**
+ * The name without its article, or all of it where only signs would be left. It and the name it is
+ * cut from are used several times over, so each is materialised, to be worked out once.
+ */
+const sortedName = sql`(
+  with cut(rest) as materialized (
+    select ltrim(substr(${titles.name}, coalesce(${articleLength}, 0) + 1), ' ')
+  )
+  select case when trim(rest, ${SIGNS}) = '' then ${titles.name} else rest end from cut
+)`;
+
 /**
  * A name as `nameSortKey` has it, which a test holds this against. Most names are plain
  * ASCII, which `lower` folds. Any other is spelt again letter by letter, by the same table.
  */
-const nameKeyInSql = sql`case when ${titles.name} not glob '*[^ -~]*'
-  then ${ranked(sql`lower(${titles.name})`)}
-  else (
-    with recursive spelt(at, folded) as (
+const nameKeyInSql = sql`(
+  with recursive
+    named(sorted) as materialized (select ${sortedName}),
+    spelt(at, folded) as (
       values (1, '')
       union all
       select at + 1, folded || coalesce(
         nullif(substr(${foldedLetters.to},
-          instr(${foldedLetters.from}, substr(${titles.name}, at, 1)), 1), ''),
-        lower(substr(${titles.name}, at, 1))
+          instr(${foldedLetters.from}, substr(sorted, at, 1)), 1), ''),
+        lower(substr(sorted, at, 1))
       )
-      from spelt where at <= length(${titles.name})
+      from spelt, named where at <= length(sorted)
     )
-    select ${ranked(sql`folded`)} from spelt order by at desc limit 1
-  )
-end`;
+  select case when sorted not glob '*[^ -~]*'
+    then ${ranked(sql`lower(sorted)`)}
+    else (select ${ranked(sql`folded`)} from spelt order by at desc limit 1)
+  end
+  from named
+)`;
 
 /**
  * Joins the newest dated viewing of each stub, which is then found once for every row,
@@ -269,14 +293,14 @@ async function sortedStubs(
   }[order];
   const [last] = after
     ? await db
-        .select({ name: titles.name })
+        .select({ name: titles.name, originalLanguage: titles.originalLanguage })
         .from(stubs)
         .innerJoin(titles, eq(titles.id, stubs.titleId))
         .where(eq(stubs.id, after.id))
     : [];
   // Without its name, as when the stub has gone, its whole group is listed again.
   const tied = last
-    ? sql`(${nameKeyInSql}, ${stubs.id}) > (${nameSortKey(last.name)}, ${after?.id})`
+    ? sql`(${nameKeyInSql}, ${stubs.id}) > (${nameSortKey(last)}, ${after?.id})`
     : sql`true`;
   const following =
     after &&

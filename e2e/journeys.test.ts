@@ -60,6 +60,37 @@ test('logs a film with what was thought of it', async ({ page, context, instance
   expect((await counted).status()).toBe(200);
 });
 
+// WebKit on a computer draws today in an empty date field, faintly, which looks chosen.
+test.describe('a date field', () => {
+  // To take its picture WebKit adds a style, which the content security policy refuses.
+  test.use({ bypassCSP: true });
+
+  test('shows an empty date as empty in WebKit, and a half-typed one everywhere', async ({
+    page,
+    context,
+    instance,
+    browserName,
+  }) => {
+    await seedSession(context, instance);
+    const form = await addByHand(page, FILM, 'Film');
+    await form.getByText('Pick a date').click();
+    const date = form.getByLabel('Date watched');
+    const picture = () => date.screenshot({ animations: 'disabled' });
+    await date.blur();
+    const empty = await picture();
+    // Without the mark of an empty field nothing hides what the browser draws.
+    await date.evaluate((field) => field.removeAttribute('data-empty'));
+    expect(empty.equals(await picture())).toBe(browserName !== 'webkit');
+    await date.evaluate((field) => field.setAttribute('data-empty', 'true'));
+
+    await date.focus();
+    await page.keyboard.type('05');
+    await date.blur();
+
+    expect((await picture()).equals(empty)).toBe(false);
+  });
+});
+
 test('logs a season of a series', async ({ page, context, instance }) => {
   await seedSession(context, instance);
   const form = await addByHand(page, SERIES, 'Series');

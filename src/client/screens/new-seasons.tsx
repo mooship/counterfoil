@@ -41,6 +41,9 @@ export function NewSeasons({ list }: { list: List<NewSeason> }) {
       list={list}
       more={m.load_more_seasons()}
       done={m.load_done_seasons()}
+      // Most often there are none, and what is under then stays where it is.
+      waiting="ticket"
+      room={m.new_seasons_none()}
     >
       {items.length === 0 ? (
         <div className={styles.blank}>
