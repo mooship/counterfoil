@@ -4,7 +4,7 @@ import * as stub from '../components/stub.css.ts';
 import * as row from '../components/stub-row.css.ts';
 import * as field from '../components/text-field.css.ts';
 import { m } from '../paraglide/messages.js';
-import { readLayout } from '../screens/list-layout.ts';
+import { readLayout, readStartsWatched } from '../screens/list-layout.ts';
 import { detailsOf } from '../screens/stub-face.ts';
 import * as library from '../screens/stubs.css.ts';
 import * as styles from './states.css.ts';
@@ -63,6 +63,19 @@ function BlankRow() {
   );
 }
 
+/** The room of the heading over what was watched, with its sort beside it. */
+function SortedHeading() {
+  return (
+    <div className={`${library.sorted} ${styles.unseen}`}>
+      <div className={`${library.heading} ${styles.ghost}`} data-words={m.status_watched()} />
+      {/* As wide as the longest of its choices makes the list that stands there. */}
+      <div>
+        <div className={`${field.select} ${styles.ghost}`} data-words={m.order_rating()} />
+      </div>
+    </div>
+  );
+}
+
 /**
  * The library before it has arrived: its search field and first stubs, each where it will be. What
  * stands round them is built as the screen builds it and is not seen, so that it wraps as that
@@ -71,6 +84,7 @@ function BlankRow() {
 export function LibraryBlanks() {
   const layout = readLayout();
   const Blank = layout === 'list' ? BlankRow : BlankTicket;
+  const isWatched = readStartsWatched();
 
   return (
     <>
@@ -100,14 +114,27 @@ export function LibraryBlanks() {
         </div>
       </div>
       <div className={library.section} aria-hidden="true">
-        <div
-          className={`${library.heading} ${styles.unseen} ${styles.ghost}`}
-          data-words={m.watching_heading()}
-        />
-        <div className={library.list[layout]}>
-          {places(STUBS[layout]).map((place) => (
-            <Blank key={place} />
-          ))}
+        {isWatched ? (
+          <SortedHeading />
+        ) : (
+          <div
+            className={`${library.heading} ${styles.unseen} ${styles.ghost}`}
+            data-words={m.watching_heading()}
+          />
+        )}
+        <div className={library.group}>
+          {/* The year of what was watched, or that it has no date. */}
+          {isWatched && (
+            <div
+              className={`${library.groupHeading} ${styles.unseen} ${styles.ghost}`}
+              data-words={m.group_no_date()}
+            />
+          )}
+          <div className={library.list[layout]}>
+            {places(STUBS[layout]).map((place) => (
+              <Blank key={place} />
+            ))}
+          </div>
         </div>
       </div>
     </>

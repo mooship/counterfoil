@@ -70,6 +70,8 @@ export const drawn = styleVariants({
     gap: space.md,
   },
   part,
+  /** A ticket of known words, drawn by `BlankStub`. */
+  ticket: { ...patient, position: 'relative', maxWidth: size.sheet },
   list: {
     ...part,
     '::before': blank,

@@ -19,6 +19,7 @@ export function Part<Item>({
   children,
   foot,
   waiting = 'part',
+  room,
 }: {
   heading: string;
   headingRef?: Ref<HTMLHeadingElement>;
@@ -30,7 +31,9 @@ export function Part<Item>({
   /** In place of what loads the next page as the end comes near. */
   foot?: ReactNode;
   /** What is drawn until then. */
-  waiting?: 'part' | 'list';
+  waiting?: 'part' | 'list' | 'ticket';
+  /** What the ticket of `waiting` will say if the list is empty. */
+  room?: string;
 }) {
   const id = useId();
 
@@ -56,7 +59,7 @@ export function Part<Item>({
           </Button>
         </div>
       ) : (
-        <Waiting drawn={waiting} />
+        <Waiting drawn={waiting} {...(room !== undefined && { room })} />
       )}
       {foot ?? (
         <LoadMore

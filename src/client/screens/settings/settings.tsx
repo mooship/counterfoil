@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
@@ -6,6 +6,7 @@ import { RowLinkWords, Rows, rowLink } from '../../components/rows.tsx';
 import { Segmented } from '../../components/segmented.tsx';
 import { useFetched } from '../../frame/use-fetched.ts';
 import { m } from '../../paraglide/messages.js';
+import { preferencesQuery } from '../../server/settings.ts';
 import { signOut } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Waiting } from '../../states/states.tsx';
@@ -39,6 +40,7 @@ export function SettingsScreen() {
   // install, under the time zone, comes along to keep it out of the first load.
   const timeZone = useFetched(true, loadTimeZone);
   const timeZoneHeading = useRef<HTMLHeadingElement>(null);
+  const isBelowHeld = useHeld(timeZone.value === undefined, timeZone.hasFailed);
 
   function choose(choice: ThemeChoice) {
     chooseTheme(choice);
@@ -95,28 +97,44 @@ export function SettingsScreen() {
             </Button>
           </div>
         ) : (
-          <div className={styles.zonePartToCome}>
-            <Waiting />
-          </div>
+          <Waiting />
         )}
       </section>
-      {timeZone.value && <timeZone.value.InstallApp />}
-      {timeZone.value && <timeZone.value.Backups />}
-      <section className={styles.section}>
-        <h2 className={styles.heading}>{m.account_heading()}</h2>
-        <p>{m.account_description()}</p>
-        <div className={styles.actions}>
-          <Button kind="quiet" pending={isPending} onClick={leave}>
-            {m.sign_out()}
-          </Button>
-        </div>
-        <p role="status" className={styles.status}>
-          {isPending && m.signing_out()}
-        </p>
-        <p role="alert" className={styles.failure}>
-          {failure?.message}
-        </p>
-      </section>
+      {!isBelowHeld && (
+        <>
+          {timeZone.value && <timeZone.value.InstallApp />}
+          {timeZone.value && <timeZone.value.Backups />}
+          <section className={styles.section}>
+            <h2 className={styles.heading}>{m.account_heading()}</h2>
+            <p>{m.account_description()}</p>
+            <div className={styles.actions}>
+              <Button kind="quiet" pending={isPending} onClick={leave}>
+                {m.sign_out()}
+              </Button>
+            </div>
+            <p role="status" className={styles.status}>
+              {isPending && m.signing_out()}
+            </p>
+            <p role="alert" className={styles.failure}>
+              {failure?.message}
+            </p>
+          </section>
+        </>
+      )}
     </div>
   );
+}
+
+/**
+ * How high the time zone is depends on the answer: what it says, and whether another is offered.
+ * What is under it waits for that the first time, and so never moves. Without the code, or without
+ * a network, there is no answer to wait for.
+ */
+function useHeld(isAwaitingCode: boolean, hasNoCode: boolean): boolean {
+  const { isPending, fetchStatus } = useQuery(preferencesQuery);
+  const isAwaited = !hasNoCode && (isAwaitingCode || (isPending && fetchStatus !== 'paused'));
+  const [isOver, setOver] = useState(!isAwaited);
+  // Once shown it stays, as when the answer is asked for again.
+  if (!isOver && !isAwaited) setOver(true);
+  return !isOver;
 }
