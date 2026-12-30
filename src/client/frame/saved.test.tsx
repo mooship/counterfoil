@@ -7,6 +7,7 @@ import { App } from '../app.tsx';
 import { Button } from '../components/button.tsx';
 import '../design/global.css.ts';
 import { createQueryClient } from '../server/queries.ts';
+import { usePageFrame } from './page-context.ts';
 import { createAppRouter } from './routes.tsx';
 import { SHOWN_FOR, useSaved } from './saved.tsx';
 
@@ -201,3 +202,103 @@ test('closing the message puts the focus on the heading when what had it has gon
 
   await expect.element(screen.getByRole('heading', { level: 1, name: 'Stubs' })).toHaveFocus();
 });
+
+/** As a title's own page is: its heading is not a child of the page, and it stands beside a list. */
+function TitleProbe() {
+  const { headingProps } = usePageFrame();
+  return (
+    <div>
+      <h1 {...headingProps}>The Lamp Room</h1>
+      <Probe />
+      <div style={{ height: 2000 }} />
+      <button type="button">Last on the page</button>
+      {/* Or closing, which frees the room at the foot, would itself move the page. */}
+      <div style={{ height: 2000 }} />
+    </div>
+  );
+}
+
+function ListProbe() {
+  return <p>The list</p>;
+}
+
+/** A title's page, from which something has been saved. */
+async function openTitle(width: number) {
+  serve();
+  await page.viewport(width, 800);
+  const history = createMemoryHistory({ initialEntries: ['/titles/1'] });
+  const router = createAppRouter({
+    history,
+    tabs: [{ path: '/', name: () => 'Stubs', Screen: ListProbe }],
+    pages: [
+      {
+        path: 'titles/$id',
+        name: () => 'Title',
+        ownHeading: true,
+        beside: '/',
+        Screen: TitleProbe,
+      },
+    ],
+  });
+  const screen = await render(<App router={router} queryClient={createQueryClient()} />);
+  await screen.getByRole('button', { name: 'Change something' }).click();
+  await expect.element(screen.getByRole('button', { name: 'Close' })).toBeVisible();
+  return screen;
+}
+
+const layouts = [
+  ['a phone', 430],
+  ['a desktop', 1200],
+] as const;
+
+test.for(
+  layouts.flatMap(([on, width]) => [
+    [on, 'Tab', width, false] as const,
+    [on, 'Shift and Tab', width, true] as const,
+  ]),
+)(
+  'on %s, after %s to Close, the focus goes back to where it last was',
+  async ([, , width, shift]) => {
+    const screen = await openTitle(width);
+    const last = screen.getByRole('button', { name: 'Last on the page' }).element() as HTMLElement;
+    last.focus();
+    const close = screen.getByRole('button', { name: 'Close' }).element();
+    let before: Element | null = last;
+    for (let presses = 0; document.activeElement !== close && presses < 20; presses += 1) {
+      const { activeElement } = document;
+      if (activeElement && !activeElement.closest('[role="region"]')) {
+        if (activeElement !== document.body) before = activeElement;
+      }
+      await userEvent.tab({ shift });
+    }
+    expect(document.activeElement).toBe(close);
+    const { scrollY } = window;
+
+    await userEvent.keyboard('{Enter}');
+
+    await expect.poll(() => document.activeElement).toBe(before);
+    expect(window.scrollY).toBe(scrollY);
+  },
+);
+
+test.for(layouts)(
+  'on %s, with nowhere to go back to, the title takes the focus where the page is',
+  async ([, width]) => {
+    const screen = await openTitle(width);
+    // As one does who pressed with a finger, or came round from the browser's own controls.
+    (document.activeElement as HTMLElement | null)?.blur();
+    screen.getByRole('button', { name: 'Change something' }).element().style.display = 'none';
+    window.scrollTo(0, 1500);
+    const { scrollY } = window;
+    (screen.getByRole('button', { name: 'Close' }).element() as HTMLElement).focus({
+      preventScroll: true,
+    });
+
+    await userEvent.keyboard('{Enter}');
+
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: 'The Lamp Room' }))
+      .toHaveFocus();
+    expect(window.scrollY).toBe(scrollY);
+  },
+);

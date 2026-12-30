@@ -17,11 +17,13 @@ On 30 December 2026, on the built app with invented data, in Playwright's Chromi
 | Forced colours, light and dark                                                 | Screenshots of the main screens, in Chromium only                                                                                                                                |
 | Reduced motion                                                                 | Automated tests                                                                                                                                                                  |
 
-On every change, automated tests run part of this again in Chromium, Firefox and WebKit: see `e2e/accessibility.test.ts` and the tests of the components.
+On every change, automated tests run part of this again: `e2e/accessibility.test.ts` in Chromium, Firefox and WebKit, and the tests of the components in Chromium only.
 
 Not checked: a real phone, Windows high contrast on Windows, TalkBack, NVDA, JAWS, voice control, switch control, and the text spacing of WCAG 1.4.12.
 
 ## Known limits
+
+The gaps still to be closed are in [issue #164](https://github.com/mooship/counterfoil/issues/164).
 
 - With large text on a narrow screen, the words “Search your library” in the search field are cut off. A screen reader is given all of them.
 - A title in another language is not marked with that language, so a screen reader may read it in the voice of the page.

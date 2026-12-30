@@ -51,6 +51,11 @@ export function LoadMore({
     before.current = null;
   });
 
+  // What is in a status as that arrives is often not announced, so it arrives empty.
+  const [isThere, setThere] = useState(false);
+  useEffect(() => setThere(true), []);
+  const isSaid = isThere && isComing;
+
   useEffect(() => {
     if (!isWatching || !place.current) return;
     const observer = new IntersectionObserver(
@@ -62,34 +67,34 @@ export function LoadMore({
     return () => observer.disconnect();
   }, [isWatching, onLoad]);
 
-  const status = (
-    // Always there, so that what is put into it is announced.
-    <p role="status" className={isComing ? styles.coming : visuallyHidden}>
-      {isComing && m.loading()}
-    </p>
-  );
-  if (!hasMore && !isHeld) return status;
+  const isShown = hasMore || isHeld;
+  // One element whether there is a button or not, so that the status in it is never a new one.
   return (
-    <div ref={place} className={styles.more}>
-      {status}
+    <div ref={place} className={isShown ? styles.more : visuallyHidden}>
       {hasFailed && (
         <p role="alert" className={styles.quiet}>
           {m.load_failed()}
         </p>
       )}
-      <Button
-        kind="quiet"
-        pending={isLoading}
-        onClick={() => {
-          if (!hasMore) return;
-          before.current = new Set(titleLinks(place.current));
-          onLoad();
-        }}
-        onFocus={() => setHeld(true)}
-        onBlur={() => setHeld(false)}
-      >
-        {hasMore ? more : done}
-      </Button>
+      {isShown && (
+        <Button
+          kind="quiet"
+          pending={isLoading}
+          onClick={() => {
+            if (!hasMore) return;
+            before.current = new Set(titleLinks(place.current));
+            onLoad();
+          }}
+          onFocus={() => setHeld(true)}
+          onBlur={() => setHeld(false)}
+        >
+          {hasMore ? more : done}
+        </Button>
+      )}
+      {/* Below the button, which so stays where it was pressed. */}
+      <p role="status" className={isSaid ? styles.coming : visuallyHidden}>
+        {isSaid && m.loading()}
+      </p>
     </div>
   );
 }

@@ -14,8 +14,9 @@ function useHeld() {
   const ref = useRef<HTMLDivElement>(null);
   const [isPointed, setIsPointed] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
-  /** Where the focus was before it came to the message. */
-  const cameFrom = useRef<HTMLElement>(null);
+  /** Where the focus last was outside the message, and in which page. */
+  const lastOutside = useRef<HTMLElement>(null);
+  const lastPane = useRef<Element>(null);
 
   useEffect(() => {
     const message = ref.current?.parentElement;
@@ -27,11 +28,18 @@ function useHeld() {
     setIsPointed(message.matches(':hover'));
     listen('pointerenter', () => setIsPointed(true));
     listen('pointerleave', () => setIsPointed(false));
-    listen('focusin', (event) => {
-      const last = (event as FocusEvent).relatedTarget as HTMLElement | null;
-      if (last && !message.contains(last)) cameFrom.current = last;
-      setIsFocused(true);
+    // Not only where it came from: from the end of the page it comes round by way of nothing.
+    const note = (target: Element | null) => {
+      if (!(target instanceof HTMLElement) || target === document.body) return;
+      if (message.contains(target)) return;
+      lastOutside.current = target;
+      lastPane.current = target.closest('[data-page]') ?? lastPane.current;
+    };
+    note(document.activeElement);
+    document.addEventListener('focusin', (event) => note(event.target as Element), {
+      signal: listening.signal,
     });
+    listen('focusin', () => setIsFocused(true));
     listen('focusout', (event) => {
       const next = (event as FocusEvent).relatedTarget as Node | null;
       if (!message.contains(next)) setIsFocused(false);
@@ -40,11 +48,12 @@ function useHeld() {
   }, []);
 
   /** The message is about to go. Focus in it goes back, or would fall to the top of the page. */
-  function giveBack(quietly: boolean) {
+  function giveBack() {
     if (!ref.current?.parentElement?.contains(document.activeElement)) return;
-    const last = cameFrom.current;
-    const next = last?.checkVisibility() ? last : pageHeading();
-    next?.focus({ preventScroll: quietly });
+    const last = lastOutside.current;
+    const next = last?.checkVisibility() ? last : pageHeading(lastPane.current);
+    // The message lies over the page, which is to stay where it was.
+    next?.focus({ preventScroll: true });
   }
 
   return { isHeld: isPointed || isFocused, ref, giveBack };
@@ -112,9 +121,8 @@ export function SavedActions({
         <div ref={close}>
           <Button
             kind="quiet"
-            onClick={(event) => {
-              // A pointer's press is not to move the page; a key's is followed by what has focus.
-              giveBack(event.detail > 0);
+            onClick={() => {
+              giveBack();
               onClose();
             }}
           >
