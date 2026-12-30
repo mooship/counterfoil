@@ -4,8 +4,11 @@
  */
 import { App } from './app.tsx';
 import { createAppRouter } from './frame/routes.tsx';
+import { openLibrary } from './screens/open-library.ts';
 import { createQueryClient } from './server/queries.ts';
 
-export const signedInApp = () => (
-  <App router={createAppRouter()} queryClient={createQueryClient()} />
-);
+export async function signedInApp() {
+  const queryClient = createQueryClient();
+  await openLibrary(queryClient);
+  return <App router={createAppRouter()} queryClient={queryClient} />;
+}

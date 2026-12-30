@@ -1,3 +1,4 @@
+import wholeFont from '@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2?url';
 import { focusManager, onlineManager, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
@@ -865,14 +866,18 @@ test('that there is no network is said where it can be seen, however far down th
  */
 function forceWideHeadings() {
   const style = document.createElement('style');
-  style.textContent = `h1, h2, h3 { font-family: 'Archivo Variable' !important; font-stretch: 115% !important; }`;
+  // The whole of the font, as the app's own files have none of the wide faces.
+  style.textContent = `
+    @font-face { font-family: 'Wide'; font-stretch: 62% 125%; font-weight: 100 900; src: url('${wholeFont}'); }
+    h1, h2, h3 { font-family: 'Wide' !important; font-stretch: 115% !important; }`;
   document.head.append(style);
   return () => style.remove();
 }
 
 /** The words of visible headings that are cut across two lines. */
 async function cutWords(): Promise<string[]> {
-  await document.fonts.load('800 32px "Archivo Variable"');
+  await document.fonts.load('800 expanded 32px Wide');
+  await document.fonts.load('800 extra-condensed 32px "Archivo Variable"');
   await document.fonts.ready;
   const cut: string[] = [];
   for (const title of document.querySelectorAll('h1, h2, h3')) {

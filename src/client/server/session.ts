@@ -1,3 +1,5 @@
+import { fetchAhead, unlessGivenUp } from './ahead.ts';
+
 const listeners = new Set<() => void>();
 
 /** Calls `listener` whenever the server says that there is no session. Returns how to stop. */
@@ -41,24 +43,13 @@ export function stopHolding(): void {
   held = null;
 }
 
-/** Waits for `verdict`, for no longer than the request is wanted. */
-function unlessGivenUp(verdict: Promise<void>, signal: AbortSignal | null | undefined) {
-  if (!signal) return verdict;
-  return new Promise<void>((resolve, reject) => {
-    const giveUp = () => reject(signal.reason);
-    if (signal.aborted) giveUp();
-    else signal.addEventListener('abort', giveUp, { once: true });
-    verdict.then(resolve).finally(() => signal.removeEventListener('abort', giveUp));
-  });
-}
-
 /** `fetch`, for every request that the session opens the way to. */
 export async function fetchWithSession(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> {
   const verdict = held;
-  const answer = fetch(input, init);
+  const answer = fetchAhead(input, init);
   if (verdict) {
     // A failure is held too, or it would be shown before the check has answered.
     await answer.catch(() => {});

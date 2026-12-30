@@ -10,12 +10,14 @@ import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { reloadPage } from '../frame/reload.ts';
 import { createAppRouter } from '../frame/routes.tsx';
+import { formatDate } from '../i18n/locale.ts';
 import { isPrepared, searchStubs } from '../search/search-stubs.ts';
 import { createQueryClient, watchedQuery } from '../server/queries.ts';
 import { loadFilterSheet } from './load-filter-sheet.ts';
 
 // Watched, not replaced: each test says if a fetch of the sheet is to fail.
 vi.mock('./load-filter-sheet.ts', { spy: true });
+vi.mock('../i18n/locale.ts', { spy: true });
 vi.mock('../frame/reload.ts', () => ({ reloadPage: vi.fn() }));
 
 const RealObserver = window.IntersectionObserver;
@@ -258,7 +260,56 @@ test('what is being watched or paused is read to its end', async () => {
   const { screen } = await open();
 
   await expect.element(screen.getByRole('heading', { name: 'Halfway' })).toBeVisible();
-  expect(searches.filter(({ statuses }) => String(statuses) === 'watching,paused')).toHaveLength(3);
+  // By page, as StrictMode has the effect that reads on give up its first request and repeat it.
+  const pages = searches.filter(({ statuses }) => String(statuses) === 'watching,paused');
+  expect(new Set(pages.map(({ after }) => after))).toEqual(new Set([undefined, '1', '2']));
+});
+
+/** Many in progress, in pages of two, of which the server holds back all but the first. */
+function serveManyInProgress(later: () => Promise<Response | undefined>) {
+  const items = [
+    listed(30, 'Lantern Bay', { kind: 'series', status: 'watching' }),
+    listed(29, 'Halfway', { status: 'paused' }),
+    listed(28, 'Tidewater', { kind: 'series', status: 'watching', isUpToDate: true }),
+    listed(27, 'Vuurtoring', { kind: 'series', status: 'watching' }),
+    listed(26, 'Ember', { status: 'watched' }),
+  ];
+  const section = ({ after }: Search) => (after === undefined ? undefined : later());
+  return serve({ items, size: 2, section });
+}
+
+test('the first of many in progress are shown while the rest is read, and nothing moves', async () => {
+  const { promise: rest, resolve: release } = Promise.withResolvers<undefined>();
+  serveManyInProgress(() => rest);
+  const { screen } = await open();
+  await expect.element(screen.getByRole('heading', { name: 'Lantern Bay' })).toBeVisible();
+
+  // Nothing yet that what is still to come would push down.
+  expect(headings()).toEqual(['H2 Watching now']);
+  await expect.element(screen.getByText('More than 1 title').first()).toBeVisible();
+  const first = screen.getByRole('heading', { name: 'Lantern Bay' }).element();
+  const { top } = first.getBoundingClientRect();
+  release(undefined);
+
+  await expect.poll(names).toEqual(['Lantern Bay', 'Vuurtoring', 'Tidewater', 'Halfway', 'Ember']);
+  expect(first.getBoundingClientRect().top).toBe(top);
+});
+
+test('when the rest of what is in progress fails, what came stays, and it can be asked for again', async () => {
+  let isBroken = true;
+  serveManyInProgress(async () =>
+    isBroken
+      ? Response.json({ error: { code: 'internal', message: 'It broke' } }, { status: 500 })
+      : undefined,
+  );
+  const { screen } = await open();
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  expect(names()).toEqual(['Lantern Bay']);
+  isBroken = false;
+
+  await button(screen, 'Load more titles').click();
+
+  await expect.poll(names).toEqual(['Lantern Bay', 'Vuurtoring', 'Tidewater', 'Halfway', 'Ember']);
 });
 
 test('what was given up is asked for once all that was watched is shown', async () => {
@@ -659,6 +710,19 @@ test('typing narrows the list at once, and the answer completes it', async () =>
   await expect.poll(names).toEqual(['Shōgun Winter', 'Silt']);
   // One list, without the headings.
   expect(screen.getByRole('heading', { name: 'Watching now' }).elements()).toEqual([]);
+});
+
+test('a letter that is typed does not have the sections drawn again', async () => {
+  serve({ items: sectioned });
+  const { screen } = await open();
+  await arrived(screen);
+  // Each date under Watched is said as the sections are drawn.
+  vi.mocked(formatDate).mockClear();
+
+  await userEvent.type(searchBox(screen), 'e');
+
+  await expect.poll(headings).toEqual([]);
+  expect(formatDate).not.toHaveBeenCalled();
 });
 
 test('the server is asked for what only it can search', async () => {

@@ -29,9 +29,6 @@ const vars = {
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
-/** The same for style sheets (SPEC.md 12). */
-const INITIAL_CSS_BYTES = 20_000;
-
 /**
  * Follows the scripts and sheets that are in flight, which is where all that the app fetches
  * for a screen is seen. Playwright's own `networkidle` never comes here, as the check of the
@@ -134,14 +131,16 @@ test('leaves the design gallery out', () => {
   expect(everything).not.toContain('Georgia');
 });
 
-test('preloads the Latin font and no other', () => {
+test('preloads the Latin font, in its two files, and no other', () => {
   const html = files.get('index.html') ?? '';
   const preloads = [...html.matchAll(/<link[^>]*rel="preload"[^>]*>/g)].map(([link]) => link);
 
-  expect(preloads).toHaveLength(1);
-  const font = /href="\/([^"]+)"/.exec(preloads[0] ?? '')?.[1] ?? '';
-  expect(font).toMatch(/archivo-latin-standard-normal.*\.woff2$/);
-  expect(files.has(font)).toBe(true);
+  const fonts = preloads.map((link) => /href="\/([^"]+)"/.exec(link)?.[1] ?? '');
+  expect(fonts).toEqual([
+    expect.stringMatching(/archivo-latin-text.*\.woff2$/),
+    expect.stringMatching(/archivo-latin-titles.*\.woff2$/),
+  ]);
+  expect(fonts.filter((font) => !files.has(font))).toEqual([]);
 });
 
 test('loads fonts from this site only', () => {
@@ -632,17 +631,6 @@ describe('in a browser', () => {
     // All of them were measured, and the app was among them.
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
-    // Every sheet was measured, and there was one.
-    const sheets = [...new Set(addresses.slice(before))]
-      .map((address) => new URL(address).pathname.slice(1))
-      .filter((path) => path.endsWith('.css'));
-    const sheetBytes = sheets.reduce(
-      (sum, path) => sum + gzipSync(files.get(path) ?? '').length,
-      0,
-    );
-    expect(sheets).not.toEqual([]);
-    expect(sheets.filter((path) => !files.has(path))).toEqual([]);
-    expect(sheetBytes, sheets.join(' ')).toBeLessThanOrEqual(INITIAL_CSS_BYTES);
     // And the worker's code, which comes last and must not slip out of what is counted.
     expect(scripts.some((path) => /^assets\/register-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);

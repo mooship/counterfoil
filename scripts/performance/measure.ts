@@ -3,8 +3,9 @@
  * library of invented titles. `pnpm perf` builds, seeds and measures, and prints the figures.
  * Nothing here gates a merge: the sizes are gated in scripts/production-build.test.ts.
  *
- * RUNS (5) sets how often each page is measured, TITLES (2000) the size of the library, and
- * OUTPUT names a file for all the figures as JSON.
+ * RUNS (5) sets how often each page is measured, TITLES (2000) the size of the library, ONLY which
+ * parts to measure, as in `ONLY=lighthouse,interaction`, and OUTPUT names a file for all the
+ * figures as JSON.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg, release, tmpdir, type } from 'node:os';
@@ -21,6 +22,10 @@ import { seed } from './seed.ts';
 
 const RUNS = Number(process.env['RUNS'] ?? 5);
 const TITLES = Number(process.env['TITLES'] ?? 2000);
+const ONLY = process.env['ONLY']?.split(',');
+/** What a part measures, or nothing where others were asked for. */
+const part = async <Result>(name: string, measure: () => Promise<Result>) =>
+  !ONLY || ONLY.includes(name) ? measure() : undefined;
 /** A mid-range phone is about a quarter as fast as the computer that measures. */
 const CPU_SLOWDOWN = 4;
 const DEBUG_PORT = 9418;
@@ -156,6 +161,30 @@ async function sizes(url: string, instance: Instance | undefined, ready: (page: 
         .reduce((sum, path) => sum + gzipSync(readFileSync(join(assets, path))).length, 0);
     return { javascript: total('.js'), css: total('.css'), files: [...paths] };
   });
+}
+
+/**
+ * LCP with the network and the processor really slowed, as Lighthouse simulates them. Its
+ * simulation takes a page whose first paint is its largest to need none of its modules, so there
+ * it says little, and it never sees a wait that is no work, as one of React's.
+ */
+async function slowedLcp(url: string, instance: Instance | undefined) {
+  const times = [];
+  for (let run = 0; run < RUNS; run += 1) {
+    say(`Slowed ${url} run ${run + 1}`);
+    const result = await withBrowser(instance, () =>
+      lighthouse(url, {
+        port: DEBUG_PORT,
+        logLevel: 'error',
+        throttlingMethod: 'devtools',
+        onlyAudits: ['largest-contentful-paint', 'cumulative-layout-shift'],
+      }),
+    );
+    const value = result?.lhr.audits['largest-contentful-paint']?.numericValue;
+    if (value === undefined) throw new Error('Lighthouse gave no LCP');
+    times.push(value);
+  }
+  return summarise(times);
 }
 
 async function audit(url: string, instance: Instance | undefined) {
@@ -311,6 +340,8 @@ async function interact(instance: Instance) {
 
         // The hardest search there is: every watched stub fetched and drawn, and then typing.
         const items = page.locator('main ul li');
+        // Read by itself, all that is in progress comes before there is a button for more.
+        await page.getByRole('heading', { name: 'Watched', exact: true }).waitFor();
         const more = page.getByRole('button', { name: /more/i });
         while ((await more.count()) > 0) {
           const before = await items.count();
@@ -319,7 +350,9 @@ async function interact(instance: Instance) {
         }
         const loaded = await items.count();
         await page.evaluate('scrollTo(0, 0); window.longest = 0');
-        await search.pressSequentially('amber har', { delay: 100 });
+        // By the keyboard alone, as finding the field again for each letter is work in the page.
+        await search.focus();
+        await page.keyboard.type('amber har', { delay: 100 });
         const [whole] = await read();
         return { inp, cls, whole, loaded };
       }),
@@ -427,18 +460,22 @@ try {
     runs: RUNS,
     titles: TITLES,
     loadBefore: loadavg(),
-    sizes: {
+    sizes: await part('sizes', async () => ({
       signIn: await sizes(origin, undefined, signInReady),
       library: await sizes(origin, instance, (page) => library(page).waitFor()),
-    },
-    search: await search(),
-    reads: await reads(instance, titleId),
-    lighthouse: {
+    })),
+    search: await part('search', search),
+    reads: await part('reads', () => reads(instance, titleId)),
+    lighthouse: await part('lighthouse', async () => ({
       signIn: await audit(`${origin}/`, undefined),
       library: await audit(`${origin}/`, instance),
-    },
-    shell: await repeatVisit(instance),
-    interaction: await interact(instance),
+    })),
+    slowedLcp: await part('slowed', async () => ({
+      signIn: await slowedLcp(`${origin}/`, undefined),
+      library: await slowedLcp(`${origin}/`, instance),
+    })),
+    shell: await part('shell', () => repeatVisit(instance)),
+    interaction: await part('interaction', () => interact(instance)),
     loadAfter: loadavg(),
   };
   const report = JSON.stringify(results, null, 2);

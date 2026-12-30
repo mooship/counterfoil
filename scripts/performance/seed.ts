@@ -13,7 +13,18 @@ const pick = <Item>(items: readonly Item[], at: number) => items[at % items.leng
 const day = (at: number) =>
   new Date(Date.UTC(2026, 10, 30) - (at % 1800) * 86_400_000).toISOString().slice(0, 10);
 
-/** A quarter are series. Most are watched, and the rest are dropped, wanted or being watched. */
+/** A third of what is in progress is on a break. */
+function statusAt(at: number) {
+  if (at % 25 === 0) return 'dropped';
+  if (at % 16 === 4) return at % 3 === 0 ? 'paused' : 'watching';
+  return 'watched';
+}
+
+/**
+ * A quarter are series, of which a quarter are in progress, more than two pages of the list, as of
+ * someone who begins more than they finish. Most of the rest are watched, and some are dropped or
+ * only wanted.
+ */
 export async function seed(library: Library, size: number): Promise<string> {
   let viewings: object[] = [];
   let firstId = '';
@@ -50,8 +61,7 @@ export async function seed(library: Library, size: number): Promise<string> {
       datePrecision: 'day',
       rating: 1 + (at % 10),
       reaction: at % 3 === 0 ? 'Slow to start, and worth staying for.' : null,
-      // Of the series, only a few are still being watched, as of anyone's.
-      resultingStatus: at % 25 === 0 ? 'dropped' : at % 160 === 4 ? 'watching' : 'watched',
+      resultingStatus: statusAt(at),
     });
     if (viewings.length === 25) await log();
   }

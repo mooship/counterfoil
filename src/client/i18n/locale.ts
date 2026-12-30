@@ -35,16 +35,33 @@ export function formatWhen(at: string): string {
  */
 export const isolated = (name: string) => `\u2068${name}\u2069`;
 
-export const formatNumber = (value: number) => new Intl.NumberFormat(languageTag()).format(value);
+/**
+ * Keeps each formatter that is made, as making one takes a hundred times as long as using it, and
+ * a long library is full of dates and numbers. Not for this device's own time, whose zone changes.
+ */
+function kept<Formatter>(make: (tag: string) => Formatter): () => Formatter {
+  const made = new Map<string, Formatter>();
+  return () => {
+    const tag = languageTag();
+    const formatter = made.get(tag) ?? make(tag);
+    made.set(tag, formatter);
+    return formatter;
+  };
+}
 
-const dateParts = {
-  day: { day: 'numeric', month: 'long', year: 'numeric' },
-  month: { month: 'long', year: 'numeric' },
-  year: { year: 'numeric' },
-} as const;
+const numbers = kept((tag) => new Intl.NumberFormat(tag));
+
+export const formatNumber = (value: number) => numbers().format(value);
+
+const datesWith = (parts: Intl.DateTimeFormatOptions) =>
+  kept((tag) => new Intl.DateTimeFormat(tag, { ...parts, timeZone: 'UTC' }));
+
+const dates = {
+  day: datesWith({ day: 'numeric', month: 'long', year: 'numeric' }),
+  month: datesWith({ month: 'long', year: 'numeric' }),
+  year: datesWith({ year: 'numeric' }),
+};
 
 /** A day, as in `2024-03-01`, said no more exactly than it is known. */
-export function formatDate(day: string, precision: keyof typeof dateParts): string {
-  const options = { ...dateParts[precision], timeZone: 'UTC' };
-  return new Intl.DateTimeFormat(languageTag(), options).format(new Date(`${day}T00:00:00Z`));
-}
+export const formatDate = (day: string, precision: keyof typeof dates): string =>
+  dates[precision]().format(new Date(`${day}T00:00:00Z`));

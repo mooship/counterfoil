@@ -44,6 +44,8 @@ if (import.meta.env.DEV && location.pathname === '/design') {
       show(<ConsentPage consent={consent} query={query} reload={reloadPage} />);
     }, showUnfetched);
   } else {
-    import('./signed-in-app.tsx').then(({ signedInApp }) => show(signedInApp()), showUnfetched);
+    import('./signed-in-app.tsx')
+      .then(({ signedInApp }) => signedInApp())
+      .then(show, showUnfetched);
   }
 }

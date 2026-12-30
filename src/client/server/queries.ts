@@ -9,6 +9,7 @@ import type { SearchStubs, StubFilter } from '#domain/stub-filter.ts';
 import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
 import { isSignedIn } from '../sign-in/requests.ts';
+import { forgetAhead } from './ahead.ts';
 import { type Answer, api, ask } from './api.ts';
 import { clearDevice } from './device.ts';
 import { messageFor } from './refusals.ts';
@@ -47,6 +48,7 @@ export function leaveSession(client: QueryClient): void {
   // not cancelled, which would put back what was there before, after the fact.
   client.getQueryCache().find({ queryKey: sessionQuery.queryKey })?.reset();
   stopHolding();
+  forgetAhead();
   client.setQueryData(sessionQuery.queryKey, 'out');
   dropLibrary(client);
   clearDevice();
@@ -124,23 +126,30 @@ export const searchQuery = (filter: StubFilter) =>
 const within = (kind: TitleKind | undefined) => kind && { kind };
 
 /**
- * What is being watched or paused, read to its end, as it is split into three sections and may
- * be far down a long library.
+ * What is being watched or paused, which the screen reads on to its end, as it is split into three
+ * sections. The first page goes on until it has something for the first of them, below which
+ * nothing can be shown while more may come above it.
  */
-export const activeQuery = (kind?: TitleKind) =>
-  queryOptions({
+export const activeQuery = (kind?: TitleKind) => {
+  const filter: Listed = { statuses: ['watching', 'paused'], ...within(kind) };
+  return infiniteQueryOptions({
+    ...pagesOf(filter),
     queryKey: ['stubs', 'active', kind ?? 'all'],
-    queryFn: async ({ signal }) => {
-      const filter: Listed = { statuses: ['watching', 'paused'], ...within(kind) };
-      let page = await stubsPage(filter, null, signal);
-      const items = [...page.items];
-      while (page.next !== null) {
-        page = await stubsPage(filter, page.next, signal);
-        items.push(...page.items);
+    queryFn: async ({ pageParam, signal }) => {
+      let { items, next } = await stubsPage(filter, pageParam, signal);
+      while (pageParam === null && next !== null && !items.some(isToWatchOn)) {
+        const page = await stubsPage(filter, next, signal);
+        items = [...items, ...page.items];
+        next = page.next;
       }
-      return { items };
+      return { items, next };
     },
   });
+};
+
+/** Being watched, with something of it left to watch. */
+export const isToWatchOn = ({ stub, isUpToDate }: ListedStub): boolean =>
+  stub.status === 'watching' && !isUpToDate;
 
 export const watchedQuery = (kind: TitleKind | undefined, order: StubOrder) =>
   infiniteQueryOptions({

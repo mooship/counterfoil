@@ -112,7 +112,15 @@ const appAhead: Plugin = {
       );
       // Or a new name would quietly bring the wait back.
       if (made.length !== 2) throw new Error('The app is not one script and one style sheet');
-      return made.map((file) => ({
+      // And what the app shares with the consent page, or it is a round trip behind the app.
+      const shared = made.flatMap((file) => {
+        const chunk = bundle?.[file];
+        return chunk?.type === 'chunk' ? chunk.imports : [];
+      });
+      const first = Object.values(bundle ?? {}).flatMap((file) =>
+        file.type === 'chunk' && file.isEntry ? file.fileName : [],
+      );
+      return [...made, ...shared.filter((file) => !first.includes(file))].map((file) => ({
         tag: 'link',
         injectTo: 'head' as const,
         attrs: {

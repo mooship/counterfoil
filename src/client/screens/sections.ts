@@ -1,12 +1,9 @@
 import {
   useInfiniteQuery,
   usePrefetchInfiniteQuery,
-  usePrefetchQuery,
-  useQuery,
   useSuspenseInfiniteQuery,
-  useSuspenseQuery,
 } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
 import { SLOW_AFTER } from '../frame/use-fetched.ts';
@@ -14,6 +11,7 @@ import { useSettled } from '../frame/use-settled.ts';
 import {
   activeQuery,
   gaveUpQuery,
+  isToWatchOn,
   itemsOf,
   type ListedStub,
   watchedQuery,
@@ -35,7 +33,7 @@ export type Change = { isSlow: boolean; hasFailed: boolean; retry: () => void };
 function useNextView(wanted: View, shown: View): Change & { isReady: boolean } {
   const isOtherKind = wanted.kind !== shown.kind;
   const isChanging = isOtherKind || wanted.order !== shown.order;
-  const active = useQuery({ ...activeQuery(wanted.kind), enabled: isOtherKind });
+  const active = useInfiniteQuery({ ...activeQuery(wanted.kind), enabled: isOtherKind });
   const watched = useInfiniteQuery({
     ...watchedQuery(wanted.kind, wanted.order),
     enabled: isChanging,
@@ -76,43 +74,64 @@ function useNextView(wanted: View, shown: View): Change & { isReady: boolean } {
 export function useSections(wanted: View) {
   const [shown, setShown] = useState(wanted);
   // Both at once, as the first of the two below would otherwise hold the second back.
-  usePrefetchQuery(activeQuery(shown.kind));
+  usePrefetchInfiniteQuery(activeQuery(shown.kind));
   usePrefetchInfiniteQuery(watchedQuery(shown.kind, shown.order));
-  const active = useSuspenseQuery(activeQuery(shown.kind));
+  const active = useSuspenseInfiniteQuery(activeQuery(shown.kind));
   const watched = useSuspenseInfiniteQuery(watchedQuery(shown.kind, shown.order));
+  // The rest of a long one is read by itself, unless that fails. An effect, as it goes on from
+  // what the server has said.
+  const isWhole = !active.hasNextPage;
+  const isReadingOn = !isWhole && active.fetchStatus === 'idle' && !active.isFetchNextPageError;
+  useEffect(() => {
+    if (isReadingOn) active.fetchNextPage({ cancelRefetch: false });
+  });
   // Asked for once nothing is to come above it, so that nothing on the screen moves down.
   const gaveUp = useInfiniteQuery({
     ...gaveUpQuery(shown.kind),
-    enabled: !watched.hasNextPage,
+    enabled: isWhole && !watched.hasNextPage,
   });
   const next = useNextView(wanted, shown);
   if (next.isReady) setShown(wanted);
 
-  const { items } = active.data;
-  const being = (status: string) => items.filter(({ stub }) => stub.status === status);
+  // Worked out here and not within the sections, or the compiler would make those anew whenever
+  // anything about a query is, and a letter that is typed would draw all of a long library again.
+  const inProgress = itemsOf(active.data, stubId);
+  const seen = itemsOf(watched.data, stubId);
+  const leftOff = itemsOf(gaveUp.data, stubId);
+  const isAllSeenThere = !watched.hasNextPage;
+  // Only the first section is there until all that comes above the others is, so that none moves.
   const sections = {
-    watching: being('watching').filter(({ isUpToDate }) => !isUpToDate),
-    upToDate: being('watching').filter(({ isUpToDate }) => isUpToDate),
-    paused: being('paused'),
-    watched: itemsOf(watched.data, stubId),
-    gaveUp: watched.hasNextPage ? [] : itemsOf(gaveUp.data, stubId),
+    watching: inProgress.filter(isToWatchOn),
+    upToDate: isWhole
+      ? inProgress.filter((item) => item.stub.status === 'watching' && !isToWatchOn(item))
+      : [],
+    paused: isWhole ? inProgress.filter(({ stub }) => stub.status === 'paused') : [],
+    watched: isWhole ? seen : [],
+    gaveUp: isWhole && isAllSeenThere ? leftOff : [],
   };
 
   return {
     shown,
     sections,
     items: Object.values(sections).flat(),
-    hasMore: watched.hasNextPage || gaveUp.data === undefined || gaveUp.hasNextPage,
-    more: {
-      hasMore: watched.hasNextPage || gaveUp.hasNextPage || gaveUp.isError,
-      isLoading: watched.isFetching || gaveUp.isFetching,
-      hasFailed: watched.isFetchNextPageError || gaveUp.isError,
-      onLoad: () => {
-        if (watched.hasNextPage) watched.fetchNextPage({ cancelRefetch: false });
-        else if (gaveUp.hasNextPage) gaveUp.fetchNextPage({ cancelRefetch: false });
-        else gaveUp.refetch();
-      },
-    },
+    hasMore: !isWhole || watched.hasNextPage || gaveUp.data === undefined || gaveUp.hasNextPage,
+    more: isWhole
+      ? {
+          hasMore: watched.hasNextPage || gaveUp.hasNextPage || gaveUp.isError,
+          isLoading: watched.isFetching || gaveUp.isFetching,
+          hasFailed: watched.isFetchNextPageError || gaveUp.isError,
+          onLoad: () => {
+            if (watched.hasNextPage) watched.fetchNextPage({ cancelRefetch: false });
+            else if (gaveUp.hasNextPage) gaveUp.fetchNextPage({ cancelRefetch: false });
+            else gaveUp.refetch();
+          },
+        }
+      : {
+          hasMore: active.isFetchNextPageError,
+          isLoading: active.isFetching,
+          hasFailed: active.isFetchNextPageError,
+          onLoad: () => active.fetchNextPage({ cancelRefetch: false }),
+        },
     isStale: active.isRefetchError || watched.isRefetchError,
     refetch: () => {
       active.refetch();

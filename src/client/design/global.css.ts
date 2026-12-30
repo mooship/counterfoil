@@ -1,10 +1,10 @@
-import '@fontsource-variable/archivo/standard.css';
 import { assignVars, globalStyle } from '@vanilla-extract/css';
 import { tabEdge } from '../frame/tab-edge.ts';
 import { media } from './media.ts';
 import { dark } from './themes/dark.ts';
 import { light } from './themes/light.ts';
 import { tokens } from './tokens.css.ts';
+import './fonts/archivo.css';
 
 const darkStyle = { vars: assignVars(tokens, dark), colorScheme: 'dark' };
 

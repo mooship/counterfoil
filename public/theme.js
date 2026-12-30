@@ -19,3 +19,34 @@ try {
 } catch {
   // No mark, no outline.
 }
+
+// What the library opens on is asked for beside the app and not after it, and server/ahead.ts
+// hands over the answers. Only a device with the mark asks before the server has said that there
+// is a session, as a refusal is an error in the console.
+if (location.pathname === '/' && navigator.onLine) {
+  let isMarked = false;
+  let order = null;
+  try {
+    isMarked = localStorage.getItem('signed-in') === 'yes';
+    order = localStorage.getItem('watched-order');
+  } catch {
+    // As it is without a choice.
+  }
+  const session = fetch('/api/auth/session').catch(() => undefined);
+  const ahead = { '/api/auth/session': session };
+  const path = '/api/stubs/search';
+  const search = (body) =>
+    fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  for (const wanted of [
+    { statuses: ['watching', 'paused'] },
+    { statuses: ['watched'], order: order === 'rating' || order === 'name' ? order : 'latest' },
+  ]) {
+    const body = JSON.stringify(wanted);
+    ahead[path + body] = (
+      isMarked
+        ? search(body)
+        : session.then((answer) => (answer?.status === 200 ? search(body) : undefined))
+    ).catch(() => undefined);
+  }
+  window.ahead = ahead;
+}

@@ -541,7 +541,7 @@ Stock colour is derived from the title ID, so it never changes between visits, a
 
 ### 8.3 Type
 
-One self-hosted family: **Archivo Variable** through Fontsource, using its width axis. Stub titles are set condensed and heavy; body text is normal width. The Latin file is about 90 KB and is the only font preloaded.
+One self-hosted family: **Archivo Variable** through Fontsource, using its width axis. Stub titles are set condensed and heavy; body text is normal width. The Latin letters are cut down to those widths and weights, in two files of about 45 KB together, which are the only fonts preloaded.
 
 - Base size 1rem, never below 16px in form fields, or iOS zooms the page.
 - Scale: 0.8125, 0.875, 1, 1.25, 1.625, 2.25, 3rem.
