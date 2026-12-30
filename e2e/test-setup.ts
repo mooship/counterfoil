@@ -144,13 +144,6 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1']);
 
 export const isOnThisComputer = (url: URL) => LOOPBACK.has(url.hostname);
 
-/**
- * A notice, and no error: a size was seen to change again while it was being reported, and is
- * reported at the next frame. WebKit says it of the bar of tabs as the app opens, where
- * `measureBar` (src/client/frame/keep-clear.ts) is first told of a bar that is not laid out yet.
- */
-const LATE_SIZE = 'ResizeObserver loop completed with undelivered notifications.';
-
 /** Keeps a browser on this computer, and notes what it should not have said or asked. */
 export async function watch(context: BrowserContext) {
   const problems: string[] = [];
@@ -161,10 +154,7 @@ export async function watch(context: BrowserContext) {
     outside.push(url.href);
     return route.abort();
   });
-  context.on('weberror', (error) => {
-    const { message } = error.error();
-    if (message !== LATE_SIZE) problems.push(message);
-  });
+  context.on('weberror', (error) => problems.push(error.error().message));
   context.on('console', (message) => {
     // An answer such as 401 before signing in is logged by the browser itself.
     if (message.type() !== 'error' || message.text().startsWith('Failed to load resource')) return;
