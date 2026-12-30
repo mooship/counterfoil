@@ -19,7 +19,7 @@ const groupOf: Record<StubOrder, (item: ListedStub) => string> = {
     lastWatchedOn === null ? m.group_no_date() : formatDate(lastWatchedOn, 'year'),
   rating: ({ stub }) =>
     stub.rating === null ? m.no_rating() : m.chip_rating({ rating: formatNumber(stub.rating) }),
-  name: ({ title }) => letterOf(title.name),
+  name: ({ title }) => letterOf(title),
 };
 
 /** In the order that the server gave, which puts those of one heading together. */

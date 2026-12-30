@@ -1,11 +1,11 @@
 import type { Cursor } from '#domain/page.ts';
-import { compareNames, type StubOrder, sortedBy } from '#domain/stub-order.ts';
+import { compareNames, type Named, type StubOrder, sortedBy } from '#domain/stub-order.ts';
 import type { ListedStub } from '../ports/library.ts';
 import { type Page, type PageRequest, pageSize, toPage } from '../ports/page.ts';
 import { type InMemoryState, recordsOf } from './state.ts';
 
-/** Where a stub stands. The name is unknown only of a cursor whose stub has gone. */
-type Place = { sortedBy: Cursor['sortedBy']; name: string | null; id: string };
+/** Where a stub stands. */
+type Place = { sortedBy: Cursor['sortedBy']; named: Named; id: string };
 
 /** Highest first and nothing last, with text above numbers, as the database has it. */
 function compareSorted(one: Cursor['sortedBy'], other: Cursor['sortedBy']): number {
@@ -18,7 +18,7 @@ function compareSorted(one: Cursor['sortedBy'], other: Cursor['sortedBy']): numb
 function compare(one: Place, other: Place): number {
   return (
     compareSorted(one.sortedBy, other.sortedBy) ||
-    compareNames(one.name ?? '', other.name ?? '') ||
+    compareNames(one.named, other.named) ||
     (one.id === other.id ? 0 : one.id < other.id ? -1 : 1)
   );
 }
@@ -31,18 +31,19 @@ export function orderedPageOf(
 ): Page<ListedStub> {
   const placeOf = ({ title, stub, lastWatchedOn }: ListedStub): Place => ({
     sortedBy: sortedBy(order, { rating: stub.rating, lastWatchedOn }),
-    name: title.name,
+    named: title,
     id: stub.id,
   });
   const { after } = request;
   const stubId = recordsOf(state, 'stub').find(({ id }) => id === after?.id)?.titleId;
-  const last = recordsOf(state, 'title').find(({ id }) => id === stubId)?.name ?? null;
+  // Unknown only if the stub of the cursor has gone.
+  const last = recordsOf(state, 'title').find(({ id }) => id === stubId);
   const isAfter = (item: ListedStub) => {
     if (!after) return true;
     const place = placeOf(item);
     const bySorted = compareSorted(place.sortedBy, after.sortedBy);
-    if (bySorted !== 0 || last === null) return bySorted >= 0;
-    return compare(place, { ...after, name: last }) > 0;
+    if (bySorted !== 0 || !last) return bySorted >= 0;
+    return compare(place, { ...after, named: last }) > 0;
   };
   const following = items
     .filter(isAfter)
