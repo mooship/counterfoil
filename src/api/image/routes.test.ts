@@ -19,6 +19,7 @@ async function setUp(stored: Parameters<typeof createInMemoryImages>[0] = { [add
     instance: {
       instanceName: 'Stubs',
       publicOrigin: 'https://stubs.example',
+      sourceUrl: 'https://github.com/mooship/counterfoil',
       // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
       ports: {
         secrets: { hash: async (token: string) => token },

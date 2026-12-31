@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sourceUrlSchema, upstreamSource } from '#domain/source.ts';
 import { timeZoneSchema } from '#domain/viewing-date.ts';
 
 function isOrigin(value: string): boolean {
@@ -34,8 +35,15 @@ const environmentSchema = z.object({
     .pipe(z.array(z.string().refine(isRedirectUri)).max(20)),
 });
 
-/** Every setting that is read, each of which the deployment has to declare. */
+/**
+ * Every setting of an instance, each of which the deployment has to be given. SOURCE_URL is not
+ * one: it belongs to the code, so cloudflare.config.ts says what it is.
+ */
 export const configurationNames = environmentSchema.keyof().options;
+
+const workerSchema = environmentSchema.extend({
+  SOURCE_URL: sourceUrlSchema.default(upstreamSource),
+});
 
 export type Configuration = {
   instanceName: string;
@@ -45,6 +53,8 @@ export type Configuration = {
   timeZone: string;
   /** Where apps may return to, besides Claude's address and the owner's own computer. */
   redirectUris: string[];
+  /** Where the source of this copy is. */
+  sourceUrl: string;
 };
 
 export type ConfigurationResult =
@@ -53,7 +63,7 @@ export type ConfigurationResult =
   | { ok: false; invalidNames: string[] };
 
 export function readConfiguration(environment: unknown): ConfigurationResult {
-  const { success, data, error } = environmentSchema.safeParse(environment);
+  const { success, data, error } = workerSchema.safeParse(environment);
   if (!success) {
     return {
       ok: false,
@@ -69,6 +79,7 @@ export function readConfiguration(environment: unknown): ConfigurationResult {
       setupToken: data.SETUP_TOKEN,
       timeZone: data.TIME_ZONE,
       redirectUris: data.EXTRA_REDIRECT_URIS,
+      sourceUrl: data.SOURCE_URL,
     },
   };
 }

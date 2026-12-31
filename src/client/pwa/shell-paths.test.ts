@@ -29,6 +29,8 @@ test.for([
   '/sw.js',
   '/robots.txt',
   '/llms.txt',
+  '/source',
+  '/source/licence',
   '/titles/a/b',
 ])('%s is not a screen', (path) => {
   expect(shellPaths.test(path)).toBe(false);

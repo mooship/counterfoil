@@ -9,8 +9,9 @@ import * as styles from './settings.css.ts';
 const uses = { wikidata: m.about_wikidata, tvmaze: m.about_tvmaze };
 
 const ours = {
-  code: 'https://github.com/mooship/counterfoil',
-  licence: 'https://github.com/mooship/counterfoil/blob/main/LICENSE',
+  // The server sends these on to where the source of the copy that is running is.
+  code: '/source',
+  licence: '/source/licence',
   fontLicence: 'https://openfontlicense.org',
 };
 
@@ -64,7 +65,7 @@ export function AboutScreen() {
               <a className={styles.standingLink} href={ours.code}>
                 {m.about_code()}
               </a>
-              <LicenceLink licence="Apache-2.0" href={ours.licence} />
+              <LicenceLink licence="AGPL-3.0-only" href={ours.licence} />
               <a className={styles.standingLink} href={ours.fontLicence}>
                 {m.about_font_licence({ licence: 'OFL-1.1' })}
               </a>

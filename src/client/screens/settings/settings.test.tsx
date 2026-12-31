@@ -277,6 +277,19 @@ const sections = [
   ['Delete everything', '/settings/delete'],
 ] as const;
 
+test('About leads to the source and the licence of the copy that is running', async () => {
+  serve();
+
+  const { screen } = await open('/settings/about');
+
+  await expect
+    .element(screen.getByRole('link', { name: 'Source code' }))
+    .toHaveAttribute('href', '/source');
+  await expect
+    .element(screen.getByRole('link', { name: 'Licence: AGPL-3.0-only' }))
+    .toHaveAttribute('href', '/source/licence');
+});
+
 test.for(sections)('%s has a page of its own, and a way back', async ([name, address]) => {
   serve();
   const { screen, history } = await open('/settings');

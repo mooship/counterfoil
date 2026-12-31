@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Draft 16, 24 December 2026 |
-| Project | Counterfoil (open source, Apache-2.0) |
+| Project | Counterfoil (open source, AGPL-3.0-only) |
 | First instance | `counterfoil.timothybrits.co.za` |
 | Audience | The maintainer, contributors and coding agents |
 
@@ -182,6 +182,7 @@ How this is kept true:
 |---|---|---|
 | `/*` | Static assets, falling back to the SPA | Public shell, no data |
 | `/manifest.webmanifest` | Hono, which knows the instance's name | Public |
+| `/source`, `/source/licence` | Hono, which sends the browser to the source of the running copy, or to its licence | Public |
 | `/api/*` | Hono | Session cookie |
 | `/api/auth/*` | Hono | Public, rate limited |
 | `/api/image/:id` | Hono image proxy | Session cookie |
@@ -207,6 +208,7 @@ Dynamic paths must run the Worker before static assets, so the SPA fallback can 
 | `WEB_ANALYTICS` | Variable | `on` or `off`; adjusts the CSP |
 | `TIME_ZONE` | Variable, optional | The owner's, such as `Europe/London`, until another is chosen in Settings. `UTC` if left out |
 | `EXTRA_REDIRECT_URIS` | Variable, optional | Addresses that apps may return to, with a space between them. Claude and local tools need none |
+| `SOURCE_URL` | Variable, set in `cloudflare.config.ts` | The `https` address of the source of the running code, offered to everyone who can open the app. This repository unless a copy changes it |
 | `SETUP_TOKEN` | Secret | Enrols the first passkey and handles recovery |
 
 The Worker must refuse to start serving requests if configuration fails validation.
@@ -911,11 +913,11 @@ One package, not a monorepo. Counterfoil is an application and is never publishe
 
 ### 16.2 Community files
 
-`README.md`, `LICENSE` (Apache-2.0), `NOTICE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `ACCESSIBILITY.md`, `SUPPORT.md`, `CHANGELOG.md`, `CITATION.cff`, issue forms (bug, feature, accessibility, translation), a pull request template and `CODEOWNERS`.
+`README.md`, `LICENSE` (AGPL-3.0-only), `NOTICE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `ACCESSIBILITY.md`, `SUPPORT.md`, `CHANGELOG.md`, `CITATION.cff`, issue forms (bug, feature, accessibility, translation), a pull request template and `CODEOWNERS`.
 
 - The README is for people: what it is, a screenshot, how to run it, how to host it. Agent instructions do not belong there.
-- `NOTICE` and the README state that catalogue data has its own licences and is not covered by Apache-2.0.
-- Contributions are accepted under Apache-2.0. There is no CLA.
+- `NOTICE` and the README state that catalogue data has its own licences and is not covered by AGPL-3.0-only.
+- Contributions are accepted under AGPL-3.0-only. There is no CLA.
 - `docs/self-hosting.md` takes someone who runs their own copy from a fork to the first passkey, then through connecting an assistant, updating and backups.
 - release-please writes `CHANGELOG.md` with each version (17.2). Nobody writes it by hand.
 - A new contributor must be able to clone, install, run with sample data and pass the tests without a Cloudflare account or API key.

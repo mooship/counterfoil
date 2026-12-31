@@ -28,6 +28,7 @@ function exampleApi({
           health: { database: { ping }, timer },
           instanceName: 'Stubs',
           publicOrigin: 'https://stubs.example',
+          sourceUrl: 'https://github.com/someone/fork',
           // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
           ports: {
             secrets: { hash: async (token: string) => token },
@@ -80,6 +81,19 @@ test.for([
   const response = await api.request(path);
 
   expect(response.headers.get('Content-Security-Policy')).not.toContain('cloudflare');
+});
+
+test.for([
+  ['/source', 'https://github.com/someone/fork'],
+  ['/source/licence', 'https://github.com/someone/fork/blob/main/LICENSE'],
+])('%s sends anyone, signed in or not, to what this copy runs', async ([path = '', address]) => {
+  const { api } = exampleApi();
+
+  const response = await api.request(path);
+
+  expect(response.status).toBe(302);
+  expect(response.headers.get('Location')).toBe(address);
+  expect(response.headers.get('Set-Cookie')).toBeNull();
 });
 
 test('logs each request by its route', async () => {

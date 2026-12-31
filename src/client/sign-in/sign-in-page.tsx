@@ -70,6 +70,12 @@ export function SignInPage({
             <p role="alert" className={styles.failure}>
               {failure?.message ?? (isUnfinished && m.clear_unfinished())}
             </p>
+            {/* The licence has everyone who uses a copy offered its source. */}
+            <div className={styles.actions}>
+              <a className={styles.link} href="/source">
+                {m.about_code()}
+              </a>
+            </div>
           </>
         }
       >

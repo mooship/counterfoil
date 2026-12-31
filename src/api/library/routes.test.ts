@@ -93,6 +93,7 @@ function createExample() {
   const api = createApi({
     instance: {
       publicOrigin,
+      sourceUrl: 'https://github.com/mooship/counterfoil',
       library: {
         ...owned.ports,
         seasons: owned.seasons,
@@ -234,6 +235,8 @@ const publicRoutes = [
   'GET /health',
   'GET /healthz',
   'GET /manifest.webmanifest',
+  'GET /source',
+  'GET /source/licence',
   'ALL /authorize',
   'GET /authorize',
   'POST /authorize',

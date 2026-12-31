@@ -121,6 +121,18 @@ Claude, and programs on your own computer, need nothing else. Another service th
 
 A connection ends after 30 days without use, and a year after you approved it. Connect again when it does.
 
+## If you change the code
+
+Counterfoil is under the [GNU Affero General Public License, version 3](../LICENSE). Its section 13 says that if you change it, everyone who uses your copy over a network must be offered the source of **your** version, at no charge. A copy of the unchanged code needs nothing from you.
+
+Each copy links to its source from the sign-in page and from **Settings** → **About**, at `/source`. Where that leads is one setting, `SOURCE_URL`, which is not a secret of the `production` environment but a line of [`cloudflare.config.ts`](../cloudflare.config.ts), as it belongs to the code:
+
+1. Make your changes public, such as in your fork on GitHub.
+2. In `cloudflare.config.ts`, give `SOURCE_URL` the `https://` address of that repository: `SOURCE_URL: bindings.text('https://github.com/<your name>/counterfoil'),`. Delete the import of `upstreamSource`, which is then unused.
+3. Merge it, with your changes or before them.
+
+For an address of the form `https://github.com/<name>/<repository>`, the licence link on the About page leads to `LICENSE` on its `main` branch, and otherwise to the licence on gnu.org. An address that is not `https://`, or that holds a name or password, stops the app from starting.
+
 ## Update your copy
 
 1. Open `https://github.com/<your name>/counterfoil/compare/main...mooship:counterfoil:main`, with your GitHub name in place of `<your name>`.

@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import type { Plugin } from 'vite';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
+import { sourceUrlSchema } from '#domain/source.ts';
 import { configurationNames } from '#infrastructure/configuration.ts';
 import configuration from '../cloudflare.config.ts';
 import { openLocalDatabases } from './local-d1.ts';
@@ -41,6 +42,14 @@ test('.dev.vars may set every setting that the Worker reads, and nothing else', 
     .map(([name]) => name);
 
   expect(new Set(declared)).toEqual(new Set(configurationNames));
+});
+
+// It is not a setting of an instance, so a deployment does not check it before going live.
+test('the address of the source that the configuration declares is one that can be read', () => {
+  const { SOURCE_URL } = configuration.worker.env;
+
+  expect(SOURCE_URL.type).toBe('text');
+  expect(sourceUrlSchema.safeParse(SOURCE_URL.value).success).toBe(true);
 });
 
 test('in development, no account is used, and /authorize lets in what Vite adds', async () => {

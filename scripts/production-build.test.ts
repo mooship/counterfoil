@@ -6,6 +6,8 @@ import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
+import { licenceAddress } from '#domain/source.ts';
+import configuration from '../cloudflare.config.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
 import { scriptsIn, siteProblems } from './deploy/check-site.ts';
 import { fillIn, type WorkerConfig } from './deploy/output.ts';
@@ -416,6 +418,26 @@ test('the page describes itself, and sets the theme before it paints', () => {
 });
 
 // The old address stays for a rollback, and for apps that are still open.
+// Whatever this copy says its source is, as a copy with changes says another.
+test.for([
+  ['/source', (source: string) => source],
+  ['/source/licence', licenceAddress],
+] as const)(
+  'a visitor who is not signed in is sent from %s to the source',
+  async ([path, address]) => {
+    const source = configuration.worker.env.SOURCE_URL.value;
+
+    // As a browser asks on a link, which the app itself would otherwise answer.
+    const response = await server.fetch(path, {
+      redirect: 'manual',
+      headers: { 'Sec-Fetch-Mode': 'navigate' },
+    });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('Location')).toBe(address(source));
+  },
+);
+
 test.for(['/health', '/healthz'])('%s says nothing but the status', async (path) => {
   const response = await server.fetch(path);
 
