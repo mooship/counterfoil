@@ -259,18 +259,38 @@ export function testTheInstalledApp(
     }, 30_000);
 
     test.for(['/', '/settings'])(
-      '%s opens without a connection, and says that the server cannot be reached',
+      '%s opens without a connection, with what was kept on the device',
       async (path) => {
         await page.context().setOffline(true);
 
         const response = await open(path);
 
         expect(response?.fromServiceWorker()).toBe(true);
-        await page.getByRole('button', { name: 'Try again' }).waitFor();
-        expect(await heading('The server cannot be reached').count()).toBe(1);
+        if (path === '/') await page.getByRole('link', { name: 'Invented Lantern' }).waitFor();
+        else await heading('Settings').waitFor();
         await page.context().setOffline(false);
       },
     );
+
+    test('with nothing kept, says without a connection that the server cannot be reached', async () => {
+      await page.evaluate(`new Promise((resolve) => {
+        const emptied = indexedDB.open('counterfoil');
+        emptied.onsuccess = () => {
+          const transaction = emptied.result.transaction(['library', 'changes'], 'readwrite');
+          transaction.objectStore('library').clear();
+          transaction.objectStore('changes').clear();
+          transaction.oncomplete = () => resolve(emptied.result.close());
+        };
+      })`);
+      await page.context().setOffline(true);
+
+      const response = await open('/');
+
+      expect(response?.fromServiceWorker()).toBe(true);
+      await page.getByRole('button', { name: 'Try again' }).waitFor();
+      expect(await heading('The server cannot be reached').count()).toBe(1);
+      await page.context().setOffline(false);
+    });
 
     test.for([
       ['light', 'rgb(255, 255, 255)'],
