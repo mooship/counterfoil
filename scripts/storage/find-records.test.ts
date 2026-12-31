@@ -94,6 +94,36 @@ test('a run takes two requests and well under 50 queries, and each title has one
   });
 });
 
+test('only a title with an ID to look by, and no record yet, is looked for', async () => {
+  const { titles } = await addSeries(1);
+  const { library } = createD1Storage(local.d1);
+  const make = createExamples();
+  const tvmaze = { provider: 'tvmaze', externalId: '910000' };
+  const others = [
+    { source: 'wikidata', externalIds: [{ provider: 'wikidata', externalId: 'Q910001' }] },
+    { source: 'wikidata+tvmaze', externalIds: [tvmaze] },
+    { source: 'manual', externalIds: [] },
+    { source: 'manual', externalIds: [{ provider: 'elsewhere', externalId: '1' }] },
+  ];
+  await saveAll(
+    library,
+    others.map((details, place) =>
+      make.creation({
+        title: make.title({
+          ...details,
+          kind: 'series',
+          name: `Tin Meadow ${place}`,
+          id: `01ffffff-ffff-7fff-bfff-00000000000${place}`,
+        }),
+      }),
+    ),
+  );
+
+  const found = await library.listUnrecorded({ after: null, limit: 10 });
+
+  expect(found.titleIds).toEqual(titles.map(({ id }) => id));
+});
+
 test('a record that was linked and undone is not looked for', async () => {
   const { titles } = await addSeries(1);
   const [before] = titles;

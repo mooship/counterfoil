@@ -273,6 +273,19 @@ describe('a catalogue that fails', () => {
     },
   );
 
+  // Longer than it takes to pass over a title that never gets an answer.
+  test('because it limits us for a week loses no title', async () => {
+    const { wikidata, runFor, found, lastRun } = await two();
+    wikidata.failure = 'rate_limited';
+    await runFor(7);
+
+    wikidata.failure = null;
+    await runFor(1);
+
+    expect(await found()).toHaveLength(2);
+    expect(await lastRun()).toMatchObject({ done: 2, failed: 0 });
+  });
+
   test('is asked once an hour after the first hour', async () => {
     const { asked, wikidata, runFor } = await two();
     wikidata.failure = 'unavailable';
