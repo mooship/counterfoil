@@ -9,9 +9,12 @@ import * as styles from './settings.css.ts';
 const uses = { wikidata: m.about_wikidata, tvmaze: m.about_tvmaze };
 
 const ours = {
-  code: 'https://github.com/mooship/counterfoil',
-  licence: 'https://github.com/mooship/counterfoil/blob/main/LICENSE',
+  // The server sends these on to where the source of the copy that is running is.
+  code: '/source',
+  licence: '/source/licence',
   fontLicence: 'https://openfontlicense.org',
+  // The build writes it, from what it put into the app and the Worker.
+  notices: '/third-party-notices.txt',
 };
 
 function LicenceLink({ licence, href }: { licence: string; href: string }) {
@@ -64,9 +67,18 @@ export function AboutScreen() {
               <a className={styles.standingLink} href={ours.code}>
                 {m.about_code()}
               </a>
-              <LicenceLink licence="Apache-2.0" href={ours.licence} />
+              <LicenceLink licence="AGPL-3.0-only" href={ours.licence} />
               <a className={styles.standingLink} href={ours.fontLicence}>
                 {m.about_font_licence({ licence: 'OFL-1.1' })}
+              </a>
+              {/* A file of this site would take the place of an installed app, with no way back. */}
+              <a
+                className={styles.standingLink}
+                href={ours.notices}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {m.about_notices()}
               </a>
             </div>
           </Row>

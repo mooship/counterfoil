@@ -277,6 +277,33 @@ const sections = [
   ['Delete everything', '/settings/delete'],
 ] as const;
 
+test('About leads to the source and the licence of the copy that is running', async () => {
+  serve();
+
+  const { screen } = await open('/settings/about');
+
+  await expect
+    .element(screen.getByRole('link', { name: 'Source code' }))
+    .toHaveAttribute('href', '/source');
+  await expect
+    .element(screen.getByRole('link', { name: 'Licence: AGPL-3.0-only' }))
+    .toHaveAttribute('href', '/source/licence');
+});
+
+test('About leads to the notices of the code and fonts of others', async () => {
+  serve();
+
+  const { screen } = await open('/settings/about');
+
+  await expect
+    .element(screen.getByRole('link', { name: 'Third-party notices' }))
+    .toHaveAttribute('href', '/third-party-notices.txt');
+  // In its own window, an installed app would show the file with no way back.
+  await expect
+    .element(screen.getByRole('link', { name: 'Third-party notices' }))
+    .toHaveAttribute('target', '_blank');
+});
+
 test.for(sections)('%s has a page of its own, and a way back', async ([name, address]) => {
   serve();
   const { screen, history } = await open('/settings');

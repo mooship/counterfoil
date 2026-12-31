@@ -6,6 +6,8 @@ import type { BuildOutputWorker } from '@cloudflare/build-output-utils';
 import { type Browser, chromium, type Page, type Request } from 'playwright';
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import { securityHeaders } from '#api/security-headers.ts';
+import { licenceAddress } from '#domain/source.ts';
+import configuration from '../cloudflare.config.ts';
 import { type BuiltServer, build, buildForProduction, serve } from './built-worker.ts';
 import { scriptsIn, siteProblems } from './deploy/check-site.ts';
 import { fillIn, type WorkerConfig } from './deploy/output.ts';
@@ -405,6 +407,57 @@ test('llms.txt says what this is, and where its source is', () => {
   expect(text).toContain('https://github.com/mooship/counterfoil');
 });
 
+describe('the notices of what ships', () => {
+  const path = '/third-party-notices.txt';
+  const notices = () => files.get('third-party-notices.txt') ?? '';
+  const named = () => [...notices().matchAll(/^(\S+) \S+\nLicence: /gm)].map(([, name]) => name);
+
+  test('name what the app and the Worker are built from', () => {
+    const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    // It writes the style sheets while building, and none of its code ships.
+    const { '@vanilla-extract/css': _, ...shipped } = dependencies;
+
+    expect(named()).toEqual(expect.arrayContaining(Object.keys(shipped)));
+  });
+
+  test('name what is inside another package, and what the build tools put in', () => {
+    expect(named()).toEqual(
+      expect.arrayContaining([
+        '@cfworker/json-schema',
+        'content-type',
+        '@inlang/paraglide-js',
+        'rolldown',
+        'vite',
+      ]),
+    );
+    expect(named()).not.toContain('vitest');
+  });
+
+  test('hold the licence of the typeface', () => {
+    expect(notices()).toContain('SIL OPEN FONT LICENSE Version 1.1');
+  });
+
+  // Signed in or not, as the licences go to whoever is given the code.
+  test('are plain text that anyone can read, with the security headers', async () => {
+    const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(Object.fromEntries(response.headers)).toMatchObject(
+      Object.fromEntries(
+        Object.entries(securityHeaders).map(([name, value]) => [name.toLowerCase(), value]),
+      ),
+    );
+    expect(await response.text()).toBe(notices());
+  });
+
+  test('are not kept by the service worker', () => {
+    expect(files.get('sw.js')).not.toContain(path);
+  });
+});
+
 test('the page describes itself, and sets the theme before it paints', () => {
   const html = files.get('index.html') ?? '';
 
@@ -414,6 +467,26 @@ test('the page describes itself, and sets the theme before it paints', () => {
   expect(html.indexOf('/theme.js')).toBeLessThan(html.indexOf('rel="stylesheet"'));
   expect([...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>/g)]).toEqual([]);
 });
+
+// Whatever this copy says its source is, as a copy with changes says another.
+test.for([
+  ['/source', (source: string) => source],
+  ['/source/licence', licenceAddress],
+] as const)(
+  'a visitor who is not signed in is sent from %s to the source',
+  async ([path, address]) => {
+    const source = configuration.worker.env.SOURCE_URL.value;
+
+    // As a browser asks on a link, which the app itself would otherwise answer.
+    const response = await server.fetch(path, {
+      redirect: 'manual',
+      headers: { 'Sec-Fetch-Mode': 'navigate' },
+    });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('Location')).toBe(address(source));
+  },
+);
 
 // The old address stays for a rollback, and for apps that are still open.
 test.for(['/health', '/healthz'])('%s says nothing but the status', async (path) => {

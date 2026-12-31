@@ -1,5 +1,5 @@
 # Copy to .dev.vars for local development. Every value here is a placeholder.
-INSTANCE_NAME="Stubs"
+INSTANCE_NAME="Counterfoil"
 PUBLIC_ORIGIN="http://localhost:5173"
 CONTACT_URL="https://example.com/contact"
 WEB_ANALYTICS="off"

@@ -1,0 +1,24 @@
+Counterfoil
+
+The code in this repository is licensed under the GNU Affero General Public
+License, version 3 only (AGPL-3.0-only). See the file LICENSE.
+
+A running copy offers its source at /source, which is linked from its sign-in
+page and from Settings, About.
+
+Data from film and television catalogues is not part of Counterfoil, has its own
+licences and is not covered by the GNU Affero General Public License.
+
+Wikidata (https://www.wikidata.org)
+  The structured data that Counterfoil reads is under CC0 1.0:
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+TVmaze (https://www.tvmaze.com)
+  Data from the TVmaze API is under CC BY-SA 4.0, with TVmaze as its source:
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Text that is shown may have been changed. Data that is passed on, as by an
+  export, stays under CC BY-SA 4.0.
+
+No TVmaze data is in this repository.
+
+docs/data-sources.md says more.

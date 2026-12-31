@@ -44,6 +44,8 @@ export default defineConfig({
         '/health',
         '/healthz',
         '/manifest.webmanifest',
+        '/source',
+        '/source/*',
       ],
     },
     env: {
@@ -64,6 +66,10 @@ export default defineConfig({
         // One question to an assistant can take many requests, and Claude's servers share addresses.
         simple: { limit: 300, period: 60 },
       }),
+      // Where the source of what this Worker runs is, which everyone who can open the app is sent to.
+      // A copy that changes the code puts the `https://` address of its own here, as the licence
+      // (AGPL-3.0, section 13) asks. See docs/self-hosting.md.
+      SOURCE_URL: bindings.text('https://github.com/mooship/counterfoil'),
       // What `.dev.vars` sets. Only names that are declared here are read from it.
       INSTANCE_NAME: bindings.secret(),
       PUBLIC_ORIGIN: bindings.secret(),

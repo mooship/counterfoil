@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | Status | Draft 16, 24 December 2026 |
-| Project | Counterfoil (open source, Apache-2.0) |
-| First instance | Stubs, at `counterfoil.timothybrits.co.za` |
+| Project | Counterfoil (open source, AGPL-3.0-only) |
+| First instance | `counterfoil.timothybrits.co.za` |
 | Audience | The maintainer, contributors and coding agents |
 
-A counterfoil is the part of a ticket you keep. Counterfoil keeps yours: what you watched, what you thought of it, and why. The first instance is called Stubs.
+A counterfoil is the part of a ticket you keep. Counterfoil keeps yours: what you watched, what you thought of it, and why.
 
 **How to read this document.** "Must" is a requirement. "Should" is a strong default that needs a written reason to break. Items marked **[verify]** rest on something not yet tested and must be checked in the issue named beside them (section 18). Versions were checked against the npm registry on 24 December 2026.
 
@@ -182,6 +182,8 @@ How this is kept true:
 |---|---|---|
 | `/*` | Static assets, falling back to the SPA | Public shell, no data |
 | `/manifest.webmanifest` | Hono, which knows the instance's name | Public |
+| `/source`, `/source/licence` | Hono, which sends the browser to the source of the running copy, or to its licence | Public |
+| `/third-party-notices.txt` | Static assets: the notices of other people's code and fonts, which the build writes | Public |
 | `/api/*` | Hono | Session cookie |
 | `/api/auth/*` | Hono | Public, rate limited |
 | `/api/image/:id` | Hono image proxy | Session cookie |
@@ -201,12 +203,13 @@ Dynamic paths must run the Worker before static assets, so the SPA fallback can 
 | `OAUTH_KV` | KV | OAuth clients, grants, tokens. Good for nothing without the app's row in D1 |
 | `ASSETS` | Static assets | The page that the consent page is made from |
 | `AUTH_LIMITER`, `MCP_LIMITER` | Rate limit | Abuse protection |
-| `INSTANCE_NAME` | Variable | Display name, for example "Stubs" |
+| `INSTANCE_NAME` | Variable | Display name, for example "Counterfoil" |
 | `PUBLIC_ORIGIN` | Variable | Canonical origin for passkeys and OAuth |
 | `CONTACT_URL` | Variable | Required by the catalogue providers' User-Agent rules |
 | `WEB_ANALYTICS` | Variable | `on` or `off`; adjusts the CSP |
 | `TIME_ZONE` | Variable, optional | The owner's, such as `Europe/London`, until another is chosen in Settings. `UTC` if left out |
 | `EXTRA_REDIRECT_URIS` | Variable, optional | Addresses that apps may return to, with a space between them. Claude and local tools need none |
+| `SOURCE_URL` | Variable, set in `cloudflare.config.ts` | The `https` address of the source of the running code, offered to everyone who can open the app. This repository unless a copy changes it |
 | `SETUP_TOKEN` | Secret | Enrols the first passkey and handles recovery |
 
 The Worker must refuse to start serving requests if configuration fails validation.
@@ -891,6 +894,7 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 │   ├── data-sources.md
 │   ├── deploying.md
 │   ├── mcp-evals.md
+│   ├── self-hosting.md
 │   ├── threat-model.md
 │   └── translating.md
 ├── e2e/
@@ -910,11 +914,14 @@ One package, not a monorepo. Counterfoil is an application and is never publishe
 
 ### 16.2 Community files
 
-`README.md`, `LICENSE` (Apache-2.0), `NOTICE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `ACCESSIBILITY.md`, `SUPPORT.md`, `CHANGELOG.md`, `CITATION.cff`, issue forms (bug, feature, accessibility, translation), a pull request template and `CODEOWNERS`.
+`README.md`, `LICENSE` (AGPL-3.0-only), `NOTICE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `ACCESSIBILITY.md`, `SUPPORT.md`, `CHANGELOG.md`, `CITATION.cff`, issue forms (bug, feature, accessibility, translation), a pull request template and `CODEOWNERS`.
 
 - The README is for people: what it is, a screenshot, how to run it, how to host it. Agent instructions do not belong there.
-- `NOTICE` and the README state that catalogue data has its own licences and is not covered by Apache-2.0.
-- Contributions are accepted under Apache-2.0. There is no CLA.
+- `NOTICE` and the README state that catalogue data has its own licences and is not covered by AGPL-3.0-only.
+- The licence notices of other people's code and fonts that ship are not kept in the repository. The build writes them from what it put into the client and the Worker, and stops at a package with no text or with a licence that is not on its list (`scripts/notices/`).
+- Contributions are accepted under AGPL-3.0-only. There is no CLA.
+- `docs/self-hosting.md` takes someone who runs their own copy from a fork to the first passkey, then through connecting an assistant, updating and backups.
+- release-please writes `CHANGELOG.md` with each version (17.2). Nobody writes it by hand.
 - A new contributor must be able to clone, install, run with sample data and pass the tests without a Cloudflare account or API key.
 
 ### 16.3 Working with coding agents
@@ -1217,7 +1224,7 @@ Settled by the owner on 24 December 2026:
 - **Client framework:** React.
 - **Distribution:** a repository to deploy, not an npm package.
 - **Project name:** Counterfoil.
-- **Instance name:** Stubs.
+- **Instance name:** each instance sets its own (3.4).
 - **Rating scale:** whole numbers from 1 to 10.
 - **Series detail:** seasons, not episodes.
 

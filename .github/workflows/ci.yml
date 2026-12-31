@@ -19,7 +19,7 @@ jobs:
   check:
     name: Check
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15 # good runs took 6 to 9.6 minutes in December 2026
     permissions:
       contents: read
     steps:
@@ -39,7 +39,7 @@ jobs:
   node-24:
     name: Check on Node 24
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:

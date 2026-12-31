@@ -19,6 +19,7 @@ test('reads a valid configuration', () => {
       setupToken: 'an+invented+setup+token+for+the+tests+00001=',
       timeZone: 'UTC',
       redirectUris: [],
+      sourceUrl: 'https://github.com/mooship/counterfoil',
     },
   });
 });
@@ -82,5 +83,31 @@ test('takes addresses that apps may return to, exactly as they are', () => {
     configuration: {
       redirectUris: ['https://app.example/callback', 'https://other.example/a?b=c'],
     },
+  });
+});
+
+test('reads where the source of this copy is', () => {
+  const sourceUrl = 'https://code.stubs.example/counterfoil';
+
+  expect(readConfiguration({ ...valid, SOURCE_URL: sourceUrl })).toMatchObject({
+    ok: true,
+    configuration: { sourceUrl },
+  });
+});
+
+// Anyone who can open the app is sent there, signed in or not.
+test.for([
+  '',
+  'stubs.example/code',
+  'http://stubs.example/code',
+  'https:stubs.example',
+  'javascript:alert(1)',
+  'mailto:owner@stubs.example',
+  'https://someone:a-password@stubs.example/code',
+  'https://token@stubs.example/code',
+])('refuses %j as the address of the source', (SOURCE_URL) => {
+  expect(readConfiguration({ ...valid, SOURCE_URL })).toEqual({
+    ok: false,
+    invalidNames: ['SOURCE_URL'],
   });
 });

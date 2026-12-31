@@ -115,6 +115,7 @@ export function createInstance(
     instance: {
       instanceName: 'Stubs',
       publicOrigin: origin,
+      sourceUrl: 'https://github.com/mooship/counterfoil',
       library,
       settings: {
         ...library,

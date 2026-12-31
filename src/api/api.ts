@@ -9,6 +9,7 @@ import type { Images } from '#application/ports/images.ts';
 import type { LibraryCopy } from '#application/ports/library-copy.ts';
 import type { LibraryDeletion } from '#application/ports/library-deletion.ts';
 import type { LibraryImport } from '#application/ports/library-import.ts';
+import { licenceAddress } from '#domain/source.ts';
 import {
   limitAttempts,
   refuseOtherSites,
@@ -57,6 +58,8 @@ export type LogEntry = {
 type Instance = {
   instanceName: string;
   publicOrigin: string;
+  /** Where the source of what is running is. */
+  sourceUrl: string;
   ports: ConnectPorts;
   library: LibraryPorts;
   settings: SettingsPorts;
@@ -187,6 +190,10 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
         'Content-Type': 'application/manifest+json',
       }),
     );
+
+    // For anyone who can open the app, so they need no session.
+    api.get('/source', (context) => context.redirect(instance.sourceUrl));
+    api.get('/source/licence', (context) => context.redirect(licenceAddress(instance.sourceUrl)));
   }
 
   api.get('/healthz', (context) => context.json({ status: 'ok' }));

@@ -62,6 +62,17 @@ async function fillInSetup({ token = 'an-invented-token', name = 'My phone' } = 
   return screen;
 }
 
+test('anyone at the door is offered the source of this copy, without asking for anything', async () => {
+  const fetched = answerWith(() => new Response(null, { status: 401 }));
+
+  const screen = await showSignIn();
+
+  await expect
+    .element(screen.getByRole('link', { name: 'Source code' }))
+    .toHaveAttribute('href', '/source');
+  expect(fetched).not.toHaveBeenCalled();
+});
+
 test('signing in says when it is done', async () => {
   allow();
   vi.spyOn(navigator.credentials, 'get').mockResolvedValue(passkeyAnswer());

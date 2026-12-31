@@ -768,6 +768,7 @@
   "about_code": "Source code",
   "about_font": "Set in Archivo, by Omnibus-Type.",
   "about_font_licence": "Licence of the typeface: {licence}",
+  "about_notices": "Third-party notices",
   "refused_rule_not_found": "This rule is not there any more, so nothing was saved.",
   "refused_too_many_rules": "No more than 50 rules can be on at once. Turn one off first.",
 

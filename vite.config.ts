@@ -7,6 +7,7 @@ import babel from '@rolldown/plugin-babel';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig, type LogLevel, type Plugin } from 'vite';
+import { noticesPlugin } from './scripts/notices/notices-plugin.ts';
 import { serviceWorker } from './scripts/pwa/service-worker-plugin.ts';
 import { pagePolicy, UNCHANGED } from './src/api/security-headers.ts';
 
@@ -145,6 +146,7 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset({ panicThreshold: 'all_errors' })] }),
     worker,
     serviceWorker(),
+    noticesPlugin(),
   ],
   // For a test, which builds and shows only what is wrong.
   logLevel: (process.env['BUILD_LOG_LEVEL'] as LogLevel | undefined) ?? 'info',

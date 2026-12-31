@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "A single-user record of what you watched, what you thought of it and why",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {
