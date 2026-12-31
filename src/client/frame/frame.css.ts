@@ -187,6 +187,8 @@ export const aside = style({
   top: `max(${space.lg}, env(safe-area-inset-top))`,
   maxHeight: `calc(${size.screen} - max(${space.lg}, env(safe-area-inset-top)))`,
   overflowY: 'auto',
+  // One that comes as the title arrives must not move what is there.
+  scrollbarGutter: 'stable',
   overscrollBehavior: 'contain',
   // Room for focus rings, which the scrolling edge would cut.
   padding: `0 ${space.xs} ${space.xl}`,

@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory, lazyRouteComponent } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
@@ -526,6 +526,37 @@ test.for([
     expect(place()).toEqual(loading);
   },
 );
+
+test('the pane keeps room for a scrollbar, so that one that comes does not move Close', async () => {
+  await page.viewport(1279, 400);
+  // This browser draws its scrollbars over the page, so what is measured is the room kept for one
+  // that stands beside it, as on Windows.
+  const beside = document.createElement('style');
+  beside.textContent = '::-webkit-scrollbar { width: 15px }';
+  document.head.append(beside);
+  onTestFinished(() => beside.remove());
+  const opened = entry(1, { name: LONG });
+  let answer: (response: Response) => void = () => {};
+  serve([], () => new Promise<Response>((resolve) => (answer = resolve)));
+  const { screen } = await open(`/titles/${opened.title.id}`);
+  const close = screen.getByRole('link', { name: 'Close' });
+  await expect.element(close).toBeVisible();
+  await document.fonts.ready;
+  await drawn();
+  const loading = close.element().getBoundingClientRect().left;
+
+  answer(Response.json(opened));
+  await expect.element(screen.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+  await drawn();
+
+  let scrolling = close.element().parentElement as HTMLElement;
+  while (getComputedStyle(scrolling).overflowY !== 'auto') {
+    scrolling = scrolling.parentElement as HTMLElement;
+  }
+  expect(scrolling.scrollHeight).toBeGreaterThan(scrolling.clientHeight);
+  expect(scrolling.offsetWidth - scrolling.clientWidth).toBe(15);
+  expect(close.element().getBoundingClientRect().left).toBe(loading);
+});
 
 test.for([
   ['narrower', 1200, 800, 'Close', 'Back'],
