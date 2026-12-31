@@ -40,9 +40,17 @@ function testAround(lines: string[], titled: number): string[] {
   return [...around, ...lines.slice(start, end + 1)];
 }
 
+/** The function that says when all that the test counts has been fetched. */
+function watcher(lines: string[]): string[] {
+  const start = lines.findIndex((line) => line.startsWith('function watchFetches('));
+  const end = lines.findIndex((line, at) => at > start && line === '}');
+  return start < 0 ? [] : lines.slice(start, end + 1);
+}
+
 /**
- * What holds the first load to its limit, a performance budget: the whole of its test, the groups
- * that it is in, the lines that name the limit, and any `.only`, which would leave it out.
+ * What holds the first load to its limits, performance budgets: the whole of its test, the groups
+ * that it is in, what waits for the files, the lines that name the limits, and any `.only`,
+ * which would leave it out.
  */
 function firstLoadCheck(source: string): string | undefined {
   // Without the comments that start a line, so that a test that is commented out is not found.
@@ -50,14 +58,28 @@ function firstLoadCheck(source: string): string | undefined {
   const tests = lines.flatMap((line, at) =>
     line.includes(FIRST_LOAD_TEST) ? testAround(lines, at) : [],
   );
-  if (tests.length === 0) return undefined;
+  const waits = watcher(lines);
+  if (tests.length === 0 || waits.length === 0) return undefined;
   const others = lines.filter((line) =>
-    /INITIAL_JAVASCRIPT_BYTES|\b(test|it|describe)(\.\w+)*\.only\b/.test(line),
+    /INITIAL_(JAVASCRIPT|CSS)_BYTES|\b(test|it|describe)(\.\w+)*\.only\b/.test(line),
   );
-  return [...others, ...tests].join('\n');
+  return [...others, ...waits, ...tests].join('\n');
 }
 
-type Version = { specification: string; migrations: MigrationFiles; productionBuild: string };
+/** The commands that run the tests, which can leave one out as well as the configuration can. */
+function testCommands(manifest: string): string | undefined {
+  const { scripts = {} } = JSON.parse(manifest) as { scripts?: Record<string, string> };
+  const { check, 'check:test': checkTest } = scripts;
+  return check && checkTest ? `${check}\n${checkTest}` : undefined;
+}
+
+type Version = {
+  specification: string;
+  migrations: MigrationFiles;
+  productionBuild: string;
+  /** `package.json`. */
+  testScripts: string;
+};
 
 /** The labels that need more than the names of the changed files to decide. */
 export function labelsFor(before: Version, after: Version): string[] {
@@ -67,6 +89,7 @@ export function labelsFor(before: Version, after: Version): string[] {
       section(after.specification, number),
     ]),
     [firstLoadCheck(before.productionBuild), firstLoadCheck(after.productionBuild)],
+    [testCommands(before.testScripts), testCommands(after.testScripts)],
     // What is guarded and cannot be found was renamed or removed, or this script is out of date.
   ].some(([was, is]) => is === undefined || is !== was);
   const destroys = [...after.migrations].some(
@@ -84,6 +107,7 @@ export function readBase(repository: string): Version {
   return {
     specification: show('SPEC.md'),
     productionBuild: show(PRODUCTION_BUILD),
+    testScripts: show('package.json'),
     migrations: new Map(names.map((path) => [path.slice('migrations/'.length), show(path)])),
   };
 }
@@ -94,6 +118,7 @@ export function readHead(repository: string): Version {
     specification: readFileSync(join(repository, 'SPEC.md'), 'utf8'),
     // Removing the file must not stop the other labels from being found.
     productionBuild: existsSync(build) ? readFileSync(build, 'utf8') : '',
+    testScripts: readFileSync(join(repository, 'package.json'), 'utf8'),
     migrations: readMigrations(join(repository, 'migrations')),
   };
 }

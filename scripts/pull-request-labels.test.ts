@@ -8,7 +8,8 @@ import { labelsFor, readBase, readHead } from './pull-request-labels.ts';
 const specification = readFileSync('SPEC.md', 'utf8');
 const migrations = new Map([['0000_first.sql', 'CREATE TABLE a (id text);']]);
 const productionBuild = readFileSync('scripts/production-build.test.ts', 'utf8');
-const before = { specification, migrations, productionBuild };
+const testScripts = readFileSync('package.json', 'utf8');
+const before = { specification, migrations, productionBuild, testScripts };
 const withMigration = (sql: string) => ({
   ...before,
   migrations: new Map([...migrations, ['0001_second.sql', sql]]),
@@ -69,6 +70,39 @@ test.for([
   expect(labelsFor(before, { ...before, productionBuild: changed })).toEqual(['needs-owner']);
 });
 
+test.for([
+  ['the wait for the files', 'await expect.poll(() => inFlight.size).toBe(0);', 'return;'],
+  ['what is waited for', "['script', 'stylesheet'].includes", "['stylesheet'].includes"],
+  ['the style sheet limit', 'INITIAL_CSS_BYTES = 20_000;', 'INITIAL_CSS_BYTES = 30_000;'],
+  ['the wait, renamed', /watchFetches/g, 'watchNothing'],
+] as const)('a change to %s needs the owner', ([, from, to]) => {
+  const changed = productionBuild.replace(from, to);
+  expect(changed).not.toBe(productionBuild);
+
+  expect(labelsFor(before, { ...before, productionBuild: changed })).toEqual(['needs-owner']);
+});
+
+test.for([
+  [
+    '"check:test": "vitest run --coverage"',
+    '"check:test": "vitest run --coverage --project components"',
+  ],
+  ['"check:test": "vitest run --coverage"', '"test:check": "vitest run --coverage"'],
+  ['"check": "pnpm messages && pnpm run --no-bail', '"check": "pnpm messages && true'],
+] as const)('a change to how the tests are run, as to %s, needs the owner', ([from, to]) => {
+  const changed = testScripts.replace(from, to);
+  expect(changed).not.toBe(testScripts);
+
+  expect(labelsFor(before, { ...before, testScripts: changed })).toEqual(['needs-owner']);
+});
+
+test('a change to another script or a dependency gets no label', () => {
+  const changed = testScripts.replace('"test": "vitest"', '"test": "vitest --ui"');
+  expect(changed).not.toBe(testScripts);
+
+  expect(labelsFor(before, { ...before, testScripts: changed })).toEqual([]);
+});
+
 test.for(['## 12. ', '## 14. ', '## 18. '])(
   'a second heading "%s" cannot hide a change',
   (heading) => {
@@ -109,16 +143,18 @@ test('the specification has a code owner, like the other guardrails', () => {
   expect(readFileSync('.github/CODEOWNERS', 'utf8')).toMatch(/^\/SPEC\.md @mooship$/m);
 });
 
-test.for(['scripts/pull-request-labels.ts', 'scripts/weekly-backup.ts'])(
-  '%s is guarded, by its owner and by the label',
-  (path) => {
-    expect(readFileSync('.github/CODEOWNERS', 'utf8')).toContain(`\n/${path} @mooship\n`);
-    const workflow = readFileSync('.github/workflows/pull-request.yml', 'utf8');
-    const [, pattern = ''] = /grep -E '([^']+)' <<< "\$files"/.exec(workflow) ?? [];
-    expect(path).toMatch(new RegExp(pattern));
-    expect('scripts/pull-request-title.ts').not.toMatch(new RegExp(pattern));
-  },
-);
+test.for([
+  'scripts/pull-request-labels.ts',
+  'scripts/weekly-backup.ts',
+  // It can leave any test out, the first-load one too.
+  'vitest.config.ts',
+])('%s is guarded, by its owner and by the label', (path) => {
+  expect(readFileSync('.github/CODEOWNERS', 'utf8')).toContain(`\n/${path} @mooship\n`);
+  const workflow = readFileSync('.github/workflows/pull-request.yml', 'utf8');
+  const [, pattern = ''] = /grep -E '([^']+)' <<< "\$files"/.exec(workflow) ?? [];
+  expect(path).toMatch(new RegExp(pattern));
+  expect('scripts/pull-request-title.ts').not.toMatch(new RegExp(pattern));
+});
 
 test('compares a merge commit with the branch it would be merged into', () => {
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-labels-'));
@@ -134,6 +170,7 @@ test('compares a merge commit with the branch it would be merged into', () => {
     git(folder, 'init', '--quiet', '--initial-branch=main');
     mkdirSync(join(folder, 'migrations'));
     writeFileSync(join(folder, 'SPEC.md'), specification);
+    writeFileSync(join(folder, 'package.json'), testScripts);
     mkdirSync(join(folder, 'scripts'));
     writeFileSync(join(folder, 'scripts/production-build.test.ts'), productionBuild);
     writeFileSync(join(folder, 'migrations/0000_first.sql'), 'CREATE TABLE a (id text);');

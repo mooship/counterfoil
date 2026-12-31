@@ -8,6 +8,7 @@ AGENTS.md @mooship
 CLAUDE.md @mooship
 /SPEC.md @mooship
 /coverage-policy.ts @mooship
+/vitest.config.ts @mooship
 /scripts/deploy/ @mooship
 /scripts/migrations/ @mooship
 /scripts/check-migrations.ts @mooship
