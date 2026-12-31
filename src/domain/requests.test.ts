@@ -80,6 +80,8 @@ test('a title added by hand cannot claim to come from a catalogue', () => {
   const title = { kind: 'film', name: 'Lantern Bay' };
 
   expect(addTitleSchema.safeParse(title).success).toBe(true);
+  // The app's API takes this schema, and only the MCP tool takes a status.
+  expect(addTitleSchema.safeParse({ ...title, status: 'want' }).success).toBe(false);
   expect(addTitleSchema.safeParse({ ...title, source: 'example' }).success).toBe(false);
   expect(addTitleSchema.safeParse({ ...title, externalIds: [] }).success).toBe(false);
 });

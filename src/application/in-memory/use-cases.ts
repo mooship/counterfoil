@@ -11,6 +11,7 @@ import { recordSuggestionsSchema } from '#domain/record-suggestions.ts';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
 import type { Season } from '#domain/season.ts';
 import { setTasteRuleSchema } from '#domain/set-taste-rule.ts';
+import type { Status } from '#domain/status.ts';
 import type { Title } from '#domain/title.ts';
 import { undoSchema } from '#domain/undo-change.ts';
 import { updateStubsSchema } from '#domain/update-stubs.ts';
@@ -65,8 +66,12 @@ export function createUseCases(ports: Ports) {
       editViewing(ports, editViewingSchema.parse(input), sender),
     remove: (input: object, sender = assistant) =>
       deleteViewing(ports, deleteViewingSchema.parse(input), sender),
-    add: (input: object, sender = assistant) =>
-      addTitle(ports, addTitleSchema.parse(input), sender),
+    add: (input: object, sender = assistant) => {
+      // A status is not part of the schema, which is what the app's API takes.
+      const { status, ...said } = input as { status?: Status };
+      const title = addTitleSchema.parse(said);
+      return addTitle(ports, { ...title, ...(status && { status }) }, sender);
+    },
     suggest: (suggestions: readonly object[], sender = assistant) =>
       recordSuggestions(ports, recordSuggestionsSchema.parse({ suggestions }), sender),
     resolve: (suggestions: readonly object[], sender = assistant) =>

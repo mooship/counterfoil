@@ -684,6 +684,32 @@ test('add_title takes a match of find_title as it is, and does not add it twice'
   }
 });
 
+test('add_title gives a title its status in the same write, and leaves one that is there', async () => {
+  const client = await connectAs();
+  const sent = { ...key(), kind: 'film', byHand: { name: 'Amber Ferry' }, status: 'want' };
+
+  const added = await call(client, 'add_title', sent);
+  expect(added.found.results[0]).toMatchObject({
+    outcome: 'saved',
+    records: [{ entity: 'title' }, { entity: 'stub', status: 'want', rating: null }],
+  });
+  const other = await call(client, 'add_title', { ...sent, status: 'watched' });
+  expect(other.text).toMatch(/^key_reused: /);
+
+  const again = await readText(client, 'add_title', { ...sent, ...key(), status: 'watched' });
+  expect(again.lines).toMatchObject([
+    { code: 'title_exists', records: [{ entity: 'title' }, { status: 'want' }] },
+  ]);
+  expect(again.heading).toMatch(/title_exists: .*no status was set.*update_stubs/i);
+
+  const writeId = added.found.results[0]?.writeId;
+  const undone = await call(client, 'undo_change', { ...key(), writeId });
+  expect(undone.found.results[0]).toMatchObject({
+    outcome: 'saved',
+    removed: [{ entity: 'title' }, { entity: 'stub' }],
+  });
+});
+
 test('the text of an answer has what tells its items apart and what it takes to go on', async () => {
   const film = make.title({ name: 'Copper Moon', year: 1990, originalLanguage: 'fi' });
   const series = make.title({ name: 'Copper Moon', year: 1990, kind: 'series' });
