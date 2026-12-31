@@ -662,7 +662,7 @@ This comes after 1.0.0 (W25), in parts. The library can be read without a connec
 | Changes made offline | Queue in IndexedDB, each with a UUIDv7 idempotency key |
 | API, MCP, auth and consent responses | Never cached by the service worker |
 
-- What is kept is named one by one: the lists of the library, the titles that were opened, and the preferences. Once a day, when the app is idle and online, the whole library is read, so that a search offline finds what was never opened. Never searches, catalogue answers, posters, passkeys, sessions or connected apps.
+- What is kept is named one by one: the lists of the library, the titles that were opened, and the preferences. Once a day and after a change, when the app is idle and online, the whole library is read, so that a search offline finds what was never opened. A change first takes what was kept of the library off the device, so that nothing deleted stays there. Never searches, catalogue answers, posters, passkeys, sessions or connected apps.
 - A kept library is shown before the server has answered, and only while the sign-in can still be open: not after the server has refused it, and not after it would have run out, 30 days unused or 90 in all.
 - iOS lacks Background Sync, so the queue flushes on launch, on regaining focus and on reconnecting.
 - Pending items are visibly marked. A conflict shows both versions and lets the owner choose.
