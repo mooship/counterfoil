@@ -1,6 +1,6 @@
 import { errorMessages, nextSteps } from '#application/error.ts';
-import { refusals } from '#application/refusals.ts';
-import type { RefusalCode } from '#domain/item-reply.ts';
+import { isHeldBySuggestion, refusals, wordsOf } from '#application/refusals.ts';
+import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 
 /** Why a call can be refused as a whole. Each has words for what it means and what to do next. */
 export type Refusal = keyof typeof nextSteps | RefusalCode;
@@ -72,5 +72,15 @@ export function wordsFor(code: Refusal): { message: string; nextStep: string } {
   return {
     message: messagesHere[code] ?? message,
     nextStep: nextStepsHere[code] ?? nextStep,
+  };
+}
+
+/** As `wordsFor`, for a refusal whose words depend on more than its code. */
+export function wordsForReply(reply: Extract<ItemReply, { ok: false }>) {
+  if (!isHeldBySuggestion(reply)) return wordsFor(reply.code);
+  return {
+    message: wordsOf(reply).message,
+    nextStep:
+      'Tell the owner to answer the open suggestion for this title first. Use resolve_suggestions only with the answer that they give, then undo this again.',
   };
 }

@@ -39,8 +39,26 @@ const refusals = {
   too_many_to_move: m.refused_too_many_to_move,
 } satisfies Record<ApiError['code'] | 'not_all_saved', () => string> & Record<string, () => string>;
 
+type Answered = {
+  code?: string;
+  message: string;
+  blockedBy?: object | null;
+  current?: readonly { entity: string; record: object }[];
+};
+
+/** An undo that no newer change stands in the way of, but a suggestion that is older. */
+const isHeldBySuggestion = ({ code, blockedBy, current }: Answered) =>
+  code === 'newer_change' &&
+  blockedBy === null &&
+  !!current?.some(
+    ({ entity, record }) =>
+      entity === 'suggestion' && 'outcome' in record && record.outcome === 'open',
+  );
+
 /** By the code where this app knows it, and as the server said it where it does not. */
-export function messageFor({ code, message }: { code?: string; message: string }): string {
+export function messageFor(refusal: Answered): string {
+  if (isHeldBySuggestion(refusal)) return m.refused_open_suggestion();
+  const { code, message } = refusal;
   const known = code !== undefined && Object.hasOwn(refusals, code);
   return known ? refusals[code as keyof typeof refusals]() : message;
 }

@@ -1,12 +1,12 @@
 import type { Context, TypedResponse } from 'hono';
 import { type RequestResult, refuse } from '#application/answer-request.ts';
 import { type ErrorCode, errorMessages } from '#application/error.ts';
-import { refusals } from '#application/refusals.ts';
+import { wordsOf } from '#application/refusals.ts';
 import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 import { type ApiEnvironment, failure, type statuses } from '../failure.ts';
 import { shownRecord } from './shown.ts';
 
-/** The status of each refusal. `refusals` has the messages, which MCP shares. */
+/** The status of each refusal. `wordsOf` has the messages, which MCP shares. */
 const refusalStatuses = {
   title_not_found: 404,
   viewing_not_found: 404,
@@ -57,7 +57,7 @@ async function failed<Code extends ErrorCode>(context: Context<ApiEnvironment>, 
 const explain = <Item extends Omit<Refused, 'ok'>>(item: Item) => ({
   ...item,
   current: item.current.map(shownRecord),
-  message: refusals[item.code].message,
+  message: wordsOf({ ...item, ok: false }).message,
 });
 
 function answerRefusal(context: Context<ApiEnvironment>, { ok: _, ...refusal }: Refused) {
