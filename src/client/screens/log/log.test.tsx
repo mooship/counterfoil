@@ -356,6 +356,39 @@ test('adds a title of a catalogue, then logs it, and undoes both, newest first',
   ]);
 });
 
+test('"Try again" under the search keeps the focus until it has worked', async () => {
+  await phone();
+  const down = () => Response.json({ error: { code: 'internal' } }, { status: 500 });
+  const held: ((response: Response) => void)[] = [];
+  let isHeld = false;
+  serve({
+    catalogue: () =>
+      // Typed as what is answered at once, and awaited all the same.
+      (isHeld ? new Promise<Response>((resolve) => held.push(resolve)) : down()) as Response,
+  });
+  const { screen } = await open();
+  const dialog = screen.getByRole('dialog');
+  const again = dialog.getByRole('button', { name: 'Try again' });
+  await userEvent.keyboard('Tide Table');
+  await expect.element(again).toBeVisible();
+  isHeld = true;
+
+  await again.click();
+
+  await expect.element(again).toHaveAttribute('aria-busy', 'true');
+  await expect.element(again).toHaveFocus();
+  for (const answer of held.splice(0)) answer(down());
+  await expect.element(again).not.toHaveAttribute('aria-busy');
+  await expect.element(again).toHaveFocus();
+
+  await again.click();
+  await expect.element(again).toHaveAttribute('aria-busy', 'true');
+  for (const answer of held.splice(0)) answer(Response.json({ matches: [match], failures: [] }));
+
+  await expect.element(again).not.toBeInTheDocument();
+  await expect.element(dialog.getByRole('textbox', { name: 'Title' })).toHaveFocus();
+});
+
 test('with the catalogues down, a title is added by hand without leaving the form', async () => {
   await phone();
   const { sent } = serve({

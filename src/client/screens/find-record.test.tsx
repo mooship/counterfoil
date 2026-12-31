@@ -624,3 +624,36 @@ test('during an outage it is not announced that nothing was found', async () => 
 
   expect(dialog().element().textContent).not.toContain('found in the catalogues');
 });
+
+test.for([
+  ['the search fails', () => Response.json({ error: { code: 'internal' } }, { status: 500 })],
+  ['a catalogue fails', () => Response.json({ matches: [], failures })],
+] as const)('where %s, "Try again" keeps the focus until it has worked', async ([, down]) => {
+  const held: ((response: Response) => void)[] = [];
+  let isHeld = false;
+  serve({
+    catalogue: () => (isHeld ? new Promise<Response>((resolve) => held.push(resolve)) : down()),
+  });
+  await openSheet();
+  const again = () => dialog().getByRole('button', { name: 'Try again' });
+  await expect.element(again()).toBeVisible();
+  isHeld = true;
+
+  await again().click();
+
+  await expect.element(again()).toHaveAttribute('aria-busy', 'true');
+  await expect.element(again()).toHaveFocus();
+  for (const answer of held.splice(0)) answer(down());
+  await expect.element(again()).not.toHaveAttribute('aria-busy');
+  await expect.element(again()).toHaveFocus();
+
+  await again().click();
+  await expect.element(again()).toHaveAttribute('aria-busy', 'true');
+  for (const answer of held.splice(0)) {
+    answer(Response.json({ matches: [match()], failures: [] }));
+  }
+
+  await expect.element(result()).toBeVisible();
+  await expect.element(again()).not.toBeInTheDocument();
+  await expect.element(dialog().getByRole('textbox', { name: 'Title' })).toHaveFocus();
+});

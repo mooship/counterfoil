@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
-import { Button } from '../../components/button.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { TextField } from '../../components/text-field.tsx';
 import { visuallyHidden } from '../../design/visually-hidden.css.ts';
@@ -24,7 +23,7 @@ import * as page from '../title.css.ts';
 import { firstField } from './foot.tsx';
 import * as styles from './log.css.ts';
 import { refused } from './save.ts';
-import { Match } from './title-search.tsx';
+import { isAskingAgain, Match, SearchAgain } from './title-search.tsx';
 
 /** As in the form that adds a title. */
 const ASK_AFTER = 350;
@@ -224,10 +223,8 @@ function Search({
           {m.link_held_open({ name: holder.name })}
         </Link>
       )}
-      {isOnline && (catalogues.isError || failed > 0) && (
-        <Button kind="quiet" pending={catalogues.isFetching} onClick={() => catalogues.refetch()}>
-          {m.try_again()}
-        </Button>
+      {isOnline && (catalogues.isError || failed > 0 || isAskingAgain(catalogues)) && (
+        <SearchAgain isPending={catalogues.isFetching} onPress={() => catalogues.refetch()} />
       )}
       {matches.length > 0 && (
         <ul className={styles.rows}>
