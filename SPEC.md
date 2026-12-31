@@ -590,7 +590,7 @@ On phones, four bottom tabs: **Stubs**, **Up next**, **Add**, **Settings**. From
 
 ### 9.2 Stubs (home)
 
-- Search field at the top, results as you type, working offline (after 1.0.0, W25).
+- Search field at the top, results as you type, working offline over what is kept on the device (10.1).
 - A switch at the top for All, Films and Series. By itself it keeps the sections, and the count follows it.
 - Sections, in this order, each left out when empty: Watching now, Up to date, Taking a break, Watched, Gave up. A series that is up to date (4.2) is in the second and not the first, and says "Up to date" wherever its status is shown. A ticket does not repeat what its section's heading says.
 - Watched can be sorted by latest (the default), highest rated or A to Z, by a control beside its heading, and the choice is kept on the device until sign-out. Small headings go with each: the year and "No date", the score and "No rating", or the letter and "#". Under latest, titles without a date come last, best rated first. Ties go by name. By name, as in ties and in A to Z, case and accents are ignored, and names that start with anything else come after Z. A leading "The" counts for nothing in the order or the letter, in any case but not as "Thé", whatever the language of the title, since hardly any other language starts a name with it. A leading "A" or "An" counts for nothing only if the original language of the title is English, as they are words of other languages too. An article stays where no more of the name follows it than signs, and the name shown is always the whole one. The order is that of the whole library, and no date watched is in an address.
@@ -653,7 +653,7 @@ Theme, time zone, the last backup, taste rules, connected apps with setup steps,
 
 ### 10.1 Offline
 
-This comes after 1.0.0 (W25).
+This comes after 1.0.0 (W25), in parts. The library can be read without a connection (ADR 7). Changes made offline, the rows and points about them below, are still to come.
 
 | Data | Approach |
 |---|---|
@@ -662,10 +662,12 @@ This comes after 1.0.0 (W25).
 | Changes made offline | Queue in IndexedDB, each with a UUIDv7 idempotency key |
 | API, MCP, auth and consent responses | Never cached by the service worker |
 
+- What is kept is named one by one: the lists of the library, the titles that were opened, and the preferences. Once a day, when the app is idle and online, the whole library is read, so that a search offline finds what was never opened. Never searches, catalogue answers, posters, passkeys, sessions or connected apps.
+- A kept library is shown before the server has answered, and only while the sign-in can still be open: not after the server has refused it, and not after it would have run out, 30 days unused or 90 in all.
 - iOS lacks Background Sync, so the queue flushes on launch, on regaining focus and on reconnecting.
 - Pending items are visibly marked. A conflict shows both versions and lets the owner choose.
 - Catalogue search needs a connection, but offline logging of a typed title is allowed and can be matched later.
-- Signing out clears local data, after a warning if anything is unsent.
+- Signing out clears local data, after a warning if anything is unsent. A clearing that the app did not live to finish is finished at the next start, and one that fails is said, with a way to try again.
 - A new version shows "Update ready" and reloads only when the owner accepts. Old clients must keep working against a new API for at least 30 days, because there can be many deployments between two visits.
 
 ---
@@ -733,7 +735,7 @@ Measured on a mid-range phone profile, and enforced in CI where stable.
 | Accessibility | axe with Playwright | Every screen in both themes |
 | Catalogue contracts | Scheduled job | Live provider response shapes; never blocks a pull request |
 
-Critical journeys: first passkey, sign in, log a film, log a season, correct a mistake, undo an assistant write, search offline, log offline then sync, connect an MCP client, revoke it, export, import into an empty instance. The two offline journeys come with W25, after 1.0.0.
+Critical journeys: first passkey, sign in, log a film, log a season, correct a mistake, undo an assistant write, search offline, log offline then sync, connect an MCP client, revoke it, export, import into an empty instance. The two offline journeys come with W25, after 1.0.0. "Search offline" runs in Chromium alone, which can open a kept page while offline.
 
 Property-based tests with fast-check cover date precision, undo and search escaping.
 
@@ -825,6 +827,7 @@ The app has no privacy page. It is made for one person, and [docs/deploying.md](
 | Setup codes that were used, scrambled | D1 | For good |
 | Connected apps and their tokens | D1 and KV | A connection ends after 30 unused days, or a year after its approval. Its details are cleared at the next sign-in, and other records of it in KV last up to 90 days |
 | A library file being imported | D1, beside the library | Until the import is done or cancelled, and otherwise about a day. After an import only its ID and the time are kept, also for about a day |
+| The library as last read, on each device where you have signed in, so that it opens without a connection | That browser's own storage. The app does not encrypt it, so someone who can use the unlocked device can read it | Until you sign out or clear the device there. If you end that session from another device, it is hidden the next time the app reaches the server. Without a connection it can be read until the session would have run out: 30 unused days, 90 at most |
 | Catalogue answers and posters | Cloudflare's cache | Up to 30 days |
 | Logs, traces and errors (14.2) | Cloudflare | Logs and traces up to 7 days. Cloudflare states no period for Workers Issues |
 | D1's recovery copies | Cloudflare | Deleted data can be restored for up to 30 days, depending on the plan |

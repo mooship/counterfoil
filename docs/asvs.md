@@ -7,8 +7,8 @@ Counterfoil against levels 1 and 2 of the [OWASP Application Security Verificati
 |         | Met | Not met | N/A | All |
 | ------- | --- | ------- | --- | --- |
 | Level 1 | 54  | 3       | 13  | 70  |
-| Level 2 | 115 | 9       | 59  | 183 |
-| Both    | 169 | 12      | 72  | 253 |
+| Level 2 | 114 | 10      | 59  | 183 |
+| Both    | 168 | 13      | 72  | 253 |
 
 ## V1 Encoding and Sanitization
 
@@ -285,17 +285,17 @@ Counterfoil against levels 1 and 2 of the [OWASP Application Security Verificati
 
 ## V14 Data Protection
 
-| Requirement | Level | Status | Evidence                                                                                         |
-| ----------- | ----- | ------ | ------------------------------------------------------------------------------------------------ |
-| 14.1.1      | 2     | Met    | `docs/threat-model.md`                                                                           |
-| 14.1.2      | 2     | Met    | `docs/threat-model.md`                                                                           |
-| 14.2.1      | 1     | Met    | Searches and secrets go in bodies: `src/client/server/`, `src/api/library/addresses.test.ts`     |
-| 14.2.2      | 2     | Met    | `no-store`, and the Workers cache is off: `src/api/api.ts`, `cloudflare.config.ts`               |
-| 14.2.3      | 2     | Met    | No trackers. Analytics is off by default. What catalogues learn is in `docs/threat-model.md`     |
-| 14.2.4      | 2     | Met    | As SPEC.md 14.2 and 15.1 say: `src/infrastructure/log.test.ts`, `scripts/deploy/deleted.test.ts` |
-| 14.3.1      | 1     | Met    | Signing out clears memory and storage: `src/client/server/device.ts`, `src/client/app.test.tsx`  |
-| 14.3.2      | 2     | Met    | `src/api/api.ts`, `src/api/api.test.ts`                                                          |
-| 14.3.3      | 2     | Met    | Only choices of display, a constant mark and the request being approved                          |
+| Requirement | Level | Status      | Evidence                                                                                                                                  |
+| ----------- | ----- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 14.1.1      | 2     | Met         | `docs/threat-model.md`                                                                                                                    |
+| 14.1.2      | 2     | Met         | `docs/threat-model.md`                                                                                                                    |
+| 14.2.1      | 1     | Met         | Searches and secrets go in bodies: `src/client/server/`, `src/api/library/addresses.test.ts`                                              |
+| 14.2.2      | 2     | Met         | `no-store`, and the Workers cache is off: `src/api/api.ts`, `cloudflare.config.ts`                                                        |
+| 14.2.3      | 2     | Met         | No trackers. Analytics is off by default. What catalogues learn is in `docs/threat-model.md`                                              |
+| 14.2.4      | 2     | Met         | As SPEC.md 14.2 and 15.1 say: `src/infrastructure/log.test.ts`, `scripts/deploy/deleted.test.ts`                                          |
+| 14.3.1      | 1     | Met         | Signing out clears memory and storage: `src/client/server/`, `src/client/offline/offline.test.tsx`                                        |
+| 14.3.2      | 2     | Met         | `src/api/api.ts`, `src/api/api.test.ts`                                                                                                   |
+| 14.3.3      | 2     | **Not met** | The library is kept in IndexedDB, unencrypted, to be read without a connection. Accepted in `docs/threat-model.md`: `src/client/offline/` |
 
 ## V15 Secure Coding and Architecture
 
