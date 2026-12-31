@@ -199,6 +199,12 @@ test('changes that belong to no write stand alone', () => {
   ]);
 });
 
+test('a record that was found without being asked is said to have been added', () => {
+  const found = change('title', title, title, { operation: 'find_record' });
+
+  expect(told(found)).toBe('Details from Wikidata were added.');
+});
+
 test('a write is named after its title, or after what it is', () => {
   const [first] = writesIn([change('stub', stub, null)], false);
   const [second] = writesIn([change('taste_rule', null, rule)], false);

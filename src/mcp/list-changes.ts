@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { cut } from '#application/cut-text.ts';
 import { listChanges } from '#application/list-changes.ts';
-import { actorSchema, type Change } from '#domain/change.ts';
+import { actorSchema, type Change, FIND_RECORD } from '#domain/change.ts';
 import { cursorText } from '#domain/page.ts';
 import { tasteRuleSchema } from '#domain/taste-rule.ts';
 import { brief } from './brief.ts';
@@ -18,7 +18,9 @@ const output = z.object({
     z.object({
       changeId: z.string(),
       writeId: z.string().nullable().describe('Shared by the changes of one write.'),
-      actor: actorSchema,
+      actor: z
+        .enum([...actorSchema.options, 'counterfoil'])
+        .describe('Who made it. Counterfoil is the app itself, without being asked.'),
       clientName: z.string().nullable().describe('The app that wrote it, as it names itself.'),
       operation: z.string(),
       entity: z.enum(['title', 'stub', 'viewing', 'suggestion', 'taste_rule']),
@@ -92,7 +94,8 @@ function ruleOf(change: Change) {
 }
 
 function shown(change: Awaited<ReturnType<typeof listChanges>>['items'][number]) {
-  const { id: changeId, writeId, actor, clientName, operation, entity, title } = change;
+  const { id: changeId, writeId, clientName, operation, entity, title } = change;
+  const actor = operation === FIND_RECORD ? ('counterfoil' as const) : change.actor;
   return {
     ...{ changeId, writeId, actor, clientName, operation, entity },
     action: actionOf(change),
