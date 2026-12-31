@@ -236,7 +236,7 @@ Use these words in code, the UI and MCP descriptions.
 | `paused` | Stopped, will probably return |
 | `dropped` | Stopped for good; a reaction is prompted for, never forced |
 
-The watchlist has an order of its own, which the owner sets, and the first title on it is next up. A title that joins goes last, and one that leaves takes nothing with it: the others stay as they were, and undoing the change puts it back where it was. One that comes back later is last again.
+The watchlist has an order of its own, which the owner sets, and the first title on it is next up. A title that joins goes last, and one that leaves takes nothing with it: the others stay as they were, and undoing the change puts it back where it was, or near it if titles were moved in the meantime. One that comes back later is last again.
 
 Any transition is allowed, because people change their minds. A status that the caller gives beats one worked out from another viewing in the same request. Logging a finished film sets `watched`. Logging a finished season sets `watched` only if the caller says the series is finished or caught up; otherwise it sets `watching`.
 
