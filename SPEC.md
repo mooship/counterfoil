@@ -4,10 +4,10 @@
 |---|---|
 | Status | Draft 16, 24 December 2026 |
 | Project | Counterfoil (open source, Apache-2.0) |
-| First instance | Stubs, at `counterfoil.timothybrits.co.za` |
+| First instance | `counterfoil.timothybrits.co.za` |
 | Audience | The maintainer, contributors and coding agents |
 
-A counterfoil is the part of a ticket you keep. Counterfoil keeps yours: what you watched, what you thought of it, and why. The first instance is called Stubs.
+A counterfoil is the part of a ticket you keep. Counterfoil keeps yours: what you watched, what you thought of it, and why.
 
 **How to read this document.** "Must" is a requirement. "Should" is a strong default that needs a written reason to break. Items marked **[verify]** rest on something not yet tested and must be checked in the issue named beside them (section 18). Versions were checked against the npm registry on 24 December 2026.
 
@@ -201,7 +201,7 @@ Dynamic paths must run the Worker before static assets, so the SPA fallback can 
 | `OAUTH_KV` | KV | OAuth clients, grants, tokens. Good for nothing without the app's row in D1 |
 | `ASSETS` | Static assets | The page that the consent page is made from |
 | `AUTH_LIMITER`, `MCP_LIMITER` | Rate limit | Abuse protection |
-| `INSTANCE_NAME` | Variable | Display name, for example "Stubs" |
+| `INSTANCE_NAME` | Variable | Display name, for example "Counterfoil" |
 | `PUBLIC_ORIGIN` | Variable | Canonical origin for passkeys and OAuth |
 | `CONTACT_URL` | Variable | Required by the catalogue providers' User-Agent rules |
 | `WEB_ANALYTICS` | Variable | `on` or `off`; adjusts the CSP |
@@ -891,6 +891,7 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 │   ├── data-sources.md
 │   ├── deploying.md
 │   ├── mcp-evals.md
+│   ├── self-hosting.md
 │   ├── threat-model.md
 │   └── translating.md
 ├── e2e/
@@ -915,6 +916,8 @@ One package, not a monorepo. Counterfoil is an application and is never publishe
 - The README is for people: what it is, a screenshot, how to run it, how to host it. Agent instructions do not belong there.
 - `NOTICE` and the README state that catalogue data has its own licences and is not covered by Apache-2.0.
 - Contributions are accepted under Apache-2.0. There is no CLA.
+- `docs/self-hosting.md` takes someone who runs their own copy from a fork to the first passkey, then through connecting an assistant, updating and backups.
+- release-please writes `CHANGELOG.md` with each version (17.2). Nobody writes it by hand.
 - A new contributor must be able to clone, install, run with sample data and pass the tests without a Cloudflare account or API key.
 
 ### 16.3 Working with coding agents
@@ -1217,7 +1220,7 @@ Settled by the owner on 24 December 2026:
 - **Client framework:** React.
 - **Distribution:** a repository to deploy, not an npm package.
 - **Project name:** Counterfoil.
-- **Instance name:** Stubs.
+- **Instance name:** each instance sets its own (3.4).
 - **Rating scale:** whole numbers from 1 to 10.
 - **Series detail:** seasons, not episodes.
 

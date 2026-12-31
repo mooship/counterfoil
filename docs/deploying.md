@@ -12,23 +12,13 @@ Three words come up below:
 - A **migration** is a change to how the database is laid out.
 - A **bookmark** is a moment that Cloudflare can take the database back to, for 7 days on the free plan.
 
-## The first deployment
+[Self-hosting](self-hosting.md) sets all of this up, up to the first deployment and the first passkey.
 
-1. Do everything in the [setup issue](https://github.com/mooship/counterfoil/issues/62). It fills in the `production` environment in GitHub. Until then, every run says that there is nowhere to deploy to, and is green. Two things in it must be in place before the first run:
-   - The `production` environment allows only the `main` branch. This keeps a pull request away from its values.
-   - The branch rules of `main` require the checks to pass before anything is merged, because every merge goes live.
-2. Set `TIME_ZONE` to yours, such as `Europe/London`. It decides what day it is. With `UTC`, an owner further east would have today's date refused for part of the day.
-3. Look at your hostname once more. It must be one that nothing uses yet. The run refuses a hostname that already answers to something else.
-4. In **Actions** → **CI**, open the latest run on `main` and choose **Re-run all jobs**.
-5. Wait. A new hostname needs a certificate, so the first checks go on for up to 15 minutes.
-6. Open `https://<your hostname>/setup`, and enter the setup token from your password manager. That adds your first passkey.
-7. In **Actions** → **Weekly backup**, choose **Run workflow**. It makes the first [weekly backup](#the-weekly-backup), and shows that they work before you put anything in.
+## Changing a setting
 
-If the first run fails after the app went live, there is no older version to go back to. Put right what it names, then re-run it, or merge a fix. Either is put live without waiting for the issue to be closed.
+To change a setting, change it in GitHub and re-run the latest run on `main`. Do not change it in Cloudflare: the next deployment [stops](#the-settings-in-cloudflare-differ) at that. `WEB_ANALYTICS` is off unless you set it to `on`. If an app that you connect returns to an address of its own, add the secret `EXTRA_REDIRECT_URIS` with that address, and a space between two. Claude and programs on your computer need none. The setup token is different: change it in Cloudflare, as [Recovering access](recovering-access.md#changing-the-setup-token) says.
 
 The app tells browsers to use HTTPS for its own hostname only (HSTS), as the rest of your domain may not be ready for it. If it is, turn HSTS on for subdomains in Cloudflare, under **SSL/TLS** → **Edge Certificates**.
-
-To change a setting later, change it in GitHub and re-run the latest run on `main`. Do not change it in Cloudflare: the next deployment [stops](#the-settings-in-cloudflare-differ) at that. `WEB_ANALYTICS` is off unless you set it to `on`. If an app that you connect returns to an address of its own, add the secret `EXTRA_REDIRECT_URIS` with that address, and a space between two. Claude and programs on your computer need none. The setup token is different: change it in Cloudflare, as [Recovering access](recovering-access.md#changing-the-setup-token) says.
 
 ## What a run does
 
@@ -99,7 +89,7 @@ The old version goes on working. The run says which migrations were applied, whi
 
 ### The new version could not be put live
 
-"The old version goes on serving." The end of the job has Cloudflare's reason. If it is about permissions, compare the API token with the setup issue. The migrations may have been applied already, and the old version was tested on them.
+"The old version goes on serving." The end of the job has Cloudflare's reason. If it is about permissions, compare the API token with [the permissions it needs](self-hosting.md#3-make-the-cloudflare-parts). The migrations may have been applied already, and the old version was tested on them.
 
 ### The settings in Cloudflare differ
 
@@ -167,7 +157,7 @@ An issue called "The weekly backup does not work" is opened. Copies of deleted d
 - **The environment is not filled in, incomplete or invalid.** It needs `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `BACKUPS_KV_ID`.
 - **"No migration was ever applied to this database"**, or **"D1_DATABASE_ID is not the database that the live version uses."** Correct `D1_DATABASE_ID`. If you have just changed it, re-run the latest run on `main` first, which points the app at it.
 - **"Nothing is live."** The app is not deployed. Deploy it first.
-- **"Cloudflare refused to …"** Cloudflare's own reason follows. If it is about permissions, compare the API token with the setup issue. If it is about a limit, try again the next day, and see [What it costs](#what-it-costs).
+- **"Cloudflare refused to …"** Cloudflare's own reason follows. If it is about permissions, compare the API token with [the permissions it needs](self-hosting.md#3-make-the-cloudflare-parts). If it is about a limit, try again the next day, and see [What it costs](#what-it-costs).
 - **The library kept changing, or Cloudflare could not be reached.** Try again later.
 - **"A part of the backup is not there"**, or **"has changed."** What was read back is not what was written. Try again. If it happens twice, open an issue.
 - **"The backup does not give back the same rows."** That is a mistake in the code, and running it again does not help. Open an issue, and merge nothing with a migration until it is fixed.

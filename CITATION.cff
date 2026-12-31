@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: Counterfoil
+message: If you write about this software, please cite it as below.
+type: software
+abstract: A single-user record of what you watched, what you thought of it and why.
+authors:
+  - name: mooship
+repository-code: https://github.com/mooship/counterfoil
+license: Apache-2.0

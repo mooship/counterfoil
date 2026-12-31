@@ -8,18 +8,22 @@ such as why a passkey was refused, and what an AI assistant reads, stay in Engli
 
 1. Find the short code of the language, such as `fr` for French, `de` for German or
    `pt-BR` for Brazilian Portuguese.
-2. Make a copy of `messages/en.json` and name it after the code, for example
-   `messages/fr.json`.
-3. Translate the words in your copy.
-4. In [`project.inlang/settings.json`](../project.inlang/settings.json), add the code to the
-   list of languages. This is the only other line to change:
+2. On the [repository's page](https://github.com/mooship/counterfoil), open `messages/en.json`
+   and choose the button that copies the file. Go back to the `messages` folder, choose
+   **Add file** → **Create new file**, name it after the code, for example `fr.json`, and paste.
+   GitHub asks you to fork first, which makes your own copy to work in.
+3. Translate the words in your file. Save it with **Commit changes**, on a new branch.
+4. On that same branch, open
+   [`project.inlang/settings.json`](../project.inlang/settings.json), choose the pencil, and add
+   the code to the list of languages. This is the only other line to change:
 
    ```json
    "locales": ["en", "fr"],
    ```
 
-5. Open a pull request with the two files. You can do all of this on the GitHub website, and
-   the checks there will tell you if something is missing.
+5. Open a pull request with the two files. Give it a title such as `feat: add French`: a check
+   refuses a title without `feat:` or a word like it in front. Other checks tell you if a
+   message is missing. They may wait until the maintainer lets them run.
 
 The app then shows your language to anyone whose browser asks for it, and English to
 everyone else.

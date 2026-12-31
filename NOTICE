@@ -1,0 +1,21 @@
+Counterfoil
+
+The code in this repository is licensed under the Apache License, Version 2.0.
+See the file LICENSE.
+
+Data from film and television catalogues is not part of Counterfoil, has its own
+licences and is not covered by the Apache License.
+
+Wikidata (https://www.wikidata.org)
+  The structured data that Counterfoil reads is under CC0 1.0:
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+TVmaze (https://www.tvmaze.com)
+  Data from the TVmaze API is under CC BY-SA 4.0, with TVmaze as its source:
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Text that is shown may have been changed. Data that is passed on, as by an
+  export, stays under CC BY-SA 4.0.
+
+No TVmaze data is in this repository.
+
+docs/data-sources.md says more.
