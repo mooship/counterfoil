@@ -5,7 +5,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { languageTag } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
-import { resolveDoubt } from '../server/after-write.ts';
+import { LONGEST_DOUBT, resolveDoubt } from '../server/after-write.ts';
 import { isOfLibrary, type ListedStub, WHOLE_KEY } from '../server/queries.ts';
 import { type Held, transact } from './device.ts';
 import { COPY_KEY, KEPT_FORM, type Kept } from './kept.ts';
@@ -25,7 +25,8 @@ export async function settle(
   readAll: () => Promise<{ readAt: number }>,
 ): Promise<void> {
   const began = Date.now();
-  const notes = Object.keys(doubts).filter((note) => (doubts[note] ?? 0) <= began);
+  const isDue = (after: number) => after <= began || after > began + LONGEST_DOUBT;
+  const notes = Object.keys(doubts).filter((note) => isDue(doubts[note] ?? 0));
   if (notes.length === 0 || settling.has(client)) return;
   settling.add(client);
   try {

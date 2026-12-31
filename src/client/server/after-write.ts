@@ -23,6 +23,8 @@ export function withoutTitle<Read>(read: Read, titleId: string): Read {
 const STILL_BUSY = 30_000;
 /** The longest that a write waits for its answer (session.ts), as one from a closed page may. */
 const LONGEST = 120_000;
+/** No note asks for more, unless the clock has been put back since. */
+export const LONGEST_DOUBT = LONGEST + STILL_BUSY;
 
 const without = (doubts: Held['doubts'], ids: readonly (string | undefined)[]) =>
   Object.fromEntries(Object.entries(doubts ?? {}).filter(([id]) => !ids.includes(id)));
@@ -62,7 +64,7 @@ async function dropKept(client: QueryClient): Promise<void> {
 export async function noteWrite(client: QueryClient): Promise<string | undefined> {
   const note = crypto.randomUUID();
   try {
-    await noteUntil(note, Date.now() + LONGEST + STILL_BUSY);
+    await noteUntil(note, Date.now() + LONGEST_DOUBT);
     return note;
   } catch {
     await dropKept(client);

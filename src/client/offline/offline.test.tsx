@@ -970,6 +970,26 @@ test('a write without an answer stays in doubt for 30 seconds, whatever is read'
   expect(await keptWhole()).not.toContain('Silt');
 });
 
+test('a doubt that was noted while the clock was a year ahead is settled at the next contact', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  await (await writer(client))({}, lost);
+  await transact('readwrite', (_library, changes) => {
+    const request = changes.get('held');
+    request.onsuccess = () => {
+      const [note = ''] = Object.keys(request.result.doubts);
+      changes.put({ ...request.result, doubts: { [note]: Date.now() + 365 * 86_400_000 } }, 'held');
+    };
+  });
+  server.entries = [entry(1, 'The Lamp Room')];
+
+  contact();
+
+  await expect.poll(notes, IDLE).toEqual([]);
+  expect(await keptWhole()).not.toContain('Silt');
+});
+
 test.for([
   [
     'is given up, and gives back what was there',
