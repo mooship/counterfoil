@@ -9,7 +9,8 @@ const specification = readFileSync('SPEC.md', 'utf8');
 const migrations = new Map([['0000_first.sql', 'CREATE TABLE a (id text);']]);
 const productionBuild = readFileSync('scripts/production-build.test.ts', 'utf8');
 const testScripts = readFileSync('package.json', 'utf8');
-const before = { specification, migrations, productionBuild, testScripts };
+const viteConfig = readFileSync('vite.config.ts', 'utf8');
+const before = { specification, migrations, productionBuild, testScripts, viteConfig };
 const withMigration = (sql: string) => ({
   ...before,
   migrations: new Map([...migrations, ['0001_second.sql', sql]]),
@@ -96,6 +97,49 @@ test.for([
   expect(labelsFor(before, { ...before, testScripts: changed })).toEqual(['needs-owner']);
 });
 
+test.for(['check:types', 'check:lint', 'check:migrations', 'check:unused'])(
+  'a change to the script %s needs the owner, and so does a new or removed check',
+  (name) => {
+    const { scripts, ...manifest } = JSON.parse(testScripts);
+    const { [name]: command, ...others } = scripts;
+    expect(command).toBeDefined();
+    for (const changed of [
+      { ...scripts, [name]: 'true' },
+      others,
+      { ...scripts, 'check:more': 'true' },
+    ]) {
+      const after = JSON.stringify({ ...manifest, scripts: changed });
+      expect(labelsFor(before, { ...before, testScripts: after })).toEqual(['needs-owner']);
+    }
+  },
+);
+
+const configured = 'export default defineConfig(';
+
+test.for([
+  ['an object', `${configured}{ test: { exclude: ['scripts/**'] },`],
+  ['quoted', `${configured}{ 'test': {},`],
+  ['short', `${configured}{ test,`],
+  ['set later', `config.test = {};\n${configured}`],
+])('a test key in vite.config.ts, written as %s, needs the owner', ([, text]) => {
+  const changed = viteConfig.replace(configured, text);
+  expect(changed).not.toBe(viteConfig);
+  const withKey = { ...before, viteConfig: changed };
+
+  expect(labelsFor(before, withKey)).toEqual(['needs-owner']);
+  expect(labelsFor(withKey, before)).toEqual(['needs-owner']);
+  expect(labelsFor(withKey, { ...before, viteConfig: `${changed}\n// more` })).toEqual([
+    'needs-owner',
+  ]);
+});
+
+test('an ordinary change to vite.config.ts gets no label', () => {
+  const changed = viteConfig.replace('remoteBindings: false', 'remoteBindings: true');
+  expect(changed).not.toBe(viteConfig);
+
+  expect(labelsFor(before, { ...before, viteConfig: changed })).toEqual([]);
+});
+
 test('a change to another script or a dependency gets no label', () => {
   const changed = testScripts.replace('"test": "vitest"', '"test": "vitest --ui"');
   expect(changed).not.toBe(testScripts);
@@ -177,6 +221,7 @@ test('compares a merge commit with the branch it would be merged into', () => {
     mkdirSync(join(folder, 'migrations'));
     writeFileSync(join(folder, 'SPEC.md'), specification);
     writeFileSync(join(folder, 'package.json'), testScripts);
+    writeFileSync(join(folder, 'vite.config.ts'), viteConfig);
     mkdirSync(join(folder, 'scripts'));
     writeFileSync(join(folder, 'scripts/production-build.test.ts'), productionBuild);
     writeFileSync(join(folder, 'migrations/0000_first.sql'), 'CREATE TABLE a (id text);');

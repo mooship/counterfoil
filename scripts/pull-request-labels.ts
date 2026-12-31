@@ -20,6 +20,10 @@ const PRODUCTION_BUILD = 'scripts/production-build.test.ts';
 
 const FIRST_LOAD_TEST = 'the signed-in library needs no more JavaScript than its budget';
 
+/** Without the comments that start a line, so that what they name does not count. */
+const withoutComments = (source: string) =>
+  source.replace(/^[ \t]*(\/\*[\s\S]*?\*\/|\/\/.*$)/gm, '');
+
 const indentOf = (line: string) => line.length - line.trimStart().length;
 
 /** The test that starts on or above the line at `titled`, and the lines that open what it is in. */
@@ -53,8 +57,8 @@ function watcher(lines: string[]): string[] {
  * which would leave it out.
  */
 function firstLoadCheck(source: string): string | undefined {
-  // Without the comments that start a line, so that a test that is commented out is not found.
-  const lines = source.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, '').split('\n');
+  // A test that is commented out must not be found.
+  const lines = withoutComments(source).split('\n');
   const tests = lines.flatMap((line, at) =>
     line.includes(FIRST_LOAD_TEST) ? testAround(lines, at) : [],
   );
@@ -66,11 +70,21 @@ function firstLoadCheck(source: string): string | undefined {
   return [...others, ...waits, ...tests].join('\n');
 }
 
+/**
+ * The configuration of Vitest takes in that of Vite, where a `test` key can leave a test out. So
+ * once the word is there, any change to the file counts, and until then none does.
+ */
+const viteTests = (config: string) => (/\btest\b/.test(withoutComments(config)) ? config : '');
+
 /** The commands that run the tests, which can leave one out as well as the configuration can. */
 function testCommands(manifest: string): string | undefined {
   const { scripts = {} } = JSON.parse(manifest) as { scripts?: Record<string, string> };
-  const { check, 'check:test': checkTest } = scripts;
-  return check && checkTest ? `${check}\n${checkTest}` : undefined;
+  if (!(scripts['check'] && scripts['check:test'])) return undefined;
+  return JSON.stringify(
+    Object.entries(scripts)
+      .filter(([name]) => name === 'check' || name.startsWith('check:'))
+      .sort(([one], [other]) => one.localeCompare(other)),
+  );
 }
 
 type Version = {
@@ -79,6 +93,8 @@ type Version = {
   productionBuild: string;
   /** `package.json`. */
   testScripts: string;
+  /** `vite.config.ts`. */
+  viteConfig: string;
 };
 
 /** The labels that need more than the names of the changed files to decide. */
@@ -90,6 +106,7 @@ export function labelsFor(before: Version, after: Version): string[] {
     ]),
     [firstLoadCheck(before.productionBuild), firstLoadCheck(after.productionBuild)],
     [testCommands(before.testScripts), testCommands(after.testScripts)],
+    [viteTests(before.viteConfig), viteTests(after.viteConfig)],
     // What is guarded and cannot be found was renamed or removed, or this script is out of date.
   ].some(([was, is]) => is === undefined || is !== was);
   const destroys = [...after.migrations].some(
@@ -108,17 +125,21 @@ export function readBase(repository: string): Version {
     specification: show('SPEC.md'),
     productionBuild: show(PRODUCTION_BUILD),
     testScripts: show('package.json'),
+    viteConfig: show('vite.config.ts'),
     migrations: new Map(names.map((path) => [path.slice('migrations/'.length), show(path)])),
   };
 }
 
 export function readHead(repository: string): Version {
   const build = join(repository, PRODUCTION_BUILD);
+  const vite = join(repository, 'vite.config.ts');
   return {
     specification: readFileSync(join(repository, 'SPEC.md'), 'utf8'),
     // Removing the file must not stop the other labels from being found.
     productionBuild: existsSync(build) ? readFileSync(build, 'utf8') : '',
     testScripts: readFileSync(join(repository, 'package.json'), 'utf8'),
+    // Removing it takes a change to vitest.config.ts, which is labelled by its name.
+    viteConfig: existsSync(vite) ? readFileSync(vite, 'utf8') : '',
     migrations: readMigrations(join(repository, 'migrations')),
   };
 }
