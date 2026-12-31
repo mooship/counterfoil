@@ -189,11 +189,13 @@ export const titleQuery = (id: string) =>
  * What the catalogues have by a name. The name is part of the key, so like a search these
  * answers stay in memory.
  */
-export const catalogueQuery = (text: string) =>
+export const catalogueQuery = (text: string, kind?: 'film' | 'series') =>
   queryOptions({
-    queryKey: ['catalogue', text],
-    queryFn: ({ signal }) =>
-      answered(ask(api.catalogue.search.$post({ json: { text } }, { init: { signal } }))),
+    queryKey: ['catalogue', text, kind],
+    queryFn: ({ signal }) => {
+      const json = { text, ...(kind && { kind }) };
+      return answered(ask(api.catalogue.search.$post({ json }, { init: { signal } })));
+    },
     staleTime: 5 * 60 * 1000,
     gcTime: 5 * 60 * 1000,
   });

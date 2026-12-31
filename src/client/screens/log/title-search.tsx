@@ -182,7 +182,13 @@ export function TitleSearch({
   );
 }
 
-function Match({ match, onPress }: { match: CatalogueMatch; onPress: () => void }): ReactNode {
+export function Match({
+  match,
+  onPress,
+}: {
+  match: CatalogueMatch;
+  onPress: () => void;
+}): ReactNode {
   const { name, originalName, held } = match;
   return (
     <li>

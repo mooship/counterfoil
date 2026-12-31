@@ -927,5 +927,21 @@
   "said_dropped": "{name} is dropped.",
   "said_picked_up": "Watching {name} again.",
   "season_in_form": "We can’t tell which season you finished, so pick it here.",
-  "status_up_to_date": "Up to date"
+  "status_up_to_date": "Up to date",
+  "link_open": "Find in catalogues",
+  "link_intro": "Choose the record of this title, to fill in what is missing here. Your ratings, viewings, notes and tags stay.",
+  "link_no_film": "The catalogues have no film by that name.",
+  "link_no_series": "The catalogues have no series by that name.",
+  "link_offline": "The catalogues need a connection.",
+  "link_down": "The catalogues could not be reached, and nothing was changed.",
+  "link_working": "Matching.",
+  "link_done": "{name} is now matched.",
+  "link_unchanged": "{name} was matched already.",
+  "link_held": "This is {name} in your library already. Nothing was changed.",
+  "link_held_open": "Go to {name}",
+  "refused_link_kind": "That is a series and this a film, or the other way round. Choose another.",
+  "refused_link_linked": "This title has been matched to another record meanwhile. Nothing was changed.",
+  "refused_link_imdb": "That is another title, as their IMDb numbers differ. Choose another.",
+  "refused_link_failed": "The catalogue did not answer, so nothing was changed. Try again.",
+  "refused_link_gone": "The catalogue no longer has this. Choose another."
 }

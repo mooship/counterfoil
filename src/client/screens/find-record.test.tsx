@@ -1,0 +1,417 @@
+import { onlineManager } from '@tanstack/react-query';
+import { createMemoryHistory } from '@tanstack/react-router';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { cleanup, render } from 'vitest-browser-react';
+import { App } from '../app.tsx';
+import '../design/global.css.ts';
+import { createAppRouter } from '../frame/routes.tsx';
+import { createQueryClient } from '../server/queries.ts';
+
+beforeEach(() => page.viewport(430, 932));
+afterEach(async () => {
+  await cleanup();
+  document.documentElement.style.fontSize = '';
+  onlineManager.setOnline(true);
+  vi.unstubAllGlobals();
+});
+
+const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, '0')}`;
+const TITLE = id(1);
+const HOLDER = id(2);
+
+type Kind = 'film' | 'series';
+
+/** An invented title, as the server reads it. */
+function entry({ titleId = TITLE, name = 'Lantern Bay', kind = 'film' as Kind } = {}) {
+  return {
+    title: {
+      id: titleId,
+      kind,
+      name,
+      originalName: null,
+      alternativeNames: [],
+      originalLanguage: null,
+      year: null,
+      endYear: null,
+      runtimeMinutes: null,
+      overview: null,
+      genres: [],
+      source: 'manual',
+      hasImage: false,
+    },
+    stub: {
+      id: id(101),
+      titleId,
+      status: 'watched',
+      rating: 8,
+      reaction: null,
+      whereWatched: null,
+      colour: null,
+      tags: [],
+      reasons: [],
+      ratedAfterSeason: null,
+      version: 3,
+    },
+    viewings: [],
+    seasonList: null,
+    nextSeason: null,
+    unloggedSeasons: [],
+    isUpToDate: false,
+    suggestions: [],
+    seasons: [],
+    credits: [],
+  };
+}
+
+function match(over: Record<string, unknown> = {}) {
+  return {
+    kind: 'film',
+    name: 'Lantern Bay',
+    originalName: null,
+    year: 1998,
+    endYear: null,
+    originalLanguage: 'en',
+    genres: [],
+    externalIds: [{ provider: 'wikidata', externalId: 'Q900001' }],
+    records: [{ provider: 'wikidata', externalId: 'Q900001' }],
+    source: 'wikidata',
+    sourceLicence: 'CC0-1.0',
+    credits: [],
+    held: null,
+    ...over,
+  };
+}
+
+type Sent = { request: string; body: Record<string, unknown> };
+
+type Server = {
+  kind?: Kind;
+  matches?: ReturnType<typeof match>[];
+  catalogue?: () => Response | Promise<Response>;
+  write?: (sent: Sent) => Response | Promise<Response> | undefined;
+};
+
+const refusal = (code: string, status: number, current: object[] = []) =>
+  Response.json({ error: { code, message: code, current, blockedBy: null } }, { status });
+
+function serve({ kind = 'film', matches = [match()], catalogue, write }: Server = {}) {
+  const manual = entry({ kind });
+  const state = { entry: manual };
+  const sent: Sent[] = [];
+  const searches: unknown[] = [];
+  const link = () => {
+    state.entry = {
+      ...manual,
+      title: { ...manual.title, source: 'wikidata', year: 1998 as never },
+    };
+  };
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    if (path === '/api/auth/session') return Response.json({});
+    if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
+    if (path === '/api/stubs/search') return Response.json({ items: [], next: null });
+    if (path === '/api/catalogue/search') {
+      searches.push(JSON.parse(String(init?.body)));
+      return catalogue?.() ?? Response.json({ matches, failures: [] });
+    }
+    if (path === `/api/titles/${HOLDER}`) {
+      return Response.json(entry({ titleId: HOLDER, name: 'Lantern Bay Nights' }));
+    }
+    if (method === 'GET') return Response.json(state.entry);
+    const body = JSON.parse(String(init?.body));
+    const request = `${method} ${path}`;
+    sent.push({ request, body });
+    const instead = await write?.({ request, body });
+    if (instead) return instead;
+    if (request === 'POST /api/changes/undo') state.entry = manual;
+    else link();
+    const writeId = id(900 + sent.length);
+    return Response.json({ isRepeat: false, outcome: 'saved', records: [], writeId });
+  });
+  return { sent, searches, link };
+}
+
+async function open() {
+  const history = createMemoryHistory({ initialEntries: [`/titles/${TITLE}`] });
+  const router = createAppRouter({ history });
+  const screen = await render(<App router={router} queryClient={createQueryClient()} />);
+  await expect.element(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+  return { screen, history };
+}
+
+const opener = () => page.getByRole('button', { name: 'Find in catalogues' });
+const dialog = () => page.getByRole('dialog', { name: 'Find in catalogues' });
+const result = (name = /Lantern Bay/) => dialog().getByRole('button', { name });
+
+async function openSheet() {
+  const opened = await open();
+  await opener().click();
+  await expect.element(dialog()).toBeVisible();
+  return opened;
+}
+
+test('a title typed by hand is matched in one write, which can be undone', async () => {
+  const { sent, searches } = serve();
+  await openSheet();
+
+  const field = dialog().getByRole('textbox', { name: 'Title' });
+  await expect.element(field).toHaveValue('Lantern Bay');
+  await expect.element(field).toHaveFocus();
+  await result().click();
+
+  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.element(opener()).not.toBeInTheDocument();
+  // The button that opened the sheet is gone, so focus goes to the main action.
+  await expect.element(page.getByRole('button', { name: 'Watched it again' })).toHaveFocus();
+  // Strict mode may ask twice, of which the first is given up.
+  expect(new Set(searches.map((asked) => JSON.stringify(asked)))).toEqual(
+    new Set(['{"text":"Lantern Bay","kind":"film"}']),
+  );
+  expect(sent).toEqual([
+    {
+      request: 'POST /api/titles/link',
+      body: { titleId: TITLE, provider: 'wikidata', externalId: 'Q900001' },
+    },
+  ]);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+
+  await expect.element(opener()).toBeVisible();
+  expect(sent.at(-1)).toEqual({ request: 'POST /api/changes/undo', body: { writeId: id(901) } });
+});
+
+test('a series is matched to its TVmaze record, which has its seasons', async () => {
+  const records = [
+    { provider: 'wikidata', externalId: 'Q900001' },
+    { provider: 'tvmaze', externalId: '900001' },
+  ];
+  const { sent } = serve({ kind: 'series', matches: [match({ kind: 'series', records })] });
+  await openSheet();
+
+  await result().click();
+
+  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
+  expect(sent).toEqual([
+    {
+      request: 'POST /api/titles/link',
+      body: { titleId: TITLE, provider: 'tvmaze', externalId: '900001' },
+    },
+  ]);
+});
+
+test('only matches of the same kind are offered, and the name can be changed', async () => {
+  const series = match({
+    kind: 'series',
+    name: 'Lantern Bay the series',
+    records: [{ provider: 'tvmaze', externalId: '900009' }],
+  });
+  const { searches } = serve({ matches: [match(), series] });
+  await openSheet();
+
+  await expect.element(result()).toBeVisible();
+  await expect.element(dialog().getByText('Lantern Bay the series')).not.toBeInTheDocument();
+  await dialog().getByRole('textbox', { name: 'Title' }).fill('Saltwater');
+
+  await expect.poll(() => searches.at(-1)).toEqual({ text: 'Saltwater', kind: 'film' });
+});
+
+test('says that there is nothing by that name', async () => {
+  const { sent } = serve({ matches: [] });
+  await openSheet();
+
+  await expect
+    .element(dialog().getByRole('status').filter({ hasText: 'no film by that name' }))
+    .toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test('says which title has a match already, links to it, and changes nothing', async () => {
+  const held = { titleId: HOLDER, status: 'watched' };
+  const { sent } = serve({ matches: [match({ held })] });
+  const { history } = await openSheet();
+
+  await result().click();
+
+  await expect
+    .element(dialog().getByRole('alert'))
+    .toHaveTextContent('This is Lantern Bay Nights in your library already. Nothing was changed.');
+  expect(sent).toEqual([]);
+  await dialog().getByRole('link', { name: 'Go to Lantern Bay Nights' }).click();
+
+  const heading = page.getByRole('heading', { level: 1, name: 'Lantern Bay Nights' });
+  await expect.element(heading).toHaveFocus();
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+  expect(history.location.pathname).toBe(`/titles/${HOLDER}`);
+  // The sheet is not left behind in the history, to open again on the way back.
+  history.back();
+  await expect.element(opener()).toBeVisible();
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('says which title has it where only the server knew', async () => {
+  const holder = { entity: 'title', record: entry({ titleId: HOLDER, name: 'Silt' }).title };
+  serve({ write: () => refusal('held_by_another', 409, [holder]) });
+  await openSheet();
+
+  await result().click();
+
+  await expect
+    .element(dialog().getByRole('alert'))
+    .toHaveTextContent('This is Silt in your library already. Nothing was changed.');
+  await expect.element(dialog().getByRole('link', { name: 'Go to Silt' })).toBeVisible();
+});
+
+test.for([
+  [
+    'kind_differs',
+    409,
+    'That is a series and this a film, or the other way round. Choose another.',
+  ],
+  ['imdb_differs', 409, 'That is another title, as their IMDb numbers differ. Choose another.'],
+  ['catalogue_failed', 502, 'The catalogue did not answer, so nothing was changed. Try again.'],
+  ['record_not_found', 404, 'The catalogue no longer has this. Choose another.'],
+] as const)('says in plain words why %s changed nothing', async ([code, status, words]) => {
+  serve({ write: () => refusal(code, status) });
+  await openSheet();
+
+  await result().click();
+
+  await expect.element(dialog().getByRole('alert')).toHaveTextContent(words);
+  await expect.element(result()).toBeVisible();
+});
+
+test('a title that was matched meanwhile is not matched again', async () => {
+  const server = serve({
+    write: () => {
+      server.link();
+      return refusal('already_linked', 409);
+    },
+  });
+  await openSheet();
+
+  await result().click();
+
+  await expect
+    .element(dialog().getByRole('alert'))
+    .toHaveTextContent(
+      'This title has been matched to another record meanwhile. Nothing was changed.',
+    );
+  await dialog().getByRole('button', { name: 'Close' }).click();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.element(opener()).not.toBeInTheDocument();
+});
+
+test('a match that was there already is said, with nothing to undo', async () => {
+  serve({
+    write: () =>
+      Response.json({ isRepeat: false, outcome: 'unchanged', records: [], writeId: null }),
+  });
+  await openSheet();
+
+  await result().click();
+
+  await expect.element(page.getByText('Lantern Bay was matched already.')).toBeVisible();
+  await expect.element(page.getByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+});
+
+test('with the catalogues down it says so, and can be tried again', async () => {
+  let isDown = true;
+  serve({
+    catalogue: () =>
+      isDown
+        ? Response.json({ error: { code: 'internal', message: 'down' } }, { status: 500 })
+        : Response.json({ matches: [match()], failures: [] }),
+  });
+  await openSheet();
+
+  const down = dialog().getByRole('status').filter({ hasText: 'could not be reached' });
+  await expect.element(down).toBeVisible();
+  isDown = false;
+  await dialog().getByRole('button', { name: 'Try again' }).click();
+
+  await expect.element(result()).toBeVisible();
+});
+
+test('with one catalogue down and nothing found, it does not say there is nothing', async () => {
+  const failures = [{ provider: 'tvmaze', reason: 'unavailable' }];
+  serve({ catalogue: () => Response.json({ matches: [], failures }) });
+  await openSheet();
+
+  await expect
+    .element(dialog().getByRole('status').filter({ hasText: 'could not be reached' }))
+    .toBeVisible();
+});
+
+test('offline it says that the catalogues need a connection', async () => {
+  const { searches } = serve();
+  await open();
+  await expect.element(opener()).toBeVisible();
+  onlineManager.setOnline(false);
+  await opener().click();
+
+  await expect
+    .element(dialog().getByRole('status').filter({ hasText: 'need a connection' }))
+    .toBeVisible();
+  expect(searches).toEqual([]);
+});
+
+test('a second press while the first is out sends nothing more', async () => {
+  let answer: (response: Response) => void = () => {};
+  const { sent, searches } = serve({
+    write: () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      }),
+  });
+  await openSheet();
+  await expect.element(result()).toBeVisible();
+  const before = searches.length;
+
+  await result().dblClick();
+  await result().click();
+
+  await expect.element(dialog().getByRole('status').filter({ hasText: 'Matching' })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  answer(Response.json({ isRepeat: false, outcome: 'saved', records: [], writeId: id(900) }));
+  await expect.element(dialog()).not.toBeInTheDocument();
+  // What the write makes stale is not searched for again while the sheet is still up.
+  expect(searches).toHaveLength(before);
+});
+
+test('closing gives the focus back to the button, and the keys reach every part', async () => {
+  serve();
+  await open();
+  await expect.element(opener()).toBeVisible();
+  (opener().element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+
+  await expect.element(dialog().getByRole('textbox', { name: 'Title' })).toHaveFocus();
+  await expect.element(result()).toBeVisible();
+  await userEvent.keyboard('{Tab}');
+  await expect.element(result()).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.element(opener()).toHaveFocus();
+});
+
+test('at 200% text on a narrow screen nothing is cut off sideways', async () => {
+  await page.viewport(320, 700);
+  document.documentElement.style.fontSize = '200%';
+  serve({ matches: [match({ name: 'Lantern Bay and the Extraordinarily Long Lighthouse' })] });
+  await openSheet();
+  await expect.element(result()).toBeVisible();
+
+  const sheet = dialog().element();
+  expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth);
+});
+
+test('a title with a catalogue record is not offered a match', async () => {
+  serve().link();
+  await open();
+
+  await expect.element(page.getByRole('button', { name: 'Watched it again' })).toBeVisible();
+  await expect.element(opener()).not.toBeInTheDocument();
+});
