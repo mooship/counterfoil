@@ -262,7 +262,7 @@ Backups last longer than bookmarks. There are two kinds, and neither removes the
 
 You need the tools from [Doing it by hand](#doing-it-by-hand), and an up-to-date copy of the code, but no sign-in with `cf`.
 
-A backup goes into a new database, so nothing is overwritten. The command refuses a database that has tables, so it does not write into the one that the app uses. It does not know which other database you meant, so check the ID that you give it.
+A backup goes into a new database, so nothing is overwritten. The command refuses a database that has tables, so it does not write into the one that the app uses. Before it writes, it prints the name of the database and how many tables it has, and asks you to type that name. Anything else stops it with nothing written. So it runs only in a terminal where you can answer.
 
 If an issue about a rollback is open, deal with it first. While it is open step 7 is held back, and the app would stay on the old database.
 
@@ -286,6 +286,8 @@ If an issue about a rollback is open, deal with it first. While it is open step 
    pnpm backup:restore
    pnpm backup:restore <name of the backup>
    ```
+
+   The second command prints `The target database is <name>, with 0 tables.` Check that this is the name you gave the database in step 1. Then type it, exactly, and press Enter.
 
    The weekly ones come first and then those of deployments, each with the oldest first. After `weekly/` or `backup/`, each name has the date and time in UTC. Take the newest from before what went wrong, and copy the whole name. A weekly one that did not pass its checks is not in the list. A deployment's may be, so choose a weekly one if both would do.
 
@@ -320,6 +322,8 @@ The command says why in one line. Unless the table says otherwise, delete the ne
 | `Cloudflare refused to …` with 404                            | One of the IDs is wrong. Correct it, and run again                                                           |
 | `A part of the backup is not there.`                          | The name is probably mistyped. It takes two minutes to say so. Run it again with the whole name              |
 | `That database is not empty. …`                               | It is in use, or an earlier try got part of the way. Check the ID                                            |
+| `That is not the name of the database, …`                     | Nothing was written. Keep the database, check the ID, and run again                                          |
+| `Run this in a terminal, …`                                   | Run it yourself in a terminal, without piping anything into it or out of it. Keep the database               |
 | `Update this copy of the repository. …`                       | Download the code again. Keep the database                                                                   |
 | `The tables could not be made. …`                             | Read the reason below it                                                                                     |
 | `Cloudflare refused to read the database` with another number | It says this also when writing fails. If the reason is a daily limit, wait until after midnight UTC          |

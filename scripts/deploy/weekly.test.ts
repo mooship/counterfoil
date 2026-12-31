@@ -203,6 +203,7 @@ test('the owner restores a weekly backup into an empty database, and it is the s
       fetch: target.fetch,
       run: target.run,
       wait: async () => {},
+      ask: async () => 'counterfoil-practice',
       print: (line) => printed.push(line),
     });
 

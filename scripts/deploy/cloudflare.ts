@@ -84,6 +84,12 @@ export function createCloudflare({ accountId, token }: Account, { fetch, wait }:
       };
       return {
         query,
+        async name(): Promise<string> {
+          const { result } = await ask('describe the database', path);
+          const { name } = result as { name?: string };
+          if (!name) throw new Stopped('Cloudflare gave no name for the database.');
+          return name;
+        },
         async bookmark(): Promise<string> {
           const { result } = await ask('give a bookmark', `${path}/time_travel/bookmark`);
           const { bookmark } = result as { bookmark?: string };
