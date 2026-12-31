@@ -12,7 +12,7 @@ import { signOut } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Waiting } from '../../states/states.tsx';
 import { chooseTheme, readTheme, type ThemeChoice, themeChoices } from '../../theme/theme.ts';
-import { leaveHere } from './leave.ts';
+import { endAndLeave } from './leave.ts';
 import { loadTimeZone } from './load-time-zone.ts';
 import * as styles from './settings.css.ts';
 
@@ -50,8 +50,7 @@ export function SettingsScreen() {
 
   function leave() {
     attempt(async () => {
-      await signOut();
-      leaveHere(client);
+      await endAndLeave(client, signOut);
     });
   }
 

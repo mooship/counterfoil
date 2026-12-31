@@ -95,6 +95,7 @@
   "unreachable_title": "The server cannot be reached",
   "unreachable": "Check your connection, then try again.",
   "clear_device": "Clear this device",
+  "clear_failed": "This browser has not cleared its copy of your library. Choose “Clear this device” to try again, or delete this site’s data in the browser’s settings.",
   "clear_unfinished": "This device is cleared, but the server could not be reached, so it may still be signed in. When you have a connection, sign in and then sign out.",
 
   "consent_title": "Connect an app to {instance}",

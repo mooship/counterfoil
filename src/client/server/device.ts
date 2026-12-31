@@ -40,3 +40,26 @@ export function clearDevice(): void {
     // Storage that cannot be reached holds nothing to clear.
   }
 }
+
+/**
+ * A mark that what is kept here is being cleared, until it is. Apart from the database, which
+ * may be what would not be cleared.
+ */
+const LEAVING = 'counterfoil-leaving';
+
+export function noteLeaving(isLeaving: boolean): void {
+  try {
+    if (isLeaving) localStorage.setItem(LEAVING, 'yes');
+    else localStorage.removeItem(LEAVING);
+  } catch {
+    // Storage that cannot be reached holds no mark, and no sign-in either.
+  }
+}
+
+export function wasLeaving(): boolean {
+  try {
+    return localStorage.getItem(LEAVING) !== null;
+  } catch {
+    return false;
+  }
+}

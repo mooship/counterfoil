@@ -1,5 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { activeQuery, sessionQuery, watchedQuery } from '../server/queries.ts';
+import { restoreLibrary } from '../offline/kept.ts';
+import { wasLeaving } from '../server/device.ts';
+import {
+  activeQuery,
+  confirmSession,
+  forgetDevice,
+  sessionQuery,
+  watchedQuery,
+} from '../server/queries.ts';
 import { readOrder } from './list-layout.ts';
 
 /** How long the app waits to be drawn, at most. Nobody sees so short a wait. */
@@ -12,9 +20,24 @@ const LIMIT_MS = 100;
  * waited for on the screen.
  */
 export async function openLibrary(client: QueryClient): Promise<void> {
+  await openKept(client);
   if (!window.ahead) return;
   const limit = new Promise<void>((resolve) => setTimeout(resolve, LIMIT_MS));
   await Promise.race([takeIn(client), limit]);
+}
+
+/**
+ * Draws what is on the device without waiting for the server, which is then asked. A sign-out
+ * that the page did not live to finish is finished first.
+ */
+async function openKept(client: QueryClient): Promise<void> {
+  if (wasLeaving()) {
+    // What could not be cleared is said by the sign-in page, and tried again from there.
+    await forgetDevice(client).catch(() => {});
+  } else if (await restoreLibrary(client).catch(() => false)) {
+    client.setQueryData(sessionQuery.queryKey, 'in');
+    confirmSession(client);
+  }
 }
 
 /** First whether there is a session, as nothing may be used, or asked for, without one. */

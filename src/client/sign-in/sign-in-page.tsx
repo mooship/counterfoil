@@ -16,6 +16,8 @@ type SignInPageProps = {
   onSignedIn: () => void;
   /** Offered where what the owner was using is still held, unseen, behind this page. */
   onClear?: (() => Promise<void>) | undefined;
+  /** The browser would not clear its copy of the library. */
+  isLeft?: boolean;
 };
 
 const focus = (heading: HTMLElement | null) => heading?.focus();
@@ -25,6 +27,7 @@ export function SignInPage({
   takesFocus = false,
   onSignedIn,
   onClear,
+  isLeft = false,
 }: SignInPageProps) {
   const { failure, isPending, attempt } = useAttempt();
   const [isUnfinished, setIsUnfinished] = useState(false);
@@ -68,7 +71,8 @@ export function SignInPage({
               </Button>
             )}
             <p role="alert" className={styles.failure}>
-              {failure?.message ?? (isUnfinished && m.clear_unfinished())}
+              {failure?.message ??
+                (isLeft ? m.clear_failed() : isUnfinished && m.clear_unfinished())}
             </p>
             {/* The licence has everyone who uses a copy offered its source. */}
             <div className={styles.actions}>

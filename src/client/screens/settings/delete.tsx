@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
+import { noteLeaving } from '../../server/device.ts';
 import { deleteEverything } from '../../sign-in/owner-requests.ts';
 import { keepParting, type Parting } from '../../sign-in/parting.ts';
 import { explain, RequestFailed } from '../../sign-in/requests.ts';
@@ -45,6 +46,8 @@ export function DeleteScreen() {
     try {
       await deleteEverything(stop.signal, () => {
         isSent = true;
+        // So that the next start clears the device if the page dies before this one can.
+        noteLeaving(true);
         sent();
         setStep(m.delete_pending());
       });
@@ -64,6 +67,7 @@ export function DeleteScreen() {
       if (isSent && isLost) isUnclear.current = true;
       else if (isSent) isUnclear.current = false;
       if (isUnclear.current) throw new RequestFailed({ message: m.delete_unclear() });
+      noteLeaving(false);
       // The sign-in page takes over, and says that the session has ended.
       if (refused === 'not_signed_in') throw error;
       throw new RequestFailed({ message: m.delete_nothing({ reason: explain(error).message }) });

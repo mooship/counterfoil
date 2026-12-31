@@ -29,7 +29,7 @@ export type SetupUse = { tokenHash: string; now: Date; reopenedAfter: Date };
 export type SessionUse = { sessionId: string; now: Date };
 
 /** What tells one library from another. All of it is kept for good. */
-export type LibraryMarks = {
+type LibraryMarks = {
   /** The first setup token that was ever used here. */
   firstSetup: { tokenHash: string; usedAt: Date } | null;
   /** Of the last time that everything was deleted. */

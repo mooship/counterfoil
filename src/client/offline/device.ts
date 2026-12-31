@@ -1,0 +1,112 @@
+/*
+ * What the app keeps in the browser's own database, IndexedDB. Everything of the library that is
+ * on the device is in here and nowhere else, so that signing out clears it in one place.
+ */
+
+const NAME = 'counterfoil';
+
+/** Safari can leave a request unanswered for good, and nothing may wait for that. */
+const PATIENCE = 2000;
+
+/** The sign-in that the kept library belongs to. Times are by this device's clock. */
+export type Owner = {
+  library: string;
+  sessionId: string;
+  endsAt: number;
+  hasEnded?: boolean;
+  /** The server has said that this sign-in is over, which no earlier answer can take back. */
+  isRefused?: boolean;
+};
+
+/**
+ * The one record of `changes`. `left` is new after every clearing, so that an answer which was
+ * asked for before one cannot put anything back.
+ */
+export type Held = { left?: string | undefined; owner?: Owner };
+
+/**
+ * Does one thing, whole or not at all, and gives what `work` hands to `keep` once it is safely
+ * written. The database is opened anew each time, as a phone that suspends the app can cut one
+ * that is held. No version is named, so that an older build can still open what a newer one made.
+ */
+export function transact<Value>(
+  mode: IDBTransactionMode,
+  work: (library: IDBObjectStore, changes: IDBObjectStore, keep: (value: Value) => void) => void,
+): Promise<Value | undefined> {
+  return new Promise((resolve, reject) => {
+    let isLate = false;
+    const timer = setTimeout(() => {
+      isLate = true;
+      reject(new Error('The browser did not answer'));
+    }, PATIENCE);
+    const request = indexedDB.open(NAME);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore('library');
+      request.result.createObjectStore('changes');
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      // Too late to be of use, and who asked has gone on without it.
+      if (isLate) return database.close();
+      try {
+        const transaction = database.transaction(['library', 'changes'], mode, {
+          durability: 'strict',
+        });
+        let value: Value | undefined;
+        transaction.oncomplete = () => {
+          clearTimeout(timer);
+          resolve(value);
+        };
+        transaction.onabort = () => reject(transaction.error);
+        work(transaction.objectStore('library'), transaction.objectStore('changes'), (kept) => {
+          value = kept;
+        });
+      } catch (error) {
+        reject(error);
+      } finally {
+        // Closes once the transaction is done.
+        database.close();
+      }
+    };
+  });
+}
+
+export const readHeld = () =>
+  transact<Held>('readonly', (_library, changes, keep) => {
+    const request = changes.get('held');
+    request.onsuccess = () => keep(request.result);
+  });
+
+/** Notes that a sign-in is over: run out by its own limits, or refused by the server. */
+export const noteEnded = (sessionId: string | undefined, isRefused: boolean) =>
+  transact('readwrite', (_library, changes) => {
+    const request = changes.get('held');
+    request.onsuccess = () => {
+      const held: Held | undefined = request.result;
+      const owner = held?.owner;
+      // Another tab may have signed in again since.
+      if (!owner || (sessionId && owner.sessionId !== sessionId)) return;
+      const ended = { ...owner, hasEnded: true, isRefused: isRefused || owner.isRefused };
+      changes.put({ ...held, owner: ended }, 'held');
+    };
+  });
+
+/** For when it cannot be cleared: the database itself goes. */
+function removeDatabase(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(NAME);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    // It goes once another tab lets go of it, which nobody can wait for.
+    request.onblocked = () => reject(request.error);
+  });
+}
+
+/** Leaves nothing of the library on the device. Rejects if something was left. */
+export const forgetKept = (): Promise<unknown> =>
+  transact('readwrite', (library, changes) => {
+    library.clear();
+    changes.clear();
+    changes.put({ left: crypto.randomUUID() } satisfies Held, 'held');
+  }).catch(removeDatabase);

@@ -1,0 +1,72 @@
+/*
+ * What was last loaded of the library, kept on the device to be shown at once the next time.
+ * Restoring it is part of the first load. Keeping it is not (keep.ts).
+ */
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { type Held, noteEnded, type Owner, transact } from './device.ts';
+
+/**
+ * Raised when the server's answers change shape, as a screen must not be given an old one. What
+ * was kept is then dropped, and loaded again.
+ */
+export const KEPT_FORM = 1;
+
+/** Whose library the screens show, and whether the server has said so since the page opened. */
+export const OWNER_KEY = ['session', 'owner'] as const;
+export type ShownOwner = Owner & { left: string | undefined; isConfirmed: boolean };
+
+/** Whether something of the library was left on the device, against what was asked. */
+export const LEFT_KEY = ['session', 'left'] as const;
+
+export type Kept = { form: number; library: string; key: QueryKey; data: unknown };
+
+const lists = new Set<unknown>([undefined, 'active', 'watched', 'gave-up', 'want', 'whole']);
+
+/**
+ * Named one by one, so that nothing gets onto the device by being forgotten here. Not what was
+ * searched for, which is in the key of its answer, nor what the catalogues answered, nor
+ * passkeys, sessions and connected apps.
+ */
+export const isKept = (key: QueryKey): boolean =>
+  key[0] === 'stubs'
+    ? lists.has(key[1])
+    : key[0] === 'titles'
+      ? key.length === 2
+      : key[0] === 'preferences';
+
+/**
+ * Puts what is on the device before the screens, if the sign-in that it was kept in can still be
+ * open. Returns whether there was anything.
+ */
+export async function restoreLibrary(client: QueryClient): Promise<boolean> {
+  let held: Held | undefined;
+  let records: Kept[] = [];
+  await transact('readonly', (library, changes) => {
+    const owner = changes.get('held');
+    const all = library.getAll();
+    all.onsuccess = () => {
+      held = owner.result;
+      records = all.result;
+    };
+  });
+  const owner = held?.owner;
+  if (!owner || owner.hasEnded) return false;
+  if (owner.endsAt <= Date.now()) {
+    // Noted, so that putting the clock back does not show it again.
+    await noteEnded(owner.sessionId, false);
+    return false;
+  }
+  let isAny = false;
+  for (const { form, library, key, data } of records) {
+    if (form !== KEPT_FORM || library !== owner.library || !isKept(key)) continue;
+    // As old as can be, so that whatever is looked at is asked for again. The whole library,
+    // which is read once a day, is as old as its reading.
+    const readAt = key[1] === 'whole' ? (data as { readAt: number }).readAt : 0;
+    client.setQueryData(key, data, { updatedAt: readAt });
+    isAny = true;
+  }
+  if (isAny) {
+    client.setQueryData<ShownOwner>(OWNER_KEY, { ...owner, left: held?.left, isConfirmed: false });
+  }
+  return isAny;
+}

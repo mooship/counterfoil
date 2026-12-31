@@ -65,16 +65,28 @@ export async function signOut(): Promise<void> {
 /** Longer than a slow network takes, and short enough to be waited out. */
 const CHECK_LIMIT_MS = 10_000;
 
-/** Throws where the server does not say, because that is not the same as nobody being signed in. */
-export async function isSignedIn(): Promise<boolean> {
+/** What the server says of a session, of which an older one says nothing. */
+export type SessionAnswer = {
+  sessionId?: string;
+  library?: string;
+  expiresAt?: string;
+  now?: string;
+};
+
+/**
+ * Null where nobody is signed in. Throws where the server does not say, because that is not the
+ * same as that. The details come after the answer, so that nothing waits for them.
+ */
+export async function isSignedIn(): Promise<{ details: Promise<SessionAnswer> } | null> {
   // Given up after a while, so that a check that hangs leads to the offer to try again.
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), CHECK_LIMIT_MS);
   const response = await fetchAhead('/api/auth/session', { signal: limit.signal }).finally(() =>
     clearTimeout(timer),
   );
-  if (response.status === 200) return true;
-  if (response.status === 204) return false;
+  // Without a body it still says that someone is.
+  if (response.status === 200) return { details: response.json().catch(() => ({})) };
+  if (response.status === 204) return null;
   throw new RequestFailed({ message: m.failure_bad_answer() });
 }
 

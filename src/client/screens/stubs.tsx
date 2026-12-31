@@ -24,6 +24,7 @@ import {
   searchQuery,
   stubsQuery,
   WATCHLIST_KEY,
+  WHOLE_KEY,
 } from '../server/queries.ts';
 import { StaleNotice } from '../states/states.tsx';
 import { chipsOf, type Filters } from './filters.ts';
@@ -83,8 +84,12 @@ function useFound(
   loaded: readonly ListedStub[],
 ) {
   usePrepared(loaded);
-  // What Up next fetched, if it has been visited. Nothing is asked for here.
-  const later = useQueryClient().getQueryData<{ pages: { items: ListedStub[] }[] }>(WATCHLIST_KEY);
+  // What Up next fetched, if it has been visited, and the whole library as it is kept for use
+  // without a connection. Nothing is asked for here.
+  const client = useQueryClient();
+  const later = client.getQueryData<{ pages: { items: ListedStub[] }[] }>(WATCHLIST_KEY);
+  const whole = client.getQueryData<{ items: ListedStub[] }>(WHOLE_KEY)?.items;
+  usePrepared(text === '' ? [] : (whole ?? []));
 
   // Typing comes first, and the list follows when there is time.
   const shown = filterFor(useDeferredValue(text), useDeferredValue(filters), kind);
@@ -107,7 +112,8 @@ function useFound(
     (isNarrowed
       ? searchStubs(
           unite(
-            // First, as it may be older than the rest, and the last of two is kept.
+            // First, as they may be older than the rest, and the last of two is kept.
+            whole ?? [],
             itemsOf(later, ({ stub }) => stub.id),
             [...loaded],
             fromServer,
@@ -128,6 +134,8 @@ function useFound(
     /** Whether what is listed is what was narrowed, which lags while there is nothing yet. */
     isListNarrowed: list.isNarrowed,
     isWaiting,
+    /** Whether the whole library is on the device, to be searched there. */
+    hasWhole: whole !== undefined,
     /** Whether the server has not answered, so that only what is on the device was searched. */
     isDeviceOnly: isNarrowed && answer === undefined,
     /** The server could not be asked, so only what is on the device was searched. */
@@ -153,7 +161,7 @@ export function StubsScreen() {
   const found = useFound(text, filters, kind, library.loaded);
   const { isNarrowed, isWaiting } = found;
 
-  const isRestWaiting = found.isDeviceOnly && !library.isWhole;
+  const isRestWaiting = found.isDeviceOnly && !library.isWhole && !found.hasWhole;
 
   const count = isNarrowed ? found.items.length : library.items.length;
   const hasMore = isNarrowed ? found.hasMore : library.hasMore;

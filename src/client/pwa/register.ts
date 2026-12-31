@@ -8,6 +8,10 @@ import * as styles from './update-notice.css.ts';
  * load carries next to nothing. The notice is two elements, and needs no component.
  */
 const WORKER = '/sw.js';
+
+/** Fetched in one go with the worker's code, as both wait until the library is drawn. */
+export { keepLibrary } from '../offline/keep.ts';
+
 /** The frame's element for the notice, which is there before there is anything to announce. */
 const SLOT = 'update';
 

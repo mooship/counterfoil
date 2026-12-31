@@ -1,4 +1,4 @@
-import { onlineManager, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { CatchBoundary, Link, useRouter, useRouterState } from '@tanstack/react-router';
 import {
   Activity,
@@ -373,10 +373,17 @@ function Fault() {
   );
 }
 
-/** Only a build has a worker. Outside the component, as the compiler takes no `import()` there. */
-function startWorker() {
-  if (!import.meta.env.PROD) return;
-  import('../pwa/register.ts').then((worker) => worker.start()).catch(() => {});
+/**
+ * Keeps the library on the device, and in a build, which alone has one, starts the worker.
+ * Outside the component, as the compiler takes no `import()` there.
+ */
+function startWorker(client: QueryClient) {
+  import('../pwa/register.ts')
+    .then(({ keepLibrary, start }) => {
+      keepLibrary(client);
+      if (import.meta.env.PROD) start();
+    })
+    .catch(() => {});
 }
 
 /**
@@ -384,6 +391,7 @@ function startWorker() {
  * browser has nothing else to do. While it is awaited React runs no effect here. Installing fetches the whole app.
  */
 function WorkerStart() {
-  useEffect(() => whenIdle(startWorker), []);
+  const client = useQueryClient();
+  useEffect(() => whenIdle(() => startWorker(client)), [client]);
   return null;
 }

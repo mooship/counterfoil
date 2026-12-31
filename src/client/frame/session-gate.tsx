@@ -1,9 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, type RefObject, useEffect, useRef, useState } from 'react';
+import { LEFT_KEY, OWNER_KEY, type ShownOwner } from '../offline/kept.ts';
 import { m } from '../paraglide/messages.js';
 import { forgetAhead } from '../server/ahead.ts';
 import { forgetSignIn, rememberSignIn, wasSignedIn } from '../server/device.ts';
-import { dropLibrary, leaveSession, resetFailed, sessionQuery } from '../server/queries.ts';
+import {
+  confirmSession,
+  dropLibrary,
+  endSession,
+  leaveSession,
+  resetFailed,
+  sessionQuery,
+} from '../server/queries.ts';
 import { fetchWithSession, onSessionEnded } from '../server/session.ts';
 import { announceSignOut, onSignedOutElsewhere } from '../server/sign-out-channel.ts';
 import * as page from '../sign-in/page.css.ts';
@@ -39,6 +47,8 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
   if (isIn && !hasBeenIn) setHasBeenIn(true);
   useSessionWatch();
   useKeptMark(session);
+  // Never asked for: it is said by whatever could not clear this device.
+  const isLeft = useQuery<boolean>({ queryKey: LEFT_KEY, queryFn: skipToken }).data === true;
   // Whoever is signed in does not wait for it.
   const signInPage = useFetched(session === 'out' || session === 'ended', loadSignInPage);
   // So does what comes after a wait that was seen, or after a failure.
@@ -48,7 +58,10 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
     entranceRef,
   );
 
-  function enter() {
+  async function enter() {
+    // Nothing that is still loaded is shown before it is known to be this owner's.
+    const isShared = client.getQueryData(OWNER_KEY) !== undefined;
+    if (isShared) await confirmSession(client);
     entranceRef.current = true;
     // Asked for before this sign-in, so a refusal among it says nothing of this session.
     forgetAhead();
@@ -57,11 +70,12 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
     resetFailed(client);
     setEntries((count) => count + 1);
     client.setQueryData(sessionQuery.queryKey, 'in');
+    if (!isShared) confirmSession(client);
   }
 
   async function clear() {
-    // First what can be seen, which needs no server.
-    leaveSession(client);
+    // First what can be seen, which needs no server. What is left behind is said on the page.
+    leaveSession(client).catch(() => {});
     announceSignOut();
     // Another tab may have signed in again since, with the same cookie.
     await signOut();
@@ -102,7 +116,8 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
             hasEnded={session === 'ended'}
             takesFocus={hasBeenIn || hasWaited}
             onSignedIn={enter}
-            onClear={session === 'ended' ? clear : undefined}
+            onClear={session === 'ended' || isLeft ? clear : undefined}
+            isLeft={isLeft}
           />
         ) : signInPage.hasFailed ? (
           // In its place, so that what is kept behind it stays.
@@ -176,7 +191,20 @@ function useKeptMark(session: string | undefined) {
   }, [session]);
 }
 
-/** Learns of a session that ended: from a refusal, from another tab, or by asking on return. */
+/** How often it is looked at whether the sign-in has run out, for an app that is never left. */
+const LOOK_EVERY = 60_000;
+
+/** Asks again who is signed in, where that has not been heard yet or can no longer be so. */
+function lookAgain(client: QueryClient, isExpiryOnly = false) {
+  const owner = client.getQueryData<ShownOwner>(OWNER_KEY);
+  if (client.getQueryData(sessionQuery.queryKey) !== 'in' || !owner) return;
+  if (owner.endsAt <= Date.now() || !(isExpiryOnly || owner.isConfirmed)) confirmSession(client);
+}
+
+/**
+ * Learns of a session that ended: from a refusal, from another tab, by asking on return and
+ * when the connection is back, or by its own limits running out.
+ */
 function useSessionWatch() {
   const client = useQueryClient();
 
@@ -185,17 +213,25 @@ function useSessionWatch() {
       if (client.getQueryData(sessionQuery.queryKey) !== 'in') return;
       // A refusal is heard below. No answer at all says nothing about the session.
       fetchWithSession('/api/sessions').catch(() => {});
+      lookAgain(client);
     };
     const shown = (event: PageTransitionEvent) => event.persisted && check();
+    const visible = () => document.visibilityState === 'visible' && lookAgain(client);
+    const looking = setInterval(() => lookAgain(client, true), LOOK_EVERY);
     addEventListener('focus', check);
+    addEventListener('online', check);
     addEventListener('pageshow', shown);
-    const stopRefusals = onSessionEnded(() =>
-      client.setQueryData(sessionQuery.queryKey, (now) => (now === 'in' ? 'ended' : now)),
-    );
-    const stopOthers = onSignedOutElsewhere(() => leaveSession(client));
+    document.addEventListener('visibilitychange', visible);
+    const stopRefusals = onSessionEnded(() => endSession(client, true));
+    const stopOthers = onSignedOutElsewhere(() => {
+      leaveSession(client).catch(() => {});
+    });
     return () => {
+      clearInterval(looking);
       removeEventListener('focus', check);
+      removeEventListener('online', check);
       removeEventListener('pageshow', shown);
+      document.removeEventListener('visibilitychange', visible);
       stopRefusals();
       stopOthers();
     };

@@ -15,7 +15,7 @@ import { ActionLabel } from './action-label.tsx';
 import { AddPasskey } from './add-passkey.tsx';
 import { ConfirmSheet } from './confirm-sheet.tsx';
 import { quoted } from './describe-write.ts';
-import { leaveHere } from './leave.ts';
+import { endAndLeave } from './leave.ts';
 import * as styles from './settings.css.ts';
 
 type Passkey = Awaited<ReturnType<NonNullable<typeof passkeysQuery.queryFn>>>[number];
@@ -34,9 +34,9 @@ export function PasskeysScreen() {
   }
 
   async function remove({ id, name }: Passkey, sent: () => void) {
+    // Its sessions go with it.
+    if (id === here?.passkeyId) return endAndLeave(client, () => removePasskey(id, sent));
     await removePasskey(id, sent);
-    // Its sessions went with it.
-    if (id === here?.passkeyId) return leaveHere(client);
     setNews(m.passkey_is_removed({ passkey: quoted(name) }));
     refresh();
   }
@@ -45,8 +45,7 @@ export function PasskeysScreen() {
     sent();
     if (isCurrent) {
       // The same as ending it by its ID, and the cookie goes too.
-      await signOut();
-      return leaveHere(client);
+      return endAndLeave(client, signOut);
     }
     await endSession(id);
     setNews(m.session_is_ended());

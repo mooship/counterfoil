@@ -8,10 +8,12 @@ import {
 import type { SearchStubs, StubFilter } from '#domain/stub-filter.ts';
 import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
-import { isSignedIn } from '../sign-in/requests.ts';
+import { forgetKept, noteEnded, readHeld } from '../offline/device.ts';
+import { LEFT_KEY, OWNER_KEY, type ShownOwner } from '../offline/kept.ts';
+import { isSignedIn, type SessionAnswer } from '../sign-in/requests.ts';
 import { forgetAhead } from './ahead.ts';
 import { type Answer, api, ask } from './api.ts';
-import { clearDevice } from './device.ts';
+import { clearDevice, noteLeaving } from './device.ts';
 import { messageFor } from './refusals.ts';
 import { holdingAnswers, stopHolding } from './session.ts';
 
@@ -23,7 +25,10 @@ const SESSION_KEY = ['session'] as const;
 export const sessionQuery = queryOptions({
   queryKey: SESSION_KEY,
   queryFn: async ({ client }): Promise<Session> => {
-    const check = holdingAnswers(isSignedIn());
+    // Read before the server is asked, so that a clearing in between is seen.
+    const before = readHeld().catch(() => undefined);
+    const asked = isSignedIn();
+    const check = holdingAnswers(asked.then((answer) => answer !== null));
     // What was asked for beside a check that failed is never answered, so it is dropped as the
     // next one starts, and asked for again. Here, as that may be before anything is drawn.
     if (client.getQueryData(SESSION_KEY) === undefined) dropLibrary(client);
@@ -35,7 +40,18 @@ export const sessionQuery = queryOptions({
     } finally {
       if (!isIn) forgetAhead();
     }
-    return isIn ? 'in' : 'out';
+    if (isIn) {
+      // Not waited for, as what was held is given as soon as this has answered.
+      Promise.all([asked.then((answer) => answer?.details), before]).then(([details, held]) => {
+        if (details) noteSignedIn(client, details, held?.left);
+      });
+      return 'in';
+    }
+    // What was kept here stays behind the sign-in, which offers to clear it.
+    const owner = (await before)?.owner;
+    if (!owner) return 'out';
+    await noteEnded(owner.sessionId, true).catch(() => {});
+    return 'ended';
   },
   // Changed only by signing in, signing out and a refusal, never by asking again.
   staleTime: Number.POSITIVE_INFINITY,
@@ -45,21 +61,82 @@ export const sessionQuery = queryOptions({
   refetchOnReconnect: true,
 });
 
+const isOfLibrary = ({ queryKey }: { queryKey: readonly unknown[] }) =>
+  queryKey[0] !== SESSION_KEY[0];
+
 /** Drops every answer but the one about the session, and gives up what is being asked for. */
 export function dropLibrary(client: QueryClient): void {
-  client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== sessionQuery.queryKey[0] });
+  client.removeQueries({ predicate: isOfLibrary });
 }
 
-/** Signed out, and nothing of the library or of the owner's choices left behind. */
-export function leaveSession(client: QueryClient): void {
+/** Notes whose library this is, and drops what is loaded if it was another one's. */
+function noteSignedIn(client: QueryClient, answer: SessionAnswer, left: string | undefined) {
+  const { sessionId, library, expiresAt, now } = answer;
+  // A server from before this was added says nothing, and nothing is then kept.
+  if (!sessionId || !library || !expiresAt || !now) return;
+  const before = client.getQueryData<ShownOwner>(OWNER_KEY);
+  if (before && before.library !== library) client.resetQueries({ predicate: isOfLibrary });
+  // By the server's clock for how long there is, so that a wrong clock here changes nothing.
+  const endsAt = Date.now() + Date.parse(expiresAt) - Date.parse(now);
+  const owner: ShownOwner = { library, sessionId, endsAt, left, isConfirmed: true };
+  client.setQueryData(OWNER_KEY, owner);
+}
+
+/** The session is over for this page, which hides the library and keeps what was typed. */
+export function endSession(client: QueryClient, isRefused: boolean): void {
+  if (client.getQueryData(SESSION_KEY) !== 'in') return;
+  client.setQueryData(SESSION_KEY, 'ended');
+  const sessionId = client.getQueryData<ShownOwner>(OWNER_KEY)?.sessionId;
+  noteEnded(sessionId, isRefused).catch(() => {});
+}
+
+/** Asks the server who is signed in, for a page that did not wait to hear it. */
+export async function confirmSession(client: QueryClient): Promise<void> {
+  const before = readHeld().catch(() => undefined);
+  let answer: Awaited<ReturnType<typeof isSignedIn>>;
+  try {
+    answer = await isSignedIn();
+  } catch {
+    // No answer says nothing about the session, but it does not last for ever.
+    const owner = client.getQueryData<ShownOwner>(OWNER_KEY);
+    if (owner && owner.endsAt <= Date.now()) endSession(client, false);
+    return;
+  }
+  if (answer) noteSignedIn(client, await answer.details, (await before)?.left);
+  else endSession(client, true);
+}
+
+/**
+ * Clears what the browser has, noting until it is done that it is being cleared, so that the
+ * next start finishes it. Rejects if something was left.
+ */
+export async function forgetDevice(client: QueryClient): Promise<void> {
+  clearDevice();
+  noteLeaving(true);
+  try {
+    await forgetKept();
+  } catch (error) {
+    client.setQueryData(LEFT_KEY, true);
+    throw error;
+  }
+  noteLeaving(false);
+  client.setQueryData(LEFT_KEY, false);
+}
+
+/**
+ * Signed out, and nothing of the library or of the owner's choices left behind. What can be seen
+ * goes at once, and what is on the device by the time that this is done.
+ */
+export function leaveSession(client: QueryClient): Promise<void> {
   // A check that is still on its way is given up, so that its yes cannot undo this. Reset, and
   // not cancelled, which would put back what was there before, after the fact.
   client.getQueryCache().find({ queryKey: sessionQuery.queryKey })?.reset();
   stopHolding();
   forgetAhead();
   client.setQueryData(sessionQuery.queryKey, 'out');
+  client.removeQueries({ queryKey: OWNER_KEY });
   dropLibrary(client);
-  clearDevice();
+  return forgetDevice(client);
 }
 
 /** Forgets the failures, so that they are asked for again. What did load is kept. */
@@ -112,6 +189,9 @@ export const pagesOf = (filter: Listed) => ({
   initialPageParam: null as string | null,
   getNextPageParam: ({ next }: { next: string | null }) => next,
 });
+
+/** Where the whole library is, as last read for use without a connection (offline/keep.ts). */
+export const WHOLE_KEY = ['stubs', 'whole'] as const;
 
 /** What Up next keeps what is only saved for later under. */
 export const WATCHLIST_KEY = ['stubs', 'want'] as const;
