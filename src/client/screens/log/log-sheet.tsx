@@ -19,6 +19,7 @@ import { listOfReasons } from '../reason-words.ts';
 import { nextSeason } from '../title-data.ts';
 import { ByHand, Ticket, ViewingFields } from './fields.tsx';
 import { Foot, firstField, focusArrived, Question, Unsaved } from './foot.tsx';
+import { LinkSheet } from './link-sheet.tsx';
 import * as styles from './log.css.ts';
 import { addTitle, type NewTitle, refused } from './save.ts';
 import { SeasonDateSheet } from './season-date-sheet.tsx';
@@ -58,6 +59,8 @@ export type LogRequest = {
   /** The owner's own date for one season. */
   | { mode: 'season-date'; titleId: string; season: number }
   | { mode: 'log'; titleId: string }
+  /** The catalogue record of a title that was typed by hand. */
+  | { mode: 'link'; titleId: string }
   /** `ratesSeason` names the season in the heading, where rating it is what was offered. */
   | { mode: 'edit'; titleId: string; viewingId: string; ratesSeason?: number }
 );
@@ -140,10 +143,20 @@ function Opened({ request, ...props }: Props & { request: LogRequest }) {
       />
     );
   }
+  if (request.mode === 'link') {
+    return (
+      <LinkSheet
+        sheet={props.sheet}
+        entry={entry.data}
+        wait={wait}
+        returnFocus={props.returnFocus}
+      />
+    );
+  }
   return <Form request={request} start={entry.data} zone={zone} wait={wait} {...props} />;
 }
 
-type FormRequest = Exclude<LogRequest, { mode: 'verdict' | 'season-date' }>;
+type FormRequest = Exclude<LogRequest, { mode: 'verdict' | 'season-date' | 'link' }>;
 
 function headingOf(request: FormRequest) {
   if (request.mode === 'edit' && request.ratesSeason !== undefined) {

@@ -235,3 +235,17 @@ test.for<[object[] | undefined, object[], string]>([
   const was = { ...stub, localSeasonDates: before };
   expect(told(change('stub', was, { ...stub, localSeasonDates: after }))).toBe(said);
 });
+
+test.for([
+  ['manual', 'wikidata', 'Details from Wikidata were added.'],
+  ['manual', 'tvmaze', 'Details from a catalogue were added.'],
+  ['manual', 'wikidata+tvmaze', 'Details from a catalogue were added.'],
+  ['tvmaze', 'wikidata+tvmaze', 'Details from Wikidata were added.'],
+  ['wikidata', 'manual', 'Details from the catalogue were removed.'],
+  ['wikidata+tvmaze', 'tvmaze', 'Details from the catalogue were removed.'],
+  ['tvmaze', 'tvmaze', 'Its details changed.'],
+] as const)('a title that went from %s to %s says "%s"', ([was, is, words]) => {
+  const one = change('title', { ...title, source: was }, { ...title, source: is });
+
+  expect(told(one)).toBe(words);
+});

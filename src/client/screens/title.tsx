@@ -125,6 +125,18 @@ export function TitleScreen({ params }: TitleScreenProps) {
               </Button>
             </div>
           )}
+          {data.title.source === 'manual' && (
+            <div className={styles.verdict}>
+              <Button
+                kind="quiet"
+                onPointerEnter={log.prepare}
+                onFocus={log.prepare}
+                onClick={() => log.open({ mode: 'link', titleId: id })}
+              >
+                {m.link_open()}
+              </Button>
+            </div>
+          )}
           <Viewings
             entry={data}
             onEdit={(viewingId) => log.open({ mode: 'edit', titleId: id, viewingId })}

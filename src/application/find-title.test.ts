@@ -78,8 +78,10 @@ test('a catalogue match that the library has is given its ID, and is not listed 
   for (const [titleId, externalId] of [
     [found, 'Q900001'],
     [renamed, 'Q900003'],
-  ] as const)
-    await linkTitle(ports, { titleId, provider: 'wikidata', externalId }, owner, signal);
+  ] as const) {
+    const records = [{ provider: 'wikidata' as const, externalId }];
+    await linkTitle(ports, { titleId, records }, owner, signal);
+  }
 
   expect(shown(await find('lantern'))).toEqual([
     ['Lantern', 1960, found, null],
@@ -110,7 +112,8 @@ test('gives the records of a title that lacks its Wikidata one, to be added to i
   };
   const { id } = await owned.addTitle({ name: 'Lantern Bay', year: 1987 });
   const find = () => findTitle(ports, { text: 'Lantern Bay' }, signal);
-  await linkTitle(ports, { titleId: id, provider: 'tvmaze', externalId: '900001' }, owner, signal);
+  const show900001 = { provider: 'tvmaze' as const, externalId: '900001' };
+  await linkTitle(ports, { titleId: id, records: [show900001] }, owner, signal);
 
   expect((await find()).candidates).toMatchObject([
     {
@@ -124,7 +127,7 @@ test('gives the records of a title that lacks its Wikidata one, to be added to i
 
   await linkTitle(
     ports,
-    { titleId: id, provider: 'wikidata', externalId: 'Q900004' },
+    { titleId: id, records: [{ provider: 'wikidata', externalId: 'Q900004' }] },
     owner,
     signal,
   );

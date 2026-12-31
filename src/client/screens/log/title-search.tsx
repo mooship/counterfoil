@@ -26,6 +26,35 @@ const ASK_AFTER = 350;
 const MOST_HELD = 5;
 const MOST_FOUND = 8;
 
+/** Asked again after a failure, which TanStack no longer calls one while it asks. */
+export const isAskingAgain = (search: {
+  isFetching: boolean;
+  errorUpdateCount: number;
+  data: unknown;
+}) => search.isFetching && search.errorUpdateCount > 0 && !search.data;
+
+/** It stays while it asks, and goes once that has worked. */
+export function SearchAgain({ isPending, onPress }: { isPending: boolean; onPress: () => void }) {
+  return (
+    <div ref={giveFocusBack} className={styles.whole}>
+      <Button kind="quiet" pending={isPending} onClick={onPress}>
+        {m.try_again()}
+      </Button>
+    </div>
+  );
+}
+
+/** What had the focus is about to go, and the field that was searched from takes it. */
+function giveFocusBack(node: HTMLDivElement | null) {
+  const sheet = node?.closest('[role="dialog"]');
+  return () => {
+    if (!node?.contains(document.activeElement)) return;
+    queueMicrotask(() => {
+      if (!node.isConnected) sheet?.querySelector<HTMLElement>('[name="title"]')?.focus();
+    });
+  };
+}
+
 /**
  * The library's own titles come first and at once, from what is on the device. The server
  * completes them, and the catalogues answer under their own heading.
@@ -57,6 +86,7 @@ function useMatches(text: string) {
     isAsking: words.length > 1 && (!isSettled || catalogues.isFetching),
     answer: worthAsking && isSettled && !catalogues.isFetching ? catalogues.data : undefined,
     hasFailed: worthAsking && isSettled && !catalogues.isFetching && catalogues.isError,
+    isRetrying: worthAsking && isSettled && isAskingAgain(catalogues),
   };
 }
 
@@ -73,7 +103,7 @@ export function TitleSearch({
   onMatch: (match: CatalogueMatch) => void;
   onHand: () => void;
 }) {
-  const { words, held, catalogues, isAsking, answer, hasFailed } = useMatches(text);
+  const { words, held, catalogues, isAsking, answer, hasFailed, isRetrying } = useMatches(text);
   const isOnline = useIsOnline();
   const heldId = useId();
   const foundId = useId();
@@ -154,10 +184,8 @@ export function TitleSearch({
           <p role="status" className={styles.quiet}>
             {state}
           </p>
-          {hasFailed && (
-            <Button kind="quiet" onClick={() => catalogues.refetch()}>
-              {m.try_again()}
-            </Button>
+          {(hasFailed || isRetrying) && (
+            <SearchAgain isPending={isRetrying} onPress={() => catalogues.refetch()} />
           )}
           {matches.length > 0 && (
             <ul className={styles.rows}>
@@ -182,7 +210,13 @@ export function TitleSearch({
   );
 }
 
-function Match({ match, onPress }: { match: CatalogueMatch; onPress: () => void }): ReactNode {
+export function Match({
+  match,
+  onPress,
+}: {
+  match: CatalogueMatch;
+  onPress: () => void;
+}): ReactNode {
   const { name, originalName, held } = match;
   return (
     <li>

@@ -17,20 +17,26 @@ const catalogueRecordSchema = z.strictObject({
   externalId: textSchema(200),
 });
 
-/** For a title that was typed by hand. */
-export const linkTitleSchema = catalogueRecordSchema.extend({ titleId: idSchema });
+/** The records of one match, as the catalogue search gives them. */
+const matchRecordsSchema = z
+  .array(catalogueRecordSchema)
+  .min(1)
+  .max(providerIdSchema.options.length)
+  .refine((records) => new Set(records.map(({ provider }) => provider)).size === records.length, {
+    error: 'A title is one record at most of each catalogue',
+  });
+
+/** For a title that was typed by hand. One record by itself, the first form, is still taken. */
+export const linkTitleSchema = z.union([
+  z.strictObject({ titleId: idSchema, records: matchRecordsSchema }),
+  catalogueRecordSchema.extend({ titleId: idSchema }),
+]);
 export type LinkTitle = z.infer<typeof linkTitleSchema>;
 
 /** One match of a catalogue search. All else about it is read from the catalogues again. */
 export const addFromCataloguesSchema = z.strictObject({
   kind: titleKindSchema,
-  records: z
-    .array(catalogueRecordSchema)
-    .min(1)
-    .max(providerIdSchema.options.length)
-    .refine((records) => new Set(records.map(({ provider }) => provider)).size === records.length, {
-      error: 'A title is one record at most of each catalogue',
-    }),
+  records: matchRecordsSchema,
   /** Says that this is not one of the titles that go by the same name. */
   isDifferent: z.boolean().default(false),
 });

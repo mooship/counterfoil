@@ -37,8 +37,8 @@ test('says which matches the library has, and what became of them', async () => 
   const { ports, addTitle, update } = createTestLibrary();
   const { id: titleId } = await addTitle({ name: 'My lighthouse film' });
   const owner = { actor: 'owner', clientId: null, clientName: null, begunAt: new Date(0) } as const;
-  const request = { titleId, provider: 'wikidata', externalId: 'Q900001' } as const;
-  await linkTitle({ ...ports, catalogues }, request, owner, signal);
+  const records = [{ provider: 'wikidata' as const, externalId: 'Q900001' }];
+  await linkTitle({ ...ports, catalogues }, { titleId, records }, owner, signal);
   const find = async () => {
     const { matches } = await findInCatalogues({ ...ports, catalogues }, { text: 'paper' }, signal);
     return matches.map(({ name, held }) => [name, held]);
