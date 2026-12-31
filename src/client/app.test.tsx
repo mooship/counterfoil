@@ -1377,6 +1377,10 @@ test('no part of a stub lies over the bar as the library scrolls under it', asyn
   }
 });
 
+/**
+ * What it asks for is for an app that opens after it. Here that would be the app of a later test,
+ * so it is forgotten. Call `serve` first, or it asks the test runner's server.
+ */
 async function loadThemeScript() {
   const script = document.createElement('script');
   script.src = '/theme.js';
@@ -1387,6 +1391,9 @@ async function loadThemeScript() {
   document.head.append(script);
   await loaded;
   script.remove();
+  forgetAhead();
+  window.earlySignOut?.channel.close();
+  delete window.earlySignOut;
 }
 
 test('the theme follows the system unless one is chosen, and is kept', async () => {
@@ -2003,6 +2010,7 @@ test('the mark goes when a session ends, and when the device is cleared', async 
 
 /** As the page is before the app's scripts have run, on a device that asks for the outline. */
 async function outlineAt(address: string) {
+  serve();
   const before = location.href;
   history.replaceState(null, '', address);
   await loadThemeScript();
@@ -2025,6 +2033,17 @@ test.for([
     expect(await outlineAt(address)).toBe(expected);
   },
 );
+
+test('what the script asked for does not answer the next app that opens', async () => {
+  onTestFinished(() => document.documentElement.removeAttribute('data-outline'));
+  markDevice();
+  await outlineAt('/');
+  serve({ items: silt });
+
+  const { screen } = await open('/');
+
+  await expect.element(screen.getByText('Silt')).toBeVisible();
+});
 
 test('an offline device is given no outline', async () => {
   onTestFinished(() => document.documentElement.removeAttribute('data-outline'));
