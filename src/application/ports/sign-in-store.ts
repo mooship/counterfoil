@@ -28,6 +28,14 @@ export type SetupUse = { tokenHash: string; now: Date; reopenedAfter: Date };
  */
 export type SessionUse = { sessionId: string; now: Date };
 
+/** What tells one library from another. All of it is kept for good. */
+export type LibraryMarks = {
+  /** The first setup token that was ever used here. */
+  firstSetup: { tokenHash: string; usedAt: Date } | null;
+  /** Of the last time that everything was deleted. */
+  lastDeletionId: string | null;
+};
+
 /** Whatever must happen only once is decided by the store in one step, and never by a check before it. */
 export type SignInStore = {
   /** False if it was used before or has expired. A used one is remembered until it expires. */
@@ -54,4 +62,6 @@ export type SignInStore = {
   renewSession(session: Session): Promise<void>;
   listSessions(now: Date): Promise<Session[]>;
   deleteSession(id: string, by: SessionUse): Promise<boolean>;
+
+  readLibraryMarks(): Promise<LibraryMarks>;
 };

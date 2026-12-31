@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lte, type SQL, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import type {
   Passkey,
@@ -10,6 +10,7 @@ import type {
 import { withSafeErrors } from './safe-errors.ts';
 import {
   connectedApps,
+  deletions,
   passkeys,
   sessions,
   setupReopenings,
@@ -191,6 +192,26 @@ export function createD1SignInStore(d1: D1Database): SignInStore {
     async deleteSession(id, by) {
       const { meta } = await db.delete(sessions).where(and(eq(sessions.id, id), isOpenSession(by)));
       return meta.changes === 1;
+    },
+
+    async readLibraryMarks() {
+      const [setups, emptied] = await db.batch([
+        db
+          .select()
+          .from(usedSetupTokens)
+          .orderBy(asc(usedSetupTokens.createdAt), asc(usedSetupTokens.tokenHash))
+          .limit(1),
+        db
+          .select({ id: deletions.id })
+          .from(deletions)
+          .orderBy(desc(deletions.deletedAt), desc(deletions.id))
+          .limit(1),
+      ]);
+      const [first] = setups;
+      return {
+        firstSetup: first ? { tokenHash: first.tokenHash, usedAt: first.createdAt } : null,
+        lastDeletionId: emptied[0]?.id ?? null,
+      };
     },
   });
 }

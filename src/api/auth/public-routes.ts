@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { SignInPorts } from '#application/sign-in/ports.ts';
 import { signIn, startSignIn } from '#application/sign-in/session.ts';
 import { finishSetup, startSetup } from '#application/sign-in/set-up.ts';
+import { whoseLibrary } from '#application/sign-in/whose-library.ts';
 import { newPasskeySchema, passkeyNameSchema, passkeyProofSchema } from '#domain/passkey.ts';
 import { type ApiEnvironment, failure } from '../failure.ts';
 import { readJsonBody } from '../json-body.ts';
@@ -22,10 +23,18 @@ export function publicAuthRoutes(ports: SignInPorts, cookie: SessionCookie) {
   return (
     new Hono<ApiEnvironment>()
       // Whether whoever asks is signed in. Not a refusal when not, which a browser writes to its
-      // console, and no one has yet done anything wrong.
-      .get('/session', async (context) =>
-        (await readSession(context, ports, cookie)) ? context.json({}) : context.body(null, 204),
-      )
+      // console, and no one has yet done anything wrong. A device that keeps the library needs
+      // the rest: whose it is, which sign-in this is, and until when by the server's clock.
+      .get('/session', async (context) => {
+        const session = await readSession(context, ports, cookie);
+        if (!session) return context.body(null, 204);
+        return context.json({
+          sessionId: session.id,
+          library: await whoseLibrary(ports),
+          expiresAt: session.expiresAt.toISOString(),
+          now: ports.now().toISOString(),
+        });
+      })
       .post('/setup/options', async (context) => {
         const body = await readJsonBody(context, startSetupSchema);
         if (!body) return failure(context, 'invalid_input');

@@ -32,7 +32,14 @@ function exampleApi({
           // Signs in whoever sends a cookie. How signing in works is tested in scripts/sign-in.
           ports: {
             secrets: { hash: async (token: string) => token },
-            store: { findSession: async () => ({ id: 'session-1', updatedAt: new Date(0) }) },
+            store: {
+              findSession: async () => ({
+                id: 'session-1',
+                updatedAt: new Date(0),
+                expiresAt: new Date(0),
+              }),
+              readLibraryMarks: async () => ({ firstSetup: null, lastDeletionId: null }),
+            },
             now: () => new Date(0),
           } as unknown as ConnectPorts,
           library: {
