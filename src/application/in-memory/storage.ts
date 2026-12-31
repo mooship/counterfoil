@@ -11,6 +11,7 @@ import {
   type ListedStub,
   MAX_LABELS,
   MAX_NAME_MATCHES,
+  MAX_TITLES_READ,
 } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import type { PreferenceStore } from '../ports/preferences.ts';
@@ -120,6 +121,33 @@ export function createInMemoryStorage(newId: NewId): {
           ),
         ),
       ),
+    async listUnrecorded({ after, limit }) {
+      const read = entriesIn(state)
+        .map(({ title }) => title)
+        .filter(({ id }) => after === null || id > after)
+        .sort(byId)
+        .slice(0, MAX_TITLES_READ);
+      const fromWikidata = (source: string) => source.split('+').includes('wikidata');
+      const rejected = new Set(
+        state.changes.flatMap((change) =>
+          change.entity === 'title' && change.undoneAt && change.after
+            ? fromWikidata(change.after.source)
+              ? [change.after.id]
+              : []
+            : [],
+        ),
+      );
+      const titleIds = read
+        .filter(
+          ({ id, source, externalIds }) =>
+            !fromWikidata(source) &&
+            externalIds.some(({ provider }) => ['imdb', 'tvmaze', 'wikidata'].includes(provider)) &&
+            !rejected.has(id),
+        )
+        .slice(0, limit)
+        .map(({ id }) => id);
+      return { titleIds, through: read.at(-1)?.id ?? null };
+    },
     matchNames: async (names) =>
       names.map((name) => {
         const key = nameKey(name);

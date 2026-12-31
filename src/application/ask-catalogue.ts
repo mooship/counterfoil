@@ -3,7 +3,13 @@ import { CatalogueError, type CatalogueFailureReason } from './ports/catalogue-p
 
 export type CatalogueAnswer<Value> =
   | { ok: true; value: Value }
-  | { ok: false; problem: 'provider_failed'; provider: ProviderId; reason: CatalogueFailureReason };
+  | {
+      ok: false;
+      problem: 'provider_failed';
+      provider: ProviderId;
+      reason: CatalogueFailureReason;
+      isBlocked: boolean;
+    };
 
 /** Turns a provider's failure into a result that names it. Anything else is a bug, and throws. */
 export async function askCatalogue<Value>(
@@ -18,6 +24,7 @@ export async function askCatalogue<Value>(
       problem: 'provider_failed',
       provider: error.provider,
       reason: error.reason,
+      isBlocked: error.isBlocked,
     };
   }
 }

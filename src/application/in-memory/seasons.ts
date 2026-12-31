@@ -1,4 +1,5 @@
 import { recordIdOf } from '#domain/change.ts';
+import type { JobName } from '#domain/scheduled-job.ts';
 import { aYearBefore, localDateOf } from '#domain/season.ts';
 import { dayOfSeason } from '#domain/season-day.ts';
 import { SEEN_STATUSES, type Status } from '#domain/status.ts';
@@ -145,12 +146,15 @@ export function refreshOf(state: InMemoryState, { id, externalIds }: Title) {
 }
 
 export function createInMemoryJobs({ read, write }: Store): Jobs {
+  const savedAt = new Map<JobName, Date>();
   return {
+    findSavedAt: async (name) => savedAt.get(name) ?? null,
     find: async (name) => read().jobs.get(name) ?? null,
-    async save(job, seen) {
+    async save(job, seen, now) {
       const state = read();
       if ((state.jobs.get(job.name)?.stepId ?? null) !== seen) return false;
       write({ ...state, jobs: new Map(state.jobs).set(job.name, job) });
+      savedAt.set(job.name, now);
       return true;
     },
     async noteError(name, errorCode) {

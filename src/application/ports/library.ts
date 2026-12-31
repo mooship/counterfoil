@@ -93,6 +93,9 @@ type NameMatches<Entry = LibraryEntry> = {
 
 export const MAX_NAME_MATCHES = 50;
 
+/** How many titles one call of `listUnrecorded` looks at, at most. */
+export const MAX_TITLES_READ = 200;
+
 /**
  * How many viewings of one title have their reactions searched: of those that have one, the
  * ones logged last. All of them together would not fit in one row of the search index. The view `title_search_text`
@@ -111,6 +114,16 @@ export type Library = {
   findEntries(titleIds: readonly string[]): Promise<(LibraryEntry | null)[]>;
   findEntryOfViewing(viewingId: string): Promise<LibraryEntry | null>;
   findEntriesByExternalId(ids: readonly ExternalId[]): Promise<(LibraryEntry | null)[]>;
+  /**
+   * Of the next titles after `after`, by ID, the first that may be given a Wikidata record: one
+   * that has an ID at IMDb, TVmaze or Wikidata, has nothing from Wikidata now, and of which no
+   * undone change left it with something from there, whoever made it. `through` is the last title
+   * looked at, and null if there is none after `after`.
+   */
+  listUnrecorded(query: {
+    after: string | null;
+    limit: number;
+  }): Promise<{ titleIds: string[]; through: string | null }>;
   /**
    * For each name, every title called that, give or take case, diacritics and
    * punctuation. Which one is meant, such as by its year, is for the caller. At most

@@ -1,6 +1,6 @@
 import type { CatalogueQuery, ProviderId } from '#domain/catalogue.ts';
 import type { Season } from '#domain/season.ts';
-import type { Title } from '#domain/title.ts';
+import type { ExternalId, Title } from '#domain/title.ts';
 
 /** Enough to tell one match from another. Its text has been cleaned by the provider. */
 export type CatalogueCandidate = Pick<
@@ -33,11 +33,18 @@ export type CatalogueFailureReason = 'rate_limited' | 'timed_out' | 'unavailable
 export class CatalogueError extends Error {
   readonly provider: ProviderId;
   readonly reason: CatalogueFailureReason;
+  /** Whether it refused the client, which says nothing of what was asked. */
+  readonly isBlocked: boolean;
 
-  constructor(provider: ProviderId, reason: CatalogueFailureReason) {
+  constructor(
+    provider: ProviderId,
+    reason: CatalogueFailureReason,
+    { isBlocked = false }: { isBlocked?: boolean } = {},
+  ) {
     super(`${provider}: ${reason}`);
     this.provider = provider;
     this.reason = reason;
+    this.isBlocked = isBlocked;
   }
 }
 
@@ -47,6 +54,16 @@ export type CatalogueProvider = {
   search(query: CatalogueQuery, signal: AbortSignal): Promise<CatalogueCandidate[]>;
   /** Null if there is no film or series with this ID. */
   getTitle(externalId: string, signal: AbortSignal): Promise<CatalogueTitle | null>;
+};
+
+/** A catalogue that can be asked which of its records hold an ID. */
+export type RecordSearch = {
+  /**
+   * Every film and series that holds any of these IDs, each whole. It fails as `bad_response`
+   * if there are more than it can give, so that no two are ever taken for one. Fails and aborts
+   * as a provider does.
+   */
+  findByExternalIds(ids: readonly ExternalId[], signal: AbortSignal): Promise<CatalogueTitle[]>;
 };
 
 export type Catalogues = Readonly<Record<ProviderId, CatalogueProvider>>;

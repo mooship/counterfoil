@@ -631,6 +631,19 @@ test('Activity says what changed and who did it, newest first, by day', async ()
   expect(document.body.textContent).not.toMatch(/update_stub|assistant”, undefined|null/);
 });
 
+test('a record that was found without being asked is Counterfoil’s own change', async () => {
+  const found = { ...byOwner, operation: 'find_record', entity: 'title' };
+  serve({ changes: [changed('found', 30, { ...found, before: silt, after: silt })] });
+
+  const { screen } = await open('/settings/activity');
+
+  await expect.element(screen.getByRole('heading', { level: 3, name: 'Silt' })).toBeVisible();
+  const [first] = rows(screen);
+  expect(first).toContain('Details from Wikidata were added.');
+  expect(first).toContain('Counterfoil, ');
+  expect(first).not.toContain('You, ');
+});
+
 test('undoing says so in the row, and keeps focus there', async () => {
   const { sent } = serve();
   const { screen } = await open('/settings/activity');

@@ -13,6 +13,8 @@ export type JobState = JobRun & {
 export type Jobs = {
   /** Null for a job that has never run. */
   find(name: JobName): Promise<JobState | null>;
+  /** When that state was last written, by the time that was given with it. */
+  findSavedAt(name: JobName): Promise<Date | null>;
   /**
    * Replaces the state that has the step ID `seen`, or adds the first if that is null. It
    * answers false, and changes nothing, if that is no longer the state.

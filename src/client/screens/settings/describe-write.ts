@@ -85,7 +85,8 @@ function reasonWords(before: readonly Reason[], after: readonly Reason[] = []): 
   ];
 }
 
-function titleWords({ before, after }: ChangeTo<'title'>): string[] {
+function titleWords({ before, after, operation }: ChangeTo<'title'>): string[] {
+  if (operation === 'find_record') return [m.did_find_record()];
   if (!before) return [m.did_add_title()];
   if (!after) return [m.did_remove_title()];
   return before.name === after.name

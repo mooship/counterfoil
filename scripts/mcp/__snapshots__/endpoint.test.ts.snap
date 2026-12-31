@@ -2880,9 +2880,11 @@ It is not a viewing history: use search_library or get_stub for what the owner w
                   "type": "string",
                 },
                 "actor": {
+                  "description": "Who made it. Counterfoil is the app itself, without being asked.",
                   "enum": [
                     "owner",
                     "assistant",
+                    "counterfoil",
                   ],
                   "type": "string",
                 },

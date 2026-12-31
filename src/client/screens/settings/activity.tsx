@@ -38,6 +38,8 @@ function byDay(writes: readonly ListedWrite[], now: Date) {
 /** Who made it. An app is always said to be one, whatever it calls itself. */
 function authorOf({ changes }: ListedWrite, time: string): string {
   const [change] = changes;
+  // The scheduled job, which nobody asked. Its changes are stored as the owner's.
+  if (change?.operation === 'find_record') return m.by_counterfoil({ time });
   if (change?.actor !== 'assistant') return m.by_owner({ time });
   return change.clientName === null
     ? m.by_unnamed_app({ time })

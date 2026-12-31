@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { createApi } from '#api/api.ts';
 import { createScheduledHandler } from '#api/scheduled.ts';
 import { fetchFirstSeasons } from '#application/fetch-first-seasons.ts';
+import { findMissingRecords } from '#application/find-missing-records.ts';
 import { forgetOldImport } from '#application/import/forget-old.ts';
 import { refreshSeasons } from '#application/refresh-seasons.ts';
 import { createChallenges } from '#infrastructure/auth/challenges.ts';
@@ -150,6 +151,17 @@ function createSchedule({ contactUrl }: Configuration) {
   // Every call has a time limit of its own, and nobody is waiting who could give up.
   const { signal } = new AbortController();
   const imports = createD1LibraryImport(env.DB, newId);
+  const records = {
+    ...ports,
+    library: createD1Library(env.DB, newId),
+    // Without the cache, so that what is added to Wikidata later is seen.
+    catalogue: createWikidataCatalogue({
+      fetch,
+      clock: systemClock,
+      contactUrl,
+      log: writeLog,
+    }),
+  };
   return {
     jobs,
     tidy: () => forgetOldImport({ imports, now: ports.now }),
@@ -157,6 +169,8 @@ function createSchedule({ contactUrl }: Configuration) {
     scheduled: [
       { name: 'first_seasons' as const, step: () => fetchFirstSeasons(ports, signal) },
       { name: 'season_refresh' as const, step: () => refreshSeasons(ports, signal) },
+      // Last, so that it takes no run that the seasons have a use for.
+      { name: 'record_search' as const, step: () => findMissingRecords(records, signal) },
     ],
   };
 }

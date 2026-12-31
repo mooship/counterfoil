@@ -48,7 +48,12 @@ development with the example's `CONTACT_URL` gets nothing from Wikidata.
   wait would outlast the time allowed for the call, the call fails instead. Without the header,
   Wikimedia asks for five seconds or a wait that grows each time, and Counterfoil's grows.
 
-A search makes two requests, one after the other, and a lookup makes one. Workers share
+A search makes two requests, one after the other, and a lookup makes one. The scheduled job that
+looks for the records of titles saved without one makes two as well, for three titles at most: one
+query for the items that hold their IDs (`P345` for IMDb, `P8600` for TVmaze) and one for the facts
+about those. It runs at most once in ten minutes, only when no season is due, and not through the
+cache. After six tries in a row that got nowhere, and at once after a 401 or 403, it runs at most
+once an hour. Workers share
 outbound addresses, so a limit can be reached through no fault of this app.
 
 ### What goes wrong

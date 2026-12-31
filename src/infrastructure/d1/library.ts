@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { type DrizzleD1Database, drizzle } from 'drizzle-orm/d1';
 import { z } from 'zod';
-import type { Library, WriteResult } from '#application/ports/library.ts';
+import { type Library, MAX_TITLES_READ, type WriteResult } from '#application/ports/library.ts';
 import type { NewId } from '#application/ports/new-id.ts';
 import {
   type Contested,
@@ -155,6 +155,34 @@ export function createD1Library(d1: D1Database, newId: NewId): Library {
     ...createEntryReader(db),
     ...createListings(db),
     findRepeat,
+
+    async listUnrecorded({ after, limit }) {
+      // Both lookups for one title go by an index, and only so many titles are looked at.
+      const rows = await db.all<{ titleId: string | null; through: string | null }>(sql`
+        with read as (
+          select id, source from titles where id > ${after ?? ''} order by id limit ${MAX_TITLES_READ}
+        )
+        select null as titleId, max(id) as through from read
+        union all
+        select * from (
+          select id, null from read
+          where instr('+' || source || '+', '+wikidata+') = 0
+            and exists (
+              select 1 from title_external_ids
+              where title_id = read.id and +provider in ('imdb', 'tvmaze', 'wikidata')
+            )
+            and not exists (
+              select 1 from changes
+              where entity_id = read.id and entity = 'title' and undone_at is not null
+                and instr('+' || (after ->> '$.source') || '+', '+wikidata+') > 0
+            )
+          order by id limit ${limit}
+        )`);
+      return {
+        titleIds: rows.flatMap(({ titleId }) => titleId ?? []),
+        through: rows.find(({ titleId }) => titleId === null)?.through ?? null,
+      };
+    },
 
     async save(unchecked, request, begunAt) {
       const writes = checkedWrites(unchecked, newId);

@@ -51,7 +51,7 @@ function titleFrom(
  * it is certainly the one: they share an ID and are of one kind, their IMDb IDs do not
  * disagree, and no other title holds any ID of either.
  */
-function withLaterRecord(
+export function withLaterRecord(
   [holder, ...others]: readonly Title[],
   record: CatalogueTitle | undefined,
   at: Date,
