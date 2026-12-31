@@ -19,7 +19,12 @@ const output = z.object({
       changeId: z.string(),
       writeId: z.string().nullable().describe('Shared by the changes of one write.'),
       actor: actorSchema,
-      clientName: z.string().nullable().describe('The app that wrote it, as it names itself.'),
+      clientName: z
+        .string()
+        .nullable()
+        .describe(
+          'The app that wrote it, as it names itself. Counterfoil, for what it did by itself.',
+        ),
       operation: z
         .string()
         .describe(`${FIND_RECORD}: Counterfoil did this by itself, and not the owner.`),

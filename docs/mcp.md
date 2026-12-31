@@ -2,6 +2,15 @@
 
 What the tools are for is in SPEC.md 5. This records what was measured.
 
+## Changing what a tool answers
+
+An assistant keeps the output schemas that it read when it connected, and its client may refuse an answer that no longer fits them. So every answer must still fit what 1.0.0 published, which `scripts/mcp/published/1.0.0.jsonl` holds. `scripts/mcp/endpoint.test.ts` compares the two.
+
+- **Fits:** a new tool, fewer values, a tighter limit, and a new field, but not in an object that allows no others, such as an item of `localSeasonDates`.
+- **Does not fit:** a new value in a list of allowed values, another type, a null where there was none, a field that can now be left out, a wider limit, a tool that is gone.
+
+For something that does not fit, add a new field or a new tool and leave the old one as it is, or make it part of a new major version. Never edit the file of a version that was released. The test refuses a JSON Schema keyword that it does not know, such as `pattern`: teach it that keyword first.
+
 ## The size of the taste profile
 
 For a library of 1,000 titles, every reaction and reason as long as it can be, and 20 short taste rules:

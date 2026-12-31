@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/server';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { CallingApp } from '#application/ports/connected-apps.ts';
@@ -13,6 +14,7 @@ import {
   openDatabase,
   seedPasskey,
 } from '../sign-in/instance.ts';
+import { misfits, type Schema } from './fits-older.ts';
 
 let database: Awaited<ReturnType<typeof openDatabase>>;
 let instance: Instance;
@@ -47,6 +49,23 @@ test('the list of tools is what was agreed, for both generations', async () => {
   expect(newer?.instructions).toBe(older?.instructions);
   // A change here changes what every assistant reads, so it must be meant.
   expect({ instructions: older?.instructions, tools: older?.tools }).toMatchSnapshot();
+});
+
+test('an assistant that connected to 1.0.0 can still read every answer', async () => {
+  const client = await connectClient(instance, (await connect()).access_token, generations[0]);
+  const { tools } = await client.listTools();
+  // One line for each tool, as 1.0.0 published it. Never edited: a change that does not fit it
+  // needs a new field or tool, or a new major version (docs/mcp.md).
+  const older = readFileSync('scripts/mcp/published/1.0.0.jsonl', 'utf8').trim().split('\n');
+
+  const found = older.flatMap((line) => {
+    const { name, outputSchema } = JSON.parse(line) as { name: string; outputSchema: Schema };
+    const now = tools.find((tool) => tool.name === name);
+    return now ? misfits(now.outputSchema as Schema, outputSchema, name) : [`${name}: is gone`];
+  });
+
+  expect(older).toHaveLength(17);
+  expect(found).toEqual([]);
 });
 
 /** Calls a tool as an app with these scopes, in a library that breaks if anything reads it. */
