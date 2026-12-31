@@ -1,7 +1,6 @@
 import { globSync, readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { coverageExclusions, coverageFloors } from '../coverage-policy.ts';
-import vitestConfig from '../vitest.config.ts';
 
 test('no source file hides code from coverage with a comment', () => {
   const files = globSync('{src,scripts,.claude/hooks}/**/*.{ts,tsx}');
@@ -13,7 +12,11 @@ test('no source file hides code from coverage with a comment', () => {
   expect(offenders).toEqual([]);
 });
 
-test('the test run measures coverage against the agreed floors and exclusions', () => {
+test('the test run measures coverage against the agreed floors and exclusions', async () => {
+  // As every run has it but one part of the tests in CI, which this may be in.
+  vi.stubEnv('COVERAGE_OF_A_PART', undefined);
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const { default: vitestConfig } = await import('../vitest.config.ts');
   const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
 
   expect(scripts['check:test']).toBe('vitest run --coverage');

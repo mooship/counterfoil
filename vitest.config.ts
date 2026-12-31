@@ -34,7 +34,8 @@ export default mergeConfig(
         provider: 'istanbul',
         include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', '.claude/hooks/*.ts'],
         exclude: coverageExclusions,
-        thresholds: coverageFloors,
+        // One part of the tests cannot reach them. CI holds all parts together to them.
+        ...(process.env['COVERAGE_OF_A_PART'] ? {} : { thresholds: coverageFloors }),
       },
       projects: [
         {
