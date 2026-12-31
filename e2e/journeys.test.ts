@@ -367,6 +367,8 @@ test.describe('without a connection', () => {
     await instance.library.add({ kind: 'film', name: FILM, status: 'watched' }, owner);
     // Saved for later, so that the library's own screen does not list it.
     await instance.library.add({ kind: 'series', name: 'Invented Ferry', status: 'want' }, owner);
+    // Never opened or written to, so that nothing below has to wait to be sure that it is kept.
+    await instance.library.add({ kind: 'film', name: 'Invented Harbour', status: 'want' }, owner);
     await page.goto('/');
     // As text, which runs in the page: these tests are not typed for one.
     await page.evaluate('navigator.serviceWorker.ready');
@@ -394,9 +396,9 @@ test.describe('without a connection', () => {
 
     await context.setOffline(true);
     await page.reload();
-    await page.getByRole('searchbox').fill('ferry');
+    await page.getByRole('searchbox').fill('harbour');
 
-    await expect(page.getByRole('link', { name: 'Invented Ferry' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Invented Harbour' })).toBeVisible();
     await expect(page.getByRole('link', { name: FILM })).toBeHidden();
   });
 });

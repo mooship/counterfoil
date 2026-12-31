@@ -286,16 +286,19 @@ test('longer words fit a small phone when something is wrong', async () => {
   const stale = await render(
     <App router={createAppRouter({ history: createMemoryHistory() })} queryClient={queryClient} />,
   );
-  await expect.element(stale.getByText('Silt')).toBeVisible();
+  // Each section that lists it, or the one that is slowest to load shows up in the middle.
+  await expect.poll(() => queryClient.isFetching()).toBe(0);
+  await expect.element(stale.getByText('Silt').first()).toBeVisible();
+  const both = ['Silt', '8', 'Silt', '8'];
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
   await queryClient.refetchQueries({ queryKey: ['stubs'] });
   await expect.element(stale.getByRole('button')).toBeVisible();
-  await fits(['Silt', '8']);
+  await fits(both);
   onlineManager.setOnline(false);
   await expect
     .poll(() => stale.getByRole('button', { name: m.try_again() }).elements())
     .toEqual([]);
-  await fits(['Silt', '8']);
+  await fits(both);
   onlineManager.setOnline(true);
   await stale.unmount();
 

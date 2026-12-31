@@ -1,6 +1,6 @@
 import { m } from '../paraglide/messages.js';
 import { fetchAhead } from '../server/ahead.ts';
-import { messageFor } from '../server/refusals.ts';
+import type { messageFor } from '../server/refusals.ts';
 import { fetchWithSession } from '../server/session.ts';
 
 /** What the owner is told when something fails. The code is the server's, if it was the server that refused. */
@@ -17,6 +17,16 @@ export class RequestFailed extends Error {
     this.mayPass = mayPass;
   }
 }
+
+/**
+ * A refusal in the words of this app. Their file is fetched when there is one to put, so that
+ * the first load has none of them. Without it the server's own words are used.
+ */
+export const inWords = (refusal: Parameters<typeof messageFor>[0]): Promise<string> =>
+  import('../server/refusals.ts').then(
+    (words) => words.messageFor(refusal),
+    () => refusal.message,
+  );
 
 export async function send(
   method: string,
@@ -40,17 +50,9 @@ export async function send(
   const answer = (await response.json().catch(() => null)) as { error?: Failure } | null;
   const refused = answer?.error;
   throw new RequestFailed(
-    refused ? { ...refused, message: messageFor(refused) } : { message: m.failure_bad_answer() },
+    refused ? { ...refused, message: await inWords(refused) } : { message: m.failure_bad_answer() },
     response.status >= 500,
   );
-}
-
-/** Asked before the browser leaves to turn an app down, because offline it would end on a page of its own. */
-export async function checkConnection(): Promise<void> {
-  // Any answer will do. A slow database makes this address answer 503, with the server in reach.
-  await fetchWithSession('/health').catch(() => {
-    throw new RequestFailed({ message: m.failure_not_connected() });
-  });
 }
 
 export async function signOut(): Promise<void> {

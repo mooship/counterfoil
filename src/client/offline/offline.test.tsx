@@ -8,10 +8,11 @@ import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
 import { m } from '../paraglide/messages.js';
 import { openLibrary } from '../screens/open-library.ts';
-import { createQueryClient, refreshLibrary, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
+import { forgetWritten, refreshLibrary } from '../server/after-write.ts';
+import { createQueryClient, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
 import { watchlistQuery } from '../server/up-next-queries.ts';
 import { useWrite } from '../server/write.ts';
-import { forgetKept, forgetWritten, type Held, transact } from './device.ts';
+import { forgetKept, type Held, transact } from './device.ts';
 import { keepLibrary } from './keep.ts';
 import { KEPT_FORM, type Kept, OWNER_KEY } from './kept.ts';
 

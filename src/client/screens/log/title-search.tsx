@@ -9,13 +9,8 @@ import { visuallyHidden } from '../../design/visually-hidden.css.ts';
 import { useSettled } from '../../frame/use-settled.ts';
 import { m } from '../../paraglide/messages.js';
 import { searchStubs, unite } from '../../search/search-stubs.ts';
-import {
-  type CatalogueMatch,
-  catalogueQuery,
-  type ListedStub,
-  searchQuery,
-  stubsQuery,
-} from '../../server/queries.ts';
+import { type CatalogueMatch, catalogueQuery } from '../../server/later-queries.ts';
+import { type ListedStub, searchQuery, stubsQuery } from '../../server/queries.ts';
 import { useIsOnline } from '../../states/states.tsx';
 import { detailsOf, ratingOf, statusLabel } from '../stub-face.ts';
 import * as styles from './log.css.ts';

@@ -2,33 +2,18 @@ import {
   infiniteQueryOptions,
   keepPreviousData,
   onlineManager,
-  type Query,
   QueryClient,
   queryOptions,
 } from '@tanstack/react-query';
 import type { SearchStubs, StubFilter } from '#domain/stub-filter.ts';
 import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
-import {
-  forgetKept,
-  forgetRecords,
-  forgetWritten,
-  noteEnded,
-  readHeld,
-  withoutTitle,
-} from '../offline/device.ts';
-import {
-  LEFT_KEY,
-  OWNER_KEY,
-  type ShownOwner,
-  WRITTEN_KEY,
-  type Written,
-} from '../offline/kept.ts';
-import { isSignedIn, type SessionAnswer } from '../sign-in/requests.ts';
+import { forgetKept, noteEnded, readHeld } from '../offline/device.ts';
+import { LEFT_KEY, OWNER_KEY, type ShownOwner } from '../offline/kept.ts';
+import { inWords, isSignedIn, type SessionAnswer } from '../sign-in/requests.ts';
 import { forgetAhead } from './ahead.ts';
 import { type Answer, api, ask } from './api.ts';
 import { clearDevice, noteLeaving } from './device.ts';
-import { messageFor } from './refusals.ts';
 import { holdingAnswers, stopHolding } from './session.ts';
 
 /** `out` until someone signs in, and `ended` when the server stops knowing who did. */
@@ -75,65 +60,12 @@ export const sessionQuery = queryOptions({
   refetchOnReconnect: true,
 });
 
-const isOfLibrary = ({ queryKey }: { queryKey: readonly unknown[] }) =>
+export const isOfLibrary = ({ queryKey }: { queryKey: readonly unknown[] }) =>
   queryKey[0] !== SESSION_KEY[0];
 
 /** Drops every answer but the one about the session, and gives up what is being asked for. */
 export function dropLibrary(client: QueryClient): void {
   client.removeQueries({ predicate: isOfLibrary });
-}
-
-/**
- * Takes a title out of the lists in memory that `which` picks. Set on the query itself, which
- * neither makes a list fresh nor has it written to the device, where this is seen to apart.
- */
-function dropTitle(client: QueryClient, titleId: string, which: (query: Query) => boolean) {
-  for (const query of client.getQueryCache().findAll({ queryKey: ['stubs'] })) {
-    if (query.state.data === undefined || !which(query)) continue;
-    query.setState({ data: withoutTitle(query.state.data, titleId) });
-  }
-}
-
-const isUnseen = (query: Query) => !query.isActive();
-
-/**
- * Makes what a write may have changed old, and asks again now for what is on the screen. A list
- * that is not on the screen loses the title of a write to one at once, and one that is when its
- * reread fails.
- */
-function outdate(client: QueryClient, of: Written['of']): Promise<void> {
-  if (of === undefined) client.removeQueries({ queryKey: WHOLE_KEY });
-  if (of) {
-    dropTitle(client, of, isUnseen);
-    // A read that is on its way may hold the title as it was.
-    client
-      .cancelQueries({ queryKey: ['stubs'], type: 'inactive' })
-      .then(() => dropTitle(client, of, isUnseen));
-  }
-  const read = client.invalidateQueries({
-    predicate: (query) => isOfLibrary(query) && String(query.queryKey) !== String(WHOLE_KEY),
-  });
-  if (of) read.then(() => dropTitle(client, of, (query) => query.state.isInvalidated));
-  return read;
-}
-
-/**
- * After a write. What it may have deleted goes from the device at once, and what is on the
- * screen is asked for again now. The rest, and the word to other tabs, is for offline/keep.ts.
- */
-export function refreshLibrary(client: QueryClient, of?: Written['of']): Promise<void> {
-  // Without room, or in a browser that keeps nothing, there is nothing to take away.
-  forgetWritten(of)
-    .catch(() => forgetRecords().then(() => undefined))
-    .catch(() => undefined)
-    .then((count) => client.setQueryData<Written>(WRITTEN_KEY, { of, count }));
-  return outdate(client, of);
-}
-
-/** The same for a write of another tab, which has seen to the device. */
-export function noteWrittenElsewhere(client: QueryClient, { of, count }: Written): void {
-  outdate(client, of).catch(() => {});
-  client.setQueryData<Written>(WRITTEN_KEY, { of, count, isElsewhere: true });
 }
 
 /** Drops what is loaded of a library that was kept, and forgets whose it was. */
@@ -252,7 +184,7 @@ export async function answered<Body>(request: Promise<Answer<Body>>) {
   // Every refusal has a message, which the types of one route's refusals do not all show.
   if (!answer.ok) {
     const error = answer.error as { code?: string; message: string };
-    throw new LoadFailure(messageFor(error), error.code);
+    throw new LoadFailure(await inWords(error), error.code);
   }
   return answer.value;
 }
@@ -340,40 +272,6 @@ export const gaveUpQuery = (kind?: TitleKind) =>
     queryKey: ['stubs', 'gave-up', kind ?? 'all'],
     ...pagesOf({ statuses: ['dropped'], ...within(kind), order: 'latest' }),
   });
-
-export const labelsQuery = queryOptions({
-  queryKey: ['stubs', 'labels'],
-  queryFn: () => answered(ask(api.stubs.labels.$get())),
-});
-
-const readTitle = (id: string) =>
-  // Encoded, so that no ID can lead to another address of the server.
-  answered(ask(api.titles[':id'].$get({ param: { id: encodeURIComponent(id) } })));
-
-export type TitleEntry = Awaited<ReturnType<typeof readTitle>>;
-
-export const titleQuery = (id: string) =>
-  queryOptions({ queryKey: ['titles', id], queryFn: () => readTitle(id) });
-
-/**
- * What the catalogues have by a name. The name is part of the key, so like a search these
- * answers stay in memory.
- */
-export const catalogueQuery = (text: string, kind?: 'film' | 'series') =>
-  queryOptions({
-    queryKey: ['catalogue', text, kind],
-    queryFn: ({ signal }) => {
-      const json = { text, ...(kind && { kind }) };
-      return answered(ask(api.catalogue.search.$post({ json }, { init: { signal } })));
-    },
-    // An answer that a catalogue is missing from is not kept, or it would outlast the failure.
-    staleTime: ({ state }) => (state.data?.failures.length ? 0 : 5 * 60 * 1000),
-    gcTime: 5 * 60 * 1000,
-  });
-
-export type CatalogueMatch = Awaited<
-  ReturnType<NonNullable<ReturnType<typeof catalogueQuery>['queryFn']>>
->['matches'][number];
 
 export function createQueryClient(): QueryClient {
   // TanStack assumes a connection until the browser says that one was lost.

@@ -5,7 +5,7 @@ import { Button } from '../components/button.tsx';
 import { Stub } from '../components/stub.tsx';
 import { ADD_AGAIN } from '../frame/tabs.ts';
 import { m } from '../paraglide/messages.js';
-import { titleQuery } from '../server/queries.ts';
+import { titleQuery } from '../server/later-queries.ts';
 import * as styles from './add.css.ts';
 import { loadLogSheet } from './log/load-log-sheet.ts';
 import type { Logged } from './log/log-sheet.tsx';

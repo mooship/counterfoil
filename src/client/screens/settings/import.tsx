@@ -8,7 +8,7 @@ import { Button } from '../../components/button.tsx';
 import { pageHeading } from '../../frame/focus-heading.ts';
 import { formatDateTime, formatNumber, languageTag } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
-import { refreshLibrary } from '../../server/queries.ts';
+import { refreshLibrary } from '../../server/after-write.ts';
 import { importStateQuery } from '../../server/settings.ts';
 import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';

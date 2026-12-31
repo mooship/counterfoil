@@ -7,7 +7,7 @@ import { BlankStub, Stub } from '../../components/stub.tsx';
 import { TextField } from '../../components/text-field.tsx';
 import { formatDate, formatNumber } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
-import type { TitleEntry } from '../../server/queries.ts';
+import type { TitleEntry } from '../../server/later-queries.ts';
 import { listOfReasons } from '../reason-words.ts';
 import { detailsOf, ratingOf, statusLabel } from '../stub-face.ts';
 import { nextSeason } from '../title-data.ts';

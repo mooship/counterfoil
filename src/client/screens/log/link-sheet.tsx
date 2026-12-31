@@ -8,14 +8,14 @@ import { visuallyHidden } from '../../design/visually-hidden.css.ts';
 import { useSaved } from '../../frame/page-context.ts';
 import { useSettled } from '../../frame/use-settled.ts';
 import { m } from '../../paraglide/messages.js';
+import { refreshLibrary } from '../../server/after-write.ts';
 import { api } from '../../server/api.ts';
 import {
   type CatalogueMatch,
   catalogueQuery,
-  refreshLibrary,
   type TitleEntry,
   titleQuery,
-} from '../../server/queries.ts';
+} from '../../server/later-queries.ts';
 import { isUndecided, useWrite } from '../../server/write.ts';
 import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';

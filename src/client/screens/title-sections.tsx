@@ -5,7 +5,7 @@ import { Button } from '../components/button.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
 import { formatDate, formatNumber, languageTag } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
-import type { TitleEntry } from '../server/queries.ts';
+import type { TitleEntry } from '../server/later-queries.ts';
 import { premiereOf, unbrokenDay } from './premiere.ts';
 import { isKnown, listOfReasons, reasonName } from './reason-words.ts';
 import { ratingOf } from './stub-face.ts';

@@ -3,12 +3,21 @@ import type { Access } from '#domain/access.ts';
 import { Button } from '../components/button.tsx';
 import { Choice } from '../components/choice.tsx';
 import { m } from '../paraglide/messages.js';
+import { fetchWithSession } from '../server/session.ts';
 import * as page from '../sign-in/page.css.ts';
 import { proveForApp, signIn } from '../sign-in/passkeys.ts';
-import { checkConnection } from '../sign-in/requests.ts';
+import { RequestFailed } from '../sign-in/requests.ts';
 import { useAttempt } from '../sign-in/use-attempt.ts';
 import { type ConsentView, leaveWith } from './consent.ts';
 import * as styles from './consent-page.css.ts';
+
+/** Asked before the browser leaves to turn an app down, because offline it would end on a page of its own. */
+async function checkConnection(): Promise<void> {
+  // Any answer will do. A slow database makes this address answer 503, with the server in reach.
+  await fetchWithSession('/health').catch(() => {
+    throw new RequestFailed({ message: m.failure_not_connected() });
+  });
+}
 
 export type ConsentPageProps<Kind extends ConsentView['kind'] = ConsentView['kind']> = {
   consent: Extract<ConsentView, { kind: Kind }>;

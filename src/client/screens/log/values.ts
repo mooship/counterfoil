@@ -4,7 +4,7 @@ import type { Reason } from '#domain/reasons.ts';
 import type { Status } from '#domain/status.ts';
 import { type StubColour, stubColourFor } from '#domain/stub-colour.ts';
 import type { TitleKind } from '#domain/title.ts';
-import type { CatalogueMatch, TitleEntry } from '../../server/queries.ts';
+import type { CatalogueMatch, TitleEntry } from '../../server/later-queries.ts';
 import { detailsOf } from '../stub-face.ts';
 
 /** The title that the form is about. */

@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import type { Written } from '../offline/kept.ts';
 import { RequestFailed } from '../sign-in/requests.ts';
+import { refreshLibrary } from './after-write.ts';
 import { ask } from './api.ts';
-import { refreshLibrary } from './queries.ts';
 import { messageFor } from './refusals.ts';
 
 /** These say nothing of whether the write was done, so it may be sent again as the same one. */

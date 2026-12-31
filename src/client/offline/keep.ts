@@ -5,14 +5,8 @@
 import { type Query, type QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { whenIdle } from '../frame/when-idle.ts';
 import { api } from '../server/api.ts';
-import {
-  type ListedStub,
-  noteWrittenElsewhere,
-  pagesOf,
-  sessionQuery,
-  WHOLE_KEY,
-} from '../server/queries.ts';
-import { forgetRecords, type Held, transact, withoutTitle } from './device.ts';
+import { type ListedStub, pagesOf, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
+import { forgetRecords, type Held, transact } from './device.ts';
 import {
   isKept,
   KEPT_FORM,
@@ -48,6 +42,9 @@ const isWhole = ({ queryKey }: Query) => String(queryKey) === String(WHOLE_KEY);
 
 /** Apart from the one for signing out, whose every message signs the tabs out. */
 const CHANNEL = 'counterfoil-written';
+
+/** Fetched when there is a write to see to, here or in another tab, and not before. */
+const afterWrite = () => import('../server/after-write.ts');
 
 const watched = new WeakSet<QueryClient>();
 
@@ -150,6 +147,7 @@ export function keepLibrary(client: QueryClient): void {
     const response = await api.titles[':id'].listed.$get({ param: { id: titleId } });
     if (!response.ok) return;
     const listed = await response.json();
+    const { withoutTitle } = await afterWrite();
     const isOld = allAt > mine || (latest.get(titleId) ?? 0) > mine;
     if (isOld || signedIn()?.left !== left) return;
     client.setQueryData<{ items: ListedStub[] }>(
@@ -238,7 +236,12 @@ export function keepLibrary(client: QueryClient): void {
     return readAgain(of);
   }
 
-  channel.onmessage = ({ data }) => noteWrittenElsewhere(client, data);
+  channel.onmessage = ({ data }) => {
+    // Without the file, what is loaded stays as it was, and the count keeps it off the device.
+    afterWrite()
+      .then(({ noteWrittenElsewhere }) => noteWrittenElsewhere(client, data))
+      .catch(() => {});
+  };
 
   client.getQueryCache().subscribe((event) => {
     const { type, query } = event;

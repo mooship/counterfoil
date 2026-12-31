@@ -5,7 +5,7 @@ import { useSaved } from '../frame/page-context.ts';
 import { formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import { api } from '../server/api.ts';
-import type { TitleEntry } from '../server/queries.ts';
+import type { TitleEntry } from '../server/later-queries.ts';
 import { isUndecided, refusalOf, useWrite } from '../server/write.ts';
 import { useAttempt } from '../sign-in/use-attempt.ts';
 import type { useLogForm } from './log/use-log-form.tsx';

@@ -1,0 +1,98 @@
+/*
+ * What a write takes from memory and from the device. Apart from queries.ts, as only screens
+ * that are fetched later and the keeper write, so that the first load has none of it.
+ */
+import type { Query, QueryClient } from '@tanstack/react-query';
+import { forgetRecords, type Held, transact } from '../offline/device.ts';
+import { WRITTEN_KEY, type Written } from '../offline/kept.ts';
+import { isOfLibrary, WHOLE_KEY } from './queries.ts';
+
+/** A list of titles as it is kept: read whole, or page by page. */
+type Listing = { items?: { title: { id: string } }[]; pages?: Listing[] };
+
+/** The list, or what is no list, without one title. */
+export function withoutTitle<Read>(read: Read, titleId: string): Read {
+  const { items, pages } = read as Listing;
+  if (pages) return { ...read, pages: pages.map((page) => withoutTitle(page, titleId)) };
+  if (!items) return read;
+  return { ...read, items: items.filter(({ title }) => title.id !== titleId) };
+}
+
+/**
+ * Takes away what a write may have changed, and counts the write. A write to one title takes
+ * its page, and the title out of every list (`null`: no list or page holds it). Any other takes
+ * every record. Returns the count.
+ */
+export const forgetWritten = (titleId: string | null | undefined) =>
+  transact<number>('readwrite', (library, changes, keep) => {
+    const held = changes.get('held');
+    held.onsuccess = () => {
+      const written = ((held.result as Held | undefined)?.written ?? 0) + 1;
+      changes.put({ ...held.result, written } satisfies Held, 'held');
+      keep(written);
+    };
+    const all = library.openCursor();
+    all.onsuccess = () => {
+      const cursor = all.result;
+      if (!cursor) return;
+      const { key, data } = cursor.value;
+      if (titleId === undefined || (key[0] === 'titles' && key[1] === titleId)) cursor.delete();
+      else if (titleId && key[0] === 'stubs') {
+        cursor.update({ ...cursor.value, data: withoutTitle(data, titleId) });
+      }
+      cursor.continue();
+    };
+  });
+
+/**
+ * Takes a title out of the lists in memory that `which` picks. Set on the query itself, which
+ * neither makes a list fresh nor has it written to the device, where this is seen to apart.
+ */
+function dropTitle(client: QueryClient, titleId: string, which: (query: Query) => boolean) {
+  for (const query of client.getQueryCache().findAll({ queryKey: ['stubs'] })) {
+    if (query.state.data === undefined || !which(query)) continue;
+    query.setState({ data: withoutTitle(query.state.data, titleId) });
+  }
+}
+
+const isUnseen = (query: Query) => !query.isActive();
+
+/**
+ * Makes what a write may have changed old, and asks again now for what is on the screen. A list
+ * that is not on the screen loses the title of a write to one at once, and one that is when its
+ * reread fails.
+ */
+function outdate(client: QueryClient, of: Written['of']): Promise<void> {
+  if (of === undefined) client.removeQueries({ queryKey: WHOLE_KEY });
+  if (of) {
+    dropTitle(client, of, isUnseen);
+    // A read that is on its way may hold the title as it was.
+    client
+      .cancelQueries({ queryKey: ['stubs'], type: 'inactive' })
+      .then(() => dropTitle(client, of, isUnseen));
+  }
+  const read = client.invalidateQueries({
+    predicate: (query) => isOfLibrary(query) && String(query.queryKey) !== String(WHOLE_KEY),
+  });
+  if (of) read.then(() => dropTitle(client, of, (query) => query.state.isInvalidated));
+  return read;
+}
+
+/**
+ * After a write. What it may have deleted goes from the device at once, and what is on the
+ * screen is asked for again now. The rest, and the word to other tabs, is for offline/keep.ts.
+ */
+export function refreshLibrary(client: QueryClient, of?: Written['of']): Promise<void> {
+  // Without room, or in a browser that keeps nothing, there is nothing to take away.
+  forgetWritten(of)
+    .catch(() => forgetRecords().then(() => undefined))
+    .catch(() => undefined)
+    .then((count) => client.setQueryData<Written>(WRITTEN_KEY, { of, count }));
+  return outdate(client, of);
+}
+
+/** The same for a write of another tab, which has seen to the device. */
+export function noteWrittenElsewhere(client: QueryClient, { of, count }: Written): void {
+  outdate(client, of).catch(() => {});
+  client.setQueryData<Written>(WRITTEN_KEY, { of, count, isElsewhere: true });
+}
