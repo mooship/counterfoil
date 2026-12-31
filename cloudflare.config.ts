@@ -1,6 +1,5 @@
 // biome-ignore lint/correctness/noUndeclaredDependencies: Read while building, and never part of the Worker.
 import { bindings, defineConfig, triggers } from 'cf/config';
-import { upstreamSource } from './src/domain/source.ts';
 
 /**
  * The pages are built with it, so a release sets it for the build, and then checks here that it
@@ -70,7 +69,7 @@ export default defineConfig({
       // Where the source of what this Worker runs is, which everyone who can open the app is sent to.
       // A copy that changes the code puts the `https://` address of its own here, as the licence
       // (AGPL-3.0, section 13) asks. See docs/self-hosting.md.
-      SOURCE_URL: bindings.text(upstreamSource),
+      SOURCE_URL: bindings.text('https://github.com/mooship/counterfoil'),
       // What `.dev.vars` sets. Only names that are declared here are read from it.
       INSTANCE_NAME: bindings.secret(),
       PUBLIC_ORIGIN: bindings.secret(),

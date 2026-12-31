@@ -44,6 +44,11 @@ test('.dev.vars may set every setting that the Worker reads, and nothing else', 
   expect(new Set(declared)).toEqual(new Set(configurationNames));
 });
 
+// `pnpm dev` cannot start the Worker once the configuration has loaded a module of it.
+test('the configuration loads no module of the Worker', () => {
+  expect(readFileSync('cloudflare.config.ts', 'utf8')).not.toMatch(/from '(?:\.|#)/);
+});
+
 // It is not a setting of an instance, so a deployment does not check it before going live.
 test('the address of the source that the configuration declares is one that can be read', () => {
   const { SOURCE_URL } = configuration.worker.env;

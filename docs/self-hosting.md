@@ -128,7 +128,7 @@ Counterfoil is under the [GNU Affero General Public License, version 3](../LICEN
 Each copy links to its source from the sign-in page and from **Settings** → **About**, at `/source`. Where that leads is one setting, `SOURCE_URL`, which is not a secret of the `production` environment but a line of [`cloudflare.config.ts`](../cloudflare.config.ts), as it belongs to the code:
 
 1. Make your changes public, such as in your fork on GitHub.
-2. In `cloudflare.config.ts`, give `SOURCE_URL` the `https://` address of that repository: `SOURCE_URL: bindings.text('https://github.com/<your name>/counterfoil'),`. Delete the import of `upstreamSource`, which is then unused.
+2. In `cloudflare.config.ts`, give `SOURCE_URL` the `https://` address of that repository: `SOURCE_URL: bindings.text('https://github.com/<your name>/counterfoil'),`.
 3. Merge it, with your changes or before them.
 
 For an address of the form `https://github.com/<name>/<repository>`, the licence link on the About page leads to `LICENSE` on its `main` branch, and otherwise to the licence on gnu.org. An address that is not `https://`, or that holds a name or password, stops the app from starting.

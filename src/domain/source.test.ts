@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
-import { licenceAddress, upstreamSource } from './source.ts';
+import { licenceAddress } from './source.ts';
 
 test('the licence of a copy on GitHub is read beside its code', () => {
-  expect(licenceAddress(upstreamSource)).toBe(`${upstreamSource}/blob/main/LICENSE`);
+  expect(licenceAddress('https://github.com/someone/fork')).toBe(
+    'https://github.com/someone/fork/blob/main/LICENSE',
+  );
   expect(licenceAddress('https://github.com/someone/fork/')).toBe(
     'https://github.com/someone/fork/blob/main/LICENSE',
   );

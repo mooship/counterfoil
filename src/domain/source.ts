@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Where the code is published. A copy that changes it says where its own is instead. */
+/** Where the code is published, for when cloudflare.config.ts names no other place. */
 export const upstreamSource = 'https://github.com/mooship/counterfoil';
 
 // No `@` before the path, as a name or a password there would be given to everyone who follows it.
