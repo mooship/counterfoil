@@ -1,0 +1,16 @@
+name: Translation
+description: Wrong or unclear words, or a new language
+title: "fix: "
+labels: [ui]
+body:
+  - type: input
+    attributes:
+      label: Language
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What should change
+      description: The words as they are and as they should be. docs/translating.md says how to change them yourself.
+    validations:
+      required: true

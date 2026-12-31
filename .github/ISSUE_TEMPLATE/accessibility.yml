@@ -1,0 +1,15 @@
+name: Accessibility
+description: Something you cannot use, or can only use with difficulty
+title: "fix: "
+labels: [accessibility]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What you tried to do and what happened.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Your setup
+      description: Device, browser and assistive technology. Leave out anything from your library.
