@@ -14,6 +14,6 @@ export const sourceUrlSchema = z.url({ protocol: /^https$/ }).regex(withoutCrede
  * source, and otherwise the text of those who wrote it.
  */
 export function licenceAddress(source: string): string {
-  const onGitHub = /^https:\/\/github\.com\/[^/?#]+\/[^/?#]+(?=\/?$)/.exec(source)?.[0];
+  const onGitHub = /^https:\/\/github\.com\/[^/?#]+\/[^/?#]+?(?=(?:\.git)?\/?$)/.exec(source)?.[0];
   return onGitHub ? `${onGitHub}/blob/main/LICENSE` : 'https://www.gnu.org/licenses/agpl-3.0.html';
 }

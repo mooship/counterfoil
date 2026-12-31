@@ -6,6 +6,10 @@ test('the licence of a copy on GitHub is read beside its code', () => {
   expect(licenceAddress('https://github.com/someone/fork/')).toBe(
     'https://github.com/someone/fork/blob/main/LICENSE',
   );
+  // As GitHub gives it for cloning.
+  expect(licenceAddress('https://github.com/someone/fork.git')).toBe(
+    'https://github.com/someone/fork/blob/main/LICENSE',
+  );
 });
 
 // Where the file is cannot be told from such an address, and a broken link would say nothing.
