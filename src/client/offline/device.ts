@@ -25,13 +25,16 @@ export type Owner = {
  */
 export type Held = { left?: string | undefined; written?: number; owner?: Owner };
 
-/** The record of the whole library, which a write to one title leaves but for that title. */
-type Whole = { items: { title: { id: string } }[] };
+/** A list of titles as it is kept: read whole, or page by page. */
+type Listing = { items?: { title: { id: string } }[]; pages?: Listing[] };
 
-export const withoutTitle = <Read extends Whole>(whole: Read, titleId: string): Read => ({
-  ...whole,
-  items: whole.items.filter(({ title }) => title.id !== titleId),
-});
+/** The list, or what is no list, without one title. */
+export function withoutTitle<Read>(read: Read, titleId: string): Read {
+  const { items, pages } = read as Listing;
+  if (pages) return { ...read, pages: pages.map((page) => withoutTitle(page, titleId)) };
+  if (!items) return read;
+  return { ...read, items: items.filter(({ title }) => title.id !== titleId) };
+}
 
 /**
  * Does one thing, whole or not at all, and gives what `work` hands to `keep` once it is safely
@@ -122,8 +125,9 @@ function removeDatabase(): Promise<void> {
 export const forgetRecords = () => transact('readwrite', (library) => void library.clear());
 
 /**
- * Takes away what a write may have changed, and counts the write. Of the whole library only
- * the title goes, if the write was to one (`null` where no list holds it). Returns the count.
+ * Takes away what a write may have changed, and counts the write. A write to one title takes
+ * its page, and the title out of every list (`null`: no list or page holds it). Any other takes
+ * every record. Returns the count.
  */
 export const forgetWritten = (titleId: string | null | undefined) =>
   transact<number>('readwrite', (library, changes, keep) => {
@@ -138,8 +142,10 @@ export const forgetWritten = (titleId: string | null | undefined) =>
       const cursor = all.result;
       if (!cursor) return;
       const { key, data } = cursor.value;
-      if (titleId === undefined || String(key) !== 'stubs,whole') cursor.delete();
-      else if (titleId) cursor.update({ ...cursor.value, data: withoutTitle(data, titleId) });
+      if (titleId === undefined || (key[0] === 'titles' && key[1] === titleId)) cursor.delete();
+      else if (titleId && key[0] === 'stubs') {
+        cursor.update({ ...cursor.value, data: withoutTitle(data, titleId) });
+      }
       cursor.continue();
     };
   });

@@ -115,6 +115,18 @@ globalThis.BroadcastChannel = class extends BroadcastChannel {
     super(name);
     channels.push(this);
   }
+
+  #isClosed = false;
+
+  // A closed page says nothing either, where a closed channel would throw.
+  override postMessage(message: unknown) {
+    if (!this.#isClosed) super.postMessage(message);
+  }
+
+  override close() {
+    this.#isClosed = true;
+    super.close();
+  }
 };
 const closeTabs = () => {
   for (const channel of channels.splice(0)) channel.close();
@@ -622,6 +634,45 @@ test('a browser that has never been cleared keeps the library', async () => {
   });
 
   await visit();
+});
+
+test('a connection lost before any reread leaves the library, less the title written to', async () => {
+  const server = serve();
+  server.entries = [entry(1, 'The Lamp Room'), entry(3, 'Ferry Lights')];
+  const first = await open();
+  await expect.element(shown(first.screen, 'The Lamp Room')).toBeVisible();
+  await expect.poll(keys, IDLE).toContain('["stubs","watched","all","latest"]');
+  await expect.poll(keys, IDLE).toContain('["stubs","whole"]');
+  for (const end of [1, 3]) first.client.setQueryData(['titles', id(end)], entry(end, 'page'));
+  await expect.poll(keys, IDLE).toContain(`["titles","${id(3)}"]`);
+  server.isDown = true;
+
+  await refreshLibrary(first.client, id(1));
+
+  // On the screen too, once the reread has failed.
+  await expect.poll(() => shown(first.screen, 'The Lamp Room').elements(), IDLE).toEqual([]);
+  await expect.element(shown(first.screen, 'Ferry Lights')).toBeVisible();
+  await cleanup();
+  closeTabs();
+  goOffline();
+  expect(await keys()).toContain(`["titles","${id(3)}"]`);
+  expect(await keys()).not.toContain(`["titles","${id(1)}"]`);
+  expect(await kept()).not.toContain('The Lamp Room');
+  const { screen } = await open();
+  await expect.element(shown(screen, 'Ferry Lights')).toBeVisible();
+  expect(shown(screen, 'The Lamp Room').elements()).toEqual([]);
+});
+
+test('a list that is not on the screen loses the title of a write at once', async () => {
+  serve();
+  await visit();
+  const { client } = await openKeeping();
+  await client.prefetchInfiniteQuery(watchlistQuery);
+
+  const read = refreshLibrary(client, id(2));
+
+  expect(JSON.stringify(client.getQueryData(['stubs', 'want']))).not.toContain('Silt');
+  await read;
 });
 
 test('after a write to one title, only that title is read again', async () => {

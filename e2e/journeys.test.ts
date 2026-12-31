@@ -371,17 +371,17 @@ test.describe('without a connection', () => {
     // As text, which runs in the page: these tests are not typed for one.
     await page.evaluate('navigator.serviceWorker.ready');
     await expect(page.getByRole('link', { name: FILM })).toBeVisible();
-    const isKept = (key: string) => `new Promise((resolve) => {
+    const isKept = `new Promise((resolve) => {
       const opened = indexedDB.open('counterfoil');
       opened.onsuccess = () => {
         const all = opened.result.transaction('library').objectStore('library').getAllKeys();
         all.onsuccess = () => {
           opened.result.close();
-          resolve(all.result.some((key) => key.startsWith('["stubs","${key}"')));
+          resolve(all.result.includes('["stubs","whole"]'));
         };
       };
     })`;
-    await expect.poll(() => page.evaluate(isKept('whole'))).toBe(true);
+    await expect.poll(() => page.evaluate(isKept)).toBe(true);
 
     // A write in another tab is heard of here, with no reload.
     const other = await context.newPage();
@@ -391,8 +391,6 @@ test.describe('without a connection', () => {
     await other.getByRole('button', { name: 'Start watching' }).click();
     await expect(page.getByRole('link', { name: 'Invented Ferry' })).toBeVisible();
     await other.close();
-    // The write took the lists from the device, and this tab puts them back.
-    await expect.poll(() => page.evaluate(isKept('watched'))).toBe(true);
 
     await context.setOffline(true);
     await page.reload();

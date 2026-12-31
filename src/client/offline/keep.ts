@@ -164,9 +164,10 @@ export function keepLibrary(client: QueryClient): void {
   }
 
   /**
-   * After a write, which has taken the lists and pages from the device: what is loaded and not
-   * on the screen is read again, or dropped. Of the whole library only the title that was
-   * written to is read, or all of it where there was more than one.
+   * After a write: what is loaded and not on the screen is read again. Of the whole library only
+   * the title that was written to is read, or all of it where there was more than one. After a
+   * write to one title what cannot be read again stays, without that title; after any other it is
+   * dropped, as the device has none of it.
    */
   async function readAgain(of: Written['of']) {
     // Where nothing is kept, what is loaded is left to the screens.
@@ -175,15 +176,21 @@ export function keepLibrary(client: QueryClient): void {
     if (of) readOne(of).catch(() => {});
     const isList = (query: Query) =>
       query.queryKey[0] === 'stubs' && isKept(query.queryKey) && !isWhole(query);
+    const isAll = of === undefined;
     // A title is asked for when it is opened, and there is no telling how many were.
-    client.removeQueries({ type: 'inactive', queryKey: ['titles'] });
+    if (of !== null) {
+      client.removeQueries({ type: 'inactive', queryKey: of ? ['titles', of] : ['titles'] });
+    }
     // What was only restored has nothing to be asked again with.
-    client.removeQueries({ type: 'inactive', predicate: (q) => isList(q) && !q.options.queryFn });
+    const isUnasked = (query: Query) => isList(query) && !query.options.queryFn;
+    if (isAll) client.removeQueries({ type: 'inactive', predicate: isUnasked });
     await client.refetchQueries({ type: 'inactive', predicate: isList });
-    client.removeQueries({
-      type: 'inactive',
-      predicate: (query) => isList(query) && query.state.isInvalidated,
-    });
+    if (isAll) {
+      client.removeQueries({
+        type: 'inactive',
+        predicate: (query) => isList(query) && query.state.isInvalidated,
+      });
+    }
     keepLoaded();
     readWhole();
   }

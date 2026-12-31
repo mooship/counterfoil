@@ -2,6 +2,7 @@ import {
   infiniteQueryOptions,
   keepPreviousData,
   onlineManager,
+  type Query,
   QueryClient,
   queryOptions,
 } from '@tanstack/react-query';
@@ -83,26 +84,37 @@ export function dropLibrary(client: QueryClient): void {
 }
 
 /**
- * Makes what a write may have changed old, and asks again now for what is on the screen. Of the
- * whole library only the title goes, if the write was to one.
+ * Takes a title out of the lists in memory that `which` picks. Set on the query itself, which
+ * neither makes a list fresh nor has it written to the device, where this is seen to apart.
+ */
+function dropTitle(client: QueryClient, titleId: string, which: (query: Query) => boolean) {
+  for (const query of client.getQueryCache().findAll({ queryKey: ['stubs'] })) {
+    if (query.state.data === undefined || !which(query)) continue;
+    query.setState({ data: withoutTitle(query.state.data, titleId) });
+  }
+}
+
+const isUnseen = (query: Query) => !query.isActive();
+
+/**
+ * Makes what a write may have changed old, and asks again now for what is on the screen. A list
+ * that is not on the screen loses the title of a write to one at once, and one that is when its
+ * reread fails.
  */
 function outdate(client: QueryClient, of: Written['of']): Promise<void> {
   if (of === undefined) client.removeQueries({ queryKey: WHOLE_KEY });
   if (of) {
-    const drop = () =>
-      client.setQueryData<{ items: ListedStub[] }>(
-        WHOLE_KEY,
-        (whole) => whole && withoutTitle(whole, of),
-        // It is as old as it was, so that it is still read again once a day.
-        { updatedAt: client.getQueryState(WHOLE_KEY)?.dataUpdatedAt ?? 0 },
-      );
-    drop();
-    // A read of everything that is on its way may hold the title as it was.
-    client.cancelQueries({ queryKey: WHOLE_KEY }).then(drop);
+    dropTitle(client, of, isUnseen);
+    // A read that is on its way may hold the title as it was.
+    client
+      .cancelQueries({ queryKey: ['stubs'], type: 'inactive' })
+      .then(() => dropTitle(client, of, isUnseen));
   }
-  return client.invalidateQueries({
+  const read = client.invalidateQueries({
     predicate: (query) => isOfLibrary(query) && String(query.queryKey) !== String(WHOLE_KEY),
   });
+  if (of) read.then(() => dropTitle(client, of, (query) => query.state.isInvalidated));
+  return read;
 }
 
 /**

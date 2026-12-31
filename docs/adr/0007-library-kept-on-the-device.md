@@ -15,8 +15,9 @@ SPEC.md 10.1 asks that the library appears at once from the device, and can be r
 - Every write is checked, in the same transaction, against the record of whose it is. Clearing gives that record a new mark, so that an answer which was asked for before cannot put anything back.
 - While the device is being cleared, a mark in `localStorage` says so, and the next start finishes it before anything is drawn. It also stays where the answer to a sign-out was lost. Every wait for the database has a time limit, so that the app is drawn whatever it does.
 - Nothing is kept where the server does not say whose the library is and until when, and after a new sign-in what was loaded before is shown only once it has.
-- After a write the server has decided, what is kept of the lists and of opened titles goes from the device at once, as it may hold what was deleted. The lists that are loaded are read again. Titles that were opened and are not on the screen are dropped.
-- Of the whole library, a write to one title takes only that title, which `GET /api/titles/:id/listed` then gives as the lists have it, so that the listing rules stay on the server. A write to more than one, or one that does not say which, such as an import or an undo, takes all of it, and it is read again when the app is idle. So it is once a day. A delete whose answer was lost counts as done.
+- After a write the server has decided, what it may have changed goes from the device at once, as it may hold what was deleted. The lists that are loaded are read again.
+- A write to one title takes that title's page and takes the title out of every list, on the device at once and in memory at once or, for a list on the screen, when its reread fails, so that nothing blinks. So a connection lost before the reread leaves the library without that title, not without a library. `GET /api/titles/:id/listed` then gives the title as the lists have it, for the whole library, so that the listing rules stay on the server.
+- A write to more than one, or one that does not say which, such as an import or an undo, takes everything, and the whole library is read again when the app is idle. So it is once a day. A delete whose answer was lost counts as done.
 - A write is counted on the device, and told to the other open tabs, which do the same. A tab that has not yet heard of it can put nothing back.
 - Without room, what was kept makes way and the write is tried once more. After that the app goes on as if nothing were kept.
 - Opening and restoring are part of the first load. Keeping is fetched with the service worker's code, after the library is drawn.
@@ -29,7 +30,7 @@ SPEC.md 10.1 asks that the library appears at once from the device, and can be r
 - The whole library is read once a day, one request for each 50 titles, and again after a change made in this browser to more than one title. What an assistant or another device changes is found offline only after the next reading, unless a list that was loaded has it.
 - A connection lost before the one title is read leaves that title out of a search offline until the next reading of all of them.
 - Each other open tab reads the lists and the title again for itself.
-- A title that was opened has to be opened again after a change before it can be read offline.
+- A title that was written to has to be opened again before its page can be read offline.
 - Posters are not kept, and no more of a list than was loaded, apart from that daily read.
 - A session that ends by itself leaves the kept library on the device, unseen, until someone signs in or clears it.
 
