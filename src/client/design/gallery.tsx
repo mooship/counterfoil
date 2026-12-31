@@ -1,4 +1,10 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { StubColour } from '#domain/stub-colour.ts';
 import { Breakable } from '../components/breakable.tsx';
@@ -18,6 +24,10 @@ import { StubRow } from '../components/stub-row.tsx';
 import { TextArea } from '../components/text-area.tsx';
 import { TextField } from '../components/text-field.tsx';
 import { SavedMessage } from '../frame/saved.tsx';
+import { useSheet } from '../frame/use-sheet.ts';
+import { ActionLabel } from '../screens/settings/action-label.tsx';
+import { ConfirmSheet } from '../screens/settings/confirm-sheet.tsx';
+import { FailureNotice } from '../screens/settings/failure-notice.tsx';
 import {
   EmptyState,
   OfflineNotice,
@@ -159,6 +169,41 @@ function SavedStrip() {
       />
     </QueryClientProvider>
   );
+}
+
+function AskFirst() {
+  const sheet = useSheet('invented-removal');
+
+  return (
+    <>
+      <div className={styles.row}>
+        <Button kind="quiet" onClick={() => sheet.onOpenChange(true)}>
+          <ActionLabel short="Remove" full="Remove the laptop" />
+        </Button>
+      </div>
+      <ConfirmSheet
+        name="invented-removal"
+        title="Remove the laptop?"
+        action="Remove"
+        pending="Removing."
+        onConfirm={async () => {}}
+      >
+        <p>It will have to sign in again.</p>
+      </ConfirmSheet>
+      <FailureNotice>The file could not be made.</FailureNotice>
+    </>
+  );
+}
+
+/** Its sheet is kept in the history, so it is given one of its own, away from the address bar. */
+function Asking() {
+  const [router] = useState(() =>
+    createRouter({
+      routeTree: createRootRoute({ component: AskFirst }),
+      history: createMemoryHistory(),
+    }),
+  );
+  return <RouterProvider router={router} />;
 }
 
 /** A part of the gallery, named by its heading. */
@@ -510,6 +555,11 @@ export function Gallery() {
           <Button>Log viewing</Button>
         </Sheet>
       </section>
+
+      {/* Last, so that adding it moved no picture. */}
+      <Part name="Asking first" narrow>
+        <Asking />
+      </Part>
     </main>
   );
 }

@@ -138,3 +138,19 @@ test.for([320, 900])('shows what is said after a save, on a screen %ipx wide', a
   await saved.getByRole('button', { name: 'Close' }).click();
   await expect.element(screen.getByText('Viewing logged.')).not.toBeInTheDocument();
 });
+
+// The tab bar is not in the gallery. It is part of `Frame`, which draws a `main` and a heading of
+// its own around the screens of a router, so it cannot stand inside this page as it is, and a copy
+// of its markup here would drift from it. The tests of the app and docs/screenshots show it.
+test('asks before something that cannot be undone, and says what failed', async () => {
+  const screen = await render(<Gallery />);
+  const asking = screen.getByRole('region', { name: 'Asking first' });
+  await expect.element(asking.getByText('The file could not be made.')).toBeVisible();
+
+  await asking.getByRole('button', { name: 'Remove the laptop' }).click();
+
+  const sheet = screen.getByRole('dialog', { name: 'Remove the laptop?' });
+  await expect.element(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Remove' }).click();
+  await expect.element(sheet).not.toBeInTheDocument();
+});
