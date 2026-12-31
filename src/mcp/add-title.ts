@@ -30,7 +30,7 @@ export const addTitleTool = defineWriteTool({
   title: 'Add a title',
   description: [
     'Puts a film or series into the library, so that it has a titleId and can be logged, updated or suggested. Without a status this puts it on no list, and says nothing of whether the owner watched it.',
-    'Send status only if the owner said how the title stands, such as want for the watchlist, and never guess one. It logs no viewing: if they tell of watching it, with a date, a rating or what they thought, add it without a status and use log_viewings. A title that the library has keeps its status, which update_stubs changes.',
+    'Send status only if the owner said how the title stands (want to watch, watching, paused or given up), and never guess one. It logs no viewing: for a film they saw or a season they watched, add it without a status and use log_viewings. What they thought of a title as a whole goes in update_stubs after this. A title that the library has keeps its status, which update_stubs changes.',
     'Look with find_title first. If a match there has a titleId, use that and add nothing. If it has none, send its kind and its records here. If it has a titleId and records too, the library has it without its Wikidata record: send them here to fill that in, which adds no second title. If several could be meant, ask the owner which.',
     'Only if no catalogue has it, send byHand with what the owner told you, and leave out what they did not. Send either records or byHand, and never both.',
     'With records it asks Wikidata and TVmaze on the internet for the rest.',

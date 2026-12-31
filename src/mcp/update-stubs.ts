@@ -6,7 +6,7 @@ export const updateStubsTool = defineWriteTool({
   name: 'update_stubs',
   title: 'Update stubs',
   description: [
-    "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags or where they watched it. Use it to put a title on the watchlist too, with the status want. Use log_viewings when they watched something.",
+    "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags or where they watched it. Use it to put a title on the watchlist too, with the status want. How a title stands, such as paused or dropped, and what they thought of it as a whole go here. Use log_viewings for a film they saw or a season they watched.",
     'A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change, and read the title with get_stub first if you replace or clear anything: without seen, that is refused.',
   ].join('\n'),
   input: updateStubsSchema.extend(keyField),

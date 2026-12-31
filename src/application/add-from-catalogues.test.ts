@@ -118,6 +118,21 @@ test('a match that is there keeps its status, and the refusal shows it', async (
   expect(await changes()).toHaveLength(count);
 });
 
+test('a match with the name of a title that is there shows how that one stands', async () => {
+  const { add, addTitle, update, entry } = setUp();
+  const { id } = await addTitle({ kind: 'series', name: 'Lantern Bay' });
+  acceptedIn(await update([{ titleId: id, status: 'paused' }]));
+  const before = await entry(id);
+
+  const refused = refusedIn(await add({ status: 'want' }));
+
+  expect(refused).toMatchObject({
+    code: 'title_exists',
+    current: [{ record: before?.title }, { record: before?.stub }],
+  });
+  expect(await entry(id)).toEqual(before);
+});
+
 test.for([
   { had: 'dropped', asked: 'want', notSaved: ['status'] },
   { had: 'want', asked: 'want', notSaved: [] },

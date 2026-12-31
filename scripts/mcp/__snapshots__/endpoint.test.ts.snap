@@ -3043,6 +3043,7 @@ It is not a viewing history: use search_library or get_stub for what the owner w
         "readOnlyHint": false,
       },
       "description": "Records that the owner watched films or seasons, up to 25 in one call, with what they said of each. It takes a titleId: find it with find_title first, and ask the owner if more than one title could be meant.
+That they are watching, have paused or gave up a title, with no season named, is how it stands and no viewing: use update_stubs.
 Leave out what they did not say, such as a date or a season, and never guess it.
 A viewing that is there already is not logged twice, and the answer says so. If its rating, reaction or reasons are empty and you send them, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved: edit_viewing replaces it, if the owner wants that. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.
 Then tell the owner what was logged, by the names in the answer.",
@@ -3855,7 +3856,7 @@ Then tell the owner what was logged, by the names in the answer.",
         "openWorldHint": false,
         "readOnlyHint": false,
       },
-      "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags or where they watched it. Use it to put a title on the watchlist too, with the status want. Use log_viewings when they watched something.
+      "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags or where they watched it. Use it to put a title on the watchlist too, with the status want. How a title stands, such as paused or dropped, and what they thought of it as a whole go here. Use log_viewings for a film they saw or a season they watched.
 A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change, and read the title with get_stub first if you replace or clear anything: without seen, that is refused.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4670,7 +4671,7 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
         "readOnlyHint": false,
       },
       "description": "Puts a film or series into the library, so that it has a titleId and can be logged, updated or suggested. Without a status this puts it on no list, and says nothing of whether the owner watched it.
-Send status only if the owner said how the title stands, such as want for the watchlist, and never guess one. It logs no viewing: if they tell of watching it, with a date, a rating or what they thought, add it without a status and use log_viewings. A title that the library has keeps its status, which update_stubs changes.
+Send status only if the owner said how the title stands (want to watch, watching, paused or given up), and never guess one. It logs no viewing: for a film they saw or a season they watched, add it without a status and use log_viewings. What they thought of a title as a whole goes in update_stubs after this. A title that the library has keeps its status, which update_stubs changes.
 Look with find_title first. If a match there has a titleId, use that and add nothing. If it has none, send its kind and its records here. If it has a titleId and records too, the library has it without its Wikidata record: send them here to fill that in, which adds no second title. If several could be meant, ask the owner which.
 Only if no catalogue has it, send byHand with what the owner told you, and leave out what they did not. Send either records or byHand, and never both.
 With records it asks Wikidata and TVmaze on the internet for the rest.",

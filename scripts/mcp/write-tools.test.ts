@@ -58,6 +58,10 @@ function createCatalogues() {
       ['class', 'Q11424'],
       ['label', 'Twin Ferries', 'en'],
     ],
+    Q900007: [
+      ['class', 'Q11424'],
+      ['label', 'Amber Sluice', 'en'],
+    ],
   });
   const { fetch } = createFakeTvmaze([{ id: 900004, name: 'Unread' }]);
   return {
@@ -682,6 +686,23 @@ test('add_title takes a match of find_title as it is, and does not add it twice'
       /^invalid_input: /,
     );
   }
+});
+
+test('add_title gives a match from the catalogues its status too', async () => {
+  const client = await connectAs();
+  const { found } = await call<{ items: { name: string; kind: string; records: object[] }[] }>(
+    client,
+    'find_title',
+    { text: 'amber sluice' },
+  );
+  const { kind, records } = found.items.find(({ name }) => name === 'Amber Sluice') ?? {};
+
+  const added = await call(client, 'add_title', { ...key(), kind, records, status: 'want' });
+
+  expect(added.found.results[0]?.records).toMatchObject([
+    { entity: 'title', name: 'Amber Sluice' },
+    { entity: 'stub', status: 'want' },
+  ]);
 });
 
 test('add_title gives a title its status in the same write, and leaves one that is there', async () => {

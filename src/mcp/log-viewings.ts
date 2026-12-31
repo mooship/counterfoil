@@ -7,6 +7,7 @@ export const logViewingsTool = defineWriteTool({
   title: 'Log viewings',
   description: [
     'Records that the owner watched films or seasons, up to 25 in one call, with what they said of each. It takes a titleId: find it with find_title first, and ask the owner if more than one title could be meant.',
+    'That they are watching, have paused or gave up a title, with no season named, is how it stands and no viewing: use update_stubs.',
     'Leave out what they did not say, such as a date or a season, and never guess it.',
     'A viewing that is there already is not logged twice, and the answer says so. If its rating, reaction or reasons are empty and you send them, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved: edit_viewing replaces it, if the owner wants that. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.',
     'Then tell the owner what was logged, by the names in the answer.',

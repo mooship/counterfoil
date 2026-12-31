@@ -25,7 +25,7 @@ const nextStepsHere: Partial<Record<Refusal, string>> = {
   date_in_future:
     'Ask the owner for the date, or leave it out if they do not know it, and send it as a new request.',
   status_needed:
-    'Send a status too if the owner said how it stands, and ask the owner if they did not. If they watched it, use log_viewings.',
+    'Send a status too if the owner said how it stands, and ask the owner if they did not. For a film they saw or a season they watched, use log_viewings.',
   title_exists:
     'Use the titleId of a title given here if it is the one that is meant. If that is not certain, ask the owner. Send isDifferent in a new request only if it is another one. No status was set or changed: if the owner gave one, see with get_stub how the title stands, tell them if it differs, and set it with update_stubs. A stub here is of the title before it.',
   dismissed_before:
