@@ -58,6 +58,10 @@ function createCatalogues() {
       ['class', 'Q11424'],
       ['label', 'Twin Ferries', 'en'],
     ],
+    Q900007: [
+      ['class', 'Q11424'],
+      ['label', 'Amber Sluice', 'en'],
+    ],
   });
   const { fetch } = createFakeTvmaze([{ id: 900004, name: 'Unread' }]);
   return {
@@ -682,6 +686,49 @@ test('add_title takes a match of find_title as it is, and does not add it twice'
       /^invalid_input: /,
     );
   }
+});
+
+test('add_title gives a match from the catalogues its status too', async () => {
+  const client = await connectAs();
+  const { found } = await call<{ items: { name: string; kind: string; records: object[] }[] }>(
+    client,
+    'find_title',
+    { text: 'amber sluice' },
+  );
+  const { kind, records } = found.items.find(({ name }) => name === 'Amber Sluice') ?? {};
+
+  const added = await call(client, 'add_title', { ...key(), kind, records, status: 'want' });
+
+  expect(added.found.results[0]?.records).toMatchObject([
+    { entity: 'title', name: 'Amber Sluice' },
+    { entity: 'stub', status: 'want' },
+  ]);
+});
+
+test('add_title gives a title its status in the same write, and leaves one that is there', async () => {
+  const client = await connectAs();
+  const sent = { ...key(), kind: 'film', byHand: { name: 'Amber Ferry' }, status: 'want' };
+
+  const added = await call(client, 'add_title', sent);
+  expect(added.found.results[0]).toMatchObject({
+    outcome: 'saved',
+    records: [{ entity: 'title' }, { entity: 'stub', status: 'want', rating: null }],
+  });
+  const other = await call(client, 'add_title', { ...sent, status: 'watched' });
+  expect(other.text).toMatch(/^key_reused: /);
+
+  const again = await readText(client, 'add_title', { ...sent, ...key(), status: 'watched' });
+  expect(again.lines).toMatchObject([
+    { code: 'title_exists', records: [{ entity: 'title' }, { status: 'want' }] },
+  ]);
+  expect(again.heading).toMatch(/title_exists: .*no status was set.*update_stubs/i);
+
+  const writeId = added.found.results[0]?.writeId;
+  const undone = await call(client, 'undo_change', { ...key(), writeId });
+  expect(undone.found.results[0]).toMatchObject({
+    outcome: 'saved',
+    removed: [{ entity: 'title' }, { entity: 'stub' }],
+  });
 });
 
 test('the text of an answer has what tells its items apart and what it takes to go on', async () => {

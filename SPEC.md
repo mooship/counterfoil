@@ -366,7 +366,7 @@ Rules:
 |---|---|---|
 | `log_viewings` | Record one or more viewings with optional rating, reaction, reasons, date, season and resulting status | No |
 | `update_stubs` | Change status, overall rating, reaction, reasons, tags, where watched, or the local date of one season (6.4), only when the owner asks. Omitted fields stay untouched; null clears | Yes |
-| `add_title` | Create a title by hand when the catalogue lacks it | No |
+| `add_title` | Create a title from a catalogue match, or by hand when the catalogues lack it, with a status (4.2) if the owner gave one. That logs no viewing, and a title that is there keeps its status | No |
 | `record_suggestions` | Save what was suggested and why | No |
 | `resolve_suggestions` | Mark suggestions accepted, dismissed or already seen, with a reason | No |
 | `set_taste_rule` | Add, edit or deactivate a standing preference | Yes |

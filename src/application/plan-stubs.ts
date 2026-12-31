@@ -1,6 +1,8 @@
 import type { ItemReply } from '#domain/item-reply.ts';
 import { ratedAfterSeason } from '#domain/season-progress.ts';
+import type { Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
+import type { Title } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import { type Accepted, accept, type Making, type PlannedItem, refuse } from './answer-request.ts';
 import { canonicalJson } from './canonical-json.ts';
@@ -82,6 +84,14 @@ function finish(
     ),
   ];
   return { stub, write: { changes } };
+}
+
+/** The stub of a title that is made in the same write, with the status that was said of it. */
+export function firstStub(title: Title, status: Status, make: Making) {
+  const draft = draftOf({ title, stub: null, viewings: [], suggestions: [] }, make);
+  draft.stub = { ...draft.stub, status };
+  draft.hasStatus = true;
+  return finish(draft, make);
 }
 
 /**
