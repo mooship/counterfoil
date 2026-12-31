@@ -215,6 +215,10 @@ Linking a title to a record is another matter: it fills only what is empty, so w
 typed, or an earlier catalogue gave, stays. Linking adds no genres beyond 20, IDs beyond 50 or
 other names beyond 100, and removes none.
 
+"Find in catalogues" on a title's page links one record, so that one Undo takes it back. Where a
+match has a record at both, it is TVmaze's, which has the seasons, summary and image. Wikidata's
+is then left to the scheduled search, which passes over a title that it has already gone by.
+
 A title with facts from both has `source` `wikidata+tvmaze` and `source_licence`
 `CC0-1.0 AND CC-BY-SA-4.0`. `creditsOf` in `src/application/credits.ts` turns a title's
 `source` and IDs into the name, licence and link of each credit, and search results carry them.
