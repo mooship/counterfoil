@@ -968,7 +968,7 @@ Lefthook:
 - `commit-msg`: Conventional Commits.
 - `pre-push`: type check and unit tests related to the changes.
 
-Hooks are a convenience and CI is the authority. Pull requests must pass Biome, types, unused-code check (Knip), all tests, coverage, message keys, migrations from empty, build, bundle budget, end-to-end, accessibility and Lighthouse.
+Hooks are a convenience and CI is the authority. Pull requests must pass Biome, types, unused-code check (Knip), all tests, coverage, message keys, migrations from empty, build, bundle budget, end-to-end and accessibility. A short Lighthouse run reports its figures and gates nothing, as they are not stable enough on CI (section 12).
 
 ### 16.7 Agents and skills
 
