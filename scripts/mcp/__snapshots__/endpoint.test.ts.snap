@@ -2890,7 +2890,7 @@ It is not a viewing history: use search_library or get_stub for what the owner w
                   "type": "string",
                 },
                 "clientName": {
-                  "description": "The app that wrote it, as it names itself.",
+                  "description": "The app that wrote it, as it names itself. Counterfoil, for what it did by itself.",
                   "type": [
                     "string",
                     "null",
