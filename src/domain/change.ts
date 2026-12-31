@@ -9,6 +9,14 @@ import { viewingRecordSchema } from './viewing.ts';
 export const actorSchema = z.enum(['owner', 'assistant']);
 export type Actor = z.infer<typeof actorSchema>;
 
+/**
+ * The operation of the scheduled job that finds a missing Wikidata record, which nothing else
+ * uses. Its changes are stored with the actor `owner`, whose instance it acts as, and are shown
+ * as Counterfoil's own. A third actor would need the append-only table rebuilt, and a version
+ * from before it could not read the rows.
+ */
+export const FIND_RECORD = 'find_record';
+
 const changeDetailsSchema = z.object({
   id: idSchema,
   actor: actorSchema,

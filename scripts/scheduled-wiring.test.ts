@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { createFakeTvmaze } from '#infrastructure/catalogue/fake-tvmaze.ts';
+import { createFakeWikidata } from '#infrastructure/catalogue/fake-wikidata.ts';
 import { createD1LibraryImport } from '#infrastructure/d1/library-import.ts';
 import { createMemoryKv } from './connect/memory-kv.ts';
 import { createExamples, saveAll } from './storage/examples.ts';
@@ -47,7 +48,16 @@ test('the trigger forgets an old import, and stores the seasons in the database,
   const fake = createFakeTvmaze([show], { 900001: [next, due] });
   const openCache = vi.fn(async () => ({ match: async () => undefined, put: async () => {} }));
   const log = vi.fn();
-  vi.stubGlobal('fetch', fake.fetch);
+  const wikidata = createFakeWikidata({
+    Q900001: [
+      ['class', 'Q5398426'],
+      ['label', 'Lighthouse Lane', 'en'],
+      ['tvmaze', '900001'],
+    ],
+  });
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+    (url.startsWith('https://query.wikidata.org/') ? wikidata : fake).fetch(url, init),
+  );
   vi.stubGlobal('caches', { open: openCache });
   // The Worker takes the console over, which must be another than the one the tests write to.
   vi.stubGlobal('console', { info: log });
@@ -82,4 +92,12 @@ test('the trigger forgets an old import, and stores the seasons in the database,
   const runs = await jobs.listRuns();
   expect(runs).toContainEqual(expect.objectContaining({ name: 'season_refresh', done: 1 }));
   expect(openCache).not.toHaveBeenCalled();
+  expect(wikidata.requests).toEqual([]);
+
+  // And with no season to ask about, the record that the series was saved without is found.
+  const asked = fake.requests.length;
+  await worker.scheduled();
+  const [entry] = await library.findEntries([title.id]);
+  expect(entry?.title.externalIds).toContainEqual({ provider: 'wikidata', externalId: 'Q900001' });
+  expect(fake.requests).toHaveLength(asked);
 });

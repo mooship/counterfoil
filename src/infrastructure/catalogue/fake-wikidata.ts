@@ -43,6 +43,27 @@ export function createFakeWikidata(items: Readonly<Record<string, readonly Fact[
     );
   }
 
+  /** The items that hold any of the values that the query lists for a property. */
+  function holders(query: string) {
+    const branches = query.matchAll(/VALUES \?value \{([^}]*)\} \?item wdt:(P\d+)/g);
+    const wanted = [...branches].flatMap(([, values = '', property]) =>
+      [...values.matchAll(/"([^"]*)"/g)].map(([, value]) => ({
+        field: property === 'P345' ? 'imdb' : 'tvmaze',
+        value,
+      })),
+    );
+    return Object.entries(items)
+      .filter(([, facts]) =>
+        wanted.some((id) =>
+          facts.some(([field, value]) => field === id.field && value === id.value),
+        ),
+      )
+      .map(([id]) => ({ item: { type: 'uri', value: entity + id } }));
+  }
+
+  const answerTo = (query: string) =>
+    query.startsWith('SELECT DISTINCT') ? holders(query) : factsOf(query);
+
   async function fetch(address: string, init: RequestInit): Promise<Response> {
     const url = new URL(address);
     requests.push({ url, headers: init.headers });
@@ -53,7 +74,7 @@ export function createFakeWikidata(items: Readonly<Record<string, readonly Fact[
               search: search(url.searchParams.get('srsearch') ?? '').map((title) => ({ title })),
             },
           }
-        : { results: { bindings: factsOf(url.searchParams.get('query') ?? '') } };
+        : { results: { bindings: answerTo(url.searchParams.get('query') ?? '') } };
     return new Response(JSON.stringify(answer));
   }
 

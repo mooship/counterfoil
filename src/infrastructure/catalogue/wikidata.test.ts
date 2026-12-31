@@ -374,3 +374,61 @@ test('search keeps the order of the search, and the kind asked for', async () =>
   expect(both.map(({ externalId }) => externalId)).toEqual(['Q2', 'Q1']);
   expect(films.map(({ externalId }) => externalId)).toEqual(['Q2']);
 });
+
+describe('the items that hold an ID', () => {
+  const holder: Fact[] = [...film, ['imdb', 'tt9900001']];
+  const other: Fact[] = [...film, ['tvmaze', '900001']];
+  const ids = [
+    { provider: 'imdb', externalId: 'tt9900001' },
+    { provider: 'tvmaze', externalId: '900001' },
+  ];
+
+  test('are asked for in one query, and then read in one', async () => {
+    const { catalogue, requests } = setUp({ Q1: holder, Q2: other, Q3: film });
+
+    const found = await catalogue.findByExternalIds(ids, signal);
+
+    expect(found.map(({ externalId }) => externalId)).toEqual(['Q1', 'Q2']);
+    expect(requests.map(({ url }) => url.hostname)).toEqual([
+      'query.wikidata.org',
+      'query.wikidata.org',
+    ]);
+  });
+
+  test('include the item that one of the IDs names', async () => {
+    const { catalogue } = setUp({ Q3: film });
+
+    const found = await catalogue.findByExternalIds(
+      [{ provider: 'wikidata', externalId: 'Q3' }],
+      signal,
+    );
+
+    expect(found.map(({ externalId }) => externalId)).toEqual(['Q3']);
+  });
+
+  test('are not asked for with anything that is not an ID', async () => {
+    const { catalogue, requests } = setUp({ Q1: holder });
+
+    const found = await catalogue.findByExternalIds(
+      [
+        { provider: 'imdb', externalId: 'tt1" } ?item ?p ?o . { "' },
+        { provider: 'example', externalId: '1' },
+      ],
+      signal,
+    );
+
+    expect(found).toEqual([]);
+    expect(requests).toEqual([]);
+  });
+
+  test('are refused rather than cut short if there are too many', async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 11 }, (_, place) => [`Q${place + 1}`, holder]),
+    );
+    const { catalogue } = setUp(many);
+
+    await expect(catalogue.findByExternalIds(ids, signal)).rejects.toMatchObject({
+      reason: 'bad_response',
+    });
+  });
+});

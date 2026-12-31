@@ -1,8 +1,10 @@
 import { z } from 'zod';
-import type {
-  CatalogueCandidate,
-  CatalogueProvider,
-  CatalogueTitle,
+import {
+  type CatalogueCandidate,
+  CatalogueError,
+  type CatalogueProvider,
+  type CatalogueTitle,
+  type RecordSearch,
 } from '#application/ports/catalogue-provider.ts';
 import type { ExternalId, TitleKind } from '#domain/title.ts';
 import { cleanText } from './clean-text.ts';
@@ -94,6 +96,32 @@ function factsQuery(ids: readonly string[], fields: readonly Field[]): string {
   );
   return `SELECT ?item ?field ?value WHERE { ${branches.join(' UNION ')} }`;
 }
+
+/** The properties that hold the IDs of other catalogues, and the form of each ID. */
+const HELD_AS = [
+  { provider: 'imdb', property: 'P345', form: /^tt\d{1,12}$/ },
+  { provider: 'tvmaze', property: 'P8600', form: /^\d{1,12}$/ },
+] as const;
+
+/**
+ * The items that hold any of these IDs, and null if none of them is of a kind that can be asked
+ * for. Only IDs of the right form go into the query.
+ */
+function holdersQuery(ids: readonly ExternalId[]): string | null {
+  const branches = HELD_AS.flatMap(({ provider, property, form }) => {
+    const values = ids.filter((id) => id.provider === provider && form.test(id.externalId));
+    if (values.length === 0) return [];
+    const list = values.map(({ externalId }) => `"${externalId}"`).join(' ');
+    return [`{ VALUES ?value { ${list} } ?item wdt:${property} ?value }`];
+  });
+  if (branches.length === 0) return null;
+  // One more than can be read, to tell that there are too many.
+  return `SELECT DISTINCT ?item WHERE { ${branches.join(' UNION ')} } LIMIT ${MAX_RESULTS + 1}`;
+}
+
+const itemsSchema = z.object({
+  results: z.object({ bindings: z.array(z.object({ item: z.object({ value: z.string() }) })) }),
+});
 
 const searchSchema = z.object({
   query: z.object({ search: z.array(z.object({ title: z.string() })) }),
@@ -204,7 +232,7 @@ export function createWikidataCatalogue(options: {
   /** How Wikimedia can reach whoever runs this instance. Its User-Agent policy asks for it. */
   contactUrl: string;
   log?: (trouble: CatalogueTrouble) => void;
-}): CatalogueProvider {
+}): CatalogueProvider & RecordSearch {
   const { clock, fetch, log = () => {} } = options;
   const fetchJson = createJsonFetcher({
     provider: 'wikidata',
@@ -216,6 +244,12 @@ export function createWikidataCatalogue(options: {
     log,
   });
 
+  function queried(query: string): URL {
+    const url = new URL(QUERY_URL);
+    url.search = new URLSearchParams({ query, format: 'json' }).toString();
+    return url;
+  }
+
   /** One for each ID that is a title, in the order of the IDs. */
   async function titlesOf(
     ids: readonly string[],
@@ -223,11 +257,7 @@ export function createWikidataCatalogue(options: {
     limits: { signal: AbortSignal; deadline: number },
   ): Promise<CatalogueTitle[]> {
     if (ids.length === 0) return [];
-    const url = new URL(QUERY_URL);
-    url.search = new URLSearchParams({
-      query: factsQuery(ids, fields),
-      format: 'json',
-    }).toString();
+    const url = queried(factsQuery(ids, fields));
     const { results } = await fetchJson(url, factsSchema, limits);
     return ids.flatMap((id) => {
       const rows = results.bindings.filter(({ item }) => item.value === ENTITY + id);
@@ -276,6 +306,19 @@ export function createWikidataCatalogue(options: {
         limits,
       );
       return titles.filter((title) => !kind || title.kind === kind).map(candidateOf);
+    },
+
+    async findByExternalIds(ids, signal) {
+      signal.throwIfAborted();
+      const limits = limitsFor(signal);
+      const query = holdersQuery(ids);
+      const found = query ? await fetchJson(queried(query), itemsSchema, limits) : null;
+      const items = unique([
+        ...ids.filter(({ provider }) => provider === 'wikidata').map((id) => id.externalId),
+        ...(found?.results.bindings.map(({ item }) => item.value.replace(ENTITY, '')) ?? []),
+      ]).filter((id) => ID.test(id));
+      if (items.length > MAX_RESULTS) throw new CatalogueError('wikidata', 'bad_response');
+      return titlesOf(items, allFields, limits);
     },
 
     async getTitle(externalId, signal) {

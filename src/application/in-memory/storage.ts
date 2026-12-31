@@ -1,4 +1,4 @@
-import { recordIdOf } from '#domain/change.ts';
+import { FIND_RECORD, recordIdOf } from '#domain/change.ts';
 import { isReorder, isWatchlist, positionOf } from '#domain/order-watchlist.ts';
 import { holdsWords, nameKey, wordsIn } from '#domain/search-text.ts';
 import type { Viewing } from '#domain/viewing.ts';
@@ -11,6 +11,7 @@ import {
   type ListedStub,
   MAX_LABELS,
   MAX_NAME_MATCHES,
+  MAX_TITLES_READ,
 } from '../ports/library.ts';
 import type { NewId } from '../ports/new-id.ts';
 import type { PreferenceStore } from '../ports/preferences.ts';
@@ -120,6 +121,26 @@ export function createInMemoryStorage(newId: NewId): {
           ),
         ),
       ),
+    async listUnrecorded({ after, limit }) {
+      const read = entriesIn(state)
+        .map(({ title }) => title)
+        .filter(({ id }) => after === null || id > after)
+        .sort(byId)
+        .slice(0, MAX_TITLES_READ);
+      const given = new Set(
+        state.changes.filter(({ operation }) => operation === FIND_RECORD).map(recordIdOf),
+      );
+      const titleIds = read
+        .filter(
+          ({ id, source, externalIds }) =>
+            !source.split('+').includes('wikidata') &&
+            externalIds.some(({ provider }) => ['imdb', 'tvmaze', 'wikidata'].includes(provider)) &&
+            !given.has(id),
+        )
+        .slice(0, limit)
+        .map(({ id }) => id);
+      return { titleIds, through: read.at(-1)?.id ?? null };
+    },
     matchNames: async (names) =>
       names.map((name) => {
         const key = nameKey(name);
