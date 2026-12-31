@@ -20,7 +20,8 @@ const LIMIT_MS = 100;
  * waited for on the screen.
  */
 export async function openLibrary(client: QueryClient): Promise<void> {
-  await openKept(client);
+  // Whatever the device does, the app is drawn.
+  await openKept(client).catch(() => {});
   if (!window.ahead) return;
   const limit = new Promise<void>((resolve) => setTimeout(resolve, LIMIT_MS));
   await Promise.race([takeIn(client), limit]);

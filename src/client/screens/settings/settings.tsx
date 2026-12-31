@@ -50,7 +50,10 @@ export function SettingsScreen() {
 
   function leave() {
     attempt(async () => {
-      await endAndLeave(client, signOut);
+      await endAndLeave(client, (sending) => {
+        sending();
+        return signOut();
+      });
     });
   }
 

@@ -95,13 +95,19 @@ export const noteEnded = (sessionId: string | undefined, isRefused: boolean) =>
 /** For when it cannot be cleared: the database itself goes. */
 function removeDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
+    const unanswered = () => reject(new Error('The browser did not remove the database'));
+    setTimeout(unanswered, PATIENCE);
     const request = indexedDB.deleteDatabase(NAME);
     request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-    // It goes once another tab lets go of it, which nobody can wait for.
-    request.onblocked = () => reject(request.error);
+    // It goes once another tab lets go of it, which nobody can wait for. Its `error` cannot
+    // be read then, as it has not finished.
+    request.onerror = unanswered;
+    request.onblocked = unanswered;
   });
 }
+
+/** Takes away what was kept of the library, and leaves whose it is. */
+export const forgetRecords = () => transact('readwrite', (library) => void library.clear());
 
 /** Leaves nothing of the library on the device. Rejects if something was left. */
 export const forgetKept = (): Promise<unknown> =>

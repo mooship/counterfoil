@@ -15,6 +15,9 @@ export const KEPT_FORM = 1;
 export const OWNER_KEY = ['session', 'owner'] as const;
 export type ShownOwner = Owner & { left: string | undefined; isConfirmed: boolean };
 
+/** Counts the writes, after which what is kept is read again (keep.ts). */
+export const WRITTEN_KEY = ['session', 'written'] as const;
+
 /** Whether something of the library was left on the device, against what was asked. */
 export const LEFT_KEY = ['session', 'left'] as const;
 
@@ -51,7 +54,8 @@ export async function restoreLibrary(client: QueryClient): Promise<boolean> {
   });
   const owner = held?.owner;
   if (!owner || owner.hasEnded) return false;
-  if (owner.endsAt <= Date.now()) {
+  // Not `<=`, which a time that is no number would get past.
+  if (!(owner.endsAt > Date.now())) {
     // Noted, so that putting the clock back does not show it again.
     await noteEnded(owner.sessionId, false);
     return false;

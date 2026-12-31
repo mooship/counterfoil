@@ -5,8 +5,8 @@
 import { type Query, type QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { whenIdle } from '../frame/when-idle.ts';
 import { type ListedStub, pagesOf, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
-import { type Held, transact } from './device.ts';
-import { isKept, KEPT_FORM, type Kept, OWNER_KEY, type ShownOwner } from './kept.ts';
+import { forgetRecords, type Held, transact } from './device.ts';
+import { isKept, KEPT_FORM, type Kept, OWNER_KEY, type ShownOwner, WRITTEN_KEY } from './kept.ts';
 
 /** Together what is loaded in one go, so that a list and its pages are written once. */
 const WRITE_AFTER = 300;
@@ -49,15 +49,26 @@ export function keepLibrary(client: QueryClient): void {
 
   /**
    * Writes only while what the device says is still so, by the same transaction: a tab that
-   * has not heard that another signed out must not put anything back.
+   * has not heard that another signed out must not put anything back. Without room, what was
+   * kept makes way, once. Failing that, or in a browser that keeps nothing, the app goes on as
+   * if nothing were kept.
    */
   function whileHeld(
     work: (held: Held | undefined, library: IDBObjectStore, changes: IDBObjectStore) => void,
   ) {
-    return transact('readwrite', (library, changes) => {
-      const request = changes.get('held');
-      request.onsuccess = () => work(request.result, library, changes);
-    });
+    const write = () =>
+      transact('readwrite', (library, changes) => {
+        const request = changes.get('held');
+        request.onsuccess = () => {
+          try {
+            work(request.result, library, changes);
+          } catch {
+            // As a `put` with no room left throws, and what came before it must not stay.
+            library.transaction.abort();
+          }
+        };
+      });
+    return write().catch(() => forgetRecords().then(write));
   }
 
   function write() {
@@ -75,12 +86,12 @@ export function keepLibrary(client: QueryClient): void {
         // Gone, as a title that was deleted.
         const isGone = (state?.error as { code?: string } | null)?.code === 'title_not_found';
         if (!state || isGone) library.delete(hash);
-        else if (state.data !== undefined) {
+        // Not what a write has made old, or a failed read has left behind.
+        else if (state.data !== undefined && !state.isInvalidated) {
           const record: Kept = { form: KEPT_FORM, library: owner.library, key, data: state.data };
           library.put(record, hash);
         }
       }
-      // Without room, or in a browser that keeps nothing, the app goes on as if never kept.
     }).catch(() => {});
   }
 
@@ -88,6 +99,35 @@ export function keepLibrary(client: QueryClient): void {
     changed.set(queryHash, queryKey);
     if (!isDue) setTimeout(write, WRITE_AFTER);
     isDue = true;
+  }
+
+  function keepLoaded() {
+    for (const query of client.getQueryCache().getAll()) {
+      if (isKept(query.queryKey) && query.state.dataUpdatedAt > 0) later(query);
+    }
+  }
+
+  function readWhole() {
+    if (navigator.onLine) whenIdle(() => signedIn() && client.prefetchQuery(wholeQuery));
+  }
+
+  /**
+   * After a write, which has taken everything from the device: what is loaded and not on the
+   * screen is read again, or dropped, as is the whole library.
+   */
+  async function readAgain() {
+    const isList = ({ queryKey }: Query) => queryKey[0] === 'stubs' && isKept(queryKey);
+    // A title is asked for when it is opened, and there is no telling how many were.
+    client.removeQueries({ type: 'inactive', queryKey: ['titles'] });
+    // What was only restored has nothing to be asked again with.
+    client.removeQueries({ type: 'inactive', predicate: (q) => isList(q) && !q.options.queryFn });
+    await client.refetchQueries({ type: 'inactive', predicate: isList });
+    client.removeQueries({
+      type: 'inactive',
+      predicate: (query) => isList(query) && query.state.isInvalidated,
+    });
+    keepLoaded();
+    readWhole();
   }
 
   /** Notes a new answer about who is signed in, and then keeps what is already loaded. */
@@ -111,16 +151,23 @@ export function keepLibrary(client: QueryClient): void {
       };
     })
       .then(() => {
-        for (const query of client.getQueryCache().getAll()) {
-          if (isKept(query.queryKey) && query.state.dataUpdatedAt > 0) later(query);
-        }
-        if (navigator.onLine) whenIdle(() => signedIn() && client.prefetchQuery(wholeQuery));
+        keepLoaded();
+        readWhole();
       })
       .catch(() => {});
   }
 
+  // What could not be read while there was no connection.
+  addEventListener('online', readWhole);
+
   client.getQueryCache().subscribe((event) => {
     const { type, query } = event;
+    if (
+      query.queryKey[0] === WRITTEN_KEY[0] &&
+      query.queryKey[1] === WRITTEN_KEY[1] &&
+      type === 'updated'
+    )
+      return void readAgain();
     if (query.queryKey[0] === sessionQuery.queryKey[0]) return note();
     if (!isKept(query.queryKey)) return;
     const isOutcome =

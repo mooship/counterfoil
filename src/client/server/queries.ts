@@ -8,8 +8,8 @@ import {
 import type { SearchStubs, StubFilter } from '#domain/stub-filter.ts';
 import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
-import { forgetKept, noteEnded, readHeld } from '../offline/device.ts';
-import { LEFT_KEY, OWNER_KEY, type ShownOwner } from '../offline/kept.ts';
+import { forgetKept, forgetRecords, noteEnded, readHeld } from '../offline/device.ts';
+import { LEFT_KEY, OWNER_KEY, type ShownOwner, WRITTEN_KEY } from '../offline/kept.ts';
 import { isSignedIn, type SessionAnswer } from '../sign-in/requests.ts';
 import { forgetAhead } from './ahead.ts';
 import { type Answer, api, ask } from './api.ts';
@@ -69,17 +69,44 @@ export function dropLibrary(client: QueryClient): void {
   client.removeQueries({ predicate: isOfLibrary });
 }
 
-/** Notes whose library this is, and drops what is loaded if it was another one's. */
+/**
+ * After a write that can have changed anything. What it may have deleted goes from the device at
+ * once, and what is on the screen is asked for again now. The rest is for offline/keep.ts.
+ */
+export function refreshLibrary(client: QueryClient): Promise<void> {
+  // Without room, or in a browser that keeps nothing, there is nothing to take away.
+  forgetRecords().catch(() => {});
+  client.removeQueries({ queryKey: WHOLE_KEY });
+  const read = client.invalidateQueries({ predicate: isOfLibrary });
+  client.setQueryData<number>(WRITTEN_KEY, (writes = 0) => writes + 1);
+  return read;
+}
+
+/** Drops what is loaded of a library that was kept, and forgets whose it was. */
+function dropShown(client: QueryClient) {
+  if (client.getQueryData(OWNER_KEY) === undefined) return;
+  client.resetQueries({ predicate: isOfLibrary });
+  client.removeQueries({ queryKey: OWNER_KEY });
+}
+
+/**
+ * Notes whose library this is, and drops what is loaded if it was another one's. Returns
+ * whether the answer said so: without it, or until when, nothing is kept.
+ */
 function noteSignedIn(client: QueryClient, answer: SessionAnswer, left: string | undefined) {
-  const { sessionId, library, expiresAt, now } = answer;
-  // A server from before this was added says nothing, and nothing is then kept.
-  if (!sessionId || !library || !expiresAt || !now) return;
-  const before = client.getQueryData<ShownOwner>(OWNER_KEY);
-  if (before && before.library !== library) client.resetQueries({ predicate: isOfLibrary });
+  const { sessionId, library, expiresAt = '', now = '' } = answer;
   // By the server's clock for how long there is, so that a wrong clock here changes nothing.
   const endsAt = Date.now() + Date.parse(expiresAt) - Date.parse(now);
+  if (!sessionId || !library || Number.isNaN(endsAt)) {
+    forgetKept().catch(() => {});
+    dropShown(client);
+    return false;
+  }
+  const before = client.getQueryData<ShownOwner>(OWNER_KEY);
+  if (before && before.library !== library) client.resetQueries({ predicate: isOfLibrary });
   const owner: ShownOwner = { library, sessionId, endsAt, left, isConfirmed: true };
   client.setQueryData(OWNER_KEY, owner);
+  return true;
 }
 
 /** The session is over for this page, which hides the library and keeps what was typed. */
@@ -90,8 +117,11 @@ export function endSession(client: QueryClient, isRefused: boolean): void {
   noteEnded(sessionId, isRefused).catch(() => {});
 }
 
-/** Asks the server who is signed in, for a page that did not wait to hear it. */
-export async function confirmSession(client: QueryClient): Promise<void> {
+/**
+ * Asks the server who is signed in, for a page that did not wait to hear it. Returns whether
+ * it said whose library this is.
+ */
+export async function confirmSession(client: QueryClient): Promise<boolean> {
   const before = readHeld().catch(() => undefined);
   let answer: Awaited<ReturnType<typeof isSignedIn>>;
   try {
@@ -100,10 +130,16 @@ export async function confirmSession(client: QueryClient): Promise<void> {
     // No answer says nothing about the session, but it does not last for ever.
     const owner = client.getQueryData<ShownOwner>(OWNER_KEY);
     if (owner && owner.endsAt <= Date.now()) endSession(client, false);
-    return;
+    return false;
   }
-  if (answer) noteSignedIn(client, await answer.details, (await before)?.left);
-  else endSession(client, true);
+  if (answer) return noteSignedIn(client, await answer.details, (await before)?.left);
+  endSession(client, true);
+  return false;
+}
+
+/** For after signing in: what is loaded of a kept library is shown only if it is this one. */
+export async function confirmOrDrop(client: QueryClient): Promise<void> {
+  if (!(await confirmSession(client))) dropShown(client);
 }
 
 /**

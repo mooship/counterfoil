@@ -6,8 +6,10 @@ import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
+import { m } from '../paraglide/messages.js';
 import { openLibrary } from '../screens/open-library.ts';
-import { createQueryClient, sessionQuery } from '../server/queries.ts';
+import { createQueryClient, refreshLibrary, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
+import { watchlistQuery } from '../server/up-next-queries.ts';
 import { forgetKept, type Held, transact } from './device.ts';
 import { keepLibrary } from './keep.ts';
 import { KEPT_FORM, type Kept, OWNER_KEY } from './kept.ts';
@@ -38,6 +40,14 @@ function serve() {
     library: 'one',
     sessionId: 'first',
     entries: [entry(1, 'The Lamp Room'), entry(2, 'Silt', 'want')],
+    /** In place of what the session check says of who is signed in. */
+    details: undefined as object | undefined,
+    /** Only the session check cannot be reached. */
+    isCheckDown: false,
+    /** In place of the answer to signing out. */
+    signOut: undefined as (() => Response) | undefined,
+    /** The read of the whole library, which names no status, fails. */
+    isWholeDown: false,
     /** Held answers are given once this has settled. */
     gate: Promise.resolve() as Promise<unknown>,
   };
@@ -46,13 +56,23 @@ function serve() {
   vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
     await state.gate;
     if (state.isDown) throw new TypeError('Failed to fetch');
+    if (path === '/api/auth/sign-in/options') {
+      return Response.json({ options: { challenge: 'AAAA' } });
+    }
+    if (path === '/api/auth/sign-in') {
+      state.isSignedIn = true;
+      return new Response(null, { status: 204 });
+    }
     if (path === '/api/auth/session') {
+      if (state.isCheckDown) throw new TypeError('Failed to fetch');
+      if (state.isSignedIn && state.details) return Response.json(state.details);
       if (!state.isSignedIn) return new Response(null, { status: 204 });
       const now = new Date(Date.now()).toISOString();
       const expiresAt = new Date(Date.now() + 30 * DAY).toISOString();
       return Response.json({ sessionId: state.sessionId, library: state.library, expiresAt, now });
     }
     if (path === '/api/sign-out') {
+      if (state.signOut) return state.signOut();
       state.isSignedIn = false;
       return new Response(null, { status: 204 });
     }
@@ -60,6 +80,7 @@ function serve() {
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') {
       const { statuses } = JSON.parse(String(init?.body)) as { statuses?: string[] };
+      if (!statuses && state.isWholeDown) throw new TypeError('Failed to fetch');
       const items = state.entries.filter(({ stub }) => statuses?.includes(stub.status) ?? true);
       return Response.json({ items, next: null });
     }
@@ -426,4 +447,225 @@ test('says so where the browser does not clear its copy, and offers to try again
   await screen.getByRole('button', { name: 'Clear this device' }).click();
   await expect.poll(records).toEqual([]);
   await expect.poll(() => localStorage.getItem('counterfoil-leaving')).toBeNull();
+});
+
+/** A connection that does not close when asked to, as a tab that is frozen keeps one. */
+function holdDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve) => {
+    const request = indexedDB.open('counterfoil');
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+
+function stickClear() {
+  vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementation(() => {
+    throw new DOMException('stuck');
+  });
+}
+
+test('gives up on a database that another connection holds, and draws all the same', async () => {
+  const server = serve();
+  await visit();
+  const held = await holdDatabase();
+  stickClear();
+  try {
+    await expect(forgetKept()).rejects.toThrow();
+    localStorage.setItem('counterfoil-leaving', 'yes');
+    server.isDown = true;
+    goOffline();
+
+    const { screen } = await open();
+
+    await expect.element(screen.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(screen.getByText('The Lamp Room').elements()).toEqual([]);
+  } finally {
+    held.close();
+  }
+}, 20_000);
+
+test('gives up on a database that never answers a removal', async () => {
+  stickClear();
+  vi.spyOn(indexedDB, 'deleteDatabase').mockReturnValue({} as IDBOpenDBRequest);
+
+  await expect(forgetKept()).rejects.toThrow();
+});
+
+function usePasskey() {
+  const bytes = new Uint8Array([1]).buffer;
+  vi.spyOn(navigator.credentials, 'get').mockResolvedValue({
+    id: 'AQ',
+    rawId: bytes,
+    type: 'public-key',
+    response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes },
+    getClientExtensionResults: () => ({}),
+  } as unknown as Credential);
+}
+
+test('after signing in, shows nothing kept unless the server has said whose it is', async () => {
+  const server = serve();
+  usePasskey();
+  await visit();
+  const { screen } = await open();
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  server.isSignedIn = false;
+  dispatchEvent(new Event('focus'));
+  await expect.element(signInButton(screen)).toBeVisible();
+  // Everything was deleted elsewhere, and the check that would say so does not get through.
+  server.entries = [entry(4, 'Harbour Wall')];
+  server.isCheckDown = true;
+
+  await signInButton(screen).click();
+
+  await expect.element(shown(screen, 'Harbour Wall')).toBeVisible();
+  expect(screen.getByText('The Lamp Room').elements()).toEqual([]);
+});
+
+const kept = async () => JSON.stringify(await records());
+
+test('what a write deleted is gone from the device at once, and the rest is read again', async () => {
+  const server = serve();
+  await visit();
+  const { screen, client } = await open();
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  await expect
+    .poll(() => client.getQueryData(OWNER_KEY), IDLE)
+    .toMatchObject({
+      isConfirmed: true,
+    });
+  server.entries = [entry(1, 'The Lamp Room'), entry(3, 'Ferry Lights', 'want')];
+
+  await refreshLibrary(client);
+
+  expect(await kept()).not.toContain('Silt');
+  await expect.poll(kept, IDLE).toContain('Ferry Lights');
+  await expect.poll(keys, IDLE).toContain('["stubs","whole"]');
+  expect(await kept()).not.toContain('Silt');
+});
+
+test('what a write deleted stays gone where the library cannot be read again', async () => {
+  const server = serve();
+  await visit();
+  const { screen, client } = await open();
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  await expect
+    .poll(() => client.getQueryData(OWNER_KEY), IDLE)
+    .toMatchObject({
+      isConfirmed: true,
+    });
+  server.entries = [entry(1, 'The Lamp Room')];
+  server.isWholeDown = true;
+
+  await refreshLibrary(client);
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+
+  expect(await kept()).not.toContain('Silt');
+  expect(client.getQueryData(WHOLE_KEY)).toBeUndefined();
+});
+
+test('a list that is loaded and not on the screen is read again after a write', async () => {
+  const server = serve();
+  await visit();
+  const { screen, client } = await open();
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  await expect
+    .poll(() => client.getQueryData(OWNER_KEY), IDLE)
+    .toMatchObject({
+      isConfirmed: true,
+    });
+  await client.prefetchInfiniteQuery(watchlistQuery);
+  await expect.poll(keys, IDLE).toContain('["stubs","want"]');
+  server.entries = [entry(1, 'The Lamp Room')];
+
+  await refreshLibrary(client);
+
+  await expect
+    .poll(() => JSON.stringify(client.getQueryData(['stubs', 'want'])))
+    .not.toContain('Silt');
+  await expect.poll(kept, IDLE).not.toContain('Silt');
+});
+
+test('a sign-out whose answer is lost is finished at the next start', async () => {
+  const server = serve();
+  await visit();
+  server.signOut = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  const { screen } = await open('/settings');
+
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+
+  await expect.element(screen.getByText(m.failure_unreachable())).toBeVisible();
+  expect(localStorage.getItem('counterfoil-leaving')).toBe('yes');
+  await cleanup();
+  server.isDown = true;
+  goOffline();
+  const { screen: again } = await open();
+  await expect.element(again.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(await records()).toEqual([]);
+});
+
+test('a sign-out that the server refuses keeps the library', async () => {
+  const server = serve();
+  await visit();
+  server.signOut = () =>
+    Response.json({ error: { code: 'wrong_origin', message: 'No.' } }, { status: 403 });
+  const { screen } = await open('/settings');
+
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+
+  await expect.poll(() => localStorage.getItem('counterfoil-leaving')).toBeNull();
+  await expect.element(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+  expect(await keys()).toContain('["stubs","whole"]');
+});
+
+test.for([
+  ['says nothing of whose it is', {}],
+  ['gives a time that is none', { sessionId: 'first', library: 'one', expiresAt: 'x', now: 'y' }],
+] as const)('a check that %s keeps nothing', async ([, details]) => {
+  const server = serve();
+  await visit();
+  server.details = details;
+
+  const { screen } = await open();
+
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  await expect.poll(owner).toBeUndefined();
+  await expect.poll(records).toEqual([]);
+});
+
+/** As a browser with no room left has it, for so many writes of the library. */
+function fillStorage(times: number) {
+  const put = IDBObjectStore.prototype.put;
+  let left = times;
+  return vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    ...given
+  ) {
+    if (this.name === 'library' && left > 0) {
+      left -= 1;
+      throw new DOMException('full', 'QuotaExceededError');
+    }
+    return put.apply(this, given);
+  });
+}
+
+test('with no room left, clears what was kept and tries once more', async () => {
+  serve();
+  fillStorage(1);
+
+  await visit();
+
+  expect(await kept()).toContain('The Lamp Room');
+});
+
+test('where there is still no room, goes on as if nothing were kept', async () => {
+  serve();
+  const full = fillStorage(Number.POSITIVE_INFINITY);
+
+  const { screen } = await open();
+
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  await expect.poll(() => full.mock.calls.length, IDLE).toBeGreaterThan(1);
+  expect(await records()).toEqual([]);
+  expect(screen.getByRole('alert').elements()).toEqual([]);
 });

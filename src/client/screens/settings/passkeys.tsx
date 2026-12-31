@@ -35,7 +35,14 @@ export function PasskeysScreen() {
 
   async function remove({ id, name }: Passkey, sent: () => void) {
     // Its sessions go with it.
-    if (id === here?.passkeyId) return endAndLeave(client, () => removePasskey(id, sent));
+    if (id === here?.passkeyId) {
+      return endAndLeave(client, (sending) =>
+        removePasskey(id, () => {
+          sending();
+          sent();
+        }),
+      );
+    }
     await removePasskey(id, sent);
     setNews(m.passkey_is_removed({ passkey: quoted(name) }));
     refresh();
@@ -45,7 +52,10 @@ export function PasskeysScreen() {
     sent();
     if (isCurrent) {
       // The same as ending it by its ID, and the cookie goes too.
-      return endAndLeave(client, signOut);
+      return endAndLeave(client, (sending) => {
+        sending();
+        return signOut();
+      });
     }
     await endSession(id);
     setNews(m.session_is_ended());

@@ -5,6 +5,7 @@ import { m } from '../paraglide/messages.js';
 import { forgetAhead } from '../server/ahead.ts';
 import { forgetSignIn, rememberSignIn, wasSignedIn } from '../server/device.ts';
 import {
+  confirmOrDrop,
   confirmSession,
   dropLibrary,
   endSession,
@@ -61,7 +62,7 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
   async function enter() {
     // Nothing that is still loaded is shown before it is known to be this owner's.
     const isShared = client.getQueryData(OWNER_KEY) !== undefined;
-    if (isShared) await confirmSession(client);
+    if (isShared) await confirmOrDrop(client);
     entranceRef.current = true;
     // Asked for before this sign-in, so a refusal among it says nothing of this session.
     forgetAhead();

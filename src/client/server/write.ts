@@ -1,15 +1,11 @@
-import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { RequestFailed } from '../sign-in/requests.ts';
 import { ask } from './api.ts';
-import { sessionQuery } from './queries.ts';
+import { refreshLibrary } from './queries.ts';
 import { messageFor } from './refusals.ts';
 
-/** After a write that can have changed anything. What is on the screen is asked for again now. */
-export const refreshLibrary = (client: QueryClient): Promise<void> =>
-  client.invalidateQueries({
-    predicate: ({ queryKey }) => queryKey[0] !== sessionQuery.queryKey[0],
-  });
+export { refreshLibrary };
 
 /** These say nothing of whether the write was done, so it may be sent again as the same one. */
 const undecided = new Set<string>(['unreachable', 'bad_answer', 'internal']);
