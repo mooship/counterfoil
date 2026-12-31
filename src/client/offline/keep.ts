@@ -116,6 +116,8 @@ export function keepLibrary(client: QueryClient): void {
    * screen is read again, or dropped, as is the whole library.
    */
   async function readAgain() {
+    // Where nothing is kept, what is loaded is left to the screens.
+    if (!signedIn()) return;
     const isList = ({ queryKey }: Query) => queryKey[0] === 'stubs' && isKept(queryKey);
     // A title is asked for when it is opened, and there is no telling how many were.
     client.removeQueries({ type: 'inactive', queryKey: ['titles'] });
