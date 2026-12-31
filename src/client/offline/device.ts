@@ -7,6 +7,7 @@ const NAME = 'counterfoil';
 
 /** Safari can leave a request unanswered for good, and nothing may wait for that. */
 const PATIENCE = 2000;
+const NO_ANSWER = 'The browser did not answer';
 
 /** The sign-in that the kept library belongs to. Times are by this device's clock. */
 export type Owner = {
@@ -21,9 +22,14 @@ export type Owner = {
 /**
  * The one record of `changes`. `left` is new after every clearing, so that an answer which was
  * asked for before one cannot put anything back. `written` counts the writes, so that a tab
- * that has not yet heard of one cannot either.
+ * that has not yet heard of one cannot either. `wroteAt` is when the last one was counted.
  */
-export type Held = { left?: string | undefined; written?: number; owner?: Owner };
+export type Held = {
+  left?: string | undefined;
+  written?: number;
+  wroteAt?: number;
+  owner?: Owner;
+};
 
 /**
  * Does one thing, whole or not at all, and gives what `work` hands to `keep` once it is safely
@@ -38,7 +44,7 @@ export function transact<Value>(
     let isLate = false;
     const timer = setTimeout(() => {
       isLate = true;
-      reject(new Error('The browser did not answer'));
+      reject(new Error(NO_ANSWER));
     }, PATIENCE);
     const request = indexedDB.open(NAME);
     request.onupgradeneeded = () => {
@@ -94,7 +100,7 @@ export const noteEnded = (sessionId: string | undefined, isRefused: boolean) =>
       const ended = { ...owner, hasEnded: true, isRefused: isRefused || owner.isRefused };
       changes.put({ ...held, owner: ended }, 'held');
     };
-  }).catch(() => forgetKept());
+  }).catch(forgetKept);
 
 /**
  * For a database that no transaction can clear, as one that is damaged or lacks its stores,
@@ -102,7 +108,7 @@ export const noteEnded = (sessionId: string | undefined, isRefused: boolean) =>
  */
 function removeDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
-    const unanswered = () => reject(new Error('The browser did not remove the database'));
+    const unanswered = () => reject(new Error(NO_ANSWER));
     setTimeout(unanswered, PATIENCE);
     const request = indexedDB.deleteDatabase(NAME);
     request.onsuccess = () => resolve();

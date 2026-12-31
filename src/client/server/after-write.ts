@@ -29,7 +29,7 @@ export const forgetWritten = (titleId: string | null | undefined) =>
     const held = changes.get('held');
     held.onsuccess = () => {
       const written = ((held.result as Held | undefined)?.written ?? 0) + 1;
-      changes.put({ ...held.result, written } satisfies Held, 'held');
+      changes.put({ ...held.result, written, wroteAt: Date.now() } satisfies Held, 'held');
       keep(written);
     };
     const all = library.openCursor();

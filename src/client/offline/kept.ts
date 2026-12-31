@@ -3,6 +3,7 @@
  * Restoring it is part of the first load. Keeping it is not (keep.ts).
  */
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { forgetAhead } from '../server/ahead.ts';
 import { type Held, noteEnded, type Owner, transact } from './device.ts';
 
 /**
@@ -67,6 +68,10 @@ export async function restoreLibrary(client: QueryClient): Promise<boolean> {
       records = all.result;
     };
   });
+  // What was asked for as the page started may be older than a write made since, and would pass
+  // for current. The start is taken by both clocks, so that one that jumped errs this way too.
+  const started = Math.min(performance.timeOrigin, Date.now() - performance.now());
+  if ((held?.wroteAt ?? 0) >= started) forgetAhead();
   const owner = held?.owner;
   if (!owner || owner.hasEnded) return false;
   // Not `<=`, which a time that is no number would get past.

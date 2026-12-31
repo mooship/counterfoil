@@ -59,6 +59,8 @@ function serve() {
     listedGate: Promise.resolve() as Promise<unknown>,
     /** The reads of the library: `whole`, or `listed` and the title. */
     reads: [] as string[],
+    /** The bodies of the other list requests. */
+    lists: [] as string[],
   };
   const refused = () =>
     Response.json({ error: { code: 'not_signed_in', message: 'Sign in.' } }, { status: 401 });
@@ -91,6 +93,7 @@ function serve() {
     if (path === '/api/stubs/search') {
       const { statuses } = JSON.parse(String(init?.body)) as { statuses?: string[] };
       if (!statuses) state.reads.push('whole');
+      else state.lists.push(String(init?.body));
       if (!statuses && state.isWholeDown) throw new TypeError('Failed to fetch');
       const items = state.entries.filter(({ stub }) => statuses?.includes(stub.status) ?? true);
       return Response.json({ items, next: null });
@@ -915,6 +918,58 @@ test('a tab that has not yet heard of a write elsewhere puts nothing back', asyn
   await wait();
 
   expect(await kept()).not.toContain('Silt');
+});
+
+/** The two lists that public/theme.js asks for before the app is there. */
+const AHEAD = ['{"statuses":["watching","paused"]}', '{"statuses":["watched"],"order":"latest"}'];
+
+/** Their answers, as they stood when the page started. */
+function askedAhead(items: object[]) {
+  window.ahead = Object.fromEntries(
+    AHEAD.map((body) => [
+      `/api/stubs/search${body}`,
+      Promise.resolve(
+        Response.json({ items: body.includes('"watched"') ? items : [], next: null }),
+      ),
+    ]),
+  );
+}
+
+test('what was asked ahead is not used after a write since the page started', async () => {
+  const server = serve();
+  server.entries = [entry(1, 'The Lamp Room'), entry(3, 'Ferry Lights')];
+  await visit();
+  askedAhead(server.entries);
+  // Another tab deletes a title, after the answer left the server.
+  server.entries = [entry(3, 'Ferry Lights')];
+  await forgetWritten(id(1));
+
+  const { screen } = await open();
+  await expect.element(shown(screen, 'Ferry Lights')).toBeVisible();
+  await wait();
+
+  expect(shown(screen, 'The Lamp Room').elements()).toEqual([]);
+  expect(await kept()).not.toContain('The Lamp Room');
+});
+
+test('an ordinary start uses what was asked ahead, and asks for it once', async () => {
+  const server = serve();
+  await visit();
+  // The last write was before this page started.
+  await forgetWritten(null);
+  await transact('readwrite', (_library, changes) => {
+    const request = changes.get('held');
+    request.onsuccess = () =>
+      changes.put({ ...request.result, wroteAt: performance.timeOrigin - 1000 }, 'held');
+  });
+  askedAhead(server.entries);
+  server.lists = [];
+
+  const { screen } = await open();
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  await wait();
+
+  expect(server.lists.filter((body) => AHEAD.includes(body))).toEqual([]);
 });
 
 test('while the check after signing in runs, the button is busy', async () => {
