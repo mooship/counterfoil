@@ -45,7 +45,10 @@ export function createD1JobStore(d1: D1Database): Jobs {
 
     async listRuns() {
       const rows = await db.select().from(scheduledJobs).orderBy(asc(scheduledJobs.name));
-      return rows.map((row) => jobRunSchema.parse(row));
+      // One that a newer version wrote, and then was rolled back, is left out.
+      return rows.flatMap((row) =>
+        jobRunSchema.shape.name.safeParse(row.name).success ? [jobRunSchema.parse(row)] : [],
+      );
     },
   });
 }
