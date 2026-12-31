@@ -10,7 +10,7 @@ import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
 import { forgetKept, type Held, noteEnded, readHeld } from '../offline/device.ts';
 import { LEFT_KEY, OWNER_KEY, type ShownOwner } from '../offline/kept.ts';
-import { inWords, isSignedIn, type SessionAnswer } from '../sign-in/requests.ts';
+import { inWords, isSignedIn, mustBeOnline, type SessionAnswer } from '../sign-in/requests.ts';
 import { forgetAhead } from './ahead.ts';
 import { type Answer, api, ask } from './api.ts';
 import { clearDevice, noteLeaving } from './device.ts';
@@ -221,6 +221,12 @@ export const WHOLE_KEY = ['stubs', 'whole'] as const;
 /** What Up next keeps what is only saved for later under. */
 export const WATCHLIST_KEY = ['stubs', 'want'] as const;
 
+/** Here, as they are kept with the library (offline/keep.ts). */
+export const preferencesQuery = queryOptions({
+  queryKey: ['preferences'],
+  queryFn: () => answered(ask(api.preferences.$get())),
+});
+
 /** The whole library, page by page. */
 export const stubsQuery = infiniteQueryOptions({ queryKey: ['stubs'], ...pagesOf({}) });
 
@@ -279,13 +285,33 @@ export const gaveUpQuery = (kind?: TitleKind) =>
 export function createQueryClient(): QueryClient {
   // TanStack assumes a connection until the browser says that one was lost.
   onlineManager.setOnline(navigator.onLine);
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       // `ask` has said what is wrong, and the screen offers to try again. Kept for as long as
       // the page is open, so that a tab that was hidden comes back as it was.
       queries: { retry: false, gcTime: Number.POSITIVE_INFINITY },
     },
   });
+  readOrRefuse(client);
+  return client;
+}
+
+/**
+ * A read that something awaits never waits for a connection, as what it leads to, such as a
+ * write, would then happen by itself once there is one. Without a connection it gives what is
+ * loaded, or is refused. `ensureQueryData` and the prefetches come through here too.
+ */
+function readOrRefuse(client: QueryClient): void {
+  const read = client.fetchQuery.bind(client);
+  client.fetchQuery = async (options) => {
+    if (!navigator.onLine && options.networkMode !== 'always') {
+      const data = options.staleTime !== 0 && client.getQueryData(options.queryKey);
+      if (data) return data as never;
+      // Not a fetch that a screen has waiting, which would be joined, and wait with it.
+      await mustBeOnline();
+    }
+    return read(options);
+  };
 }
 
 /** A page can repeat an item of the one before, if the library changed between them. */

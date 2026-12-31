@@ -36,7 +36,7 @@ export async function endAndLeave(
   try {
     await end(() => {
       isSent = true;
-      noteLeaving(true);
+      noteLeaving(true, 'sign-out');
     });
   } catch (error) {
     if (isSent && !isLost(error)) noteLeaving(false);

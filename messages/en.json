@@ -21,6 +21,7 @@
   "offline_then": "You are offline. This is your library as it was on {day} at {time}.",
   "failure_offline": "This needs a connection. Nothing was sent, and nothing was changed.",
   "sign_out_unsure": "The server did not answer. Your library will be cleared from this device the next time it opens. You may still be signed in: check Settings when you are back online.",
+  "cleared_on_sign_out": "This device was cleared when you signed out.",
   "sign_in_offline": "Signing in needs a connection.",
   "offline_screen": "You are offline, and this has not been loaded yet.",
   "online_again": "You are back online. Reload the page to load this section.",

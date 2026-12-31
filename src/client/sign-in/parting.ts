@@ -2,7 +2,7 @@
  * What the sign-in page is to say once, of what led to it. Held in memory alone, so that nothing
  * is left on the device.
  */
-export type Parting = 'deleted' | 'maybe_deleted';
+export type Parting = 'deleted' | 'maybe_deleted' | 'cleared';
 
 let kept: Parting | undefined;
 

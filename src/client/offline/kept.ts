@@ -40,7 +40,8 @@ export const COPY_KEY = ['session', 'copy'] as const;
 /** Whether something of the library was left on the device, against what was asked. */
 export const LEFT_KEY = ['session', 'left'] as const;
 
-export type Kept = { form: number; library: string; key: QueryKey; data: unknown };
+/** `at` is when the server gave it. */
+export type Kept = { form: number; library: string; key: QueryKey; data: unknown; at?: number };
 
 const lists = new Set<unknown>([undefined, 'active', 'watched', 'gave-up', 'want', 'whole']);
 

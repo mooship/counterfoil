@@ -165,6 +165,7 @@ test('a refused setup keeps what was typed, and sends the token in the body alon
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token: 'an-invented-token', name: 'My phone' }),
+    signal: expect.any(AbortSignal),
   });
   await expect.element(token).toHaveAttribute('type', 'password');
   expect(document.querySelector('form')?.method).toBe('post');

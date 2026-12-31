@@ -8,6 +8,7 @@ import {
   sessionQuery,
   watchedQuery,
 } from '../server/queries.ts';
+import { keepParting } from '../sign-in/parting.ts';
 import { readOrder } from './list-layout.ts';
 
 /** How long the app waits to be drawn, at most. Nobody sees so short a wait. */
@@ -32,9 +33,12 @@ export async function openLibrary(client: QueryClient): Promise<void> {
  * that the page did not live to finish is finished first.
  */
 async function openKept(client: QueryClient): Promise<void> {
-  if (wasLeaving()) {
+  const leaving = wasLeaving();
+  if (leaving) {
     // What could not be cleared is said by the sign-in page, and tried again from there.
-    await forgetDevice(client).catch(() => {});
+    await forgetDevice(client)
+      .then(() => leaving === 'sign-out' && keepParting('cleared'))
+      .catch(() => {});
     return;
   }
   const kept = await restoreLibrary(client).catch(() => false);

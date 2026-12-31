@@ -11,7 +11,7 @@ import { formatNumber } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
 import { type TitleEntry, titleQuery } from '../../server/later-queries.ts';
-import { preferencesQuery } from '../../server/settings.ts';
+import { preferencesQuery } from '../../server/queries.ts';
 import { isUndecided, useWrite } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Problem, Waiting } from '../../states/states.tsx';

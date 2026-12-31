@@ -10,7 +10,7 @@ import { formatDateTime, formatNumber, languageTag } from '../../i18n/locale.ts'
 import { m } from '../../paraglide/messages.js';
 import { refreshLibrary } from '../../server/after-write.ts';
 import { importStateQuery } from '../../server/settings.ts';
-import { RequestFailed } from '../../sign-in/requests.ts';
+import { mustBeOnline, RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { StaleNotice } from '../../states/states.tsx';
 import { FailureNotice } from './failure-notice.tsx';
@@ -110,6 +110,8 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
       const onKept = (id: string) => {
         kept.current = id;
       };
+      // Said at once, and before a part is retried for a connection that is not there.
+      await mustBeOnline();
       try {
         setChecked(await checkFile(file, { onProgress: setProgress, onKept, signal }));
         leaving.current = null;
@@ -161,6 +163,7 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
   ) {
     setStep(m.import_asking());
     importing.attempt(async () => {
+      await mustBeOnline();
       const outcome = await cancelUnclear(id);
       kept.current = null;
       if (outcome !== 'not imported') {

@@ -96,7 +96,13 @@ export function SignInPage({
           {m.app_name()}
         </h1>
         {parting && (
-          <p id={partingId}>{parting === 'deleted' ? m.delete_done() : m.delete_done_unclear()}</p>
+          <p id={partingId}>
+            {parting === 'cleared'
+              ? m.cleared_on_sign_out()
+              : parting === 'deleted'
+                ? m.delete_done()
+                : m.delete_done_unclear()}
+          </p>
         )}
         <p role="status">{isPending ? m.device_prompt() : prompt}</p>
       </BlankStub>

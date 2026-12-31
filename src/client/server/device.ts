@@ -47,19 +47,20 @@ export function clearDevice(): void {
  */
 const LEAVING = 'counterfoil-leaving';
 
-export function noteLeaving(isLeaving: boolean): void {
+export function noteLeaving(isLeaving: boolean, why: 'yes' | 'sign-out' = 'yes'): void {
   try {
-    if (isLeaving) localStorage.setItem(LEAVING, 'yes');
+    if (isLeaving) localStorage.setItem(LEAVING, why);
     else localStorage.removeItem(LEAVING);
   } catch {
     // Storage that cannot be reached holds no mark, and no sign-in either.
   }
 }
 
-export function wasLeaving(): boolean {
+/** Why it was being cleared, or null where it was not. */
+export function wasLeaving(): string | null {
   try {
-    return localStorage.getItem(LEAVING) !== null;
+    return localStorage.getItem(LEAVING);
   } catch {
-    return false;
+    return null;
   }
 }

@@ -10,7 +10,8 @@ import { SavedActions } from '../frame/saved-actions.tsx';
 import { m } from '../paraglide/messages.js';
 import { openLibrary } from '../screens/open-library.ts';
 import { forgetWritten, refreshLibrary } from '../server/after-write.ts';
-import { createQueryClient, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
+import { createQueryClient, preferencesQuery, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
+import { fetchWithSession } from '../server/session.ts';
 import { watchlistQuery } from '../server/up-next-queries.ts';
 import { useWrite } from '../server/write.ts';
 import {
@@ -53,6 +54,7 @@ function serve() {
     details: undefined as object | undefined,
     /** Only the session check cannot be reached. */
     isCheckDown: false,
+    isPreferencesDown: false,
     /** In place of the answer to signing out. */
     signOut: undefined as (() => Response) | undefined,
     /** The read of the whole library, which names no status, fails. */
@@ -94,7 +96,10 @@ function serve() {
       return new Response(null, { status: 204 });
     }
     if (!state.isSignedIn) return refused();
-    if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
+    if (path === '/api/preferences') {
+      if (state.isPreferencesDown) throw new TypeError('Failed to fetch');
+      return Response.json({ timeZone: 'UTC' });
+    }
     if (path === '/api/stubs/search') {
       const { statuses } = JSON.parse(String(init?.body)) as { statuses?: string[] };
       if (!statuses) state.reads.push('whole');
@@ -864,6 +869,15 @@ test.for([
 
   expect(sent).not.toHaveBeenCalled();
   expect(await device()).toEqual(before);
+  // And nothing has waited to be sent once there is a connection.
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  onlineManager.setOnline(true);
+  dispatchEvent(new Event('online'));
+  await wait();
+  const writes = sent.mock.calls.filter(
+    ([url, init]) => (init?.method ?? 'GET') !== 'GET' && !String(url).endsWith('/search'),
+  );
+  expect(writes).toEqual([]);
 });
 
 test('offline, the Sign out button says that it needs a connection and keeps all', async () => {
@@ -974,6 +988,133 @@ test('offline, Up next that was never opened is shown from the whole library', a
 
   await expect.element(shown(screen, 'Silt')).toBeVisible();
   expect(await keys()).not.toContain('["stubs","want"]');
+});
+
+test('a read that something awaits fails at once offline, also beside one that waits', async () => {
+  serve();
+  const client = createQueryClient();
+  goOffline();
+  // As a screen that is open asks, which then waits for the network.
+  client.prefetchQuery(preferencesQuery);
+
+  await expect(client.ensureQueryData(preferencesQuery)).rejects.toThrow(m.failure_offline());
+  await expect(client.fetchQuery({ ...preferencesQuery, staleTime: 0 })).rejects.toThrow(
+    m.failure_offline(),
+  );
+});
+
+test('the preferences are kept with the library, through a write that is not answered too', async () => {
+  const server = serve();
+  await visit();
+  expect(await keys()).toContain('["preferences"]');
+  const { client } = await openKeeping();
+  server.isDown = true;
+
+  await (await writer(client))({}, lost);
+  server.isDown = false;
+  dispatchEvent(new Event('online'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  await expect.poll(async () => (await device()).held?.doubt, IDLE).toBeUndefined();
+
+  expect(await keys()).toContain('["preferences"]');
+});
+
+test('a write to more than one leaves the preferences kept', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  server.isWholeDown = true;
+
+  await refreshLibrary(client);
+
+  expect(await keys()).toContain('["preferences"]');
+});
+
+test('without the preferences, the copy is dated with the name of the time zone', async () => {
+  const server = serve();
+  server.isPreferencesDown = true;
+  await visit();
+  server.isDown = true;
+  goOffline();
+
+  const { screen } = await open();
+
+  await expect
+    .element(screen.getByText(/as it was today at \d\d?:\d\d(\s?[AP]M)? (GMT|UTC|[A-Z]{3,4})/))
+    .toBeVisible();
+});
+
+test('the copy is as old as the oldest of what is shown', async () => {
+  const server = serve();
+  await visit();
+  // One of the lists of the screen was read two days before the rest.
+  const early = Date.now() - 2 * DAY;
+  await transact('readwrite', (library) => {
+    const request = library.openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      if (cursor.value.key[1] === 'watched') cursor.update({ ...cursor.value, at: early });
+      cursor.continue();
+    };
+  });
+  server.isDown = true;
+  goOffline();
+
+  const { screen } = await open();
+
+  await expect.element(screen.getByText(/as it was on .+ at /)).toBeVisible();
+});
+
+test('a request without an answer is given up after 20 seconds', async () => {
+  vi.stubGlobal(
+    'fetch',
+    (_path: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      }),
+  );
+  const limit = new AbortController();
+  const timed = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+  const asked = fetchWithSession('/api/sign-out', { method: 'POST' });
+
+  expect(timed).toHaveBeenCalledWith(20_000);
+  limit.abort(new DOMException('Too long', 'TimeoutError'));
+
+  await expect(asked).rejects.toThrow('Too long');
+});
+
+test('the start after a sign-out without an answer says that the device was cleared', async () => {
+  const server = serve();
+  await visit();
+  server.signOut = () => {
+    server.isSignedIn = false;
+    throw new TypeError('Failed to fetch');
+  };
+  const first = await open('/settings');
+  await first.screen.getByRole('button', { name: 'Sign out' }).click();
+  await expect.element(first.screen.getByText(m.sign_out_unsure())).toBeVisible();
+  await cleanup();
+  closeTabs();
+
+  const { screen } = await open();
+
+  await expect.element(screen.getByText(m.cleared_on_sign_out())).toBeVisible();
+  expect(await records()).toEqual([]);
+});
+
+test('offline, a time zone that is chosen is said not to have been changed', async () => {
+  serve();
+  await visit();
+  const { screen } = await open('/settings');
+  const change = screen.getByRole('button', { name: m.time_zone_change() });
+  await expect.element(change).toBeVisible();
+  goOffline();
+
+  await change.click();
+  await screen.getByRole('button', { name: m.time_zone_save() }).click();
+
+  await expect.element(screen.getByText(m.failure_offline())).toBeVisible();
 });
 
 test('offline, says how old the copy is', async () => {
@@ -1172,7 +1313,7 @@ test('a sign-out that is turned away for asking too often is finished at the nex
 
   await expect.element(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
   await wait();
-  expect(localStorage.getItem('counterfoil-leaving')).toBe('yes');
+  expect(localStorage.getItem('counterfoil-leaving')).toBe('sign-out');
 });
 
 test('a list that is loaded and not on the screen is read again after a write', async () => {
@@ -1208,7 +1349,7 @@ test('a sign-out whose answer is lost is finished at the next start', async () =
   await screen.getByRole('button', { name: 'Sign out' }).click();
 
   await expect.element(screen.getByText(m.sign_out_unsure())).toBeVisible();
-  expect(localStorage.getItem('counterfoil-leaving')).toBe('yes');
+  expect(localStorage.getItem('counterfoil-leaving')).toBe('sign-out');
   await cleanup();
   server.isDown = true;
   goOffline();

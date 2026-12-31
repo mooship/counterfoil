@@ -8,6 +8,7 @@ import {
   isOfLibrary,
   type ListedStub,
   pagesOf,
+  preferencesQuery,
   sessionQuery,
   WHOLE_KEY,
 } from '../server/queries.ts';
@@ -114,7 +115,7 @@ export function keepLibrary(client: QueryClient): void {
     const entries = [...changed];
     changed.clear();
     if (!owner) return;
-    whileHeld((held, library, changes) => {
+    whileHeld((held, library) => {
       const kept = held?.owner;
       // Behind another tab's write, what is loaded here may still hold what that one deleted.
       // Its word is on the way, and if it does not come, the device is asked.
@@ -138,13 +139,11 @@ export function keepLibrary(client: QueryClient): void {
         // Not what a write has made old, or a failed read has left behind.
         // Nor what did not come from the server just now: restored, or made from the whole.
         else if (state.data !== undefined && !state.isInvalidated && state.dataUpdatedAt > 0) {
-          const record: Kept = { form: KEPT_FORM, library: owner.library, key, data: state.data };
+          const { data, dataUpdatedAt: at } = state;
+          const record: Kept = { form: KEPT_FORM, library: owner.library, key, data, at };
           library.put(record, hash);
-          held.readAt = Math.max(held.readAt ?? 0, state.dataUpdatedAt);
         }
       }
-      // For the offline notice, which says from when the copy is.
-      changes.put(held, 'held');
     }).catch(() => {});
   }
 
@@ -178,7 +177,13 @@ export function keepLibrary(client: QueryClient): void {
   }
 
   function readWhole() {
-    if (navigator.onLine) whenIdle(() => signedIn() && client.prefetchQuery(wholeQuery));
+    if (!navigator.onLine) return;
+    whenIdle(() => {
+      if (!signedIn()) return;
+      // Kept with the library, which cannot be dated or added to without them.
+      client.prefetchQuery({ ...preferencesQuery, staleTime: DAY });
+      client.prefetchQuery(wholeQuery);
+    });
   }
 
   /** Puts one title back into the whole library. Failing that, all of it is read again. */
@@ -328,6 +333,8 @@ export function keepLibrary(client: QueryClient): void {
       type === 'updated'
     )
       return void written(query.state.data as Written).catch(() => {});
+    // What is shown is another screen's, so the copy may be of another age.
+    if (type === 'observerAdded' && !navigator.onLine) wentOffline();
     if (query.queryKey[0] === sessionQuery.queryKey[0]) return note();
     // The whole library, as restored or read, while there is no connection.
     if (type === 'updated' && isWhole(query) && !navigator.onLine) wentOffline();

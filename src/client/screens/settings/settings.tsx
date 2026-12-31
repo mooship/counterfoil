@@ -7,7 +7,7 @@ import { Segmented } from '../../components/segmented.tsx';
 import { useFetched } from '../../frame/use-fetched.ts';
 import { useHeld } from '../../frame/use-held.ts';
 import { m } from '../../paraglide/messages.js';
-import { preferencesQuery } from '../../server/settings.ts';
+import { preferencesQuery } from '../../server/queries.ts';
 import { signOut } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Waiting } from '../../states/states.tsx';

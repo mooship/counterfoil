@@ -103,6 +103,7 @@ test('connecting takes the passkey for the access chosen, and sends both', async
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: 'client_id=x', access: 'read' }),
+    signal: expect.any(AbortSignal),
   });
   expect(sent[0]).toEqual({
     action: '/authorize',

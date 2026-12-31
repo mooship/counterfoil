@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-react';
 import { App } from '../../app.tsx';
 import '../../design/global.css.ts';
 import { createAppRouter } from '../../frame/routes.tsx';
+import { m } from '../../paraglide/messages.js';
 import { createQueryClient } from '../../server/queries.ts';
 
 const bytes = new Uint8Array([1]).buffer;
@@ -998,6 +999,19 @@ test('leaving while the passkey is asked for has the file forgotten once it is r
   refusePasskey(new DOMException('No', 'NotAllowedError'));
 
   await expect.poll(() => asked().at(-1)).toBe('DELETE /api/import');
+});
+
+test('a file that is chosen offline is said at once to need a connection', async () => {
+  const { asked } = serve();
+  await open();
+  await expect.element(page.getByRole('button', { name: /^Choose/ })).toBeVisible();
+  const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+  await choose(whole);
+
+  await expect.element(alert(m.failure_offline())).toBeVisible();
+  expect(asked().filter((route) => route !== 'GET /api/import')).toEqual([]);
+  offline.mockRestore();
 });
 
 test('a file that was left behind is named, and can be deleted', async () => {

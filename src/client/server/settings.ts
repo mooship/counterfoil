@@ -7,11 +7,6 @@ const firstPage = null as string | null;
 /** Where a list goes on from, in an address. */
 const from = (after: string | null) => ({ query: after === null ? {} : { after } });
 
-export const preferencesQuery = queryOptions({
-  queryKey: ['preferences'],
-  queryFn: () => answered(ask(api.preferences.$get())),
-});
-
 /** Whether a file can be imported, and whether one is left over from before. */
 export const importStateQuery = queryOptions({
   queryKey: ['import'],

@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { App } from '../../app.tsx';
 import '../../design/global.css.ts';
 import { reloadPage } from '../../frame/reload.ts';
 import { createAppRouter } from '../../frame/routes.tsx';
+import { m } from '../../paraglide/messages.js';
 import { createQueryClient } from '../../server/queries.ts';
 import { loadLogSheet } from './load-log-sheet.ts';
 
@@ -588,6 +589,28 @@ test('from a title’s page the form is filled in, and the stub tears once it is
   await expect.element(dialog).not.toBeInTheDocument();
   await expect.element(stub).toHaveAttribute('data-torn');
   await expect.element(button).toHaveFocus();
+});
+
+test('offline, a press on Log waits for nothing, and nothing is sent later', async () => {
+  await phone();
+  const { sent } = serve({ entries: [lamp()] });
+  const { screen } = await open(`/titles/${id(1)}`);
+  const button = screen.getByRole('button', { name: /^Watched it/ });
+  await expect.element(button).toBeVisible();
+  // Before the sheet is opened, which is what first asks for the preferences.
+  const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  dispatchEvent(new Event('offline'));
+  onTestFinished(() => onlineManager.setOnline(true));
+  await button.click();
+  const dialog = screen.getByRole('dialog', { name: 'Log a viewing' });
+
+  await dialog.getByRole('button', { name: 'Log viewing' }).click();
+
+  await expect.element(dialog.getByText(m.failure_offline())).toBeVisible();
+  offline.mockRestore();
+  dispatchEvent(new Event('online'));
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(sent).toEqual([]);
 });
 
 test('a viewing is corrected in the same form, sending only what changed', async () => {

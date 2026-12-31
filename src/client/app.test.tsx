@@ -405,7 +405,7 @@ test('signing out leaves nothing of the library, and then signs in again', async
   await screen.getByRole('button', { name: 'Sign out' }).click();
 
   await expect.element(heading(screen, 'Counterfoil')).toHaveFocus();
-  expect(fetch).toHaveBeenCalledWith('/api/sign-out', { method: 'POST' });
+  expect(fetch).toHaveBeenCalledWith('/api/sign-out', expect.objectContaining({ method: 'POST' }));
   expect(queryClient.getQueryData(['stubs'])).toBeUndefined();
   expect(document.body.textContent).not.toContain('Silt');
   await screen.getByRole('button', { name: 'Sign in' }).click();

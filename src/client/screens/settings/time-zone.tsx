@@ -7,9 +7,9 @@ import { Sheet } from '../../components/sheet.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { api, ask } from '../../server/api.ts';
-import { preferencesQuery } from '../../server/settings.ts';
+import { preferencesQuery } from '../../server/queries.ts';
 import { refusalOf } from '../../server/write.ts';
-import { RequestFailed } from '../../sign-in/requests.ts';
+import { mustBeOnline, RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Waiting } from '../../states/states.tsx';
 import * as styles from './settings.css.ts';
@@ -53,6 +53,7 @@ function Chosen({ zone, onReplaced }: { zone: string; onReplaced: () => void }) 
 
   async function save(timeZone: string) {
     setNews('');
+    await mustBeOnline();
     const answer = await ask(api.preferences.$put({ json: { timeZone } }));
     if (!answer.ok) {
       // The only thing sent is a zone that this browser knows, so it is the server that does not.

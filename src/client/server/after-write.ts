@@ -37,6 +37,8 @@ export const forgetWritten = (titleId: string | null | undefined) =>
       const cursor = all.result;
       if (!cursor) return;
       const { key, data } = cursor.value;
+      // No write changes the preferences, which say on whose clock the rest is read.
+      if (key[0] === 'preferences') return void cursor.continue();
       if (titleId === undefined || (key[0] === 'titles' && key[1] === titleId)) cursor.delete();
       else if (titleId && key[0] === 'stubs') {
         cursor.update({ ...cursor.value, data: withoutTitle(data, titleId) });
@@ -134,8 +136,13 @@ export async function resolveDoubt(
       const { doubt: now, ...held }: Held = request.result ?? {};
       if (now !== doubt || held.owner?.library !== record.library) return;
       const written = (held.written ?? 0) + 1;
-      library.clear();
-      library.put(record, hash);
+      const all = library.openCursor();
+      all.onsuccess = () => {
+        const cursor = all.result;
+        if (!cursor) return void library.put(record, hash);
+        if (cursor.value.key[0] !== 'preferences') cursor.delete();
+        cursor.continue();
+      };
       changes.put({ ...held, written, wroteAt: Date.now() }, 'held');
       keep(written);
     };

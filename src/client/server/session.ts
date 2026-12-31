@@ -43,13 +43,26 @@ export function stopHolding(): void {
   held = null;
 }
 
+/**
+ * Gives up what goes too long without an answer, after which it is not known what became of it:
+ * a write, or a read that one may wait for. Not the searches and the other reads of what a screen
+ * shows, nor what its caller can give up. A part of a file may take a slow line much longer. By
+ * the browser's own clock, so that it is not a timer of the page's.
+ */
+function limited(url: string, init: RequestInit = {}): RequestInit {
+  const { method = 'GET', signal } = init;
+  if (signal || (method === 'GET' ? !url.includes('/titles/') : url.endsWith('/search')))
+    return init;
+  return { ...init, signal: AbortSignal.timeout(url.includes('port') ? 120_000 : 20_000) };
+}
+
 /** `fetch`, for every request that the session opens the way to. */
 export async function fetchWithSession(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> {
   const verdict = held;
-  const answer = fetchAhead(input, init);
+  const answer = fetchAhead(input, limited(String(input), init));
   if (verdict) {
     // A failure is held too, or it would be shown before the check has answered.
     await answer.catch(() => {});
