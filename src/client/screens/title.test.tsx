@@ -1,6 +1,7 @@
+import { onlineManager } from '@tanstack/react-query';
 import { createMemoryHistory, lazyRouteComponent } from '@tanstack/react-router';
 import axe from 'axe-core';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { App } from '../app.tsx';
@@ -16,6 +17,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.style.fontSize = '';
+  onlineManager.setOnline(true);
   await cdp().send('Emulation.setEmulatedMedia', { features: [] });
   window.scrollTo(0, 0);
 });
@@ -489,6 +491,91 @@ test('opened at its address on a wide screen, the blank stands where the ticket 
   expect(whileLoading).toBe(ticket);
 });
 
+test.for([
+  [1279, 'short', 'Lantern Bay'],
+  [1279, 'very long', LONG],
+  [1440, 'short', 'Lantern Bay'],
+  [1440, 'very long', LONG],
+] as const)(
+  'at %ipx Close can be used while a %s title loads, and stays where it is',
+  async ([width, , name]) => {
+    await page.viewport(width, 800);
+    const opened = entry(1, { name });
+    let answer: (response: Response) => void = () => {};
+    serve([], () => new Promise<Response>((resolve) => (answer = resolve)));
+    const { screen } = await open(`/titles/${opened.title.id}`);
+    const close = screen.getByRole('link', { name: 'Close' });
+    await expect.element(close).toBeVisible();
+    await document.fonts.ready;
+    await drawn();
+    const place = () => {
+      const { top, left, width: wide, height } = close.element().getBoundingClientRect();
+      return { top, left, width: wide, height };
+    };
+    const loading = place();
+    // Nothing lies over the middle of it, or a press would miss.
+    expect(
+      document.elementFromPoint(loading.left + loading.width / 2, loading.top + loading.height / 2),
+    ).toBe(close.element());
+    expect(loading.height).toBeGreaterThanOrEqual(44);
+
+    answer(Response.json(opened));
+    await expect.element(screen.getByRole('heading', { level: 1, name })).toBeVisible();
+    await drawn();
+
+    expect(place()).toEqual(loading);
+  },
+);
+
+test('the pane keeps room for a scrollbar, so that one that comes does not move Close', async () => {
+  await page.viewport(1279, 400);
+  // This browser draws its scrollbars over the page, so what is measured is the room kept for one
+  // that stands beside it, as on Windows.
+  const beside = document.createElement('style');
+  beside.textContent = '::-webkit-scrollbar { width: 15px }';
+  document.head.append(beside);
+  onTestFinished(() => beside.remove());
+  const opened = entry(1, { name: LONG });
+  let answer: (response: Response) => void = () => {};
+  serve([], () => new Promise<Response>((resolve) => (answer = resolve)));
+  const { screen } = await open(`/titles/${opened.title.id}`);
+  const close = screen.getByRole('link', { name: 'Close' });
+  await expect.element(close).toBeVisible();
+  await document.fonts.ready;
+  await drawn();
+  const loading = close.element().getBoundingClientRect().left;
+
+  answer(Response.json(opened));
+  await expect.element(screen.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+  await drawn();
+
+  let scrolling = close.element().parentElement as HTMLElement;
+  while (getComputedStyle(scrolling).overflowY !== 'auto') {
+    scrolling = scrolling.parentElement as HTMLElement;
+  }
+  expect(scrolling.scrollHeight).toBeGreaterThan(scrolling.clientHeight);
+  expect(scrolling.offsetWidth - scrolling.clientWidth).toBe(15);
+  expect(close.element().getBoundingClientRect().left).toBe(loading);
+});
+
+test.for([
+  ['narrower', 1200, 800, 'Close', 'Back'],
+  ['wider', 800, 1200, 'Back', 'Close'],
+] as const)(
+  'the way back keeps focus as the window gets %s than two panes need',
+  async ([, from, to, way, becomes]) => {
+    await page.viewport(from, 800);
+    serve([entry(1)]);
+    const { screen } = await open(`/titles/${id(1)}`);
+    await expect.element(screen.getByRole('region', { name: 'Sources' })).toBeInTheDocument();
+    (screen.getByRole('link', { name: way }).element() as HTMLElement).focus();
+
+    await page.viewport(to, 800);
+
+    await expect.element(screen.getByRole('link', { name: becomes })).toHaveFocus();
+  },
+);
+
 /** The names given to elements for the browser to carry from one view to the next. */
 function watchTransitions() {
   const named: string[][] = [];
@@ -921,21 +1008,94 @@ test('stubs side by side are as tall as one another', async () => {
     .toBe(0);
 });
 
-test.for([900, 1440])(
-  'at %ipx the ticket of the pane starts on the line of the list’s heading',
+test.for([900, 1279, 1440])(
+  'at %ipx Close has a row of its own, level with the list’s heading, over the ticket',
   async (width) => {
     await page.viewport(width, 800);
     serve([entry(1)]);
     const { screen } = await open(`/titles/${id(1)}`);
     await expect.element(screen.getByRole('link', { name: 'Lantern Bay' })).toBeVisible();
     await document.fonts.ready;
-    const top = (element: Element) => element.getBoundingClientRect().top;
+    const box = (element: Element) => element.getBoundingClientRect();
     const listed = screen.getByRole('heading', { name: 'Stubs', level: 1 }).element();
     const opened = screen.getByRole('heading', { name: 'Lantern Bay', level: 1 }).element();
+    const close = screen.getByRole('link', { name: 'Close' }).element();
 
-    expect(Math.abs(top(opened.closest('article') as Element) - top(listed))).toBeLessThanOrEqual(
-      1,
+    expect(Math.abs(box(close).top - box(listed).top)).toBeLessThanOrEqual(1);
+    expect(box(opened.closest('article') as Element).top).toBeGreaterThanOrEqual(box(close).bottom);
+    // Room at its sides, so that the ring of focus, drawn inside, keeps clear of the word.
+    const word = document.createRange();
+    word.selectNodeContents(close);
+    expect(box(close).width - word.getBoundingClientRect().width).toBeGreaterThanOrEqual(12);
+  },
+);
+
+const broken: Page[] = [
+  {
+    path: 'titles/$id',
+    name: () => 'Title',
+    beside: '/',
+    ownHeading: true,
+    Screen: () => {
+      throw new Error('a fault in this part');
+    },
+  },
+];
+
+const states = [
+  'a missing title',
+  'a title that fails to load',
+  'a failed part',
+  'offline',
+] as const;
+
+test.for(states.flatMap((state) => [900, 1279, 1440].map((width) => [state, width] as const)))(
+  'beside the list, %s keeps clear of the window’s edge and is not covered, at %ipx',
+  async ([state, width]) => {
+    await page.viewport(width, 800);
+    // The fault is reported as it is caught, which is expected here.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failure = () =>
+      Response.json({ error: { code: 'broken', message: 'It broke.' } }, { status: 500 });
+    serve(many, state === 'a title that fails to load' ? failure : undefined);
+    const end = state === 'a missing title' ? 999_999 : 1000;
+    const { screen } = await open(
+      `/titles/${id(end)}`,
+      state === 'a failed part' ? broken : undefined,
     );
+    await expect.element(screen.getByRole('link', { name: 'Title 1', exact: true })).toBeVisible();
+    const shown = {
+      'a missing title': () => screen.getByRole('heading', { name: 'No title here' }),
+      'a title that fails to load': () => screen.getByRole('alert'),
+      'a failed part': () => screen.getByRole('alert'),
+      offline: () => screen.getByRole('button', { name: 'Watched it' }),
+    }[state];
+    if (state !== 'offline') await expect.element(shown()).toBeVisible();
+    else {
+      await expect.element(shown()).toBeVisible();
+      onlineManager.setOnline(false);
+      await expect.element(screen.getByText(/You are offline/)).toBeVisible();
+    }
+    await document.fonts.ready;
+
+    const pane = document.querySelector('main section[aria-labelledby]') as HTMLElement;
+    const inSight = () => {
+      const things = pane.querySelectorAll('a, button, article, [data-blank], [role="alert"]');
+      for (const thing of things) {
+        const { top, bottom, left, width: across } = thing.getBoundingClientRect();
+        // Not one with nothing in it, nor one that is further down than the screen.
+        if (across === 0 || bottom === top || bottom > window.innerHeight) continue;
+        expect(top, thing.outerHTML.slice(0, 80)).toBeGreaterThanOrEqual(8);
+        const over = document.elementFromPoint(left + across / 2, top + 2);
+        expect(thing.contains(over), `${thing.textContent} under ${over?.textContent}`).toBe(true);
+      }
+      expect(things.length).toBeGreaterThan(0);
+    };
+    await drawn();
+    inSight();
+    await scrollPage(600);
+    await drawn();
+    inSight();
   },
 );
 

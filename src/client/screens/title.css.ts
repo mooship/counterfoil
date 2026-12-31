@@ -19,8 +19,16 @@ export const link = style({
   fontWeight: font.weightStrong,
 });
 
-/** Under the ticket of a pane, so that the ticket starts on the line of the list's heading. */
-export const close = style([link, { justifySelf: 'end', marginBlock: `calc(-1 * ${space.xs})` }]);
+/** A row of its own at the top of a pane, level with the heading of the list. */
+export const close = style([
+  link,
+  {
+    justifySelf: 'end',
+    // The ring is inside, as the pane scrolls and would cut it at the top, and clear of the word.
+    paddingInline: space.xs,
+    selectors: { '&:focus-visible': { outlineOffset: `calc(-1 * ${size.focus})` } },
+  },
+]);
 
 export const actions = style({ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' });
 

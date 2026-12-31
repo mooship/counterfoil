@@ -173,7 +173,8 @@ const stacked = {
 
 export const page = style(stacked);
 
-globalStyle(`${split} > [role="status"]`, { gridColumn: '1 / -1' });
+// Over the list only: stuck, it would otherwise lie over the top of the pane.
+globalStyle(`${split} > [role="status"]`, { gridColumn: 1 });
 globalStyle(`${split} > ${page}`, { gridRow: 2, gridColumn: 1, paddingBottom: space.xl });
 
 /** Stays while the list scrolls, and scrolls by itself. */
@@ -182,9 +183,12 @@ export const aside = style({
   gridRow: 2,
   gridColumn: 2,
   position: 'sticky',
-  top: 0,
-  maxHeight: size.screen,
+  // Stuck, it still keeps clear of the window's edge.
+  top: `max(${space.lg}, env(safe-area-inset-top))`,
+  maxHeight: `calc(${size.screen} - max(${space.lg}, env(safe-area-inset-top)))`,
   overflowY: 'auto',
+  // One that comes as the title arrives must not move what is there.
+  scrollbarGutter: 'stable',
   overscrollBehavior: 'contain',
   // Room for focus rings, which the scrolling edge would cut.
   padding: `0 ${space.xs} ${space.xl}`,
@@ -226,7 +230,7 @@ export const ticket = style({ maxWidth: size.measure });
 /** The room of the link that a page with its own heading has above it, until that is there. */
 export const linkRoom = styleVariants({
   alone: { minHeight: size.target, marginBlockEnd: `calc(-1 * ${space.sm})` },
-  beside: { minHeight: size.target, marginBlock: `calc(-1 * ${space.xs})` },
+  beside: { minHeight: size.target },
 });
 
 /** The way back from a page that belongs to a tab, as an installed app has no button for it. */

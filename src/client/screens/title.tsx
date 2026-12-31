@@ -31,7 +31,7 @@ type TitleScreenProps = { params: Readonly<Record<string, string>> };
 /** Everything about one title, under its ticket. */
 export function TitleScreen({ params }: TitleScreenProps) {
   const id = params['id'] ?? '';
-  const { headingProps, isBeside } = usePageFrame();
+  const { headingProps } = usePageFrame();
   const { data, error, isRefetchError, refetch } = useQuery(titleQuery(id));
   // What the list already knows is printed at once, so that the stub can be carried over.
   const sketch = useListed(id);
@@ -72,7 +72,8 @@ export function TitleScreen({ params }: TitleScreenProps) {
 
   return (
     <>
-      {!isBeside && <Leave />}
+      {/* First, so that its place waits on nothing, and it is one element at every width. */}
+      <Leave />
       <StaleNotice isStale={isRefetchError} onRetry={() => refetch()} />
       {title ? (
         <ViewTransition name={`stub-${id}`} share="ticket" default="none">
@@ -98,7 +99,6 @@ export function TitleScreen({ params }: TitleScreenProps) {
           {pending}
         </>
       )}
-      {isBeside && <Leave />}
       {data && (
         <TitleActions
           key={id}
@@ -188,12 +188,11 @@ function Leave() {
     history.back();
   }
 
-  const link = (
+  return (
     <Link to="/" className={isBeside ? styles.close : frame.above} onClick={back}>
       {isBeside ? m.close_title() : m.back()}
     </Link>
   );
-  return link;
 }
 
 function Missing() {
