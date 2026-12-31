@@ -468,7 +468,6 @@ test('the page describes itself, and sets the theme before it paints', () => {
   expect([...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>/g)]).toEqual([]);
 });
 
-// The old address stays for a rollback, and for apps that are still open.
 // Whatever this copy says its source is, as a copy with changes says another.
 test.for([
   ['/source', (source: string) => source],
@@ -489,6 +488,7 @@ test.for([
   },
 );
 
+// The old address stays for a rollback, and for apps that are still open.
 test.for(['/health', '/healthz'])('%s says nothing but the status', async (path) => {
   const response = await server.fetch(path);
 
