@@ -244,7 +244,7 @@ test.for(['/', '/titles/example'])('%s is answered with the app', async (path) =
   expect(await response.text()).toContain('<div id="root">');
 });
 
-test.for(['/', '/titles/example', '/health', '/healthz', '/api/missing'])(
+test.for(['/', '/titles/example', '/health', '/api/missing'])(
   '%s has every security header',
   async (path) => {
     const { headers } = await server.fetch(path);
@@ -488,9 +488,8 @@ test.for([
   },
 );
 
-// The old address stays for a rollback, and for apps that are still open.
-test.for(['/health', '/healthz'])('%s says nothing but the status', async (path) => {
-  const response = await server.fetch(path);
+test('/health says nothing but the status', async () => {
+  const response = await server.fetch('/health');
 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ status: 'ok' });
@@ -544,7 +543,7 @@ test('an invalid configuration refuses every request to the Worker without revea
     PUBLIC_ORIGIN: 'private-value',
   });
 
-  for (const path of ['/health', '/healthz', '/api/missing', '/mcp']) {
+  for (const path of ['/health', '/api/missing', '/mcp']) {
     const response = await misconfigured.fetch(path);
     expect(response.status).toBe(503);
     expect(await response.text()).not.toMatch(/private-value|PUBLIC_ORIGIN/);

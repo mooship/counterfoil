@@ -22,7 +22,6 @@ test.for([
   '/setup',
   '/setup/',
   '/health',
-  '/healthz',
   '/.well-known/oauth-authorization-server',
   '/cdn-cgi/rum',
   '/manifest.webmanifest',
