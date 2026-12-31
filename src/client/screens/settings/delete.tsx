@@ -4,12 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/button.tsx';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
-import { noteLeaving } from '../../server/device.ts';
 import { deleteEverything } from '../../sign-in/owner-requests.ts';
 import { keepParting, type Parting } from '../../sign-in/parting.ts';
 import { explain, RequestFailed } from '../../sign-in/requests.ts';
 import { ConfirmSheet } from './confirm-sheet.tsx';
-import { leaveHere } from './leave.ts';
+import { leaveHere, markLeaving } from './leave.ts';
 import * as styles from './settings.css.ts';
 
 const SHEET = 'delete everything';
@@ -23,6 +22,8 @@ export function DeleteScreen() {
   const [step, setStep] = useState(m.device_prompt);
   /** Whether the answer to a deletion that was sent was lost, so that nothing here may deny it. */
   const isUnclear = useRef(false);
+  /** Takes back the mark that this sheet set, and no other: a sign-out may have left one. */
+  const unmark = useRef<() => void>(null);
   /** Gives up the try that is under way, as far as that can still be done. */
   const underWay = useRef<AbortController>(null);
 
@@ -47,7 +48,7 @@ export function DeleteScreen() {
       await deleteEverything(stop.signal, () => {
         isSent = true;
         // So that the next start clears the device if the page dies before this one can.
-        noteLeaving(true);
+        if (!unmark.current) unmark.current = markLeaving();
         sent();
         setStep(m.delete_pending());
       });
@@ -68,7 +69,8 @@ export function DeleteScreen() {
       // An earlier try stays unclear where this one was not sent.
       else if (isSent && refused !== 'offline') isUnclear.current = false;
       if (isUnclear.current) throw new RequestFailed({ message: m.delete_unclear() });
-      noteLeaving(false);
+      unmark.current?.();
+      unmark.current = null;
       // The sign-in page takes over, and says that the session has ended.
       if (refused === 'not_signed_in') throw error;
       throw new RequestFailed({ message: m.delete_nothing({ reason: explain(error).message }) });

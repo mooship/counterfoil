@@ -867,6 +867,215 @@ const writer = async (client: QueryClient) =>
 
 const lost = () => Promise.reject(new TypeError('Failed to fetch'));
 
+/** The notes of writes that are not known to be seen to. */
+const notes = async () => Object.keys((await device()).held?.doubts ?? {});
+
+/** The clock moves on, for the server too. */
+function pass(ms: number) {
+  const now = Date.now.bind(Date);
+  vi.spyOn(Date, 'now').mockImplementation(() => now() + ms);
+}
+
+/** Long enough for any request to be given up, and for the server to be done with it. */
+const LONG = 200_000;
+
+const contact = () => {
+  dispatchEvent(new Event('online'));
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+
+/** A page that is closed does nothing more to the device. */
+function freezeDevice() {
+  const never = {} as IDBOpenDBRequest;
+  return [
+    vi.spyOn(indexedDB, 'open').mockReturnValue(never),
+    vi.spyOn(indexedDB, 'deleteDatabase').mockReturnValue(never),
+  ];
+}
+
+const done = () => Promise.resolve(Response.json({}));
+
+test.for([
+  ['before the request has left', false, false],
+  ['while the answer is awaited', true, false],
+  ['once it is answered, before anything is applied', true, true],
+] as const)('a page closed %s is in doubt at the next start', async ([, isDone, isAnswered]) => {
+  const server = serve();
+  await visit();
+  const first = await openKeeping();
+  const write = await writer(first.client);
+  let noted: string[] = [];
+  let frozen: ReturnType<typeof freezeDevice> = [];
+
+  void write(
+    {},
+    async () => {
+      noted = await notes();
+      // Deleted by the write, where it got that far.
+      if (isDone) server.entries = [entry(1, 'The Lamp Room')];
+      frozen = freezeDevice();
+      return isAnswered ? done() : new Promise<Response>(() => {});
+    },
+    id(2),
+  );
+  await expect.poll(() => frozen.length).toBe(2);
+  await cleanup();
+  closeTabs();
+  await wait();
+  for (const spy of frozen) spy.mockRestore();
+  expect(noted).toHaveLength(1);
+  const { client } = await openKeeping();
+  await wait();
+
+  // Read at the start, which is too soon to say what became of the write.
+  expect(await notes()).toEqual(noted);
+  pass(LONG);
+  contact();
+
+  await expect.poll(notes, IDLE).toEqual([]);
+  expect((await keptWhole()).includes('Silt')).toBe(!isDone);
+  expect(wholeOf(client).includes('Silt')).toBe(!isDone);
+});
+
+test('an answered write leaves no note, and leaves that of another', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  server.isDown = true;
+  await (await writer(client))({ first: true }, lost);
+  const [unanswered] = await notes();
+  server.isDown = false;
+
+  await (await writer(client))({}, done);
+  await wait();
+
+  expect(await notes()).toEqual([unanswered]);
+});
+
+test('a write without an answer stays in doubt for 30 seconds, whatever is read', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  await (await writer(client))({}, lost);
+
+  contact();
+  await wait();
+  expect(await notes()).toHaveLength(1);
+  // It lands late.
+  server.entries = [entry(1, 'The Lamp Room')];
+  pass(31_000);
+  contact();
+
+  await expect.poll(notes, IDLE).toEqual([]);
+  expect(await keptWhole()).not.toContain('Silt');
+});
+
+test.for([
+  [
+    'is given up, and gives back what was there',
+    async (client: QueryClient, server: ReturnType<typeof serve>) => {
+      // No later read can be had, which would settle it.
+      server.isWholeDown = true;
+      await client.cancelQueries({ queryKey: WHOLE_KEY });
+    },
+  ],
+  [
+    'is overtaken by a write',
+    async () =>
+      transact('readwrite', (_library, changes) => {
+        const request = changes.get('held');
+        request.onsuccess = () => changes.put({ ...request.result, written: 7 }, 'held');
+      }),
+  ],
+] as const)('a read that %s settles nothing', async ([, meanwhile]) => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  await (await writer(client))({}, lost);
+  await wait();
+  const before = await keptWhole();
+  server.entries = [entry(1, 'The Lamp Room')];
+  let open = () => {};
+  server.gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  pass(LONG);
+  document.dispatchEvent(new Event('visibilitychange'));
+  await expect.poll(() => client.getQueryState(WHOLE_KEY)?.fetchStatus).toBe('fetching');
+
+  await meanwhile(client, server);
+  open();
+  await wait();
+
+  expect(await notes()).toHaveLength(1);
+  expect(await keptWhole()).toBe(before);
+});
+
+test('where the note cannot be written, the kept library is dropped and the write goes on', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  const put = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    ...given
+  ) {
+    const { doubts } = given[0] as Held;
+    const request = put.apply(this, given);
+    // As a full disk has it: the transaction is undone.
+    if (doubts && Object.keys(doubts).length > 0) this.transaction.abort();
+    return request;
+  });
+  const send = vi.fn(() => {
+    server.isDown = true;
+    return lost();
+  });
+
+  await (await writer(client))({}, send);
+  await wait();
+
+  expect(send).toHaveBeenCalled();
+  expect(await records()).toEqual([]);
+  expect(client.getQueryData(WHOLE_KEY)).toBeUndefined();
+});
+
+test.for([
+  [
+    'Delete everything, offline',
+    '/settings/delete',
+    () => goOffline(),
+    () => [m.delete_action(), m.delete_confirm()],
+  ],
+  [
+    'a sign-out that is refused',
+    '/settings',
+    (server: ReturnType<typeof serve>) => {
+      server.signOut = () =>
+        Response.json({ error: { code: 'wrong_origin', message: 'No.' } }, { status: 403 });
+    },
+    () => ['Sign out'],
+  ],
+] as const)(
+  '%s keeps the mark of an earlier sign-out without an answer',
+  async ([, address, arrange, button]) => {
+    const server = serve();
+    await visit();
+    const { screen } = await open(address);
+    const [first = '', ...more] = button();
+    await expect.element(screen.getByRole('button', { name: first, exact: true })).toBeVisible();
+    await wait();
+    localStorage.setItem('counterfoil-leaving', 'sign-out');
+    arrange(server);
+
+    for (const name of [first, ...more]) {
+      await screen.getByRole('button', { name, exact: true }).click();
+    }
+    await wait();
+
+    expect(localStorage.getItem('counterfoil-leaving')).toBe('sign-out');
+  },
+);
+
 test.for([
   ['a write to one title', async (client: QueryClient) => (await writer(client))({}, lost, id(2))],
   ['a write to more than one', async (client: QueryClient) => (await writer(client))({}, lost)],
@@ -933,15 +1142,15 @@ test.for([
     await wait();
 
     expect(await keptWhole()).toContain('Silt');
-    expect((await device()).held?.doubt).toBeDefined();
+    expect(await notes()).toHaveLength(1);
     // It was done after all.
     server.entries = [entry(1, 'The Lamp Room')];
     server.isDown = false;
-    dispatchEvent(new Event('online'));
-    document.dispatchEvent(new Event('visibilitychange'));
+    pass(LONG);
+    contact();
 
     await expect.poll(keptWhole, IDLE).not.toContain('Silt');
-    await expect.poll(async () => (await device()).held?.doubt).toBeUndefined();
+    await expect.poll(notes).toEqual([]);
     expect(await keptWhole()).toContain('The Lamp Room');
   },
 );
@@ -1035,9 +1244,9 @@ test('the preferences are kept with the library, through a write that is not ans
 
   await (await writer(client))({}, lost);
   server.isDown = false;
-  dispatchEvent(new Event('online'));
-  document.dispatchEvent(new Event('visibilitychange'));
-  await expect.poll(async () => (await device()).held?.doubt, IDLE).toBeUndefined();
+  pass(LONG);
+  contact();
+  await expect.poll(notes, IDLE).toEqual([]);
 
   expect(await keys()).toContain('["preferences"]');
 });
@@ -1240,6 +1449,8 @@ test('a tab that has not yet heard of a write elsewhere puts nothing back', asyn
   serve();
   await visit();
   const { client } = await openKeeping();
+  // Until its keeper has started, which what the visit kept does not say.
+  await wait();
   // As another tab's write leaves the device, with its word to this one still on the way.
   await forgetWritten(id(2));
 

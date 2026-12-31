@@ -7,31 +7,35 @@ import { languageTag } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import { resolveDoubt } from '../server/after-write.ts';
 import { isOfLibrary, type ListedStub, WHOLE_KEY } from '../server/queries.ts';
-import { transact } from './device.ts';
+import { type Held, transact } from './device.ts';
 import { COPY_KEY, KEPT_FORM, type Kept } from './kept.ts';
 import { listsOf } from './lists.ts';
 
 const settling = new WeakSet<QueryClient>();
 
 /**
- * Ends a doubt: the whole library is read, and only then put in the place of what was kept.
- * Failing that, the doubt and what was kept stay.
+ * Ends what is in doubt and old enough: the whole library is read, and only then put in the place
+ * of what was kept. A read that fails, or is given up and gives back what was there, settles
+ * nothing.
  */
 export async function settle(
   client: QueryClient,
   library: string,
-  doubt: string,
-  readAll: () => Promise<unknown>,
+  { doubts = {}, written = 0 }: Held,
+  readAll: () => Promise<{ readAt: number }>,
 ): Promise<void> {
-  if (settling.has(client)) return;
+  const began = Date.now();
+  const notes = Object.keys(doubts).filter((note) => (doubts[note] ?? 0) <= began);
+  if (notes.length === 0 || settling.has(client)) return;
   settling.add(client);
   try {
-    // A read that is on its way may have been asked before the doubt.
+    // A read that is on its way may have been asked too soon.
     await client.cancelQueries({ queryKey: WHOLE_KEY });
     const data = await readAll();
+    if (data.readAt < began) return;
     const hash = client.getQueryCache().find({ queryKey: WHOLE_KEY })?.queryHash;
     const record: Kept = { form: KEPT_FORM, library, key: WHOLE_KEY, data, at: Date.now() };
-    if (hash) await resolveDoubt(client, doubt, hash, record);
+    if (hash) await resolveDoubt(client, { notes, written }, hash, record);
   } finally {
     settling.delete(client);
   }

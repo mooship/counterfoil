@@ -624,18 +624,20 @@ test('adding moves it to the watchlist, can be undone, and focus goes on', async
 });
 
 test('after the last one, focus goes to the heading of the section', async () => {
-  serve({ suggestions: [suggestions[0] as (typeof suggestions)[number]] });
+  const { sent } = serve({ suggestions: [suggestions[0] as (typeof suggestions)[number]] });
   const { screen } = await open();
 
   await press(screen, 'Lantern Bay', 'Add to Up next');
 
   await expect.element(heading(screen, 'Suggested by Claude')).toHaveFocus();
   await expect.element(screen.getByText(/Ask Claude/)).toBeVisible();
+  // Sent once it is noted, and it must reach this server and not the next test's.
+  await expect.poll(() => sent.map(({ method }) => method)).toContain('PATCH');
 });
 
 test('the row leaves at once, and comes back if saving fails', async () => {
-  let answer = (_: Response) => {};
-  const { state } = serve();
+  let answer: ((response: Response) => void) | undefined;
+  const { state, sent } = serve();
   state.write = () =>
     new Promise<Response>((resolve) => {
       answer = resolve;
@@ -645,7 +647,9 @@ test('the row leaves at once, and comes back if saving fails', async () => {
   await press(screen, 'Lantern Bay', 'Add to Up next');
   await expect.element(screen.getByText('You liked slow films by the sea.')).not.toBeVisible();
 
-  answer(failure());
+  // It is noted on the device before it is sent.
+  await expect.poll(() => sent.map(({ method }) => method)).toContain('PATCH');
+  answer?.(failure());
 
   await expect.element(screen.getByText('You liked slow films by the sea.')).toBeVisible();
   await expect
@@ -920,7 +924,7 @@ test('after a press, a focused stub has neither the ring nor the band inside it'
 
 // As in Safari, which gives a pressed button no focus, and would ring what is focused next.
 test('after a press on a button of a card, the next stub takes focus without a ring', async () => {
-  serve();
+  const { sent } = serve();
   const { screen } = await open();
   const add = card(screen, 'Lantern Bay').getByRole('button', { name: 'Add to Up next' });
   await expect.element(add).toBeVisible();
@@ -933,6 +937,8 @@ test('after a press on a button of a card, the next stub takes focus without a r
   const look = getComputedStyle(next.element());
   expect(look.outlineStyle).toBe('none');
   expect(look.boxShadow).toBe('none');
+  // Sent once it is noted, and it must reach this server and not the next test's.
+  await expect.poll(() => sent.map(({ method }) => method)).toContain('PATCH');
 });
 
 const three = [wanted(3, 'Salt Orchard'), wanted(4, 'Paper Comet'), wanted(7, 'Glass Harbour')];
@@ -1268,6 +1274,8 @@ test('eight taps 300 ms apart all move the title, though each answer takes 400 m
 
   for (let tap = 0; tap < 8; tap += 1) {
     element('Move up').click();
+    // Each is noted on the device first, which takes no time by this clock.
+    await turnUntil(() => moves.now === 1);
     await vi.advanceTimersByTimeAsync(300);
     expect(unavailable(element)).toEqual([]);
   }

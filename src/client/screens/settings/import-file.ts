@@ -177,7 +177,7 @@ export async function finishImport(
     isUnclear,
     onAsked,
     onProved,
-  }: { isUnclear: boolean; onAsked: () => void; onProved: () => void },
+  }: { isUnclear: boolean; onAsked: () => void; onProved: () => unknown },
 ): Promise<'imported' | 'unknown'> {
   if (isUnclear) {
     const state = await importState().catch(() => {
@@ -203,7 +203,8 @@ export async function finishImport(
     throw isUnclear ? new ImportUnclear() : refusal(m.import_failed());
   });
   const proof = await startAuthentication({ optionsJSON });
-  onProved();
+  // Before the request that imports: what is noted here is on the device by then.
+  await onProved();
   try {
     await send('POST', '/api/import/finish', { id, proof });
   } catch (error) {

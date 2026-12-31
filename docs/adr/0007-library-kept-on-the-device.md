@@ -22,11 +22,16 @@ SPEC.md 10.1 asks that the library appears at once from the device, and can be r
 - A request that changes something fails in one of three ways, and one place decides for every write (`useWrite`, with `mustBeOnline` for what does not go through it):
   - **Surely not sent**, because the browser has no connection: the app refuses it itself. Nothing has changed, so nothing that is kept is touched and nothing is noted.
   - **Answered**, done or refused: as above.
-  - **Unsure**, sent and not answered: for a write, an undo or a deletion the library is kept and noted as in doubt. Nothing is kept as current until, at the next contact, the whole library has been read and put in the place of all that was kept, and the rest is read again. For a sign-out the device is marked to be cleared at the next start, and the app says so.
+  - **Unsure**, sent and not answered: for a write, an undo or an import the library is kept and the doubt below stays. For a sign-out or a deletion of everything the device is marked to be cleared at the next start, and the app says so. An attempt takes back only the mark that it set.
+- One rule decides about doubt, for every write of the library:
+  - **Noted before it is sent.** A note with its own ID goes on the device first, and only then the request. Where it cannot be noted, what is kept is dropped, on the device and of what is not on the screen, and the write goes on.
+  - **It goes once the write was answered and its result has been applied** to what is kept, by the same transaction. So a page that is closed in between leaves the next start in doubt.
+  - **Otherwise it goes only by a read of the whole library** that began at least 30 seconds after the request was given up, as the server may still be busy with it. A page that was closed cannot say when that was, so its note counts from the longest that a request waits, 120 seconds. The read must have come from the server, and no write may have been counted while it ran. It takes the place of all that was kept, in one go, and the rest is read again. An earlier read may be shown, but the note stays. No note goes because of another write, tab or reason.
+- Saving again after an unsure answer uses the same key while the form is open, so it is done once. A form that was closed and opened again may write twice, so the message that it leaves says to look in Activity first.
 - Nothing waits to be sent. A read that something awaits is refused without a connection, where it would otherwise pause and let what follows it run by itself later. A write, a sign-out or a read that one may wait for is given up after 20 seconds (120 for a file), and is then unsure.
 - The preferences are kept with the library whatever a write takes, as the copy is dated and new viewings are dated by their time zone.
 - What was drawn from the device on opening stays put until a scroll, a navigation or a press on "Updated. Show changes", so that what arrives moves nothing under a finger. A write or a deletion lets it go at once.
-- A tab that has missed a write, by a gap in the count or a word or a file that does not arrive, drops what it has loaded and reads again once it has a connection, and keeps nothing until then. A refusal that cannot be noted clears what was kept, and so does a doubt.
+- A tab that has missed a write, by a gap in the count or a word or a file that does not arrive, drops what it has loaded and reads again once it has a connection, and keeps nothing until then. A refusal that cannot be noted clears what was kept.
 - Without a connection, a main list that was never loaded is made from the whole library, in the server's order.
 - Without room, what was kept makes way and the write is tried once more. After that the app goes on as if nothing were kept.
 - Opening and restoring are part of the first load. Keeping is fetched with the service worker's code, after the library is drawn. What a write takes off the device is fetched when there is a write to see to.
@@ -36,7 +41,7 @@ SPEC.md 10.1 asks that the library appears at once from the device, and can be r
 
 - No new dependency and no migration.
 - The library lies unencrypted on the device, which the threat model accepts.
-- What a write without an answer deleted stays on the device until the next contact with the server. Emptying the library there and then would empty it on every train, where a browser often says that it is online when it is not.
+- What a write without an answer deleted stays on the device until the first contact with the server that is late enough to settle it. Emptying the library there and then would empty it on every train, where a browser often says that it is online when it is not.
 - The whole library is read once a day, one request for each 50 titles, and again after a change made in this browser to more than one title. What an assistant or another device changes is found offline only after the next reading, unless a list that was loaded has it.
 - A connection lost before the one title is read leaves that title out of a search offline until the next reading of all of them.
 - Each other open tab reads the lists and the title again for itself.

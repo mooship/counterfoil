@@ -124,13 +124,10 @@ export function keepLibrary(client: QueryClient): void {
         return;
       }
       if (kept?.hasEnded || kept?.sessionId !== owner.sessionId) return;
-      // In doubt, nothing is kept as current. An answer from the server is a contact.
-      if (held.doubt) {
-        const isAnswer = ([, key]: [string, QueryKey]) =>
-          key[1] !== WHOLE_KEY[1] && client.getQueryState(key)?.status === 'success';
-        if (entries.some(isAnswer)) settle().catch(() => {});
-        return;
-      }
+      // An answer from the server is a contact, at which a doubt may be ended.
+      const isAnswer = ([, key]: [string, QueryKey]) =>
+        key[1] !== WHOLE_KEY[1] && client.getQueryState(key)?.status === 'success';
+      if (held.doubts && entries.some(isAnswer)) settle().catch(() => {});
       for (const [hash, key] of entries) {
         const state = client.getQueryState(key);
         // Gone, as a title that was deleted.
@@ -151,10 +148,10 @@ export function keepLibrary(client: QueryClient): void {
   async function settle() {
     const owner = signedIn();
     if (!owner || !navigator.onLine) return;
-    const doubt = (await readHeld())?.doubt;
-    if (!doubt) return;
+    const held = await readHeld();
+    if (!held?.doubts || Object.keys(held.doubts).length === 0) return;
     const readAll = () => client.fetchQuery({ ...wholeQuery, staleTime: 0 });
-    await (await away()).settle(client, owner.library, doubt, readAll);
+    await (await away()).settle(client, owner.library, held, readAll);
   }
 
   /** Makes what is shown without a connection ready. */

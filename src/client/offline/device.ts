@@ -28,8 +28,11 @@ export type Held = {
   left?: string | undefined;
   written?: number;
   wroteAt?: number;
-  /** A write was sent and not answered: what is kept is not current until it is read again. */
-  doubt?: string;
+  /**
+   * A note for each write that is not known to be seen to, made before it is sent: from when a
+   * read of the whole library can say what became of it.
+   */
+  doubts?: Record<string, number>;
   owner?: Owner;
 };
 

@@ -8,7 +8,7 @@ import { Button } from '../../components/button.tsx';
 import { pageHeading } from '../../frame/focus-heading.ts';
 import { formatDateTime, formatNumber, languageTag } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
-import { refreshLibrary } from '../../server/after-write.ts';
+import { noteWrite, refreshLibrary } from '../../server/after-write.ts';
 import { importStateQuery } from '../../server/settings.ts';
 import { mustBeOnline, RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
@@ -124,11 +124,11 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
     });
   }
 
-  function arrive(news: string) {
+  function arrive(news: string, note?: string) {
     onDone(news);
     // The buttons are gone, and the page begins with the news.
     if (!isGone.current) pageHeading()?.focus();
-    refreshLibrary(client);
+    refreshLibrary(client, undefined, note);
   }
 
   function finish(id: string) {
@@ -137,9 +137,13 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
       // Leaving the page now must not take the file away from under the server.
       kept.current = null;
       let outcome: 'imported' | 'unknown';
+      let note: string | undefined;
       try {
         const onAsked = () => setStep(m.device_prompt());
-        const onProved = () => setStep(m.import_importing());
+        const onProved = async () => {
+          setStep(m.import_importing());
+          note = await noteWrite(client);
+        };
         outcome = await finishImport(id, { isUnclear, onAsked, onProved });
       } catch (error) {
         const isLost = error instanceof ImportUnclear;
@@ -151,7 +155,7 @@ function Import({ onDone }: { onDone: (news: string) => void }) {
         if (isFinal || (isGone.current && !isLost)) await forget();
         throw error;
       }
-      arrive(outcome === 'imported' ? m.import_done() : m.import_unknown());
+      arrive(outcome === 'imported' ? m.import_done() : m.import_unknown(), note);
     });
   }
 

@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { m } from '../../paraglide/messages.js';
-import { noteLeaving } from '../../server/device.ts';
+import { noteLeaving, wasLeaving } from '../../server/device.ts';
 import { leaveSession } from '../../server/queries.ts';
 import { announceSignOut } from '../../server/sign-out-channel.ts';
 import { mustBeOnline, RequestFailed } from '../../sign-in/requests.ts';
@@ -10,6 +10,13 @@ export function leaveHere(client: QueryClient): void {
   // What could not be cleared is said by the sign-in page, which offers to try again.
   leaveSession(client).catch(() => {});
   announceSignOut();
+}
+
+/** Marks the device to be cleared, and gives what takes back this mark and no earlier one. */
+export function markLeaving(why?: 'sign-out'): () => void {
+  const before = wasLeaving();
+  noteLeaving(true, why);
+  return () => noteLeaving(before !== null, before === 'sign-out' ? before : 'yes');
 }
 
 /** Whether it is not known if the server did what was asked. */
@@ -32,16 +39,16 @@ export async function endAndLeave(
 ): Promise<void> {
   // Before anything is noted: without a connection nothing is sent, and nothing may change.
   await mustBeOnline();
-  let isSent = false;
+  /** Set once the request is sent. */
+  let unmark: (() => void) | undefined;
   try {
     await end(() => {
-      isSent = true;
-      noteLeaving(true, 'sign-out');
+      unmark = markLeaving('sign-out');
     });
   } catch (error) {
-    if (isSent && !isLost(error)) noteLeaving(false);
+    if (unmark && !isLost(error)) unmark();
     // Said as it is: the sign-out may or may not have been done, and the device will be cleared.
-    else if (isSent && isUnheard(error)) {
+    else if (unmark && isUnheard(error)) {
       throw new RequestFailed({ message: m.sign_out_unsure() }, true);
     }
     throw error;

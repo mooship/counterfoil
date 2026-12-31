@@ -19,17 +19,68 @@ export function withoutTitle<Read>(read: Read, titleId: string): Read {
   return { ...read, items: items.filter(({ title }) => title.id !== titleId) };
 }
 
+/** How long the server may still be busy with a request that has been given up. */
+const STILL_BUSY = 30_000;
+/** The longest that a write waits for its answer (session.ts), as one from a closed page may. */
+const LONGEST = 120_000;
+
+const without = (doubts: Held['doubts'], ids: readonly (string | undefined)[]) =>
+  Object.fromEntries(Object.entries(doubts ?? {}).filter(([id]) => !ids.includes(id)));
+
+/** Notes, or moves, from when a read can settle one write. */
+const noteUntil = (note: string, after: number) =>
+  transact('readwrite', (_library, changes) => {
+    const request = changes.get('held');
+    request.onsuccess = () => {
+      const held: Held | undefined = request.result;
+      const doubts = { ...held?.doubts, [note]: after };
+      changes.put({ ...held, doubts, wroteAt: Date.now() } satisfies Held, 'held');
+    };
+  });
+
+/**
+ * For where a note cannot be written: nothing is kept that the write may delete, on the device or
+ * of what is not on the screen.
+ */
+async function dropKept(client: QueryClient): Promise<void> {
+  await forgetRecords()
+    .catch(forgetKept)
+    .catch(() => undefined);
+  client.removeQueries({
+    predicate: (query) =>
+      isOfLibrary(query) &&
+      query.queryKey[0] !== 'preferences' &&
+      // What has no time of its own was restored, or made from the whole library.
+      (!isOtherThanWhole(query) || !query.isActive() || query.state.dataUpdatedAt === 0),
+  });
+}
+
+/**
+ * Before a write is sent: notes it on the device, so that a page that is closed before the answer
+ * is applied leaves the next start in doubt. Gives nothing where it cannot be noted.
+ */
+export async function noteWrite(client: QueryClient): Promise<string | undefined> {
+  const note = crypto.randomUUID();
+  try {
+    await noteUntil(note, Date.now() + LONGEST + STILL_BUSY);
+    return note;
+  } catch {
+    await dropKept(client);
+  }
+}
+
 /**
  * Takes away what a write may have changed, and counts the write. A write to one title takes
  * its page, and the title out of every list (`null`: no list or page holds it). Any other takes
- * every record. Returns the count.
+ * every record. The note of the write goes by the same transaction. Returns the count.
  */
-export const forgetWritten = (titleId: string | null | undefined) =>
+export const forgetWritten = (titleId: string | null | undefined, note?: string) =>
   transact<number>('readwrite', (library, changes, keep) => {
     const held = changes.get('held');
     held.onsuccess = () => {
       const written = ((held.result as Held | undefined)?.written ?? 0) + 1;
-      changes.put({ ...held.result, written, wroteAt: Date.now() } satisfies Held, 'held');
+      const doubts = without(held.result?.doubts, [note]);
+      changes.put({ ...held.result, doubts, written, wroteAt: Date.now() } satisfies Held, 'held');
       keep(written);
     };
     const all = library.openCursor();
@@ -86,9 +137,13 @@ function outdate(client: QueryClient, of: Written['of']): Promise<void> {
  * After a write. What it may have deleted goes from the device at once, and what is on the
  * screen is asked for again now. The rest, and the word to other tabs, is for offline/keep.ts.
  */
-export function refreshLibrary(client: QueryClient, of?: Written['of']): Promise<void> {
+export function refreshLibrary(
+  client: QueryClient,
+  of?: Written['of'],
+  note?: string,
+): Promise<void> {
   // Without room, or in a browser that keeps nothing, there is nothing to take away.
-  forgetWritten(of)
+  forgetWritten(of, note)
     // Uncounted, so that whoever hears of it takes it as a write to everything.
     .catch(() =>
       forgetRecords().then(
@@ -103,39 +158,34 @@ export function refreshLibrary(client: QueryClient, of?: Written['of']): Promise
 
 /**
  * After a write that was sent and not answered. It may or may not have been done, so what is kept
- * stays, noted as in doubt, until it has been read again (offline/keep.ts). What is on the screen
- * is asked for again as soon as it can be.
+ * stays, noted as in doubt, until a later read of the whole library. What is on the screen is
+ * asked for again as soon as it can be.
  */
-export async function doubtLibrary(client: QueryClient): Promise<void> {
-  await transact('readwrite', (_library, changes) => {
-    const held = changes.get('held');
-    held.onsuccess = () => {
-      const doubt = crypto.randomUUID();
-      changes.put({ ...held.result, doubt, wroteAt: Date.now() } satisfies Held, 'held');
-    };
-  })
-    // Where the doubt cannot be noted, nothing may be shown that might be gone.
-    .catch(() => forgetRecords().catch(forgetKept))
-    .catch(() => undefined);
+export async function doubtLibrary(client: QueryClient, note?: string): Promise<void> {
+  // A note that cannot be moved stays, and is settled later than it might be.
+  if (note) await noteUntil(note, Date.now() + STILL_BUSY).catch(() => undefined);
+  // What was loaded or kept since it could not be noted.
+  else await dropKept(client);
   client.invalidateQueries({ predicate: isOtherThanWhole });
 }
 
 /**
- * Puts the whole library, read since the doubt, in the place of all that was kept, in one go, and
- * has the rest read again. Not if there has been another doubt since, or another library.
+ * Puts the whole library, just read, in the place of all that was kept, and takes away the notes
+ * that it settles, in one go. Not if a write has been counted since the read began, or if it is
+ * another library.
  */
 export async function resolveDoubt(
   client: QueryClient,
-  doubt: string,
+  settled: { notes: string[]; written: number },
   hash: string,
   record: Kept,
 ): Promise<void> {
   const count = await transact<number>('readwrite', (library, changes, keep) => {
     const request = changes.get('held');
     request.onsuccess = () => {
-      const { doubt: now, ...held }: Held = request.result ?? {};
-      if (now !== doubt || held.owner?.library !== record.library) return;
-      const written = (held.written ?? 0) + 1;
+      const held: Held = request.result ?? {};
+      if ((held.written ?? 0) !== settled.written || held.owner?.library !== record.library) return;
+      const written = settled.written + 1;
       const all = library.openCursor();
       all.onsuccess = () => {
         const cursor = all.result;
@@ -143,7 +193,8 @@ export async function resolveDoubt(
         if (cursor.value.key[0] !== 'preferences') cursor.delete();
         cursor.continue();
       };
-      changes.put({ ...held, written, wroteAt: Date.now() }, 'held');
+      const doubts = without(held.doubts, settled.notes);
+      changes.put({ ...held, doubts, written, wroteAt: Date.now() }, 'held');
       keep(written);
     };
   });
