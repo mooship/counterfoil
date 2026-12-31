@@ -20,10 +20,11 @@ The titles in the pictures are invented.
 - Sign in with a passkey. There is no password.
 - Export everything, import it into an empty copy, back it up every week and delete it all.
 - Install it on a phone or computer, in a light or dark look.
+- Read and search your library without a connection.
 
 ## What does not exist yet
 
-- Using your library without a connection.
+- Adding to or changing your library without a connection.
 - A setup command, or a way to run a copy without a domain of your own ([issue #83](https://github.com/mooship/counterfoil/issues/83)).
 - Any language but English. [You can add one](docs/translating.md).
 
