@@ -94,6 +94,57 @@ test('a run takes two requests and well under 50 queries, and each title has one
   });
 });
 
+test('a record that was linked and undone is not looked for', async () => {
+  const { titles } = await addSeries(1);
+  const [before] = titles;
+  if (!before) throw new Error('There is no title');
+  const { library, changeLog } = createD1Storage(local.d1);
+  const make = createExamples();
+  const after = {
+    ...before,
+    source: 'wikidata+tvmaze',
+    externalIds: [...before.externalIds, { provider: 'wikidata', externalId: 'Q900000' }],
+  };
+  const linked = make.change('title', before, after);
+  const id = '01ffffff-ffff-7fff-bfff-fffffffffff0';
+  await library.save([{ changes: [{ ...linked, id }] }]);
+  const ports = { library, changeLog, taste: createD1Storage(local.d1).taste };
+  const hash = async (text: string) => text;
+  const sender = { actor: 'owner', clientId: null, clientName: null, begunAt: now() } as const;
+  await undoChange({ ...ports, newId: createTestIds(), now, hash }, { changeId: id }, sender);
+
+  const found = await library.listUnrecorded({ after: null, limit: 10 });
+
+  expect((await library.findEntries([before.id]))[0]?.title).toEqual(before);
+  expect(found.titleIds).toEqual([]);
+});
+
+test('after a refusal the next run is an hour away, by the time kept with the job', async () => {
+  const { items } = await addSeries(1);
+  const fake = createFakeWikidata(items);
+  let time = now().getTime();
+  let requests = 0;
+  const catalogue = createWikidataCatalogue({
+    fetch: async (url, init) => {
+      requests += 1;
+      return requests === 1 ? new Response('', { status: 403 }) : fake.fetch(url, init);
+    },
+    clock: createFakeClock().clock,
+    contactUrl: 'https://owner.example/contact',
+  });
+  const storage = createD1Storage(local.d1);
+  const ports = { ...storage, catalogue, newId: createTestIds(), now: () => new Date(time) };
+  const step = () => findMissingRecords(ports, signal);
+
+  expect(await step()).toBe(true);
+  time += 50 * 60_000;
+  expect(await step()).toBe(false);
+  expect(requests).toBe(1);
+  time += 10 * 60_000;
+  expect(await step()).toBe(true);
+  expect(await storage.jobs.listRuns()).toMatchObject([{ done: 1, failed: 0 }]);
+});
+
 test('titles are looked at a window at a time, by indexes', async () => {
   const { titles } = await addSeries(MAX_TITLES_READ + 1);
   const ids = titles.map(({ id }) => id).sort();

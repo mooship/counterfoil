@@ -176,7 +176,8 @@ export function createJsonFetcher(options: {
       log({ catalogue: provider, status, trouble });
       const wait = answer.wait ?? FIRST_BACKOFF_MILLISECONDS * 2 ** (attempts - 1);
       if (attempts >= attemptsFor(trouble, status) || wait >= deadline - clock.now()) {
-        throw new CatalogueError(provider, REASONS[trouble]);
+        const isBlocked = status === 401 || status === 403;
+        throw new CatalogueError(provider, REASONS[trouble], { isBlocked });
       }
       await clock.sleep(wait, signal);
     }

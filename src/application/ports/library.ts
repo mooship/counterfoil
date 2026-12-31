@@ -116,8 +116,8 @@ export type Library = {
   findEntriesByExternalId(ids: readonly ExternalId[]): Promise<(LibraryEntry | null)[]>;
   /**
    * Of the next titles after `after`, by ID, the first that may be given a Wikidata record: one
-   * that has an ID at IMDb, TVmaze or Wikidata, has nothing from Wikidata yet, and was never
-   * given it by the scheduled job, so that an undo of that holds. `through` is the last title
+   * that has an ID at IMDb, TVmaze or Wikidata, has nothing from Wikidata now, and of which no
+   * undone change left it with something from there, whoever made it. `through` is the last title
    * looked at, and null if there is none after `after`.
    */
   listUnrecorded(query: {

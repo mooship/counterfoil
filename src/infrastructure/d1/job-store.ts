@@ -24,6 +24,15 @@ export function createD1JobStore(d1: D1Database): Jobs {
       return { ...jobRunSchema.parse(row), stepId, position, stepsBegun };
     },
 
+    async findSavedAt(name) {
+      const row = await db
+        .select({ updatedAt: scheduledJobs.updatedAt })
+        .from(scheduledJobs)
+        .where(eq(scheduledJobs.name, name))
+        .get();
+      return row?.updatedAt ?? null;
+    },
+
     async save(state, seen, now) {
       const saved =
         seen === null

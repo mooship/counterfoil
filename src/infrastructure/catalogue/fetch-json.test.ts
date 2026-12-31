@@ -233,6 +233,16 @@ describe('an answer that cannot be used', () => {
     expect(logged).toEqual([{ catalogue: 'wikidata', status: code, trouble }]);
   });
 
+  test.each([
+    [401, true],
+    [403, true],
+    [400, false],
+  ])('says whether %i blocks the client', async (code, isBlocked) => {
+    const { ask } = setUp(status(code));
+
+    await expect(ask()).rejects.toMatchObject({ reason: 'bad_response', isBlocked });
+  });
+
   test.each(['ratelimited', 'maxlag', 'other, ratelimited'])(
     'is a limit if a success says %s in its header, and waits as long as it is told',
     async (code) => {

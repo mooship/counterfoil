@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { FIND_RECORD } from '#domain/change.ts';
-import { MAX_STEPS_PER_SERIES } from './ask-about-series.ts';
 import { findMissingRecords, TITLES_PER_STEP } from './find-missing-records.ts';
 import { acceptedIn, createTestLibrary, owner } from './in-memory/use-cases.ts';
 import {
@@ -41,11 +40,23 @@ function record(number: number, over: Partial<CatalogueTitle> = {}): CatalogueTi
 function setUp(records: CatalogueTitle[] = [record(1)]) {
   const library = createTestLibrary();
   const asked: string[][] = [];
-  const wikidata = { records, failure: null as CatalogueFailureReason | 'crash' | null };
+  const wikidata = {
+    records,
+    failure: null as CatalogueFailureReason | 'blocked' | 'crash' | null,
+    /** An ID that any question holding it fails on, and with what. */
+    poisoned: null as { id: string; reason: CatalogueFailureReason } | null,
+  };
   const catalogue: RecordSearch = {
     async findByExternalIds(ids) {
       asked.push(ids.map(({ externalId }) => externalId));
       if (wikidata.failure === 'crash') throw new Error('An invented fault');
+      const { poisoned } = wikidata;
+      if (poisoned && ids.some(({ externalId }) => externalId === poisoned.id)) {
+        throw new CatalogueError('wikidata', poisoned.reason);
+      }
+      if (wikidata.failure === 'blocked') {
+        throw new CatalogueError('wikidata', 'bad_response', { isBlocked: true });
+      }
       if (wikidata.failure) throw new CatalogueError('wikidata', wikidata.failure);
       const wanted = new Set(ids.map(({ externalId }) => externalId));
       return wikidata.records.filter((each) =>
@@ -76,7 +87,14 @@ function setUp(records: CatalogueTitle[] = [record(1)]) {
   const found = async () =>
     (await library.changes()).filter(({ operation }) => operation === FIND_RECORD);
   const lastRun = async () => (await jobs.listRuns()).find(({ name }) => name === 'record_search');
-  return { library, asked, wikidata, step, series, titleOf, found, lastRun };
+  /** As the trigger does, every ten minutes for this long. */
+  async function runFor(days: number) {
+    for (let runs = 0; runs < days * 24 * 6; runs += 1) {
+      await step().catch(() => {});
+      library.wait(10);
+    }
+  }
+  return { library, asked, wikidata, step, runFor, series, titleOf, found, lastRun };
 }
 
 describe('a title that was saved without its Wikidata record', () => {
@@ -115,6 +133,22 @@ describe('a title that was saved without its Wikidata record', () => {
     expect(await titleOf(before.id)).toEqual(before);
     expect(await step()).toBe(false);
     expect(asked).toHaveLength(1);
+  });
+
+  test('is not given again one that the owner linked and then undid', async () => {
+    const { library, asked, step, series, titleOf } = setUp();
+    const before = await series(1);
+    await library.relink(before, {
+      ...before,
+      source: 'wikidata+tvmaze',
+      externalIds: [...before.externalIds, { provider: 'wikidata', externalId: 'Q900001' }],
+    });
+    const [link] = await library.changes();
+    acceptedIn(await library.undo(link?.id ?? '', owner));
+
+    expect(await step()).toBe(false);
+    expect(await titleOf(before.id)).toEqual(before);
+    expect(asked).toEqual([]);
   });
 
   test('is asked about once if Wikidata has no record of it', async () => {
@@ -205,46 +239,85 @@ describe('only a certain match counts', () => {
   });
 });
 
+test('a run is finished when the last titles fill a step exactly', async () => {
+  const { step, series, lastRun } = setUp([]);
+  for (let number = 1; number <= TITLES_PER_STEP; number += 1) await series(number);
+
+  await step();
+  await step();
+
+  expect((await lastRun())?.finishedAt).not.toBeNull();
+});
+
 describe('a catalogue that fails', () => {
-  test.for(['rate_limited', 'timed_out', 'unavailable'] as const)(
-    'as %s is asked again, however long it lasts',
+  async function two() {
+    const fixture = setUp([record(1), record(2)]);
+    await fixture.series(1);
+    await fixture.series(2);
+    return fixture;
+  }
+
+  test.for(['rate_limited', 'timed_out', 'unavailable', 'bad_response'] as const)(
+    'for two days with %s loses no title',
     async (reason) => {
-      const { library, wikidata, step, series, found, lastRun } = setUp();
-      await series(1);
+      const { wikidata, runFor, found, lastRun } = await two();
       wikidata.failure = reason;
-      for (let steps = 0; steps <= MAX_STEPS_PER_SERIES + 1; steps += 1) {
-        expect(await step()).toBe(true);
-        library.wait(10);
-      }
+      await runFor(2);
       expect(await found()).toEqual([]);
 
       wikidata.failure = null;
-      await step();
+      await runFor(1);
+
+      expect(await found()).toHaveLength(2);
+      expect(await lastRun()).toMatchObject({ done: 2, failed: 0, errorCode: null });
+    },
+  );
+
+  test('is asked once an hour after the first hour', async () => {
+    const { asked, wikidata, runFor } = await two();
+    wikidata.failure = 'unavailable';
+
+    await runFor(1);
+
+    expect(asked).toHaveLength(6 + 23);
+  });
+
+  test('because it blocks us is asked once an hour, and loses no title, for a month', async () => {
+    const { asked, wikidata, runFor, found, lastRun } = await two();
+    wikidata.failure = 'blocked';
+    await runFor(30);
+    expect(asked).toHaveLength(30 * 24);
+    expect(await lastRun()).toMatchObject({ failed: 0, errorCode: null });
+
+    wikidata.failure = null;
+    await runFor(1);
+
+    expect(await found()).toHaveLength(2);
+  });
+
+  test.for(['unavailable', 'timed_out', 'bad_response'] as const)(
+    'with %s on one title only passes that one over in the end',
+    async (reason) => {
+      const { wikidata, runFor, found, lastRun } = await two();
+      wikidata.poisoned = { id: imdb(1).externalId, reason };
+
+      await runFor(6);
 
       expect(await found()).toHaveLength(1);
-      expect(await lastRun()).toMatchObject({ done: 1, failed: 0, errorCode: null });
+      expect(await lastRun()).toMatchObject({ done: 1, failed: 1, errorCode: 'passed_over' });
     },
   );
 
-  test.for(['bad_response', 'crash'] as const)(
-    'with %s holds up one title only, and in the end it is passed over',
-    async (failure) => {
-      const { asked, wikidata, step, series, lastRun } = setUp();
-      await series(1);
-      await series(2);
-      wikidata.failure = failure;
-      for (let steps = 0; steps <= MAX_STEPS_PER_SERIES; steps += 1) {
-        await step().catch(() => {});
-      }
+  test('in a way that breaks the step passes the title over too', async () => {
+    const fixture = setUp();
+    await fixture.series(1);
+    fixture.wikidata.failure = 'crash';
 
-      expect(asked.slice(1).every((ids) => ids.length === 2)).toBe(true);
-      expect(asked).toHaveLength(MAX_STEPS_PER_SERIES);
-      expect(await lastRun()).toMatchObject({ failed: 1, errorCode: 'passed_over' });
-      wikidata.failure = null;
-      await step();
-      expect(asked.at(-1)).toEqual([imdb(2).externalId, tvmaze(2).externalId]);
-    },
-  );
+    await fixture.runFor(6);
+
+    expect(await fixture.lastRun()).toMatchObject({ failed: 1, errorCode: 'passed_over' });
+    expect(fixture.asked).toHaveLength(102);
+  });
 });
 
 test('a title that changed while Wikidata was asked keeps the change, and is asked again', async () => {

@@ -10,7 +10,6 @@ import {
   contestedBy,
   currentOf,
 } from '#application/writes.ts';
-import { FIND_RECORD } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
 import { stubSchema } from '#domain/stub.ts';
 import { suggestionSchema } from '#domain/suggestion.ts';
@@ -173,7 +172,9 @@ export function createD1Library(d1: D1Database, newId: NewId): Library {
               where title_id = read.id and +provider in ('imdb', 'tvmaze', 'wikidata')
             )
             and not exists (
-              select 1 from changes where entity_id = read.id and operation = ${FIND_RECORD}
+              select 1 from changes
+              where entity_id = read.id and entity = 'title' and undone_at is not null
+                and instr('+' || (after ->> '$.source') || '+', '+wikidata+') > 0
             )
           order by id limit ${limit}
         )`);

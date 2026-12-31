@@ -33,11 +33,18 @@ export type CatalogueFailureReason = 'rate_limited' | 'timed_out' | 'unavailable
 export class CatalogueError extends Error {
   readonly provider: ProviderId;
   readonly reason: CatalogueFailureReason;
+  /** Whether it refused the client, which says nothing of what was asked. */
+  readonly isBlocked: boolean;
 
-  constructor(provider: ProviderId, reason: CatalogueFailureReason) {
+  constructor(
+    provider: ProviderId,
+    reason: CatalogueFailureReason,
+    { isBlocked = false }: { isBlocked?: boolean } = {},
+  ) {
     super(`${provider}: ${reason}`);
     this.provider = provider;
     this.reason = reason;
+    this.isBlocked = isBlocked;
   }
 }
 
