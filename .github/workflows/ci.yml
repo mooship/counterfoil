@@ -126,6 +126,12 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
       options: --init --ipc=host
+    env:
+      HOME: /root # Firefox refuses a home that belongs to another user
+      # The files belong to the machine's user, and Git asks for a word about that.
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: '*'
     permissions:
       contents: read
     steps:
@@ -139,8 +145,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm e2e
-        env:
-          HOME: /root # Firefox refuses a home that belongs to another user
 
   workflows:
     name: Workflows
