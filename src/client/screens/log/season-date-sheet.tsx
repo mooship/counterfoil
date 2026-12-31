@@ -6,7 +6,6 @@ import { TextField } from '../../components/text-field.tsx';
 import { useSaved } from '../../frame/page-context.ts';
 import { formatNumber } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
-import { refreshLibrary } from '../../server/after-write.ts';
 import { api } from '../../server/api.ts';
 import { type TitleEntry, titleQuery } from '../../server/later-queries.ts';
 import { isUndecided, useWrite } from '../../server/write.ts';
@@ -57,7 +56,6 @@ export function SeasonDateSheet({
   const guard = useGuard(sheet, date !== initial, () => {
     if (isPending || !isUnanswered.current) return;
     say({ message: m.maybe_season_date({ season: number, name }), writeIds: [] });
-    void refreshLibrary(client, titleId);
   });
 
   async function save(wanted: string | null) {

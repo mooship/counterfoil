@@ -13,7 +13,8 @@ import {
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
 import { messageFor } from '../../server/refusals.ts';
-import { changesQuery, useWrite } from '../../server/settings.ts';
+import { changesQuery } from '../../server/settings.ts';
+import { useWrite } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { EmptyState, StaleNotice } from '../../states/states.tsx';
 import { ActionLabel } from './action-label.tsx';

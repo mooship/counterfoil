@@ -4,7 +4,7 @@
  */
 import type { Query, QueryClient } from '@tanstack/react-query';
 import { forgetKept, forgetRecords, type Held, transact } from '../offline/device.ts';
-import { WRITTEN_KEY, type Written } from '../offline/kept.ts';
+import { type Kept, WRITTEN_KEY, type Written } from '../offline/kept.ts';
 import { api } from './api.ts';
 import { isOfLibrary, WHOLE_KEY } from './queries.ts';
 
@@ -58,6 +58,9 @@ function dropTitle(client: QueryClient, titleId: string, which: (query: Query) =
 
 const isUnseen = (query: Query) => !query.isActive();
 
+const isOtherThanWhole = (query: Query) =>
+  isOfLibrary(query) && String(query.queryKey) !== String(WHOLE_KEY);
+
 /**
  * Makes what a write may have changed old, and asks again now for what is on the screen. A list
  * that is not on the screen loses the title of a write to one at once, and one that is when its
@@ -72,9 +75,7 @@ function outdate(client: QueryClient, of: Written['of']): Promise<void> {
       .cancelQueries({ queryKey: ['stubs'], type: 'inactive' })
       .then(() => dropTitle(client, of, isUnseen));
   }
-  const read = client.invalidateQueries({
-    predicate: (query) => isOfLibrary(query) && String(query.queryKey) !== String(WHOLE_KEY),
-  });
+  const read = client.invalidateQueries({ predicate: isOtherThanWhole });
   if (of) read.then(() => dropTitle(client, of, (query) => query.state.isInvalidated));
   return read;
 }
@@ -96,6 +97,52 @@ export function refreshLibrary(client: QueryClient, of?: Written['of']): Promise
     .catch(() => undefined)
     .then((count) => client.setQueryData<Written>(WRITTEN_KEY, { of, count }));
   return outdate(client, of);
+}
+
+/**
+ * After a write that was sent and not answered. It may or may not have been done, so what is kept
+ * stays, noted as in doubt, until it has been read again (offline/keep.ts). What is on the screen
+ * is asked for again as soon as it can be.
+ */
+export async function doubtLibrary(client: QueryClient): Promise<void> {
+  await transact('readwrite', (_library, changes) => {
+    const held = changes.get('held');
+    held.onsuccess = () => {
+      const doubt = crypto.randomUUID();
+      changes.put({ ...held.result, doubt, wroteAt: Date.now() } satisfies Held, 'held');
+    };
+  })
+    // Where the doubt cannot be noted, nothing may be shown that might be gone.
+    .catch(() => forgetRecords().catch(forgetKept))
+    .catch(() => undefined);
+  client.invalidateQueries({ predicate: isOtherThanWhole });
+}
+
+/**
+ * Puts the whole library, read since the doubt, in the place of all that was kept, in one go, and
+ * has the rest read again. Not if there has been another doubt since, or another library.
+ */
+export async function resolveDoubt(
+  client: QueryClient,
+  doubt: string,
+  hash: string,
+  record: Kept,
+): Promise<void> {
+  const count = await transact<number>('readwrite', (library, changes, keep) => {
+    const request = changes.get('held');
+    request.onsuccess = () => {
+      const { doubt: now, ...held }: Held = request.result ?? {};
+      if (now !== doubt || held.owner?.library !== record.library) return;
+      const written = (held.written ?? 0) + 1;
+      library.clear();
+      library.put(record, hash);
+      changes.put({ ...held, written, wroteAt: Date.now() }, 'held');
+      keep(written);
+    };
+  });
+  if (count === undefined) return;
+  client.invalidateQueries({ predicate: isOtherThanWhole });
+  client.setQueryData<Written>(WRITTEN_KEY, { of: undefined, count });
 }
 
 /** The one title as the lists have it now, put back into the whole library. */

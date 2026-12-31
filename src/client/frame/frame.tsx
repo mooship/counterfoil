@@ -1,4 +1,10 @@
-import { onlineManager, type QueryClient, useQueryClient } from '@tanstack/react-query';
+import {
+  onlineManager,
+  type QueryClient,
+  skipToken,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { CatchBoundary, Link, useRouter, useRouterState } from '@tanstack/react-router';
 import {
   Activity,
@@ -14,6 +20,7 @@ import {
 import { button } from '../components/button.css.ts';
 import { BlankStub } from '../components/stub.tsx';
 import { visuallyHidden } from '../design/visually-hidden.css.ts';
+import { COPY_KEY } from '../offline/kept.ts';
 import { m } from '../paraglide/messages.js';
 import { LoadFailure, resetFailed } from '../server/queries.ts';
 import { OfflineNotice, Problem, useIsOnline, Waiting } from '../states/states.tsx';
@@ -128,7 +135,7 @@ export function Frame({
         </nav>
       </div>
       <main className={beside ? styles.split : styles.main}>
-        <OfflineNotice />
+        <Offline />
         {beside && (
           <a
             className={styles.skip}
@@ -394,4 +401,10 @@ function WorkerStart() {
   const client = useQueryClient();
   useEffect(() => whenIdle(() => startWorker(client)), [client]);
   return null;
+}
+
+/** The offline notice, with from when the copy is once that is known (offline/keep.ts). */
+function Offline() {
+  const { data } = useQuery<string>({ queryKey: COPY_KEY, queryFn: skipToken });
+  return <OfflineNotice aged={data} />;
 }

@@ -17,9 +17,14 @@ SPEC.md 10.1 asks that the library appears at once from the device, and can be r
 - Nothing is kept where the server does not say whose the library is and until when, and after a new sign-in what was loaded before is shown only once it has.
 - After a write the server has decided, what it may have changed goes from the device at once, as it may hold what was deleted. The lists that are loaded are read again.
 - A write to one title takes that title's page and takes the title out of every list, on the device at once and in memory at once or, for a list on the screen, when its reread fails, so that nothing blinks. So a connection lost before the reread leaves the library without that title, not without a library. `GET /api/titles/:id/listed` then gives the title as the lists have it, for the whole library, so that the listing rules stay on the server.
-- A write to more than one, or one that does not say which, such as an import or an undo, takes everything, and the whole library is read again when the app is idle. So it is once a day. A delete whose answer was lost counts as done.
+- A write to more than one, or one that does not say which, such as an import or an undo, takes everything, and the whole library is read again when the app is idle. So it is once a day.
 - A write is counted on the device, and told to the other open tabs, which do the same. A tab that has not yet heard of it can put nothing back.
-- In doubt, drop and read again: a gap in the count of writes, a word or a file that does not arrive, or a title or a refusal that cannot be read or noted is never carried past.
+- A request that changes something fails in one of three ways, and one place decides for every write (`useWrite`, with `mustBeOnline` for what does not go through it):
+  - **Surely not sent**, because the browser has no connection: the app refuses it itself. Nothing has changed, so nothing that is kept is touched and nothing is noted.
+  - **Answered**, done or refused: as above.
+  - **Unsure**, sent and not answered: for a write, an undo or a deletion the library is kept and noted as in doubt. Nothing is kept as current until, at the next contact, the whole library has been read and put in the place of all that was kept, and the rest is read again. For a sign-out the device is marked to be cleared at the next start, and the app says so.
+- A tab that has missed a write, by a gap in the count or a word or a file that does not arrive, drops what it has loaded and reads again once it has a connection, and keeps nothing until then. A refusal that cannot be noted clears what was kept, and so does a doubt.
+- Without a connection, a main list that was never loaded is made from the whole library, in the server's order.
 - Without room, what was kept makes way and the write is tried once more. After that the app goes on as if nothing were kept.
 - Opening and restoring are part of the first load. Keeping is fetched with the service worker's code, after the library is drawn. What a write takes off the device is fetched when there is a write to see to.
 - The kept answers carry the number of their form, `KEPT_FORM`, which is raised when their shape changes. What has another is dropped.
@@ -28,6 +33,7 @@ SPEC.md 10.1 asks that the library appears at once from the device, and can be r
 
 - No new dependency and no migration.
 - The library lies unencrypted on the device, which the threat model accepts.
+- What a write without an answer deleted stays on the device until the next contact with the server. Emptying the library there and then would empty it on every train, where a browser often says that it is online when it is not.
 - The whole library is read once a day, one request for each 50 titles, and again after a change made in this browser to more than one title. What an assistant or another device changes is found offline only after the next reading, unless a list that was loaded has it.
 - A connection lost before the one title is read leaves that title out of a search offline until the next reading of all of them.
 - Each other open tab reads the lists and the title again for itself.

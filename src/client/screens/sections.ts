@@ -50,13 +50,14 @@ function useNextView(wanted: View, shown: View): Change & { isReady: boolean } {
     ...(isOtherKind && isToItsEnd ? [gaveUp] : []),
   ];
   // Without a network a query waits, and says nothing of having failed.
-  const failed = needed.filter(
-    ({ fetchStatus, isError }) => fetchStatus === 'paused' || (fetchStatus === 'idle' && isError),
+  const failed = needed.filter(({ data, fetchStatus, isError }) =>
+    fetchStatus === 'paused' ? data === undefined : fetchStatus === 'idle' && isError,
   );
   const isReady =
     isChanging &&
     needed.every(
-      ({ data, fetchStatus, isError }) => data !== undefined && fetchStatus === 'idle' && !isError,
+      ({ data, fetchStatus, isError }) =>
+        data !== undefined && fetchStatus !== 'fetching' && !isError,
     );
   const hasFailed = isChanging && failed.length > 0;
   const waiting = isChanging && !isReady && !hasFailed ? `${wanted.kind} ${wanted.order}` : '';

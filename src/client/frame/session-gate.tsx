@@ -79,7 +79,8 @@ export function SessionGate({ tabs }: { tabs: readonly Tab[] }) {
     leaveSession(client).catch(() => {});
     announceSignOut();
     // Another tab may have signed in again since, with the same cookie.
-    await signOut();
+    // A session that is over cannot be left signed in, so nothing is to be said of that.
+    await signOut().catch((error) => session === 'ended' || Promise.reject(error));
   }
 
   if (session === undefined && !isIn) {

@@ -3,6 +3,7 @@ import { Button } from '../components/button.tsx';
 import { BlankStub } from '../components/stub.tsx';
 import { focusPageHeading } from '../frame/focus-heading.ts';
 import { m } from '../paraglide/messages.js';
+import { useIsOnline } from '../states/states.tsx';
 import * as styles from './page.css.ts';
 import { forgetParting, readParting } from './parting.ts';
 import { signIn } from './passkeys.ts';
@@ -32,7 +33,9 @@ export function SignInPage({
 }: SignInPageProps) {
   const { failure, isPending, attempt } = useAttempt();
   const [isUnfinished, setIsUnfinished] = useState(false);
-  const prompt = hasEnded ? m.sign_in_again() : m.sign_in_prompt();
+  const isOnline = useIsOnline();
+  const asked = hasEnded ? m.sign_in_again() : m.sign_in_prompt();
+  const prompt = isOnline ? asked : m.sign_in_offline();
   // Said once. The heading is described by it, so that it is read as the focus arrives.
   const [parting] = useState(readParting);
   const partingId = useId();

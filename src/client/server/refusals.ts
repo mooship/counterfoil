@@ -5,6 +5,8 @@ import { m } from '../paraglide/messages.js';
 const refusals = {
   invalid_input: m.refused_invalid_input,
   wrong_origin: m.refused_wrong_origin,
+  // The app's own: nothing was sent.
+  offline: m.failure_offline,
   not_signed_in: m.refused_not_signed_in,
   passkey_refused: m.refused_passkey_refused,
   setup_refused: m.refused_setup_refused,

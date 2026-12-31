@@ -1,9 +1,9 @@
 import type { LibraryRecord } from '#domain/library-record.ts';
-import { joiningPosition } from '#domain/order-watchlist.ts';
 import type { ResolveSuggestions } from '#domain/resolve-suggestions.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Suggestion } from '#domain/suggestion.ts';
 import { latestAnswer } from '#domain/title-history.ts';
+import { joiningPosition } from '#domain/watchlist-place.ts';
 import {
   accept,
   answerRequest,

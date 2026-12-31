@@ -1,6 +1,6 @@
-import { positionOf } from '#domain/order-watchlist.ts';
 import type { Cursor } from '#domain/page.ts';
 import { compareNames, type Named, type StubOrder, sortedBy } from '#domain/stub-order.ts';
+import { positionOf } from '#domain/watchlist-place.ts';
 import type { ListedStub } from '../ports/library.ts';
 import { type Page, type PageRequest, pageSize, toPage } from '../ports/page.ts';
 import { type InMemoryState, recordsOf } from './state.ts';

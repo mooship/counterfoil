@@ -28,6 +28,17 @@ export const inWords = (refusal: Parameters<typeof messageFor>[0]): Promise<stri
     () => refusal.message,
   );
 
+/**
+ * Throws where there is no connection, before anything that changes something is sent: it then
+ * surely was not done, and nothing kept on the device may be touched for it.
+ */
+export async function mustBeOnline(): Promise<void> {
+  if (navigator.onLine) return;
+  const code = 'offline';
+  const message = await inWords({ code, message: m.failure_unreachable() });
+  throw new RequestFailed({ code, message });
+}
+
 export async function send(
   method: string,
   path: string,
@@ -35,6 +46,7 @@ export async function send(
   /** Gives the request up, which only helps for one that changes nothing. */
   signal?: AbortSignal,
 ): Promise<Response> {
+  await mustBeOnline();
   const response = await fetchWithSession(path, {
     method,
     ...(signal && { signal }),

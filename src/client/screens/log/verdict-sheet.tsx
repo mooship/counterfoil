@@ -4,7 +4,6 @@ import { Button } from '../../components/button.tsx';
 import { Sheet } from '../../components/sheet.tsx';
 import { useSaved } from '../../frame/page-context.ts';
 import { m } from '../../paraglide/messages.js';
-import { refreshLibrary } from '../../server/after-write.ts';
 import { api } from '../../server/api.ts';
 import { type TitleEntry, titleQuery } from '../../server/later-queries.ts';
 import { isUndecided, useWrite } from '../../server/write.ts';
@@ -83,7 +82,6 @@ export function VerdictSheet({
   const guard = useGuard(sheet, isDirty, () => {
     if (isPending || !isUnanswered.current) return;
     say({ message: m.maybe_verdict({ name }), writeIds: [] });
-    void refreshLibrary(client, titleId);
   });
 
   /** After a change elsewhere: what is there now, under what was typed here. */

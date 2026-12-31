@@ -4,6 +4,7 @@ import { idSchema } from './record.ts';
 import type { Status } from './status.ts';
 import type { Stub } from './stub.ts';
 import type { StubFilter } from './stub-filter.ts';
+import { WATCHLIST_STEP } from './watchlist-place.ts';
 
 /*
  * The watchlist is in the order of a whole number on each stub, lowest first and then by the
@@ -29,17 +30,8 @@ export const orderWatchlistSchema = z
   });
 export type OrderWatchlist = z.infer<typeof orderWatchlistSchema>;
 
-/** The distance between titles that are put somewhere, where there is room for it. */
-export const WATCHLIST_STEP = 1000;
-
 /** Far above the first title, so that there is room between for more. */
 const ABOVE_TOP = 1_000_000_000;
-
-/**
- * The furthest place that the date of a stub gives. A date far ahead would give a number that
- * is too large to count with exactly.
- */
-export const MAX_DATED_PLACE = 8_000_000_000_000_000;
 
 /** As far from nought as a file may put a title. Moves past a date's furthest place fit. */
 export const MAX_FILED_PLACE = 8_500_000_000_000_000;
@@ -50,16 +42,6 @@ export const MAX_FILED_PLACE = 8_500_000_000_000_000;
  * names, one move writes 55 at most.
  */
 const MAX_PUSHED = 30;
-
-/** A title that joins goes last: the time in microseconds, and its place among those that join with it. */
-export const joiningPosition = (at: Date, place: number) => at.getTime() * WATCHLIST_STEP + place;
-
-/** A stub from before places were kept, or from an old file, is where one made then would join. */
-export const positionOf = ({
-  watchlistPosition,
-  createdAt,
-}: Pick<Stub, 'watchlistPosition' | 'createdAt'>) =>
-  watchlistPosition ?? Math.min(joiningPosition(createdAt, 0), MAX_DATED_PLACE);
 
 /** The place a stub is to have once its status is this: kept, given or taken away. */
 export function positionAfter(

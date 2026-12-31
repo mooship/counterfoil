@@ -65,7 +65,8 @@ export function DeleteScreen() {
       }
       const isLost = error instanceof RequestFailed && (error.mayPass || !refused);
       if (isSent && isLost) isUnclear.current = true;
-      else if (isSent) isUnclear.current = false;
+      // An earlier try stays unclear where this one was not sent.
+      else if (isSent && refused !== 'offline') isUnclear.current = false;
       if (isUnclear.current) throw new RequestFailed({ message: m.delete_unclear() });
       noteLeaving(false);
       // The sign-in page takes over, and says that the session has ended.

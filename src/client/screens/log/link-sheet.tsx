@@ -8,7 +8,6 @@ import { visuallyHidden } from '../../design/visually-hidden.css.ts';
 import { useSaved } from '../../frame/page-context.ts';
 import { useSettled } from '../../frame/use-settled.ts';
 import { m } from '../../paraglide/messages.js';
-import { refreshLibrary } from '../../server/after-write.ts';
 import { api } from '../../server/api.ts';
 import {
   type CatalogueMatch,
@@ -16,7 +15,7 @@ import {
   type TitleEntry,
   titleQuery,
 } from '../../server/later-queries.ts';
-import { isUndecided, useWrite } from '../../server/write.ts';
+import { useWrite } from '../../server/write.ts';
 import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { useIsOnline } from '../../states/states.tsx';
@@ -180,8 +179,6 @@ function Search({
         if (code === 'held_by_another' && held) {
           return setHolder({ id: held.id, name: held.name });
         }
-        // It may have been done, so the page is read again to show how it stands.
-        if (isUndecided(answered.error)) void refreshLibrary(client, titleId);
         const own = Object.hasOwn(refusals, code) ? refusals[code] : undefined;
         throw own ? new RequestFailed({ code, message: own() }) : refused(answered.error);
       }

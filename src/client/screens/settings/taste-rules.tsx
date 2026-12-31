@@ -7,13 +7,8 @@ import { pageHeading } from '../../frame/focus-heading.ts';
 import { useSheet } from '../../frame/use-sheet.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
-import {
-  activeRulesQuery,
-  inactiveRulesQuery,
-  refusalOf,
-  type TasteRule,
-  useWrite,
-} from '../../server/settings.ts';
+import { activeRulesQuery, inactiveRulesQuery, type TasteRule } from '../../server/settings.ts';
+import { refusalOf, useWrite } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { EmptyState, StaleNotice } from '../../states/states.tsx';
 import { ActionLabel } from './action-label.tsx';

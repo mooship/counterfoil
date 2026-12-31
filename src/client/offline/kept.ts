@@ -34,6 +34,9 @@ export type Written = {
 
 export const WRITTEN_KEY = ['session', 'written'] as const;
 
+/** What is said without a connection of how old the copy is, once that is known (keep.ts). */
+export const COPY_KEY = ['session', 'copy'] as const;
+
 /** Whether something of the library was left on the device, against what was asked. */
 export const LEFT_KEY = ['session', 'left'] as const;
 
@@ -55,9 +58,9 @@ export const isKept = (key: QueryKey): boolean =>
 
 /**
  * Puts what is on the device before the screens, if the sign-in that it was kept in can still be
- * open. Returns whether there was anything.
+ * open. Returns whether there was anything, or `ended` where that sign-in is over.
  */
-export async function restoreLibrary(client: QueryClient): Promise<boolean> {
+export async function restoreLibrary(client: QueryClient): Promise<boolean | 'ended'> {
   let held: Held | undefined;
   let records: Kept[] = [];
   await transact('readonly', (library, changes) => {
@@ -73,12 +76,13 @@ export async function restoreLibrary(client: QueryClient): Promise<boolean> {
   const started = Math.min(performance.timeOrigin, Date.now() - performance.now());
   if ((held?.wroteAt ?? 0) >= started) forgetAhead();
   const owner = held?.owner;
-  if (!owner || owner.hasEnded) return false;
+  if (!owner) return false;
+  if (owner.hasEnded) return 'ended';
   // Not `<=`, which a time that is no number would get past.
   if (!(owner.endsAt > Date.now())) {
     // Noted, so that putting the clock back does not show it again.
     await noteEnded(owner.sessionId, false);
-    return false;
+    return 'ended';
   }
   let isAny = false;
   for (const { form, library, key, data } of records) {

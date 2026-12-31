@@ -4,9 +4,8 @@ import {
   type OrderWatchlist,
   orderWatchlistSchema,
   type Placed,
-  positionOf,
-  WATCHLIST_STEP,
 } from './order-watchlist.ts';
+import { positionOf, WATCHLIST_STEP } from './watchlist-place.ts';
 
 const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, '0')}`;
 

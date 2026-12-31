@@ -4,12 +4,7 @@ import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { type Library, type ListedStub, MAX_LABELS } from '#application/ports/library.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import { NEVER_ANSWERED } from '#application/ports/seasons.ts';
-import {
-  isWatchlist,
-  MAX_DATED_PLACE,
-  positionOf,
-  WATCHLIST_STEP,
-} from '#domain/order-watchlist.ts';
+import { isWatchlist } from '#domain/order-watchlist.ts';
 import type { Cursor } from '#domain/page.ts';
 import { wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
@@ -18,6 +13,7 @@ import { foldedLetters, nameSortKey, SIGNS, type StubOrder, sortedBy } from '#do
 import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
 import type { DatePrecision } from '#domain/viewing-date.ts';
+import { MAX_DATED_PLACE, positionOf, WATCHLIST_STEP } from '#domain/watchlist-place.ts';
 import { localDateIn, stubColumns, titleColumns, valuesOf } from './columns.ts';
 import { genres, stubs, stubTags, tags, titleGenres, titles, viewings } from './schema.ts';
 

@@ -35,10 +35,15 @@ async function openKept(client: QueryClient): Promise<void> {
   if (wasLeaving()) {
     // What could not be cleared is said by the sign-in page, and tried again from there.
     await forgetDevice(client).catch(() => {});
-  } else if (await restoreLibrary(client).catch(() => false)) {
+    return;
+  }
+  const kept = await restoreLibrary(client).catch(() => false);
+  if (kept === true) {
     client.setQueryData(sessionQuery.queryKey, 'in');
     confirmSession(client);
-  }
+    // Without a connection there is no server to say that the session is over, and the sign-in
+    // page must still offer to clear this device.
+  } else if (kept && !navigator.onLine) client.setQueryData(sessionQuery.queryKey, kept);
 }
 
 /** First whether there is a session, as nothing may be used, or asked for, without one. */

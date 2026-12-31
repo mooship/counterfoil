@@ -1,10 +1,11 @@
 import type { ItemReply } from '#domain/item-reply.ts';
-import { joiningPosition, positionAfter } from '#domain/order-watchlist.ts';
+import { positionAfter } from '#domain/order-watchlist.ts';
 import { ratedAfterSeason } from '#domain/season-progress.ts';
 import type { Status } from '#domain/status.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { Title } from '#domain/title.ts';
 import type { Viewing } from '#domain/viewing.ts';
+import { joiningPosition } from '#domain/watchlist-place.ts';
 import { type Accepted, accept, type Making, type PlannedItem, refuse } from './answer-request.ts';
 import { canonicalJson } from './canonical-json.ts';
 import type { Library, LibraryEntry, Write } from './ports/library.ts';

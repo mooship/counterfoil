@@ -1,11 +1,12 @@
 import { todayIn } from '#domain/day.ts';
 import type { EditViewing } from '#domain/edit-viewing.ts';
-import { joiningPosition, positionAfter } from '#domain/order-watchlist.ts';
+import { positionAfter } from '#domain/order-watchlist.ts';
 import { isSameReasons } from '#domain/reasons.ts';
 import { isLatest, type Stub } from '#domain/stub.ts';
 import type { Title } from '#domain/title.ts';
 import { seasonFitsKind, type Viewing } from '#domain/viewing.ts';
 import { knownPartOf, viewingDateSchema } from '#domain/viewing-date.ts';
+import { joiningPosition } from '#domain/watchlist-place.ts';
 import {
   accept,
   answerRequest,

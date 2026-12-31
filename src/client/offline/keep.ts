@@ -52,6 +52,8 @@ const CHANNEL = 'counterfoil-written';
 
 /** Fetched when there is a write to see to, here or in another tab, and not before. */
 const afterWrite = () => import('../server/after-write.ts');
+/** For a doubt, and for a device without a connection. */
+const away = () => import('./away.ts');
 
 const watched = new WeakSet<QueryClient>();
 
@@ -112,27 +114,55 @@ export function keepLibrary(client: QueryClient): void {
     const entries = [...changed];
     changed.clear();
     if (!owner) return;
-    whileHeld((held, library) => {
+    whileHeld((held, library, changes) => {
       const kept = held?.owner;
       // Behind another tab's write, what is loaded here may still hold what that one deleted.
       // Its word is on the way, and if it does not come, the device is asked.
-      if (held?.left !== owner.left || (held?.written ?? 0) !== seen) {
+      if (!held || held.left !== owner.left || (held.written ?? 0) !== seen) {
         setTimeout(lookForMissed, WORD_WITHIN);
         return;
       }
       if (kept?.hasEnded || kept?.sessionId !== owner.sessionId) return;
+      // In doubt, nothing is kept as current. An answer from the server is a contact.
+      if (held.doubt) {
+        const isAnswer = ([, key]: [string, QueryKey]) =>
+          key[1] !== WHOLE_KEY[1] && client.getQueryState(key)?.status === 'success';
+        if (entries.some(isAnswer)) settle().catch(() => {});
+        return;
+      }
       for (const [hash, key] of entries) {
         const state = client.getQueryState(key);
         // Gone, as a title that was deleted.
         const isGone = (state?.error as { code?: string } | null)?.code === 'title_not_found';
         if (!state || isGone) library.delete(hash);
         // Not what a write has made old, or a failed read has left behind.
-        else if (state.data !== undefined && !state.isInvalidated) {
+        // Nor what did not come from the server just now: restored, or made from the whole.
+        else if (state.data !== undefined && !state.isInvalidated && state.dataUpdatedAt > 0) {
           const record: Kept = { form: KEPT_FORM, library: owner.library, key, data: state.data };
           library.put(record, hash);
+          held.readAt = Math.max(held.readAt ?? 0, state.dataUpdatedAt);
         }
       }
+      // For the offline notice, which says from when the copy is.
+      changes.put(held, 'held');
     }).catch(() => {});
+  }
+
+  /** Ends a doubt at a contact with the server (away.ts). */
+  async function settle() {
+    const owner = signedIn();
+    if (!owner || !navigator.onLine) return;
+    const doubt = (await readHeld())?.doubt;
+    if (!doubt) return;
+    const readAll = () => client.fetchQuery({ ...wholeQuery, staleTime: 0 });
+    await (await away()).settle(client, owner.library, doubt, readAll);
+  }
+
+  /** Makes what is shown without a connection ready. */
+  function wentOffline() {
+    away()
+      .then((it) => it.wentOffline(client))
+      .catch(() => {});
   }
 
   function later({ queryKey, queryHash }: Query) {
@@ -168,6 +198,9 @@ export function keepLibrary(client: QueryClient): void {
    * heard of took away.
    */
   function doubt() {
+    // Not without a connection, as nothing could be read in its place. The count stays behind,
+    // so that nothing is kept, and it is looked at again when there is one.
+    if (!navigator.onLine) return;
     turn += 1;
     allAt = turn;
     client.resetQueries({ predicate: isOfLibrary }).then(readWhole);
@@ -176,7 +209,7 @@ export function keepLibrary(client: QueryClient): void {
   /** Whether the device has counted more writes than this page, and then drops what is loaded. */
   function catchUp(held: Held | undefined) {
     const count = held?.written ?? 0;
-    if (seen === undefined || held?.left !== seenLeft || count <= seen) return;
+    if (seen === undefined || held?.left !== seenLeft || count <= seen || !navigator.onLine) return;
     seen = count;
     doubt();
   }
@@ -184,6 +217,7 @@ export function keepLibrary(client: QueryClient): void {
   const lookForMissed = () => {
     readHeld()
       .then(catchUp)
+      .then(settle)
       .catch(() => {});
   };
 
@@ -230,7 +264,7 @@ export function keepLibrary(client: QueryClient): void {
       const written = held?.written ?? 0;
       if (seenLeft !== left) [seen, seenLeft] = [owner.written ?? written, left];
       catchUp(held);
-      const record: Held = { left, written, owner: { library, sessionId, endsAt } };
+      const record: Held = { ...held, left, written, owner: { library, sessionId, endsAt } };
       changes.put(record, 'held');
       // Another library's, or of a form that this build no longer reads.
       const all = kept.openCursor();
@@ -245,12 +279,17 @@ export function keepLibrary(client: QueryClient): void {
       .then(() => {
         keepLoaded();
         readWhole();
+        return settle();
       })
       .catch(() => {});
   }
 
-  // What could not be read while there was no connection.
-  addEventListener('online', readWhole);
+  // Without a connection, and once there is one again: what was missed, or could not be read.
+  addEventListener('offline', wentOffline);
+  addEventListener('online', () => {
+    lookForMissed();
+    readWhole();
+  });
   // A page that was put aside may have missed what was said.
   document.addEventListener('visibilitychange', lookForMissed);
 
@@ -263,6 +302,8 @@ export function keepLibrary(client: QueryClient): void {
     // Only the next in line says that nothing was missed.
     if (seen !== undefined) {
       const isMissing = count === undefined || count > seen + 1;
+      // What was missed is seen to when there is a connection.
+      if (isMissing && !navigator.onLine) return Promise.resolve();
       seen = Math.max(seen, count ?? seen);
       if (isMissing) {
         doubt();
@@ -288,10 +329,13 @@ export function keepLibrary(client: QueryClient): void {
     )
       return void written(query.state.data as Written).catch(() => {});
     if (query.queryKey[0] === sessionQuery.queryKey[0]) return note();
+    // The whole library, as restored or read, while there is no connection.
+    if (type === 'updated' && isWhole(query) && !navigator.onLine) wentOffline();
     if (!isKept(query.queryKey)) return;
     const isOutcome =
       type === 'updated' && (event.action.type === 'success' || event.action.type === 'error');
     if (isOutcome || type === 'removed') later(query);
   });
   note();
+  if (!navigator.onLine) wentOffline();
 }

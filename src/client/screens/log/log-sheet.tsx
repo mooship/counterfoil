@@ -9,7 +9,6 @@ import { Sheet } from '../../components/sheet.tsx';
 import { useSaved } from '../../frame/page-context.ts';
 import { formatNumber } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
-import { refreshLibrary } from '../../server/after-write.ts';
 import { api } from '../../server/api.ts';
 import { type TitleEntry, titleQuery } from '../../server/later-queries.ts';
 import { preferencesQuery } from '../../server/settings.ts';
@@ -317,10 +316,10 @@ function Form({
     const answer = addedBy === null ? undefined : await undo(addedBy);
     if (answer?.ok) return say({ message: m.nothing_saved({ name }), writeIds: [] });
     // What could not be asked can be tried again, and what was refused cannot.
-    const isUnasked = answer !== undefined && isUndecided(answer.error);
+    const isUnasked =
+      answer !== undefined &&
+      (isUndecided(answer.error) || (answer.error as { code: string }).code === 'offline');
     say({ message: maybe, writeIds: isUnasked && addedBy !== null ? [addedBy] : [] });
-    // So that where the owner is told to look shows what is there now.
-    await refreshLibrary(client, title?.titleId ?? (titleId || undefined));
   }
 
   function takeBack() {
@@ -719,12 +718,7 @@ function Form({
     if (request.mode !== 'edit' || !seen || !chosen) return;
     attempt(async () => {
       const json = { viewingId: request.viewingId, seen: { id: seen.id, version: seen.version } };
-      const answer = await write(
-        json,
-        (header) => api.viewings.$delete({ json, header }),
-        titleId,
-        { removes: true },
-      );
+      const answer = await write(json, (header) => api.viewings.$delete({ json, header }), titleId);
       if (!answer.ok) return refuse(answer.error);
       const status = entry?.stub?.status ?? 'watched';
       finish(

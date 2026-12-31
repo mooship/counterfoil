@@ -819,7 +819,7 @@ test('clearing the device signs out a session that another tab began since', asy
   await expect.poll(() => state.session).toBe(false);
 });
 
-test('clearing the device works with no server, and says what is left to do', async () => {
+test('clearing works with no server, and a session that the server ended is not spoken of', async () => {
   const { state } = serve({ items: [listed(1, 'Silt')] });
   const { screen } = await open('/');
   await expect.element(screen.getByText('Silt')).toBeVisible();
@@ -831,8 +831,10 @@ test('clearing the device works with no server, and says what is left to do', as
 
   await clear.click();
 
-  await expect.element(screen.getByText(/This device is cleared, but/)).toBeVisible();
+  await expect.poll(() => clear.elements()).toEqual([]);
   expect(document.body.textContent).not.toContain('Silt');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(screen.getByText(/This device is cleared, but/).elements()).toEqual([]);
 });
 
 function Broken(): never {

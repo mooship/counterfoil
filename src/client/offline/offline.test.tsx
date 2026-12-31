@@ -11,9 +11,14 @@ import { m } from '../paraglide/messages.js';
 import { openLibrary } from '../screens/open-library.ts';
 import { forgetWritten, refreshLibrary } from '../server/after-write.ts';
 import { createQueryClient, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
-import { useWrite as useUndo } from '../server/settings.ts';
 import { watchlistQuery } from '../server/up-next-queries.ts';
 import { useWrite } from '../server/write.ts';
+import {
+  deleteEverything,
+  endSession as endSessionRequest,
+  removePasskey,
+} from '../sign-in/owner-requests.ts';
+import { signOut } from '../sign-in/requests.ts';
 import { forgetKept, type Held, noteEnded, transact } from './device.ts';
 import { keepLibrary } from './keep.ts';
 import { KEPT_FORM, type Kept, OWNER_KEY } from './kept.ts';
@@ -190,7 +195,7 @@ const signInButton = (screen: Awaited<ReturnType<typeof open>>['screen']) =>
 
 function goOffline() {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-  onlineManager.setOnline(false);
+  dispatchEvent(new Event('offline'));
 }
 
 beforeEach(async () => {
@@ -799,26 +804,18 @@ test('where a refusal cannot be noted, what was kept is cleared', async () => {
   expect(await records()).toEqual([]);
 });
 
-test('an undo whose answer is lost is taken as a write to everything', async () => {
-  const server = serve();
-  await visit();
-  const { client } = await openKeeping();
-  const { result } = await renderHook(useUndo, {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
-  });
-  server.isDown = true;
-
-  await result.current({}, () => Promise.reject(new TypeError('Failed to fetch')));
-
-  await expect.poll(kept, IDLE).not.toContain('Silt');
+/** Everything that is kept, and what is noted beside it. */
+const device = async () => ({
+  records: await records(),
+  held: await transact<Held>('readonly', (_library, changes, keep) => {
+    const request = changes.get('held');
+    request.onsuccess = () => keep(request.result);
+  }),
+  leaving: localStorage.getItem('counterfoil-leaving'),
 });
 
-test('an undo from the message whose answer is lost does the same', async () => {
-  const server = serve();
-  await visit();
-  const { client } = await openKeeping();
+/** The message's Undo button, as after any write. */
+const undoButton = async (client: QueryClient) => {
   const screen = await render(
     <QueryClientProvider client={client}>
       <SavedActions
@@ -828,11 +825,198 @@ test('an undo from the message whose answer is lost does the same', async () => 
       />
     </QueryClientProvider>,
   );
+  return screen.getByRole('button', { name: m.undo(), exact: true });
+};
+
+const writer = async (client: QueryClient) =>
+  (
+    await renderHook(useWrite, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    })
+  ).result.current;
+
+const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+
+test.for([
+  ['a write to one title', async (client: QueryClient) => (await writer(client))({}, lost, id(2))],
+  ['a write to more than one', async (client: QueryClient) => (await writer(client))({}, lost)],
+  ['Undo', async (client: QueryClient) => (await undoButton(client)).click()],
+  ['signing out', () => signOut().catch(() => {})],
+  ['removing a passkey', () => removePasskey('one', () => {}).catch(() => {})],
+  ['ending a session', () => endSessionRequest('other').catch(() => {})],
+  [
+    'deleting everything',
+    () => deleteEverything(new AbortController().signal, () => {}).catch(() => {}),
+  ],
+] as const)('offline, %s sends nothing and leaves what is kept as it was', async ([, press]) => {
+  serve();
+  await visit();
+  const { client } = await openKeeping();
+  await wait();
+  const before = await device();
+  const sent = vi.spyOn(window, 'fetch');
+  goOffline();
+
+  await press(client);
+  await wait();
+
+  expect(sent).not.toHaveBeenCalled();
+  expect(await device()).toEqual(before);
+});
+
+test('offline, the Sign out button says that it needs a connection and keeps all', async () => {
+  serve();
+  await visit();
+  const { screen } = await open('/settings');
+  await expect.element(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await wait();
+  const before = await device();
+  goOffline();
+
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+
+  await expect.element(screen.getByText(m.failure_offline())).toBeVisible();
+  expect(await device()).toEqual(before);
+});
+
+test.for([
+  ['to one title', id(2)],
+  ['to more than one', undefined],
+] as const)(
+  'a write %s that gets no answer keeps the library, and reads it again at the next contact',
+  async ([, of]) => {
+    const server = serve();
+    await visit();
+    const { client } = await openKeeping();
+    server.isDown = true;
+
+    await (await writer(client))({}, lost, of);
+    await wait();
+
+    expect(await keptWhole()).toContain('Silt');
+    expect((await device()).held?.doubt).toBeDefined();
+    // It was done after all.
+    server.entries = [entry(1, 'The Lamp Room')];
+    server.isDown = false;
+    dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await expect.poll(keptWhole, IDLE).not.toContain('Silt');
+    await expect.poll(async () => (await device()).held?.doubt).toBeUndefined();
+    expect(await keptWhole()).toContain('The Lamp Room');
+  },
+);
+
+test('while in doubt and the server cannot be read, the library stays kept', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
   server.isDown = true;
+  await (await writer(client))({}, lost);
+  await cleanup();
+  closeTabs();
+  goOffline();
 
-  await screen.getByRole('button', { name: m.undo(), exact: true }).click();
+  const { screen } = await open();
 
-  await expect.poll(kept, IDLE).not.toContain('Silt');
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  expect(await keptWhole()).toContain('Silt');
+});
+
+test('a tab that finds itself behind while offline drops only once it has a connection', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  goOffline();
+  // Another tab wrote, and its word never came.
+  await transact('readwrite', (_library, changes) => {
+    const request = changes.get('held');
+    request.onsuccess = () => changes.put({ ...request.result, written: 7 }, 'held');
+  });
+  server.entries = [entry(1, 'The Lamp Room')];
+
+  document.dispatchEvent(new Event('visibilitychange'));
+  await wait();
+
+  expect(wholeOf(client)).toContain('Silt');
+  expect(await keptWhole()).toContain('Silt');
+  vi.restoreAllMocks();
+  onlineManager.setOnline(true);
+  dispatchEvent(new Event('online'));
+
+  await expect.poll(() => wholeOf(client), IDLE).not.toContain('Silt');
+  await expect.poll(keptWhole, IDLE).not.toContain('Silt');
+});
+
+test('a sign-out that gets no answer says what will become of the device', async () => {
+  const server = serve();
+  await visit();
+  server.signOut = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  const { screen } = await open('/settings');
+
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+
+  await expect.element(screen.getByText(m.sign_out_unsure())).toBeVisible();
+  expect(localStorage.getItem('counterfoil-leaving')).not.toBeNull();
+});
+
+test('offline, Up next that was never opened is shown from the whole library', async () => {
+  const server = serve();
+  await visit();
+  server.isDown = true;
+  goOffline();
+
+  const { screen } = await open('/up-next');
+
+  await expect.element(shown(screen, 'Silt')).toBeVisible();
+  expect(await keys()).not.toContain('["stubs","want"]');
+});
+
+test('offline, says how old the copy is', async () => {
+  const server = serve();
+  await visit();
+  server.isDown = true;
+  goOffline();
+
+  const { screen } = await open();
+
+  await expect
+    .element(screen.getByText(/^You are offline\. This is your library as it was today at /))
+    .toBeVisible();
+});
+
+test('offline, a session that has run out says that signing in needs a connection', async () => {
+  const server = serve();
+  await visit();
+  const { screen } = await openKeeping();
+  server.isDown = true;
+  goOffline();
+
+  const later = Date.now() + 40 * DAY;
+  vi.spyOn(Date, 'now').mockReturnValue(later);
+  // Not `online`, which would tell the app that there is a connection.
+  document.dispatchEvent(new Event('visibilitychange'));
+
+  await expect.element(screen.getByText(m.sign_in_offline())).toBeVisible();
+});
+
+test('offline after the server ended the session, this device can still be cleared', async () => {
+  const server = serve();
+  await visit();
+  await noteEnded(server.sessionId, true);
+  server.isDown = true;
+  goOffline();
+
+  const { screen } = await open();
+  await screen.getByRole('button', { name: m.clear_device() }).click();
+
+  await expect.poll(records).toEqual([]);
+  await wait();
+  expect(screen.getByText(m.clear_unfinished()).elements()).toEqual([]);
 });
 
 test('a write that lists nothing reads nothing of the whole library', async () => {
@@ -868,25 +1052,6 @@ test('an answer for a title that was written to again since is not put back', as
 
   expect(wholeOf(client)).not.toContain('Silt');
   expect(await keptWhole()).not.toContain('Silt');
-});
-
-test('a delete whose answer was lost takes the kept copy of that title', async () => {
-  const server = serve();
-  await visit();
-  const { client } = await openKeeping();
-  const { result } = await renderHook(useWrite, {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
-  });
-  server.isDown = true;
-
-  await result.current({}, () => Promise.reject(new TypeError('Failed to fetch')), id(2), {
-    removes: true,
-  });
-
-  await expect.poll(keptWhole, IDLE).not.toContain('Silt');
-  expect(await keptWhole()).toContain('The Lamp Room');
 });
 
 test.for([
@@ -1042,7 +1207,7 @@ test('a sign-out whose answer is lost is finished at the next start', async () =
 
   await screen.getByRole('button', { name: 'Sign out' }).click();
 
-  await expect.element(screen.getByText(m.failure_unreachable())).toBeVisible();
+  await expect.element(screen.getByText(m.sign_out_unsure())).toBeVisible();
   expect(localStorage.getItem('counterfoil-leaving')).toBe('yes');
   await cleanup();
   server.isDown = true;

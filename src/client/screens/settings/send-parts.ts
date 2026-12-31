@@ -19,7 +19,10 @@ export async function sendPart<Answer>(
       return await read(await send('POST', path, body));
     } catch (error) {
       const wait = WAITS_MS[tries];
-      if (!(error instanceof RequestFailed && error.mayPass) || wait === undefined) throw error;
+      // A connection that drops in the middle of a file may well be back after the wait.
+      const isPassing =
+        error instanceof RequestFailed && (error.mayPass || error.failure.code === 'offline');
+      if (!isPassing || wait === undefined) throw error;
       onRetry();
       await new Promise((done) => setTimeout(done, wait));
     }

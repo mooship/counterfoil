@@ -28,6 +28,10 @@ export type Held = {
   left?: string | undefined;
   written?: number;
   wroteAt?: number;
+  /** A write was sent and not answered: what is kept is not current until it is read again. */
+  doubt?: string;
+  /** When the newest of what is kept was read from the server. */
+  readAt?: number;
   owner?: Owner;
 };
 

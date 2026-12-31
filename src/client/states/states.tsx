@@ -102,10 +102,11 @@ export function Problem({
 }
 
 /** Said above every screen while there is no connection. */
-export function OfflineNotice() {
+export function OfflineNotice({ aged }: { aged?: string | undefined }) {
+  const isOnline = useIsOnline();
   return (
     <p role="status" className={styles.offline}>
-      {!useIsOnline() && <span className={styles.notice}>{m.offline_notice()}</span>}
+      {!isOnline && <span className={styles.notice}>{aged ?? m.offline_notice()}</span>}
     </p>
   );
 }

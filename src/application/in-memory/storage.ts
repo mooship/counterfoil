@@ -1,7 +1,8 @@
 import { recordIdOf } from '#domain/change.ts';
-import { isReorder, isWatchlist, positionOf } from '#domain/order-watchlist.ts';
+import { isReorder, isWatchlist } from '#domain/order-watchlist.ts';
 import { holdsWords, nameKey, wordsIn } from '#domain/search-text.ts';
 import type { Viewing } from '#domain/viewing.ts';
+import { positionOf } from '#domain/watchlist-place.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
 import type { Jobs } from '../ports/jobs.ts';
 import {
