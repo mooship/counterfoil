@@ -174,7 +174,7 @@ They are taken in one container, the official Playwright image named in `visual/
 
 To change how something looks:
 
-1. Run `pnpm visual`. It fails, and `visual/results/report/index.html` shows each picture as it was, as it is and what differs. In CI the log of the job names each picture that differs, and `pnpm visual` here makes the report.
+1. Run `pnpm visual`. It fails, and `visual/results/report/index.html` shows each picture as it was, as it is and what differs. In CI the log of the job names each picture that differs, the same report is kept for a week as `pictures` at the foot of the run's page, and `pnpm visual` here makes the report.
 2. Look at every difference. One that the change did not mean is a bug, save one: a part whose height changes moves those below it by a fraction of a pixel, and they may then differ by a row. A new part at the end of the gallery moves nothing.
 3. Run `pnpm visual --update` and commit the pictures with the change. A part that was added gets its pictures, and one that was removed loses them.
 4. In the pull request, look at each changed picture with GitHub's side-by-side or swipe view, on a phone's width, in both themes.

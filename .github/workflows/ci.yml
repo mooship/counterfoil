@@ -184,6 +184,14 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - run: node visual/run.ts
+      - name: Keep what differs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: visual/results/
+          retention-days: 7
+          if-no-files-found: ignore
 
   # Puts the merged commit live, database changes included, once everything above has passed on
   # it. docs/deploying.md says what each failure means. A pull request may run a changed copy of
