@@ -168,18 +168,22 @@ A ticket that moves is painted over everything that is not named to the browser.
 
 ## Pictures of /design
 
-`visual/snapshots/` holds a picture of each part of `/design`, and of its open sheet, in the light and dark themes, 390 pixels wide. `pnpm visual` takes them again and compares: not one pixel may differ. The test theme has none, as it is never shipped.
+`visual/snapshots/` holds a picture of each part of `/design`, and of its two sheets when open, in the light and dark themes, 390 pixels wide. `pnpm visual` takes them again and compares: not one pixel may differ. The test theme has none, as it is never shipped.
 
 They are taken in one container, the official Playwright image named in `visual/image.ts`, always as `linux/amd64`, so it needs Docker (OrbStack or Docker Desktop). `pnpm check` does not run it, as not every computer has that: without Docker, `pnpm visual` says so and CI is where the comparison happens. A first run downloads the image, of about 1 GB to fetch, and the dependencies; after that it takes under a minute.
 
 To change how something looks:
 
 1. Run `pnpm visual`. It fails, and `visual/results/report/index.html` shows each picture as it was, as it is and what differs. In CI the log of the job names each picture that differs, and `pnpm visual` here makes the report.
-2. Look at every difference. One that the change did not mean is a bug.
+2. Look at every difference. One that the change did not mean is a bug, save one: a part whose height changes moves those below it by a fraction of a pixel, and they may then differ by a row. A new part at the end of the gallery moves nothing.
 3. Run `pnpm visual --update` and commit the pictures with the change. A part that was added gets its pictures, and one that was removed loses them.
 4. In the pull request, look at each changed picture with GitHub's side-by-side or swipe view, on a phone's width, in both themes.
 
-A new version of Playwright needs the image's tag and digest changed together, which a test asks for, and then the pictures taken again. `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble` gives the digest.
+A new version of Playwright needs the image's tag and digest changed together, which a test asks for, and then the pictures taken again. `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble` gives the digest. A new version of the fonts or of React may change what is drawn too, and then the pictures are taken again in the same pull request.
+
+The job in CI runs on pull requests and no deployment waits for it, so a change can be merged with pictures that no longer match, and `main` can drift from them. A pull request that finds a difference it did not make says so, and renews them.
+
+What pnpm downloads in the container is kept in the Docker volume `counterfoil-visual-pnpm`, which only saves time: `docker volume rm counterfoil-visual-pnpm` removes it.
 
 ## Adding a component
 
