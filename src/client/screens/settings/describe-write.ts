@@ -73,6 +73,8 @@ function reactionWords(before: string | null, after: string | null): string[] {
   return [after === null ? m.did_remove_reaction() : m.did_change_reaction()];
 }
 
+type Dates = RecordOf<'stub'>['localSeasonDates'];
+
 /** What the app read before it was updated has no reasons, which means none. */
 function reasonWords(before: readonly Reason[], after: readonly Reason[] = []): string[] {
   if (isSame(before, after)) return [];
@@ -91,6 +93,22 @@ function titleWords({ before, after }: ChangeTo<'title'>): string[] {
     : [m.did_rename_title({ before: isolated(before.name) })];
 }
 
+/** Of each season, if its date of the owner's was set, changed or cleared. */
+function seasonDateWords(before: Dates = [], after: Dates = []): string[] {
+  const was = new Map(before.map(({ season, date }) => [season, date]));
+  const is = new Map(after.map(({ season, date }) => [season, date]));
+  return [...new Set([...was.keys(), ...is.keys()])]
+    .filter((season) => was.get(season) !== is.get(season))
+    .sort((one, other) => one - other)
+    .map((season) => {
+      const date = is.get(season);
+      const number = formatNumber(season);
+      return date
+        ? m.did_set_season_date({ season: number, date: formatDate(date, 'day') })
+        : m.did_clear_season_date({ season: number });
+    });
+}
+
 function stubWords({ before, after }: ChangeTo<'stub'>): string[] {
   if (!after) return [m.did_remove_stub()];
   return [
@@ -101,6 +119,7 @@ function stubWords({ before, after }: ChangeTo<'stub'>): string[] {
     ...((before?.whereWatched ?? null) === after.whereWatched ? [] : [m.did_change_where()]),
     ...(isSame(before?.tags ?? [], after.tags) ? [] : [m.did_change_tags()]),
     ...((before?.colour ?? null) === after.colour ? [] : [m.did_change_colour()]),
+    ...seasonDateWords(before?.localSeasonDates, after.localSeasonDates),
   ];
 }
 

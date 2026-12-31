@@ -1,0 +1,1 @@
+ALTER TABLE `stubs` ADD `local_season_dates` text DEFAULT '[]' NOT NULL;

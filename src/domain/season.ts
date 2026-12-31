@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { pageFields } from './page.ts';
 import { textSchema } from './record.ts';
+import { type Dated, dayOfSeason } from './season-day.ts';
 
 /** What a catalogue says of a season. Null is what it does not know. */
 export const seasonSchema = z.object({
@@ -8,10 +9,46 @@ export const seasonSchema = z.object({
   number: z.int().min(1),
   name: textSchema(200).nullable(),
   episodeCount: z.int().min(1).nullable(),
-  /** A day, as in `2004-03-01`, which may be still to come. */
+  /** The first airing anywhere, as a day such as `2004-03-01`, which may be still to come. */
   premieredOn: z.iso.date().nullable(),
 });
 export type Season = z.infer<typeof seasonSchema>;
+
+/**
+ * A day of the owner's own for one season, such as when it can be watched where they are. It is
+ * kept apart from the catalogue's, which a refresh or a link to another record may replace.
+ */
+export const localSeasonDateSchema = z.strictObject({
+  // Room for a catalogue that numbers its seasons by year, and no more.
+  season: z.int().min(1).max(9999),
+  // There is no year 0, though the format allows it.
+  date: z.iso.date().refine((date) => !date.startsWith('0000'), { error: 'There is no year 0' }),
+});
+
+/** Far more than anyone would set, and few enough that a batch of stubs stays small. */
+export const MAX_LOCAL_SEASON_DATES = 100;
+
+/** At most one for each season, by season. */
+export const localSeasonDatesSchema = z
+  .array(localSeasonDateSchema)
+  .max(MAX_LOCAL_SEASON_DATES)
+  .refine((dates) => new Set(dates.map(({ season }) => season)).size === dates.length, {
+    error: 'A season has one local date',
+  });
+export type LocalSeasonDate = z.infer<typeof localSeasonDateSchema>;
+
+export const localDateOf = (dates: readonly LocalSeasonDate[], number: number): string | null =>
+  dates.find(({ season }) => season === number)?.date ?? null;
+
+/** The seasons with the day that each goes by in the place of the catalogue's. */
+export const inLocalDays = <Listed extends Pick<Season, 'number' | 'premieredOn'>>(
+  seasons: readonly Listed[],
+  dates: readonly LocalSeasonDate[],
+): Listed[] =>
+  seasons.map((season) => ({
+    ...season,
+    premieredOn: dayOfSeason({ ...season, localDate: localDateOf(dates, season.number) }),
+  }));
 
 /** Which page of the new seasons. Sorted by a day, so it is asked for in a body. */
 export const listNewSeasonsSchema = z.strictObject(pageFields);
@@ -26,6 +63,8 @@ export function aYearBefore(day: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** It premieres later than the day that is today for the owner. */
-export const isDue = ({ premieredOn }: Season, today: string): boolean =>
-  premieredOn !== null && premieredOn > today;
+/** The day it goes by is later than the day that is today for the owner. */
+export function isDue(season: Dated, today: string): boolean {
+  const day = dayOfSeason(season);
+  return day !== null && day > today;
+}

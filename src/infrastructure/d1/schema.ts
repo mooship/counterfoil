@@ -15,6 +15,7 @@ import type { ExportList } from '#domain/export-file.ts';
 import { ratingSchema } from '#domain/rating.ts';
 import type { Reason } from '#domain/reasons.ts';
 import type { JobErrorCode, JobName } from '#domain/scheduled-job.ts';
+import type { LocalSeasonDate } from '#domain/season.ts';
 import { type Status, statusSchema } from '#domain/status.ts';
 import { stubColourSchema } from '#domain/stub-colour.ts';
 import { type SuggestionOutcome, suggestionOutcomeSchema } from '#domain/suggestion.ts';
@@ -184,6 +185,11 @@ export const stubs = sqliteTable(
     colour: integer('colour'),
     /** The latest finished season when the rating or reaction was last written. */
     ratedAfterSeason: integer('rated_after_season'),
+    /** The owner's own days for seasons, apart from what the catalogue gives. */
+    localSeasonDates: text('local_season_dates', { mode: 'json' })
+      .$type<LocalSeasonDate[]>()
+      .notNull()
+      .default([]),
     version: integer('version').notNull().default(1),
     ...timestamps(),
   },

@@ -18,6 +18,7 @@ const words: Record<string, () => string> = {
   seasons_missing: m.refused_seasons_missing,
   seasons_old: m.refused_seasons_old,
   status_needed: m.refused_status_needed,
+  too_many_season_dates: m.refused_too_many_season_dates,
 };
 
 export function refused(error: unknown) {

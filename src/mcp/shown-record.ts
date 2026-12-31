@@ -39,6 +39,12 @@ export const shownRecordSchema = z.discriminatedUnion('entity', [
     whereWatched: cutText.optional().describe('Absent, as the tags are, if there was no room.'),
     tags: z.array(z.string()).optional().describe('The first ones, whole.'),
     tagsLeftOut: z.int().optional().describe('How many more it has. get_stub gives them all.'),
+    localSeasonDates: stub.localSeasonDates
+      .unwrap()
+      .optional()
+      .describe(
+        "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+      ),
   }),
   z.object({
     entity: z.literal('viewing'),
@@ -105,7 +111,9 @@ export function shownRecord(
     if (length === 0) return known;
     const whereWatched = brief(record.whereWatched, length);
     const said = reasonsOf(record.reasons, length);
-    return { ...known, ...said, whereWatched, ...firstTags(record.tags, length) };
+    const { localSeasonDates } = record;
+    const dates = localSeasonDates.length > 0 ? { localSeasonDates } : {};
+    return { ...known, ...said, whereWatched, ...firstTags(record.tags, length), ...dates };
   }
   if (entity === 'viewing') {
     const { seasonNumber, datePrecision, completed, rating } = record;

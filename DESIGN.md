@@ -44,23 +44,23 @@ Light and dark follow the system, unless `data-theme` on the root element choose
 
 ## Components
 
-| Component     | Use                                                                                                                   |
-| ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `Stub`        | A title. Its status is always in words, because the colour means nothing                                              |
-| `BlankStub`   | What a page with nothing on it has to say. Upright, torn across, for one that stands alone, such as sign-in           |
-| `Button`      | `primary` once per screen, `quiet` for the rest, `danger` for deletion. Name the action: "Log viewing", not "Submit"  |
-| `TextField`   | An error says what is wrong and how to fix it                                                                         |
-| `RatingInput` | One to ten, as a radio group                                                                                          |
-| `Choice`      | One of a few, each with words that say what it means. Nothing is chosen beforehand if the choice gives something away |
-| `Segmented`   | One of two or three short choices, side by side                                                                       |
-| `SelectField` | One of many, in the device's own list                                                                                 |
-| `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                       |
-| `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                      |
-| `TextArea`    | Words of any length, such as a reaction. It grows with them                                                           |
-| `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                        |
-| `CheckGroup`  | Any number of a few short choices                                                                                     |
-| `Pills`       | Any number of short words, tapped on and off, filled once tapped                                                      |
-| `Chips`       | What is narrowing a list, each part of which can be taken away                                                        |
+| Component     | Use                                                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Stub`        | A title. Its status is always in words, because the colour means nothing                                                                                               |
+| `BlankStub`   | What a page with nothing on it has to say. Upright, torn across, for one that stands alone, such as sign-in                                                            |
+| `Button`      | `primary` once per screen, `quiet` for the rest, `plain` (words, underlined) on each of many rows, `danger` for deletion. Name the action: "Log viewing", not "Submit" |
+| `TextField`   | An error says what is wrong and how to fix it                                                                                                                          |
+| `RatingInput` | One to ten, as a radio group                                                                                                                                           |
+| `Choice`      | One of a few, each with words that say what it means. Nothing is chosen beforehand if the choice gives something away                                                  |
+| `Segmented`   | One of two or three short choices, side by side                                                                                                                        |
+| `SelectField` | One of many, in the device's own list                                                                                                                                  |
+| `Rows`, `Row` | A quiet list of things that are not titles, each with what can be done about it                                                                                        |
+| `Sheet`       | A short task over the current screen. Bottom of a phone, middle of a wide screen                                                                                       |
+| `TextArea`    | Words of any length, such as a reaction. It grows with them                                                                                                            |
+| `StubRow`     | A stub seen edge on, for a long list: its colour down the side, and its words on a line or two                                                                         |
+| `CheckGroup`  | Any number of a few short choices                                                                                                                                      |
+| `Pills`       | Any number of short words, tapped on and off, filled once tapped                                                                                                       |
+| `Chips`       | What is narrowing a list, each part of which can be taken away                                                                                                         |
 
 - Dialogs, menus, comboboxes and sheets get their behaviour from Base UI. Do not hand-build them. Buttons, fields, check boxes and radio buttons are the browser's own, restyled: they cost nothing to fetch, and the first load has a budget.
 - Text comes in as props, already translated.
@@ -143,7 +143,7 @@ The Add tab opens the form, and keeps what was just saved on its page, where its
 
 ## The title page
 
-The ticket first, at its larger size, then what is the owner's: the poster to know it by, the reaction marked in the ticket's colour, and the tags. Then the viewings, seasons, suggestions and what the catalogue says, parted by dashed rules. Sources come last, each with its licence.
+The ticket first, at its larger size, then what is the owner's: the poster to know it by, the reaction marked in the ticket's colour, and the tags. Then the viewings, seasons, suggestions and what the catalogue says, parted by dashed rules. Sources come last, each with its licence. A season's date from the catalogue reads as its first airing anywhere. The owner's own date for it comes first, said to be theirs, and is set and cleared in a sheet from the season's row.
 
 A date says no more than is known. A poster's place keeps the catalogue's proportion before it arrives and if it never does, and a title without one has no gap where it would be.
 

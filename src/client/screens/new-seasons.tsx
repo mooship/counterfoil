@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { stubColourFor } from '#domain/stub-colour.ts';
 import { BlankStub } from '../components/stub.tsx';
 import { StubRow } from '../components/stub-row.tsx';
-import { formatNumber } from '../i18n/locale.ts';
+import { formatDate, formatNumber } from '../i18n/locale.ts';
 import { m } from '../paraglide/messages.js';
 import { itemsOf } from '../server/queries.ts';
 import type { NewSeason } from '../server/up-next-queries.ts';
@@ -12,6 +12,12 @@ import * as stubs from './stubs.css.ts';
 import * as styles from './up-next.css.ts';
 import { type List, Part } from './up-next-part.tsx';
 
+/** The owner's own date where they gave one, which is what the list goes by. */
+function detailsOf({ premieredOn, localDate }: NewSeason['season'], isDue: boolean) {
+  if (localDate) return m.season_local({ date: formatDate(localDate, 'day') });
+  return premieredOn === null ? m.season_undated() : premiereOf(premieredOn, isDue);
+}
+
 function Arrival({ item }: { item: NewSeason }) {
   const { title, colour, season, isDue } = item;
   const { isOpen: _, ...linkTo } = useTitleLink(title.id);
@@ -20,9 +26,7 @@ function Arrival({ item }: { item: NewSeason }) {
     <StubRow
       name={title.name}
       // The date is the longer, and has the wider column of a row on a wide screen.
-      details={
-        season.premieredOn === null ? m.season_undated() : premiereOf(season.premieredOn, isDue)
-      }
+      details={detailsOf(season, isDue)}
       status={m.season_number({ number: formatNumber(season.number) })}
       colour={colour ?? stubColourFor(title.id)}
       headingLevel={3}

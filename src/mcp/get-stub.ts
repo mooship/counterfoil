@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { LibraryEntry } from '#application/ports/library.ts';
+import type { SeasonListing } from '#application/ports/seasons.ts';
 import { readTimeZone } from '#application/preferences.ts';
 import { progressOf } from '#application/series-progress.ts';
 import { todayIn } from '#domain/day.ts';
@@ -12,7 +13,14 @@ import { historyOf } from '#domain/title-history.ts';
 import { seasonNumberSchema } from '#domain/viewing.ts';
 import { datePrecisionSchema } from '#domain/viewing-date.ts';
 import { dayOf } from './brief.ts';
-import { RATED_AFTER_SEASON, REASONS, titleFields, UP_TO_DATE } from './fields.ts';
+import {
+  FIRST_AIRING,
+  LOCAL_DATE,
+  RATED_AFTER_SEASON,
+  REASONS,
+  titleFields,
+  UP_TO_DATE,
+} from './fields.ts';
 import { moreText, nextSchema, pageInput, sliceOf } from './page.ts';
 import { dataText, defineTool, type McpPorts, withinSize } from './tool.ts';
 
@@ -62,6 +70,15 @@ const output = z.object({
       reasons: z.array(reasonSchema).describe(`${REASONS} Of the title as a whole.`),
       whereWatched: stub.whereWatched,
       tags: stub.tags,
+      localSeasonDates: z
+        .array(
+          z.object({
+            seasonNumber: z.int(),
+            localDate: z.iso.date().describe(LOCAL_DATE),
+            premieredOn: z.iso.date().nullable().describe(FIRST_AIRING),
+          }),
+        )
+        .describe('The seasons that the owner gave a date of their own.'),
     })
     .nullable()
     .describe('Null if the title has no stub.'),
@@ -77,7 +94,7 @@ const output = z.object({
   next: nextSchema,
 });
 
-function shown(entry: LibraryEntry) {
+function shown(entry: LibraryEntry, list: SeasonListing | null) {
   const { title, stub: own } = entry;
   const { id: titleId, kind, name, originalName, year, endYear } = title;
   const { runtimeMinutes, originalLanguage, genres } = title;
@@ -96,6 +113,11 @@ function shown(entry: LibraryEntry) {
       reasons: own.reasons,
       whereWatched: own.whereWatched,
       tags: own.tags,
+      localSeasonDates: own.localSeasonDates.map(({ season, date }) => ({
+        seasonNumber: season,
+        localDate: date,
+        premieredOn: list?.seasons.find(({ number }) => number === season)?.premieredOn ?? null,
+      })),
     },
     history: historyOf(entry),
     viewings: entry.viewings.toReversed().map((viewing) => {
@@ -113,11 +135,14 @@ function shown(entry: LibraryEntry) {
 }
 
 /** As the screen of the title has it. Only a series has seasons to look for. */
-async function isUpToDate(ports: McpPorts, entry: LibraryEntry): Promise<boolean> {
-  if (entry.title.kind !== 'series') return false;
+async function isUpToDate(
+  ports: McpPorts,
+  entry: LibraryEntry,
+  list: SeasonListing | null,
+): Promise<boolean> {
+  if (!list) return false;
   const at = ports.now();
   const today = todayIn(await readTimeZone(ports), at);
-  const list = await ports.seasons.findList(entry.title.id);
   return progressOf(entry, list, today, at).isUpToDate;
 }
 
@@ -127,6 +152,11 @@ function linesOf({ title, stub, isUpToDate, viewings, suggestions }: z.input<typ
   const { originalLanguage: language, genres, runtimeMinutes } = title;
   const { stubId, version, status = null, rating = null, reaction = null } = stub ?? {};
   const { tags, whereWatched, ratedAfterSeason = null, reasons } = stub ?? {};
+  const dates = (stub?.localSeasonDates ?? []).map((each) => ({
+    season: each.seasonNumber,
+    localDate: each.localDate,
+    firstAiredAnywhere: each.premieredOn,
+  }));
   const why = (said: readonly string[] | undefined) =>
     said && said.length > 0 ? { reasons: said } : {};
   return [
@@ -136,6 +166,7 @@ function linesOf({ title, stub, isUpToDate, viewings, suggestions }: z.input<typ
       ...why(reasons),
       ...(isUpToDate && { isUpToDate }),
     },
+    ...dates,
     ...viewings.items.map((viewing) => ({
       viewingId: viewing.viewingId,
       season: viewing.seasonNumber,
@@ -171,8 +202,10 @@ export const getStubTool = defineTool({
   async run(ports, { titleId, limit, after }) {
     const [entry] = await ports.library.findEntries([titleId]);
     if (!entry) return { ok: false, code: 'title_not_found' };
-    const { viewings, suggestions, ...facts } = shown(entry);
-    const rest = { ...facts, isUpToDate: await isUpToDate(ports, entry) };
+    const isSeries = entry.title.kind === 'series';
+    const list = isSeries ? await ports.seasons.findList(titleId) : null;
+    const { viewings, suggestions, ...facts } = shown(entry, list);
+    const rest = { ...facts, isUpToDate: await isUpToDate(ports, entry, list) };
     return withinSize(limit, 1, (count) => {
       const watched = sliceOf(viewings, after, count);
       const suggested = sliceOf(suggestions, after, count);

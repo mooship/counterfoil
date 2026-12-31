@@ -158,8 +158,9 @@ const fill = (table: SQLiteTable, list: ExportList, inside?: string) => `
   INSERT INTO ${getTableName(table)} (${columnsOf(table)})
   SELECT ${columnsOf(table).map((name) => {
     const value = `${inside ? 'own' : 'item'}.value ->> '${name}'`;
-    // Parts that the version before this one kept have no reasons.
-    return name === 'reasons' ? `coalesce(${value}, '[]')` : value;
+    // Parts that an earlier version kept have no reasons, or no local dates of seasons.
+    const isList = name === 'reasons' || name === 'local_season_dates';
+    return isList ? `coalesce(${value}, '[]')` : value;
   })}
   FROM ${kept(list, inside)} AND ${isMoving}`;
 

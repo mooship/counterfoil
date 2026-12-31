@@ -117,6 +117,7 @@ async function fillLibrary() {
     reaction: 'Line one\n"Line" two',
     reasons: ['gripping', 'too_slow'],
     tags: ['b', 'a'],
+    localSeasonDates: [{ season: 2, date: '2027-02-03' }],
   });
   const watched = [
     viewing(own, '2024-02-29', {
@@ -249,6 +250,24 @@ test('a file of version 2 is imported, with no reasons given', async () => {
   const read = await exportFrom(to.d1);
   const records = [...read.stubs, ...read.viewings] as { reasons: unknown }[];
   expect(records.map(({ reasons }) => reasons)).toEqual(records.map(() => []));
+});
+
+test('parts that were kept before there were dates of seasons are moved with none', async () => {
+  await fillLibrary();
+  const { id } = await sendUnchecked(await exportFrom(from.d1), to.d1);
+  await to.d1
+    .prepare(
+      `UPDATE import_parts SET content = (
+        SELECT json_group_array(json_remove(value, '$.local_season_dates')) FROM json_each(content)
+      ) WHERE kind = 'stubs'`,
+    )
+    .run();
+  expect(await checkImport(portsOf(to.d1), id)).toMatchObject({ ok: true });
+
+  expect(await portsOf(to.d1).imports.move(id, now)).toBe(true);
+
+  const stubs = (await exportFrom(to.d1)).stubs as { localSeasonDates: unknown }[];
+  expect(stubs.map(({ localSeasonDates }) => localSeasonDates)).toEqual(stubs.map(() => []));
 });
 
 test('parts that were kept before there were reasons are moved with none', async () => {
@@ -432,7 +451,7 @@ test.for([
   [{ ...about, version: 0 }, none, 'import_unknown_file'],
   [{ ...about, version: '1' }, none, 'import_unknown_file'],
   // A later version may have anything in it.
-  [{ ...about, version: 4, mood: 'wistful' }, {}, 'import_too_new'],
+  [{ ...about, version: 5, mood: 'wistful' }, {}, 'import_too_new'],
   [{ ...about, mood: 'wistful' }, none, 'import_damaged'],
   [{ ...about, preferences: { timeZone: 'Atlantis' } }, none, 'import_damaged'],
   [about, { ...none, changes: undefined }, 'import_damaged'],

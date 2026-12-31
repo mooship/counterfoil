@@ -52,6 +52,7 @@ export function createExamples() {
     whereWatched: null,
     colour: null,
     ratedAfterSeason: null,
+    localSeasonDates: [],
     tags: [],
     version: 1,
     ...values,

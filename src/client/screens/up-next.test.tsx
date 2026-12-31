@@ -222,8 +222,8 @@ test('a new season says which one, when, and leads to the series', async () => {
 
   const fresh = region(screen, 'New seasons');
   await expect.element(fresh.getByText('Season 3')).toBeVisible();
-  await expect.element(fresh.getByText('Due 1 February 2027')).toBeVisible();
-  await expect.element(fresh.getByText('Premiered 12 November 2026')).toBeVisible();
+  await expect.element(fresh.getByText('First airs anywhere 1 February 2027')).toBeVisible();
+  await expect.element(fresh.getByText('First aired anywhere 12 November 2026')).toBeVisible();
   await fresh.getByRole('link', { name: 'Harbour Watch' }).click();
   await expect.poll(() => router.state.location.pathname).toBe(`/titles/${id(1)}`);
   expect(router.state.location.state.from).toBe('/up-next');

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { batchOf } from './batch.ts';
 import { reasonsSchema } from './reasons.ts';
 import { idSchema } from './record.ts';
+import { localSeasonDateSchema } from './season.ts';
 import { seenStubSchema, stubSchema } from './stub.ts';
 
 const { status, rating, reaction, whereWatched, tags } = stubSchema.shape;
@@ -18,6 +19,10 @@ const stubUpdateSchema = z
     /** All the reasons the stub is to have. */
     reasons: reasonsSchema.nullable().optional(),
     whereWatched: whereWatched.optional(),
+    /** The owner's own day for one season, which null clears. Other seasons keep theirs. */
+    localSeasonDate: localSeasonDateSchema
+      .extend({ date: localSeasonDateSchema.shape.date.nullable() })
+      .optional(),
     /** All the tags the stub is to have. */
     tags: tags.nullable().optional(),
   })

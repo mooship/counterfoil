@@ -34,10 +34,13 @@ export type RefreshStep = {
   now: Date;
 };
 
-/** With the stock that the owner chose for the stub, if any. */
-type NewSeason = { title: Title; colour: StubColour | null; season: Season };
+/** With the owner's own day for it, which decides where there is one. */
+type ListedSeason = Season & { localDate: string | null };
 
-type TitleSeason = Season & { isNew: boolean };
+/** With the stock that the owner chose for the stub, if any. */
+type NewSeason = { title: Title; colour: StubColour | null; season: ListedSeason };
+
+type TitleSeason = ListedSeason & { isNew: boolean };
 
 export type SeasonListing = {
   seasons: readonly Pick<Season, 'number' | 'premieredOn'>[];
@@ -97,7 +100,8 @@ export type Seasons = {
    * it can have been, which is never after the day it was logged. One with no date at all may
    * have been long before it was logged, so for that a season counts if it came within the
    * twelve months before `today`, or after the day it was logged if that was earlier still.
-   * `today` is the day where the owner is.
+   * `today` is the day where the owner is. A season with a day of the owner's own, on the
+   * stub, counts from that and is sorted by it.
    *
    * A series with no viewing, that is `watching`, `watched` or `paused`, counts instead from
    * the day it was first recorded as one of those, by a change that was not undone.

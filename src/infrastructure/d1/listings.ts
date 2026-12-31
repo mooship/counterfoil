@@ -12,7 +12,7 @@ import { foldedLetters, nameSortKey, SIGNS, type StubOrder, sortedBy } from '#do
 import { titleSchema } from '#domain/title.ts';
 import { viewingRecordSchema } from '#domain/viewing.ts';
 import type { DatePrecision } from '#domain/viewing-date.ts';
-import { stubColumns, titleColumns, valuesOf } from './columns.ts';
+import { localDateIn, stubColumns, titleColumns, valuesOf } from './columns.ts';
 import { genres, stubs, stubTags, tags, titleGenres, titles, viewings } from './schema.ts';
 
 /** Each word is quoted, so nothing that was typed can be read as FTS5 syntax. */
@@ -46,10 +46,14 @@ function wasWatched({ watchedFrom, watchedTo }: StubFilter): SQL | undefined {
 /** The rule of being up to date in `seasonProgress`, which a test holds this against. */
 function upToDate(today: string): SQL {
   const year = Number(today.slice(0, 4));
+  const dayOf = (season: SQL) => sql`coalesce(
+    ${localDateIn(sql`stubs.local_season_dates`, sql`${season}.number`)}, ${season}.premiered_on
+  )`;
+  const day = dayOf(sql`season`);
   /** A season without a date is out once a later one is. */
-  const isOut = sql`(season.premiered_on <= ${today} or (season.premiered_on is null and exists (
+  const isOut = sql`(${day} <= ${today} or (${day} is null and exists (
     select 1 from seasons as later where later.title_id = season.title_id
-    and later.number > season.number and later.premiered_on <= ${today}
+    and later.number > season.number and ${dayOf(sql`later`)} <= ${today}
   )))`;
   const ownSeason = sql`select 1 from seasons as season
     where season.title_id = stubs.title_id and season.number > 0`;
@@ -66,7 +70,7 @@ function upToDate(today: string): SQL {
       where refresh.title_id = stubs.title_id and refresh.created_at <> ${NEVER_ANSWERED}
         and not ${hasEnded}
     )
-    and exists (${ownSeason} and season.premiered_on <= ${today})
+    and exists (${ownSeason} and ${day} <= ${today})
     and not exists (${ownSeason} and ${isOut} and not exists (
       select 1 from viewings as finished where finished.stub_id = stubs.id
       and finished.season_number = season.number and finished.completed

@@ -1,4 +1,4 @@
-import { getTableColumns, sql } from 'drizzle-orm';
+import { getTableColumns, type SQL, sql } from 'drizzle-orm';
 import { titleSchema } from '#domain/title.ts';
 import { stubs, titles } from './schema.ts';
 
@@ -32,6 +32,11 @@ export const stubColumns = {
     where stub_tags.stub_id = stubs.id
   )`.mapWith(parseJson),
 };
+
+/** The owner's own day for a season, from the dates of a stub, as `dayOfSeason` takes it. */
+export const localDateIn = (dates: SQL, number: SQL) => sql`(
+  select value ->> 'date' from json_each(${dates}) where value ->> 'season' = ${number}
+)`;
 
 /** Enough of a title to know which one is meant. */
 export const titleRefSchema = titleSchema
