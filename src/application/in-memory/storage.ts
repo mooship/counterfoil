@@ -1,4 +1,5 @@
 import { recordIdOf } from '#domain/change.ts';
+import { isReorder, isWatchlist, positionOf } from '#domain/order-watchlist.ts';
 import { holdsWords, nameKey, wordsIn } from '#domain/search-text.ts';
 import type { Viewing } from '#domain/viewing.ts';
 import type { ChangeLog } from '../ports/change-log.ts';
@@ -22,7 +23,7 @@ import { findRepeat, save } from './save.ts';
 import { createInMemoryJobs, createInMemorySeasons, refreshOf } from './seasons.ts';
 import { byId, entriesIn, type InMemoryState, pageOf, recordsOf } from './state.ts';
 import { passes } from './stub-filter.ts';
-import { orderedPageOf } from './stub-order.ts';
+import { orderedPageOf, watchlistOf, watchlistPageOf } from './stub-order.ts';
 
 /** By day, and of one day by ID. */
 const sortKey = ({ watchedOn, id }: Viewing) => `${watchedOn} ${id}`;
@@ -159,12 +160,23 @@ export function createInMemoryStorage(newId: NewId): {
           return isWanted === isUpToDate ? listed(entry, isUpToDate) : [];
         });
       if (page.order) return orderedPageOf(state, found, page.order, page);
+      if (isWatchlist(filter)) return watchlistPageOf(found, page);
       return pageOf(
         found,
         ({ stub, lastWatchedOn }) => ({ sortedBy: lastWatchedOn, id: stub.id }),
         page,
       );
     },
+    listWatchlist: async () =>
+      watchlistOf(
+        entriesIn(state).flatMap((entry) =>
+          entry.stub?.status === 'want' ? listed(entry, false) : [],
+        ),
+      ).map(({ title, stub }) => ({
+        titleId: title.id,
+        stubId: stub.id,
+        position: positionOf(stub),
+      })),
     countLabels: async () => {
       const listing = entriesIn(state).filter(({ stub }) => stub !== null);
       const count = (namesOf: (entry: LibraryEntry) => readonly string[]) => {
@@ -218,6 +230,8 @@ export function createInMemoryStorage(newId: NewId): {
         return title && 'alternativeNames' in title ? refOf(title) : null;
       });
     },
+    listReordersAfter: async (changeId) =>
+      state.changes.filter((change) => change.id > changeId && isReorder(change)).sort(byId),
     listChanges: async ({ recordId }, page) =>
       pageOf(
         state.changes.filter((change) => recordId === undefined || recordIdOf(change) === recordId),

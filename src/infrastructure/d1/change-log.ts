@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import type { ChangeLog, RecordedChange } from '#application/ports/change-log.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
@@ -7,6 +7,7 @@ import { idSchema } from '#domain/record.ts';
 import { titleRefSchema } from './columns.ts';
 import { withSafeErrors } from './safe-errors.ts';
 import { changes } from './schema.ts';
+import { isReorderRow } from './write-statements.ts';
 
 const titleOfSchema = titleRefSchema.extend({ recordId: idSchema });
 
@@ -56,6 +57,16 @@ export function createD1ChangeLog(d1: D1Database): ChangeLog {
           .map(({ recordId, ...title }) => [recordId, title]),
       );
       return ids.map((id) => found.get(id) ?? null);
+    },
+
+    async listReordersAfter(changeId) {
+      // A range of the primary key, so it reads what was written since and nothing older.
+      const { id, writeId, operation, createdAt, undoneAt } = changes;
+      return await db
+        .select({ id, writeId, operation, createdAt, undoneAt })
+        .from(changes)
+        .where(and(gt(changes.id, changeId), sql.raw(isReorderRow('changes'))))
+        .orderBy(changes.id);
     },
 
     async listChanges({ recordId }, page) {

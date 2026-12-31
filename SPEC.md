@@ -236,6 +236,8 @@ Use these words in code, the UI and MCP descriptions.
 | `paused` | Stopped, will probably return |
 | `dropped` | Stopped for good; a reaction is prompted for, never forced |
 
+The watchlist has an order of its own, which the owner sets, and the first title on it is next up. A title that joins goes last, and one that leaves takes nothing with it: the others stay as they were, and undoing the change puts it back where it was, or near it if titles were moved in the meantime. One that comes back later is last again.
+
 Any transition is allowed, because people change their minds. A status that the caller gives beats one worked out from another viewing in the same request. Logging a finished film sets `watched`. Logging a finished season sets `watched` only if the caller says the series is finished or caught up; otherwise it sets `watching`.
 
 The app can also finish seasons without being told which way the series stands, by the list of seasons (6.4). Specials never count. A season is **out** if it premiered by today in the owner's time zone, or has no date and a later season is out. It is **finished** once a viewing of it is. A series has **ended** if the title or the catalogue gives an end year no later than this year and every season listed is out.
@@ -282,7 +284,7 @@ All primary keys are UUIDv7 strings, except in tables that only link or are look
 | `seasons` | `title_id`, `number`, `name`, `episode_count`, `premiered_on` |
 | `season_refreshes` | `title_id`, `provider`, `external_id`, `end_year`, `answered_at`: the catalogue record that the seasons came from, and when it last answered |
 | `scheduled_jobs` | `name`, `step_id`, `started_at`, `finished_at`, `position`, `steps_begun`, `done`, `failed`, `error_code`: the last run of each scheduled job |
-| `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `reasons` (a JSON array), `where_watched`, `colour`, `rated_after_season`, `local_season_dates` (a JSON array of season and date), `version` |
+| `stubs` | `title_id` (unique), `status`, `rating`, `reaction`, `reasons` (a JSON array), `where_watched`, `colour`, `rated_after_season`, `local_season_dates` (a JSON array of season and date), `watchlist_position` (null unless `want`), `version` |
 | `viewings` | `stub_id`, `season_number` (null for films), `watched_on`, `date_precision`, `completed`, `rating`, `reaction`, `reasons` (a JSON array) |
 | `tags`, `stub_tags` | Owner's labels |
 | `suggestions` | `title_id`, `reason`, `outcome` (`open`, `accepted`, `dismissed`, `already_seen`), `outcome_reason` |
@@ -307,8 +309,9 @@ Rules:
 - FTS5 indexes title names, alternative names, reactions and tags, and is kept in step by triggers. Search ignores accents on Latin letters, so "Shogun" finds "Shōgun". In other scripts a mark can make another letter, so marks are kept there as part of the word. Of one title's viewings that have a reaction, only the 100 logged last are searched, because all of them together could be more than D1 takes as one value. Older reactions stay in the library and are only not found by search.
 - A request with an idempotency key uses it up in the same batch as its writes, whatever becomes of them. `response` records what became of each write, so a repeat gets the same answer. The same key with a different `request_hash` is refused. A key lasts 30 days and belongs to one client, known by its ID and not its name. After a refusal, a new attempt needs a new key. A repeated answer says if its write was undone at some point, though it may have been brought back.
 - A write that loses a race is refused with the current record, and never tried again on newer data. The caller has not seen that data.
-- Undo reverses every change that shares a `write_id`, or none. It refuses if a record is no longer as that write left it, or if something newer hangs on a record that would go, and it names the newer change. So the newest write to a stub is undone first. An undo is a write of its own, and undoing it brings the first change back.
+- Undo reverses every change that shares a `write_id`, or none. It refuses if a record is no longer as that write left it, or if something newer hangs on a record that would go, and it names the newer change. So the newest write to a stub is undone first. A change of the watchlist's order is undone only while no newer change of order stands, as each was worked out from the order before it. An undone one no longer stands. An undo is a write of its own, and undoing it brings the first change back.
 - One title has at most 20 genres, 50 external IDs and 100 alternative names, and one stub at most 20 tags. A full batch of the longest text then stays below D1's 2,000,000 bytes for one value.
+- The watchlist is ordered by `watchlist_position`, lowest first and then by ID. A title that joins takes the time in microseconds, plus its place among those of one request. One without a number sorts by when its stub was made. A move spreads numbers between the neighbours, so that other stubs are untouched. Where there is no room, up to 30 titles just below or above are given new numbers too, without changing their order. A move leaves `updated_at` as it is.
 - The free plan allows 50 D1 queries per Worker invocation. Batch tools must use set-based queries, never one query per item. Tests assert the query count for a full batch of 25.
 - FTS query input is escaped and never passed through as raw syntax.
 - Migrations are forward-only and reviewed as SQL. D1's own export refuses a database with FTS5 tables, so the JSON export (15.4) is the supported way to move or restore a library.
@@ -354,7 +357,7 @@ Rules:
 |---|---|
 | `find_title` | Look up films and series in the library first, then the catalogue. Returns candidates with `titleId`, flagging any that already have a stub |
 | `check_titles` | Given up to 25 IDs or name-and-year pairs, report seen, dropped, watchlisted, dismissed, unknown or ambiguous |
-| `search_library` | Full-text search with filters for status, kind, rating range, an overall reason, genre, tag, language, date and being up to date (4.2); sort and cursor |
+| `search_library` | Full-text search with filters for status, kind, rating range, an overall reason, genre, tag, language, date and being up to date (4.2); sort and cursor. The status `want` alone gives the watchlist in its order |
 | `get_stub` | One title with its viewings, reactions and suggestion history, and whether a series is up to date |
 | `get_taste_profile` | Ratings and reactions at both extremes, drops with reasons, recent viewings, active taste rules, recent dismissals. Facts only, with counts |
 | `list_new_seasons` | Seasons that premiered or were announced after the owner last watched the series, or recorded it as seen (6.4). Excludes dropped series unless asked |
@@ -366,6 +369,7 @@ Rules:
 |---|---|---|
 | `log_viewings` | Record one or more viewings with optional rating, reaction, reasons, date, season and resulting status | No |
 | `update_stubs` | Change status, overall rating, reaction, reasons, tags, where watched, or the local date of one season (6.4), only when the owner asks. Omitted fields stay untouched; null clears | Yes |
+| `order_watchlist` | Put up to 25 titles of the watchlist in order, at the top or after another (4.2), only when the owner asks | Yes |
 | `add_title` | Create a title from a catalogue match, or by hand when the catalogues lack it, with a status (4.2) if the owner gave one. That logs no viewing, and a title that is there keeps its status | No |
 | `record_suggestions` | Save what was suggested and why | No |
 | `resolve_suggestions` | Mark suggestions accepted, dismissed or already seen, with a reason | No |
@@ -620,7 +624,7 @@ A bottom sheet on phones and a dialog on desktop, in this order: title, season i
 
 ### 9.5 Up next
 
-The watchlist, a "New seasons" section for series the owner has watched, and a "Suggested by Claude" section with reasons and two actions: Add to Up next, Not for me. "Not for me" asks why and allows skipping.
+The watchlist in the owner's order (4.2), with the first marked "Next up" and a way to change the order without dragging: a list of every title in which one is chosen, and one set of "Move to top", "Move up" and "Move down" that stays at the foot and acts on it. It also has a "New seasons" section for series the owner has watched, and a "Suggested by Claude" section with reasons and two actions: Add to Up next, Not for me. "Not for me" asks why and allows skipping.
 
 ### 9.6 Settings
 
@@ -859,7 +863,7 @@ Cloudflare injects the script automatically on the owner's domain. Therefore:
 
 - Export everything as versioned JSON, or viewings as CSV ([docs/export-format.md](docs/export-format.md)). CSV cells beginning with formula characters are escaped.
 - A file is fetched in parts, because a large library takes more CPU time than one request has. If anything was written between the first part and the last, the export starts again.
-- JSON can be imported into another instance after validation and a dry-run summary. Only an empty library takes a file: one with no titles, taste rules or changes. The parts of the file wait in a table of their own, and one transaction makes them the library or changes nothing. An import reads every older version of the file.
+- JSON can be imported into another instance after validation and a dry-run summary. Only an empty library takes a file: one with no titles, taste rules or changes. The parts of the file wait in a table of their own, and one transaction makes them the library or changes nothing. An import reads every older version of the file. The watchlist keeps its order. A file from before there was one is listed oldest first.
 - D1's point-in-time recovery covers only 7 days on the free plan, so a bad write noticed late could be permanent. So a scheduled GitHub workflow backs the library up every week, with the code, the storage and the checks of a deployment's own backup (17.2). It keeps the last 12 that passed those checks. They are in a private KV namespace that the Worker cannot reach. KV needs no billing details, and R2 may.
 - The weekly backup never runs beside a deployment. It reads the database, and writes one thing to it: after a copy has passed every check, when that copy was taken. The time never goes back, unless the stored one lies in the future. If it cannot be written, the backup still counts, and the run warns that Settings will not show it. It copies only the database that the live version uses. If it fails, one open issue says so, with a comment for each further failure, until it works again. GitHub stops the schedule after 60 days without activity in the repository, so each deployment says how old the newest weekly backup is, and warns from 8 days on.
 - Settings shows when the last good weekly backup was taken, and warns after 14 days without one, or when none is recorded. The Worker cannot read the backups, so it knows only that time, and no name or detail of where they are kept. A restored library records none until its next backup.

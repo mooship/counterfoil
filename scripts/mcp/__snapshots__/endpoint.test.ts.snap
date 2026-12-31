@@ -1025,7 +1025,7 @@ Unknown means that the library has nothing of it, which does not prove that the 
         "readOnlyHint": true,
       },
       "description": "Searches the owner's stubs. A stub is the owner's record of one film or series that they have watched, are watching, paused, dropped or want to watch. Without filters it lists all of them. One or two distinctive words, with \`kind\`, work best. Plots are not searched.
-Results are titles, not viewings, by newest viewing, then those with no dated viewing. If \`next\` is not null there are more, so do not count or say "all" from one page.
+Results are titles, not viewings, by newest viewing, then those with no dated viewing. With \`statuses\` as want alone, they are the watchlist in the order the owner has it instead. With no other filter, the first is next up. If \`next\` is not null there are more, so do not count or say "all" from one page.
 Null means that nothing is recorded: say so, and never guess. A null \`rating\` or \`reaction\` means none for the title as a whole, and says nothing of its viewings or seasons. If you cannot see why a title matched, the words may be in a reaction to one viewing or in another of its names, which are not shown: say that you cannot see which. Running time is not given.
 A title that is not found has no stub, which does not prove that the owner never saw it. If several fit, ask the owner which one they mean.",
       "inputSchema": {
@@ -3277,6 +3277,8 @@ Then tell the owner what was logged, by the names in the answer.",
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -3355,6 +3357,8 @@ Then tell the owner what was logged, by the names in the answer.",
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",
@@ -4146,6 +4150,8 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -4224,6 +4230,8 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",
@@ -4798,6 +4806,727 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
     },
     {
       "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+      },
+      "description": "Puts titles of the watchlist in order, only as the owner asked. The titles sent go in the order given, after the title in \`after\`, or at the top without it, where the first is next up. All others keep their order. It is one change, which undo_change takes back while no newer move of the watchlist stands.
+Read the order first with search_library and the status want alone. To sort the whole list, read every page, agree the order with the owner, and send it 25 at a time, each request with \`after\` set to the last title of the one before. To take that back, undo the newest change first. A new title joins at the end by itself.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "The title that they are to follow, which is not one of them. Leave it out for the top.",
+            "format": "uuid",
+            "type": "string",
+          },
+          "idempotencyKey": {
+            "description": "A new UUID for each request. Send the same one again only to repeat a request whose answer did not arrive, with everything else unchanged.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+          },
+          "titleIds": {
+            "description": "Titles of the watchlist, each once, in the order they are to have.",
+            "items": {
+              "format": "uuid",
+              "type": "string",
+            },
+            "maxItems": 25,
+            "minItems": 1,
+            "type": "array",
+          },
+        },
+        "required": [
+          "titleIds",
+          "idempotencyKey",
+        ],
+        "type": "object",
+      },
+      "name": "order_watchlist",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "isRepeat": {
+            "description": "Whether this key came before, so that nothing was written now.",
+            "type": "boolean",
+          },
+          "refusals": {
+            "description": "Each code in the results, with what it means and what to do next.",
+            "items": {
+              "properties": {
+                "code": {
+                  "enum": [
+                    "title_not_found",
+                    "viewing_not_found",
+                    "change_not_found",
+                    "season_needed",
+                    "season_not_allowed",
+                    "seasons_missing",
+                    "seasons_old",
+                    "not_next_season",
+                    "date_in_future",
+                    "status_needed",
+                    "too_many_season_dates",
+                    "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
+                    "dismissed_before",
+                    "seen_before",
+                    "suggestion_not_found",
+                    "already_resolved",
+                    "rule_not_found",
+                    "too_many_rules",
+                    "conflict",
+                    "already_undone",
+                    "newer_change",
+                    "record_not_found",
+                    "catalogue_failed",
+                    "held_by_another",
+                    "already_linked",
+                    "kind_differs",
+                    "imdb_differs",
+                  ],
+                  "type": "string",
+                },
+                "message": {
+                  "type": "string",
+                },
+                "nextStep": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "code",
+                "message",
+                "nextStep",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "results": {
+            "description": "One for each item, in the order sent.",
+            "items": {
+              "properties": {
+                "blockedBy": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "changeId": {
+                          "format": "uuid",
+                          "type": "string",
+                        },
+                        "operation": {
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "changeId",
+                        "operation",
+                      ],
+                      "type": "object",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The newer change that is in the way.",
+                },
+                "code": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "title_not_found",
+                        "viewing_not_found",
+                        "change_not_found",
+                        "season_needed",
+                        "season_not_allowed",
+                        "seasons_missing",
+                        "seasons_old",
+                        "not_next_season",
+                        "date_in_future",
+                        "status_needed",
+                        "too_many_season_dates",
+                        "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
+                        "dismissed_before",
+                        "seen_before",
+                        "suggestion_not_found",
+                        "already_resolved",
+                        "rule_not_found",
+                        "too_many_rules",
+                        "conflict",
+                        "already_undone",
+                        "newer_change",
+                        "record_not_found",
+                        "catalogue_failed",
+                        "held_by_another",
+                        "already_linked",
+                        "kind_differs",
+                        "imdb_differs",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "Why it was refused, as refusals explains.",
+                },
+                "filled": {
+                  "description": "What was empty in a viewing that was there already, and is filled now.",
+                  "items": {
+                    "enum": [
+                      "rating",
+                      "reaction",
+                      "reasons",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "formerStatus": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "want",
+                        "watching",
+                        "watched",
+                        "paused",
+                        "dropped",
+                      ],
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "The status that this request replaced, if it did. Tell the owner.",
+                },
+                "notSaved": {
+                  "description": "What was sent but is not so in the library. Tell the owner.",
+                  "items": {
+                    "enum": [
+                      "completed",
+                      "rating",
+                      "reaction",
+                      "reasons",
+                      "resultingStatus",
+                      "status",
+                      "reason",
+                      "tvmaze",
+                      "wikidata",
+                    ],
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "outcome": {
+                  "description": "Only "saved" wrote anything.",
+                  "enum": [
+                    "saved",
+                    "already_logged",
+                    "unchanged",
+                    "refused",
+                  ],
+                  "type": "string",
+                },
+                "records": {
+                  "description": "As they are after this request. Long texts are cut. An undo may leave none.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "endYear": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "entity": {
+                            "const": "title",
+                            "type": "string",
+                          },
+                          "genres": {
+                            "items": {
+                              "maxLength": 100,
+                              "minLength": 1,
+                              "type": "string",
+                            },
+                            "maxItems": 20,
+                            "type": "array",
+                          },
+                          "kind": {
+                            "enum": [
+                              "film",
+                              "series",
+                            ],
+                            "type": "string",
+                          },
+                          "name": {
+                            "maxLength": 500,
+                            "minLength": 1,
+                            "type": "string",
+                          },
+                          "originalLanguage": {
+                            "anyOf": [
+                              {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "originalName": {
+                            "anyOf": [
+                              {
+                                "maxLength": 500,
+                                "minLength": 1,
+                                "type": "string",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "runtimeMinutes": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "titleId": {
+                            "format": "uuid",
+                            "type": "string",
+                          },
+                          "year": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "titleId",
+                          "kind",
+                          "name",
+                          "year",
+                          "originalName",
+                          "endYear",
+                          "runtimeMinutes",
+                          "originalLanguage",
+                          "genres",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "entity": {
+                            "const": "stub",
+                            "type": "string",
+                          },
+                          "localSeasonDates": {
+                            "description": "The owner's own dates for seasons, which decide over the catalogue's first airing anywhere. Absent if none, or if there was no room.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string",
+                                },
+                                "season": {
+                                  "maximum": 9999,
+                                  "minimum": 1,
+                                  "type": "integer",
+                                },
+                              },
+                              "required": [
+                                "season",
+                                "date",
+                              ],
+                              "type": "object",
+                            },
+                            "maxItems": 100,
+                            "type": "array",
+                          },
+                          "ratedAfterSeason": {
+                            "description": "The latest season finished when the overall rating, reaction or reasons were last written, so they do not cover later seasons. Absent where that is not known, and for a film.",
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
+                          },
+                          "rating": {
+                            "anyOf": [
+                              {
+                                "maximum": 10,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "reaction": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "reasons": {
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
+                            "items": {
+                              "enum": [
+                                "great_characters",
+                                "gripping",
+                                "smart_ideas",
+                                "great_setting",
+                                "beautiful_visuals",
+                                "funny",
+                                "proper_ending",
+                                "loose_plot",
+                                "too_slow",
+                                "weak_characters",
+                                "weak_ending",
+                                "propaganda",
+                              ],
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "status": {
+                            "enum": [
+                              "want",
+                              "watching",
+                              "watched",
+                              "paused",
+                              "dropped",
+                            ],
+                            "type": "string",
+                          },
+                          "stubId": {
+                            "type": "string",
+                          },
+                          "tags": {
+                            "description": "The first ones, whole.",
+                            "items": {
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "tagsLeftOut": {
+                            "description": "How many more it has. get_stub gives them all.",
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer",
+                          },
+                          "version": {
+                            "maximum": 9007199254740991,
+                            "minimum": 1,
+                            "type": "integer",
+                          },
+                          "whereWatched": {
+                            "description": "Absent, as the tags are, if there was no room.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "stubId",
+                          "version",
+                          "status",
+                          "rating",
+                          "reaction",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "completed": {
+                            "type": "boolean",
+                          },
+                          "datePrecision": {
+                            "enum": [
+                              "day",
+                              "month",
+                              "year",
+                              "unknown",
+                            ],
+                            "type": "string",
+                          },
+                          "entity": {
+                            "const": "viewing",
+                            "type": "string",
+                          },
+                          "rating": {
+                            "anyOf": [
+                              {
+                                "maximum": 10,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "reaction": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "reasons": {
+                            "description": "Absent if none, or if there was no room. Read get_stub before you replace them, as there may be some.",
+                            "items": {
+                              "enum": [
+                                "great_characters",
+                                "gripping",
+                                "smart_ideas",
+                                "great_setting",
+                                "beautiful_visuals",
+                                "funny",
+                                "proper_ending",
+                                "loose_plot",
+                                "too_slow",
+                                "weak_characters",
+                                "weak_ending",
+                                "propaganda",
+                              ],
+                              "type": "string",
+                            },
+                            "type": "array",
+                          },
+                          "seasonNumber": {
+                            "anyOf": [
+                              {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer",
+                              },
+                              {
+                                "type": "null",
+                              },
+                            ],
+                          },
+                          "viewingId": {
+                            "type": "string",
+                          },
+                          "watchedOn": {
+                            "description": "As much of the date as is known.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "viewingId",
+                          "seasonNumber",
+                          "watchedOn",
+                          "datePrecision",
+                          "completed",
+                          "rating",
+                          "reaction",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "entity": {
+                            "const": "suggestion",
+                            "type": "string",
+                          },
+                          "outcome": {
+                            "enum": [
+                              "open",
+                              "accepted",
+                              "dismissed",
+                              "already_seen",
+                            ],
+                            "type": "string",
+                          },
+                          "outcomeReason": {
+                            "description": "What the owner answered.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "reason": {
+                            "description": "Why the assistant suggested it.",
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "suggestionId": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "suggestionId",
+                          "outcome",
+                          "reason",
+                          "outcomeReason",
+                        ],
+                        "type": "object",
+                      },
+                      {
+                        "properties": {
+                          "active": {
+                            "type": "boolean",
+                          },
+                          "entity": {
+                            "const": "taste_rule",
+                            "type": "string",
+                          },
+                          "id": {
+                            "type": "string",
+                          },
+                          "kind": {
+                            "enum": [
+                              "avoid",
+                              "prefer",
+                            ],
+                            "type": "string",
+                          },
+                          "text": {
+                            "maxLength": 300,
+                            "minLength": 1,
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "entity",
+                          "id",
+                          "kind",
+                          "text",
+                          "active",
+                        ],
+                        "type": "object",
+                      },
+                    ],
+                  },
+                  "type": "array",
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "film",
+                            "series",
+                          ],
+                          "type": "string",
+                        },
+                        "name": {
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                        "titleId": {
+                          "format": "uuid",
+                          "type": "string",
+                        },
+                        "year": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                        },
+                      },
+                      "required": [
+                        "titleId",
+                        "kind",
+                        "name",
+                        "year",
+                      ],
+                      "type": "object",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                  "description": "Check that it is the one that is meant. Null if there is none, or it is not known.",
+                },
+                "wasUndone": {
+                  "description": "Whether this write was undone since. Read the title before writing again.",
+                  "type": "boolean",
+                },
+                "writeId": {
+                  "description": "undo_change takes it.",
+                  "type": [
+                    "string",
+                    "null",
+                  ],
+                },
+              },
+              "required": [
+                "outcome",
+                "code",
+                "title",
+                "records",
+                "formerStatus",
+                "notSaved",
+                "writeId",
+                "wasUndone",
+                "blockedBy",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "isRepeat",
+          "results",
+          "refusals",
+        ],
+        "type": "object",
+      },
+      "title": "Order the watchlist",
+    },
+    {
+      "annotations": {
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true,
@@ -5012,6 +5741,8 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -5090,6 +5821,8 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",
@@ -5748,6 +6481,8 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -5826,6 +6561,8 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",
@@ -6487,6 +7224,8 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -6565,6 +7304,8 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",
@@ -7242,6 +7983,8 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -7320,6 +8063,8 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",
@@ -8067,6 +8812,8 @@ The overall rating of a film follows if it is the same as that of its only viewi
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -8145,6 +8892,8 @@ The overall rating of a film follows if it is the same as that of its only viewi
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",
@@ -8798,6 +9547,8 @@ To take back what you have just logged, use undo_change with its writeId, which 
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -8876,6 +9627,8 @@ To take back what you have just logged, use undo_change with its writeId, which 
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",
@@ -9456,7 +10209,7 @@ To take back what you have just logged, use undo_change with its writeId, which 
         "readOnlyHint": false,
       },
       "description": "Puts back what one write changed, whoever made it: you, another app or the owner. Everything that was written together goes back together. Use it if the owner asks, or for a mistake that you have just made, and tell them.
-It is refused if something newer depends on that write. An undo is a write too, so undoing it brings the change back.
+It is refused if something newer depends on that write. A move on the watchlist is also refused while a newer move stands, so undo the newest first. An undo is a write too, so undoing it brings the change back.
 Send the writeId that a tool gave you, or a changeId from list_changes, and not both.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -9510,6 +10263,8 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                     "status_needed",
                     "too_many_season_dates",
                     "title_exists",
+                    "not_on_watchlist",
+                    "too_many_to_move",
                     "dismissed_before",
                     "seen_before",
                     "suggestion_not_found",
@@ -9587,6 +10342,8 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                         "status_needed",
                         "too_many_season_dates",
                         "title_exists",
+                        "not_on_watchlist",
+                        "too_many_to_move",
                         "dismissed_before",
                         "seen_before",
                         "suggestion_not_found",

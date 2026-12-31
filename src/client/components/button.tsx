@@ -11,6 +11,8 @@ type ButtonProps = {
   type?: 'button' | 'submit';
   /** Stops a second press, but keeps focus where it is. */
   pending?: boolean;
+  /** For what cannot be done just now, such as to move the first of a list up. It keeps focus. */
+  isUnavailable?: boolean;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -24,6 +26,7 @@ export function Button({
   kind = 'primary',
   type = 'button',
   pending = false,
+  isUnavailable = false,
   onClick,
   onFocus,
   onBlur,
@@ -32,10 +35,10 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
-      className={styles.button({ kind, pending })}
+      className={styles.button({ kind, pending, isUnavailable })}
       type={type === 'submit' ? 'submit' : 'button'}
       // Not `disabled`, which would drop the focus.
-      aria-disabled={pending || undefined}
+      aria-disabled={pending || isUnavailable || undefined}
       aria-busy={pending || undefined}
       aria-describedby={describedBy}
       onClick={(event) => {
@@ -43,7 +46,7 @@ export function Button({
         // Safari gives a pressed button no focus, and a sheet that it opens would then have
         // nothing to give it back to. Only for a real press: Enter in a field clicks its form's button.
         if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
-        if (pending) event.preventDefault();
+        if (pending || isUnavailable) event.preventDefault();
         else onClick?.(event);
       }}
       onFocus={onFocus}

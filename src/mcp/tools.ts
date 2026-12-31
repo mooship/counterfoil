@@ -8,6 +8,7 @@ import { getTasteProfileTool } from './get-taste-profile.ts';
 import { listChangesTool } from './list-changes.ts';
 import { listNewSeasonsTool } from './list-new-seasons.ts';
 import { logViewingsTool } from './log-viewings.ts';
+import { orderWatchlistTool } from './order-watchlist.ts';
 import { recordSuggestionsTool } from './record-suggestions.ts';
 import { resolveSuggestionsTool } from './resolve-suggestions.ts';
 import { searchLibraryTool } from './search-library.ts';
@@ -26,6 +27,7 @@ export const tools = [
   listChangesTool,
   logViewingsTool,
   updateStubsTool,
+  orderWatchlistTool,
   addTitleTool,
   recordSuggestionsTool,
   resolveSuggestionsTool,

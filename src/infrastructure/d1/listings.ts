@@ -4,6 +4,12 @@ import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { type Library, type ListedStub, MAX_LABELS } from '#application/ports/library.ts';
 import { pageSize, toPage } from '#application/ports/page.ts';
 import { NEVER_ANSWERED } from '#application/ports/seasons.ts';
+import {
+  isWatchlist,
+  MAX_DATED_PLACE,
+  positionOf,
+  WATCHLIST_STEP,
+} from '#domain/order-watchlist.ts';
 import type { Cursor } from '#domain/page.ts';
 import { wordsIn } from '#domain/search-text.ts';
 import { stubSchema } from '#domain/stub.ts';
@@ -337,16 +343,66 @@ async function sortedStubs(
     .limit(limit);
 }
 
+/** As `positionOf`, which a test holds this against. */
+const position = sql<number>`coalesce(${stubs.watchlistPosition}, min(${stubs.createdAt} * ${sql.raw(String(WATCHLIST_STEP))}, ${sql.raw(String(MAX_DATED_PLACE))}))`;
+
+/**
+ * The watchlist, which starts from the index on the status and sorts what it finds, as little
+ * of a library is only waiting.
+ */
+async function wantedStubs(
+  db: DrizzleD1Database,
+  filter: StubFilter,
+  today: string,
+  after: Cursor | undefined,
+  limit: number,
+) {
+  // A cursor of a list by date, from before this order, begins again at the top.
+  const last = typeof after?.sortedBy === 'number' ? after : undefined;
+  return db
+    .select({
+      title: titleColumns,
+      stub: stubColumns,
+      lastWatchedOn: viewings.watchedOn,
+      lastWatchedPrecision: sql<DatePrecision>`coalesce(${viewings.datePrecision}, 'unknown')`,
+      isUpToDate: upToDate(today).mapWith(Boolean),
+    })
+    .from(stubs)
+    .crossJoin(titles)
+    .leftJoin(viewings, isNewestViewing)
+    .where(
+      and(
+        eq(stubs.status, 'want'),
+        eq(titles.id, stubs.titleId),
+        last && sql`(${position}, ${stubs.id}) > (${last.sortedBy}, ${last.id})`,
+        hasWords(stubs.id, filter.text),
+        matching(filter, today),
+      ),
+    )
+    .orderBy(position, stubs.id)
+    .limit(limit);
+}
+
 export function createListings(
   db: DrizzleD1Database,
-): Pick<Library, 'listStubs' | 'listViewings' | 'countLabels'> {
+): Pick<Library, 'listStubs' | 'listWatchlist' | 'listViewings' | 'countLabels'> {
   return {
+    async listWatchlist() {
+      return db
+        .select({ titleId: stubs.titleId, stubId: stubs.id, position })
+        .from(stubs)
+        .where(eq(stubs.status, 'want'))
+        .orderBy(position, stubs.id);
+    },
+
     async listStubs(filter, page, today) {
       const { after, order } = page;
       const size = pageSize(page);
-      const rows = order
-        ? await sortedStubs(db, filter, today, order, after, size + 1)
-        : await stubsAsTheyStand(db, filter, today, after, size + 1);
+      const isOwnOrder = !order && isWatchlist(filter);
+      let rows: Awaited<ReturnType<typeof sortedStubs>>;
+      if (order) rows = await sortedStubs(db, filter, today, order, after, size + 1);
+      else if (isOwnOrder) rows = await wantedStubs(db, filter, today, after, size + 1);
+      else rows = await stubsAsTheyStand(db, filter, today, after, size + 1);
       const items = rows.map(
         ({ title, stub, ...rest }): ListedStub => ({
           title: titleSchema.parse(title),
@@ -354,10 +410,11 @@ export function createListings(
           ...rest,
         }),
       );
-      return toPage(items, size, ({ stub, lastWatchedOn }) => ({
-        sortedBy: order ? sortedBy(order, { rating: stub.rating, lastWatchedOn }) : lastWatchedOn,
-        id: stub.id,
-      }));
+      return toPage(items, size, ({ stub, lastWatchedOn }) => {
+        const { id, rating } = stub;
+        if (isOwnOrder) return { sortedBy: positionOf(stub), id };
+        return { sortedBy: order ? sortedBy(order, { rating, lastWatchedOn }) : lastWatchedOn, id };
+      });
     },
 
     async countLabels() {

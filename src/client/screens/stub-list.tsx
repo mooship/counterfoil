@@ -12,6 +12,7 @@ export function StubList({
   headingLevel,
   hidesStatus = false,
   before = 0,
+  marksNext = false,
 }: {
   items: readonly ListedStub[];
   layout: ListLayout;
@@ -20,6 +21,8 @@ export function StubList({
   hidesStatus?: boolean;
   /** How many tickets the screen has above this list. */
   before?: number;
+  /** For the watchlist, whose first is what comes next. */
+  marksNext?: boolean;
 }) {
   return (
     <ul className={styles.list[layout]}>
@@ -37,6 +40,7 @@ export function StubList({
             layout={layout}
             headingLevel={headingLevel}
             hidesStatus={hidesStatus}
+            isNext={marksNext && at === 0}
           />
         </li>
       ))}

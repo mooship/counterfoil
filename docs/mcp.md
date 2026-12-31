@@ -54,6 +54,12 @@ The figures come from a profiler that looked every 0.1 ms, and any wait longer t
 
 If Cloudflare stops a request, either all of it was saved or nothing was. Sent again with the same key, it gives the right answer in both cases. If nothing was saved and it is stopped again, the batch is too large: send it in smaller parts, each with a new key. Send it once more with the old key first, so that nothing is logged twice.
 
+## The order of the watchlist
+
+`search_library` with `statuses` as `want` alone gives the watchlist in the owner's order, and with no other filter the first is next up. `order_watchlist` puts 1 to 25 titles in the order sent, after the title in `after` or at the top, only when the owner asks. It is one change with one undo, takes no `seen`, and refuses all of it as `not_on_watchlist` if a title or `after` is not on the list. Where there is no room, up to 30 titles just below or above are given new positions, without changing their order. A move into the middle of more than that many equal places, as an imported file can hold, is refused as `too_many_to_move`, as can, rarely, a move after some hundreds that alternated between two places; the top and the end always have room. To sort the whole list, an assistant reads every page, agrees the order with the owner and sends 25 at a time, each request after the last title of the one before. Those are separate changes, undone newest first.
+
+A change of order is undone only while no newer one stands. Otherwise `undo_change` refuses it as `newer_change` and names the newer one. An undone move no longer stands, and adding, rating or removing titles is not a change of order. A move that was undone can be brought back by undoing the undo, on the same terms. Positions are not shown to assistants (SPEC.md 4.2).
+
 ## Seasons seen
 
 `get_stub` and `search_library` say `isUpToDate` by the same rule as the app (SPEC.md 4.2), and `search_library` can filter by it. A stub of a series gives `ratedAfterSeason`, the latest finished season when its overall rating or reaction was written, so that an assistant does not take them as said of seasons that came later. Where that is not known the field is left out, which keeps long answers within their size. No tool finishes seasons in one step: that is done with `log_viewings`, or in the app.

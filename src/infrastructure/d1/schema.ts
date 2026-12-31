@@ -190,6 +190,8 @@ export const stubs = sqliteTable(
       .$type<LocalSeasonDate[]>()
       .notNull()
       .default([]),
+    /** Where the title is on the watchlist, lowest first. Null unless it is wanted. */
+    watchlistPosition: integer('watchlist_position'),
     version: integer('version').notNull().default(1),
     ...timestamps(),
   },

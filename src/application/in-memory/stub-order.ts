@@ -1,3 +1,4 @@
+import { positionOf } from '#domain/order-watchlist.ts';
 import type { Cursor } from '#domain/page.ts';
 import { compareNames, type Named, type StubOrder, sortedBy } from '#domain/stub-order.ts';
 import type { ListedStub } from '../ports/library.ts';
@@ -21,6 +22,31 @@ function compare(one: Place, other: Place): number {
     compareNames(one.named, other.named) ||
     (one.id === other.id ? 0 : one.id < other.id ? -1 : 1)
   );
+}
+
+/** The watchlist: lowest place first, then by the ID of the stub. */
+export function watchlistOf(items: readonly ListedStub[]): ListedStub[] {
+  return [...items].sort(
+    (one, other) =>
+      positionOf(one.stub) - positionOf(other.stub) || (one.stub.id < other.stub.id ? -1 : 1),
+  );
+}
+
+export function watchlistPageOf(
+  items: readonly ListedStub[],
+  request: PageRequest,
+): Page<ListedStub> {
+  const { after } = request;
+  const last = typeof after?.sortedBy === 'number' ? after : undefined;
+  const following = watchlistOf(items).filter(({ stub }) => {
+    if (!last) return true;
+    const behind = positionOf(stub) - Number(last.sortedBy);
+    return behind > 0 || (behind === 0 && stub.id > last.id);
+  });
+  return toPage(following, pageSize(request), ({ stub }) => ({
+    sortedBy: positionOf(stub),
+    id: stub.id,
+  }));
 }
 
 export function orderedPageOf(

@@ -68,6 +68,7 @@ const file = {
       ratedAfterSeason: 1,
       localSeasonDates: [{ season: 1, date: '2027-03-01' }],
       tags: ['dark'],
+      watchlistPosition: null,
       version: 1,
     },
   ],
@@ -228,3 +229,21 @@ test.for([
   expect(libraryExportSchema.safeParse(most).error).toBeUndefined();
   expect(libraryExportSchema.safeParse(tooMuch).success).toBe(false);
 });
+
+test.for(['stubs', 'changes'] as const)(
+  'a place on the watchlist too far to count from is refused in %s',
+  (list) => {
+    const placed = (watchlistPosition: number) => ({ ...file.stubs[0], watchlistPosition });
+    const fileWith = (place: number) =>
+      list === 'stubs'
+        ? { ...file, stubs: [placed(place)] }
+        : {
+            ...file,
+            changes: [{ ...file.changes[0], entity: 'stub', before: placed(place), after: null }],
+          };
+
+    expect(libraryExportSchema.safeParse(fileWith(8_500_000_000_000_000)).success).toBe(true);
+    expect(libraryExportSchema.safeParse(fileWith(Number.MAX_SAFE_INTEGER)).success).toBe(false);
+    expect(libraryExportSchema.safeParse(fileWith(-Number.MAX_SAFE_INTEGER)).success).toBe(false);
+  },
+);

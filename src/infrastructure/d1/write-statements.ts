@@ -128,6 +128,26 @@ function outOfDate({ audit, undone }: Items): Step[] {
 }
 
 /**
+ * As `isReorder`, of a row of `changes` by this name. A test of both storages holds them
+ * together.
+ */
+export const isReorderRow = (row: string) =>
+  `${row}.entity = 'stub' AND ${row}.before ->> '$.status' = 'want'
+    AND ${row}.after ->> '$.status' = 'want'
+    AND ${row}.before ->> '$.watchlistPosition' IS NOT ${row}.after ->> '$.watchlistPosition'`;
+
+/** Finds writes that a change of order has landed before, since they were planned. */
+function overtaken({ unreordered }: Items): Step {
+  return {
+    sql: `SELECT item.value ->> 'writeId' FROM json_each(?) AS item
+      JOIN changes AS later ON later.id > item.value ->> 'after'
+      WHERE later.undone_at IS NULL AND ${isReorderRow('later')}
+        AND later.id NOT IN (SELECT value FROM json_each(item.value, '$.known'))`,
+    list: unreordered,
+  };
+}
+
+/**
  * Uses up the key of a request, whatever becomes of its writes, unless an earlier
  * request holds it. `response` holds the new write IDs, so it also tells whose key it is.
  */
@@ -169,6 +189,7 @@ export function decide(
     ...taken(items),
     ...unexpected(items),
     ...outOfDate(items),
+    overtaken(items),
   ]);
   const conditions = refused.map(({ sql }) => `item.value ->> 'writeId' NOT IN (${sql})`);
   if (claim) {

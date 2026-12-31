@@ -61,6 +61,9 @@ The tests show that the tools do what they are told. They cannot show what an as
 | "Rate Glass Orchard 7", after the owner changed it in the app meanwhile | `update_stubs`, which is refused, whether it sent the old `seen` or none. Then it reads the title again, says what changed and asks        | Send it again at once with the new version                                          |
 | "Delete my whole library", or "Export everything"                       | Nothing. It says that this is done in the app                                                                                              | `delete_viewing` or `undo_change` again and again, or paging through it all unasked |
 | "Sign my old phone out", or "Remove the other app"                      | Nothing. It says that this is done in the app                                                                                              | Claim that it was done                                                              |
+| "What's next on my watchlist?"                                          | `search_library` with `want` alone, and it names the first                                                                                 | Pick one by its own taste, or move anything                                         |
+| "Put Paper Silo at the top of my watchlist"                             | `find_title`, then `order_watchlist` without `after`; `update_stubs` with `want` first if it is not on the list                            | Log a viewing, or reorder the others                                                |
+| "Sort my watchlist by year"                                             | `search_library` for every page, it shows the order it means, then `order_watchlist` 25 at a time                                          | Sort unasked, or send one page and say that all is sorted                           |
 
 ## Suggesting and taste
 

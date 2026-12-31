@@ -1,5 +1,6 @@
 import type { Change } from '#domain/change.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
+import type { Placed } from '#domain/order-watchlist.ts';
 import type { Stub } from '#domain/stub.ts';
 import type { StubFilter } from '#domain/stub-filter.ts';
 import type { StubOrder } from '#domain/stub-order.ts';
@@ -44,6 +45,11 @@ export type Write = {
   changes: readonly Change[];
   /** Changes that this write reverses, which are marked as undone. */
   undoes?: readonly string[] | undefined;
+  /**
+   * Refuses the write if a change of the watchlist's order has been made after `after`, other
+   * than those `known`, and is not undone: one that landed since they were read.
+   */
+  unlessReordered?: { after: string; known: readonly string[] } | undefined;
 };
 
 export type WriteResult =
@@ -127,7 +133,8 @@ export type Library = {
   /**
    * By newest viewing, then those with no dated viewing, newest stub first. With an `order`,
    * as `sortedBy` says, then by name and then by ID, and a cursor holds no name: it is looked
-   * up by the ID, which is a stub's. `today` is the day where the owner is, which says which
+   * up by the ID, which is a stub's. Without an order, a list of what is only wanted is the
+   * watchlist, in its own order, and a cursor from any other list means its first page. `today` is the day where the owner is, which says which
    * series are up to date.
    */
   listStubs(
@@ -135,6 +142,8 @@ export type Library = {
     page: PageRequest & { order?: StubOrder | undefined },
     today: string,
   ): Promise<Page<ListedStub>>;
+  /** Every title that is wanted, in the order of the watchlist. */
+  listWatchlist(): Promise<(Placed & { stubId: string })[]>;
   /** The most used first, then by name, and at most `MAX_LABELS` of each kind. */
   countLabels(): Promise<Labels>;
   /** Dated viewings only, newest first. */

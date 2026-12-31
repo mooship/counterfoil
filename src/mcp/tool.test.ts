@@ -159,4 +159,6 @@ test('a refused replacement is not blamed on a change that may not have happened
 
   expect(message).toBe('Nothing was written.');
   expect(nextStep).toContain('or you did not send how you read it');
+  // order_watchlist takes no seen.
+  expect(nextStep).toContain('if the tool takes it');
 });

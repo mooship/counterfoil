@@ -10,6 +10,7 @@ export type CheckedWrite = {
   writeId: string;
   changes: readonly [Change, ...Change[]];
   undoes: readonly string[];
+  unlessReordered: Write['unlessReordered'];
 };
 
 /** Pairs the state before or after a change with its kind, or gives null if there is none. */
@@ -186,7 +187,7 @@ export function checkedWrites(writes: readonly Write[], newId: NewId): CheckedWr
     used.add(name);
   };
 
-  return writes.map(({ changes, undoes = [] }) => {
+  return writes.map(({ changes, undoes = [], unlessReordered }) => {
     const [first, ...others] = changes.map((change) => changeSchema.parse(change));
     if (!first) throw new WriteMistake('A write needs a change');
     checkStubs([first, ...others]);
@@ -195,6 +196,6 @@ export function checkedWrites(writes: readonly Write[], newId: NewId): CheckedWr
       use(`change ${change.id}`);
     }
     for (const id of undoes) use(`undoing ${id}`);
-    return { writeId: newId(), changes: [first, ...others], undoes };
+    return { writeId: newId(), changes: [first, ...others], undoes, unlessReordered };
   });
 }
