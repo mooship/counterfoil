@@ -17,7 +17,10 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'counterfoil-report-'));
   // Lists the open issues, and writes down everything else that it is asked for.
   const gh = `#!/bin/bash
-if [ "$1" = api ]; then printf '%s' "$OPEN"; else printf '%s\\n' "$*" >> "${folder}/asked"; fi`;
+if [ "$1" = api ]; then printf '%s' "$OPEN"; else
+  printf '%s\\n' "$*" >> "${folder}/asked"
+  if [ -n "$FAIL" ] && [[ "$*" == *"$FAIL"* ]]; then exit 1; fi
+fi`;
   writeFileSync(join(folder, 'gh'), gh);
   chmodSync(join(folder, 'gh'), 0o755);
   writeFileSync(join(folder, 'git'), `#!/bin/bash\nprintf '%s\\trefs/heads/main\\n' "$HEAD"`);
@@ -40,6 +43,7 @@ function report(changes: Record<string, string>, from = job): string {
     OPEN: '',
     COPIES: '',
     OLD: '',
+    FAIL: '',
     COPIES_GUIDE: 'docs/deploying.md#deleting-everything',
   };
   execFileSync('bash', ['-e', '-c', scriptOf(from)], {
@@ -190,4 +194,20 @@ test('a run that removed the old ones closes that issue, and one that made no ba
   expect(report({ RESULT: 'success', OPEN }, weeklyJob)).toMatch(/^issue close 9 --comment .+\n$/s);
   writeFileSync(join(folder, 'asked'), '');
   expect(report({ RESULT: 'failure', OPEN }, weeklyJob)).not.toContain('issue close 9');
+});
+
+test.for([
+  ['the issue about backups cannot be opened', { RESULT: 'failure' }, 'does not work'],
+  ['the issue about copies cannot be opened', kept, copies],
+])('if %s, the one about old backups is still seen to', ([, changes, FAIL]) => {
+  const OPEN = `9 ${old}\n`;
+  const environment = { ...oldKept, ...changes, OLD: 'kept', OPEN, FAIL: FAIL as string };
+
+  expect(() => report(environment, weeklyJob)).toThrow();
+
+  expect(readFileSync(join(folder, 'asked'), 'utf8')).toContain('issue comment 9 --body');
+});
+
+test('if the issue about old backups cannot be opened, the job fails', () => {
+  expect(() => report({ ...oldKept, FAIL: old }, weeklyJob)).toThrow();
 });
