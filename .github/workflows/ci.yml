@@ -136,6 +136,29 @@ jobs:
         with:
           fail-on-severity: moderate
 
+  # Measures SPEC.md 12 on the built app and prints the figures. It gates nothing: no job needs
+  # it, and it must not be a required check. Only for pull requests, as on main a run waits for
+  # the one before it, so this would hold up the next deployment.
+  performance:
+    name: Performance
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm e2e:install --with-deps
+      - run: pnpm perf
+
   # Puts the merged commit live, database changes included, once everything above has passed on
   # it. docs/deploying.md says what each failure means. A pull request may run a changed copy of
   # this file, so what keeps it out is the environment, which only main can use.
