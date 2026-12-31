@@ -41,7 +41,8 @@ function someOf(records: readonly LibraryRecord[]): LibraryRecord[] {
 }
 
 /**
- * Whether a change moved a stub that stayed. Only then does its place on the watchlist count.
+ * Whether a change gave a stub that stayed in the library another place on the watchlist, which
+ * joining or leaving the list does too. Only then does that place count.
  * Otherwise the place is not what the change was about, and it may have been moved since, or
  * have been numbered after the change was recorded.
  */
