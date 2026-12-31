@@ -40,6 +40,8 @@ export class Refusal extends Error {
 }
 
 const bookmark = '00000085-0000024c-00004c6d-8e61117bf38d7adb71b934ebbf891683';
+/** What every database here is called. */
+const databaseName = 'counterfoil-practice';
 const uuidFor = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 const jwt = `a.${Buffer.from(JSON.stringify({ exp: 4_000_000_000 })).toString('base64')}.b`;
 const notThere = () => new Refusal(404, 10007, 'This Worker does not exist on your account.');
@@ -359,12 +361,15 @@ export function createStandIn(options: Options) {
         throw new Refusal(403, 10000, 'Authentication error');
       }
       if (faults.busy(path)) return json(null, 503);
-      const databaseId = /^\/d1\/database\/([^/]+)\//.exec(path)?.[1];
+      const databaseId = /^\/d1\/database\/([^/]+)(\/|$)/.exec(path)?.[1];
       if (
         databaseId &&
         (!resources.includes(databaseId) || faults.missingResources.has(databaseId))
       )
         throw new Refusal(404, 7404, 'The database was not found.');
+      if (path === `/d1/database/${databaseId}`) {
+        return json({ uuid: databaseId, name: databaseName });
+      }
       if (path.endsWith('/query')) return await answerQuery(request);
       if (path.endsWith('/time_travel/bookmark')) return json({ bookmark });
       if (path.startsWith('/storage/kv/')) return await answerStorage(request, url, path);

@@ -6,6 +6,9 @@
  * RUNS (5) sets how often each page is measured, TITLES (2000) the size of the library, ONLY which
  * parts to measure, as in `ONLY=lighthouse,interaction`, and OUTPUT names a file for all the
  * figures as JSON.
+ *
+ * CI runs a short version, with fewer RUNS and ONLY the sizes and Lighthouse, and gets a table of
+ * those in the summary of the job.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg, release, tmpdir, type } from 'node:os';
@@ -19,6 +22,7 @@ import { createInstance, prepare, seedSession } from '../../e2e/test-setup.ts';
 import { type ServeOptions, serve } from '../built-worker.ts';
 import { listenOnLoopback } from '../pwa/loopback.ts';
 import { seed } from './seed.ts';
+import { auditRows, createSummary, sizeRows } from './summary.ts';
 
 const RUNS = Number(process.env['RUNS'] ?? 5);
 const TITLES = Number(process.env['TITLES'] ?? 2000);
@@ -104,6 +108,14 @@ function summarise(values: number[]) {
     max: round(sorted.at(-1) as number),
     p95: round(at(0.95)),
   };
+}
+
+const tell = createSummary(process.env['GITHUB_STEP_SUMMARY'], RUNS);
+/** Puts a figure in the summary of the job as soon as it is known. */
+async function told<Result>(measured: Promise<Result>, rows: (result: Result) => string[]) {
+  const result = await measured;
+  tell(rows(result));
+  return result;
 }
 
 const say = (what: string) => process.stderr.write(`${what} (load ${loadavg()[0]?.toFixed(1)})\n`);
@@ -467,14 +479,21 @@ try {
     titles: TITLES,
     loadBefore: loadavg(),
     sizes: await part('sizes', async () => ({
-      signIn: await sizes(origin, undefined, signInReady),
-      library: await sizes(origin, instance, (page) => library(page).waitFor()),
+      signIn: await told(sizes(origin, undefined, signInReady), (found) =>
+        sizeRows('sign-in page', found),
+      ),
+      library: await told(
+        sizes(origin, instance, (page) => library(page).waitFor()),
+        (found) => sizeRows('library', found),
+      ),
     })),
     search: await part('search', search),
     reads: await part('reads', () => reads(instance, titleId)),
     lighthouse: await part('lighthouse', async () => ({
-      signIn: await audit(`${origin}/`, undefined),
-      library: await audit(`${origin}/`, instance),
+      signIn: await told(audit(`${origin}/`, undefined), (found) =>
+        auditRows('sign-in page', found),
+      ),
+      library: await told(audit(`${origin}/`, instance), (found) => auditRows('library', found)),
     })),
     slowedLcp: await part('slowed', async () => ({
       signIn: await slowedLcp(`${origin}/`, undefined),

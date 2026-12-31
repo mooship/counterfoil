@@ -1,0 +1,17 @@
+name: Feature
+description: An idea for something new or better
+title: "feat: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Use invented titles, and leave out tokens, IDs and anything from your library.
+  - type: textarea
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What would help

@@ -15,8 +15,13 @@ slow 4G connection and a slow phone. The other browser figures slow the processo
 
 The library has 500 series, of which 120 are in progress, which is three pages of them.
 
-`pnpm check` gates the initial JavaScript (150 KB, in gzip) in `scripts/production-build.test.ts`.
-The other figures gate nothing.
+`pnpm check` gates the initial JavaScript (150 KB) and CSS (20 KB), both in gzip, in
+`scripts/production-build.test.ts`. The other figures gate nothing.
+
+On each pull request, the CI job "Performance (information only)" runs a short version,
+`RUNS=3 ONLY=sizes,lighthouse pnpm perf`, and puts the figures beside their budgets in the summary
+of the job. A figure over its budget does not turn it red. With so few runs on a shared machine,
+its figures are rougher than those of the full measurement.
 
 ## Results
 

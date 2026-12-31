@@ -203,6 +203,7 @@ test('the owner restores a weekly backup into an empty database, and it is the s
       fetch: target.fetch,
       run: target.run,
       wait: async () => {},
+      ask: async () => 'counterfoil-practice',
       print: (line) => printed.push(line),
     });
 
@@ -323,8 +324,10 @@ test('a backup counts even if an old one could not be removed', async () => {
   addEarlier(14);
   world.faults.removals = true;
 
-  expect(await world.backUpWeekly()).toEqual({ ok: true });
-  expect(said()).toContain('Old backups could not be removed');
+  const outcome = await world.backUpWeekly();
+  expect(outcome).toEqual({ ok: true, oldKept: true });
+  expect(weeklyOutputs(outcome)).toBe('old=kept\n');
+  expect(said()).toContain('::warning::Old backups could not be removed');
 });
 
 test('copies that are due and could not be removed are reported, and the backup counts', async () => {
@@ -362,7 +365,7 @@ test('old backups beyond those that are kept are not reported as copies that wer
   addEarlier(14);
   world.faults.removals = true;
 
-  expect(await world.backUpWeekly()).toEqual({ ok: true });
+  expect(await world.backUpWeekly()).toEqual({ ok: true, oldKept: true });
 });
 
 test.for([

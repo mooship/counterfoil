@@ -29,6 +29,9 @@ const vars = {
  */
 const INITIAL_JAVASCRIPT_BYTES = 150_000;
 
+/** The same for style sheets (SPEC.md 12). */
+const INITIAL_CSS_BYTES = 20_000;
+
 /**
  * Follows the scripts and sheets that are in flight, which is where all that the app fetches
  * for a screen is seen. Playwright's own `networkidle` never comes here, as the check of the
@@ -669,6 +672,17 @@ describe('in a browser', () => {
     // All of them were measured, and the app was among them.
     expect(scripts.filter((path) => !files.has(path))).toEqual([]);
     expect(scripts.some((path) => /^assets\/index-.*\.js$/.test(path))).toBe(true);
+    // Every sheet was measured, and there was one.
+    const sheets = [...new Set(addresses.slice(before))]
+      .map((address) => new URL(address).pathname.slice(1))
+      .filter((path) => path.endsWith('.css'));
+    const sheetBytes = sheets.reduce(
+      (sum, path) => sum + gzipSync(files.get(path) ?? '').length,
+      0,
+    );
+    expect(sheets).not.toEqual([]);
+    expect(sheets.filter((path) => !files.has(path))).toEqual([]);
+    expect(sheetBytes, sheets.join(' ')).toBeLessThanOrEqual(INITIAL_CSS_BYTES);
     // And the worker's code, which comes last and must not slip out of what is counted.
     expect(scripts.some((path) => /^assets\/register-.*\.js$/.test(path))).toBe(true);
     expect(bytes, scripts.join(' ')).toBeLessThanOrEqual(INITIAL_JAVASCRIPT_BYTES);

@@ -28,6 +28,8 @@ export type Outcome = {
   issue?: Issue;
   /** A weekly backup was made, and copies that a deletion made due may still be there. */
   copiesKept?: true;
+  /** The same, for old weekly backups that could not be removed. */
+  oldKept?: true;
 };
 
 export type Job = {

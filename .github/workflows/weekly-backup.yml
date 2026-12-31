@@ -29,6 +29,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       copies: ${{ steps.backup.outputs.copies }}
+      old: ${{ steps.backup.outputs.old }}
     permissions:
       contents: read
     steps:
@@ -54,7 +55,7 @@ jobs:
           BACKUPS_KV_ID: ${{ secrets.BACKUPS_KV_ID }}
 
   # Tells the owner when there is no new backup, whatever the reason, and when there is one again.
-  # Apart from that, it tells when copies of deleted data could not be removed.
+  # Apart from that, it tells when copies of deleted data, or old backups, could not be removed.
   report:
     name: Report
     needs: backup
@@ -70,39 +71,64 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RESULT: ${{ needs.backup.result }}
           COPIES: ${{ needs.backup.outputs.copies }}
+          OLD: ${{ needs.backup.outputs.old }}
           COPIES_GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/docs/deploying.md#deleting-everything
           GUIDE: ${{ github.server_url }}/${{ github.repository }}/blob/main/docs/deploying.md#the-weekly-backup
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title='The weekly backup does not work'
           footer=$'\n\n---\n\nWritten by the weekly backup workflow.'
           open=$(gh api --paginate "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D" --jq '.[] | "\(.number) \(.title)"')
           numbered() { while read -r number name; do if [ "$name" = "$1" ]; then echo "$number"; fi; done <<< "$open"; }
-          numbers=$(numbered "$title")
-          if [ "$RESULT" = success ]; then
-            for number in $numbers; do
-              gh issue close "$number" --comment "A later weekly backup worked: $RUN$footer"
-            done
-          elif [ -n "$numbers" ]; then
-            for number in $numbers; do
-              gh issue comment "$number" --body "There is still no new backup. This run failed or was cut off too: $RUN$footer"
-            done
-          else
-            gh issue create --title "$title" --body "The weekly backup failed or was cut off, so there is no new one: $RUN"$'\n\n'"The earlier ones are still there, and deployments go on. Open the run, and read the end of its Back up job. [What to do]($GUIDE) says more. Each further failure is added here. This closes by itself when a later run works.$footer" --label bug --label infra
-          fi
-          # A run that made no backup did not get to the copies, so it says nothing of them.
-          copies_title='Copies from before a deletion may still be kept'
-          numbers=$(numbered "$copies_title")
-          if [ "$COPIES" = kept ]; then
-            if [ -n "$numbers" ]; then
+          # What follows is in two parts, so that a failure in the first does not keep the second
+          # from its issue. The job fails in either case.
+          set +e
+          (
+            set -e
+            title='The weekly backup does not work'
+            numbers=$(numbered "$title")
+            if [ "$RESULT" = success ]; then
               for number in $numbers; do
-                gh issue comment "$number" --body "This run left some too, or could not tell whether any are due: $RUN$footer"
+                gh issue close "$number" --comment "A later weekly backup worked: $RUN$footer"
+              done
+            elif [ -n "$numbers" ]; then
+              for number in $numbers; do
+                gh issue comment "$number" --body "There is still no new backup. This run failed or was cut off too: $RUN$footer"
               done
             else
-              gh issue create --title "$copies_title" --body "The weekly backup worked. It could not remove the copies that a deletion of everything has made due, could not find out whether any are due, or left copies whose names say no time. So they may be kept for longer than the app said: $RUN"$'\n\n'"The next run tries again, though it leaves a copy whose name says no time. [What to do]($COPIES_GUIDE) says more. Each further such run is added here. This closes by itself when a later run leaves nothing that is due and could be removed.$footer" --label bug --label infra
+              gh issue create --title "$title" --body "The weekly backup failed or was cut off, so there is no new one: $RUN"$'\n\n'"The earlier ones are still there, and deployments go on. Open the run, and read the end of its Back up job. [What to do]($GUIDE) says more. Each further failure is added here. This closes by itself when a later run works.$footer" --label bug --label infra
+            fi
+            # A run that made no backup did not get to the copies, so it says nothing of them.
+            copies_title='Copies from before a deletion may still be kept'
+            numbers=$(numbered "$copies_title")
+            if [ "$COPIES" = kept ]; then
+              if [ -n "$numbers" ]; then
+                for number in $numbers; do
+                  gh issue comment "$number" --body "This run left some too, or could not tell whether any are due: $RUN$footer"
+                done
+              else
+                gh issue create --title "$copies_title" --body "The weekly backup worked. It could not remove the copies that a deletion of everything has made due, could not find out whether any are due, or left copies whose names say no time. So they may be kept for longer than the app said: $RUN"$'\n\n'"The next run tries again, though it leaves a copy whose name says no time. [What to do]($COPIES_GUIDE) says more. Each further such run is added here. This closes by itself when a later run leaves nothing that is due and could be removed.$footer" --label bug --label infra
+              fi
+            elif [ "$RESULT" = success ]; then
+              for number in $numbers; do
+                gh issue close "$number" --comment "A later weekly run left nothing that was due and could be removed: $RUN$footer"
+              done
+            fi
+          )
+          first=$?
+          set -e
+          old_title='Old weekly backups could not be removed'
+          numbers=$(numbered "$old_title")
+          if [ "$OLD" = kept ]; then
+            if [ -n "$numbers" ]; then
+              for number in $numbers; do
+                gh issue comment "$number" --body "This run could not remove them either: $RUN$footer"
+              done
+            else
+              gh issue create --title "$old_title" --body "The weekly backup worked. It could not remove some that it no longer keeps, so more is stored than there should be: $RUN"$'\n\n'"The next run tries again. [What to do]($GUIDE) says more. Each further such run is added here. This closes by itself when a later run removes them.$footer" --label bug --label infra
             fi
           elif [ "$RESULT" = success ]; then
             for number in $numbers; do
-              gh issue close "$number" --comment "A later weekly run left nothing that was due and could be removed: $RUN$footer"
+              gh issue close "$number" --comment "A later weekly run had no old backup that it could not remove: $RUN$footer"
             done
           fi
+          exit "$first"

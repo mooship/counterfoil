@@ -30,12 +30,14 @@ type Options = {
   fetch: typeof fetch;
   run: Run;
   wait: (milliseconds: number) => Promise<void>;
+  /** Puts a question to the person. There is none without a terminal. */
+  ask: ((question: string) => Promise<string>) | undefined;
   print: (line: string) => void;
 };
 
 /** Puts a backup into a new, empty database. The owner runs it, on their own computer. */
 export async function restore(options: Options): Promise<void> {
-  const { environment, name, repository, print } = options;
+  const { environment, name, repository, ask, print } = options;
   const missing = required.filter((one) => !environment[one]);
   if (missing.length > 0) throw new Stopped(`Set ${missing.join(', ')} first.`);
   const value = (one: (typeof required)[number]) => environment[one] ?? '';
@@ -55,16 +57,35 @@ export async function restore(options: Options): Promise<void> {
     return;
   }
 
-  const { query } = cloudflare.database(value('NEW_DATABASE_ID'));
-  if ((await tablesPresent(query)).length > 0) {
-    throw new Stopped('That database is not empty. Make a new one, so that nothing is lost.');
+  if (!ask) {
+    throw new Stopped('Run this in a terminal, as it asks you to type the name of the database.');
   }
+
+  const database = cloudflare.database(value('NEW_DATABASE_ID'));
+  const { query } = database;
+  const target = await database.name();
+  const requireEmpty = (tables: readonly string[]) => {
+    if (tables.length > 0) {
+      throw new Stopped('That database is not empty. Make a new one, so that nothing is lost.');
+    }
+  };
+  const tables = await tablesPresent(query);
+  const counted = `${tables.length} ${tables.length === 1 ? 'table' : 'tables'}`;
+  print(`The target database is ${target}, with ${counted}.`);
+  requireEmpty(tables);
   const { manifest, lines } = await readBackup(storage, name, options.wait);
   const all = readMigrations(join(repository, 'migrations'));
   const lacking = manifest.migrations.filter((file) => !all.has(file));
   if (lacking.length > 0) {
     throw new Stopped(`Update this copy of the repository. It lacks ${lacking.join(', ')}.`);
   }
+
+  const answer = await ask(`Type ${target} to restore ${name} into it: `);
+  if (answer !== target) {
+    throw new Stopped('That is not the name of the database, so nothing was written.');
+  }
+  // Something may have filled it while the question waited.
+  requireEmpty(await tablesPresent(query));
 
   const cf = createCf({
     repository,

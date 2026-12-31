@@ -1,0 +1,18 @@
+name: Bug
+description: Something does not work as it should
+title: "fix: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Use invented titles, and leave out tokens, IDs and anything from your library. A security problem goes to a private report instead (see SECURITY.md).
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Where
+      description: The device, browser and version or commit.

@@ -112,10 +112,12 @@ describe('the weekly backup', () => {
     expect(backup).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}steps:$/m);
   });
 
-  test('hands on whether copies were kept, and no other word of the run', () => {
-    expect(backup).toContain(
-      `\n    outputs:\n      copies: ${expression('steps.backup.outputs.copies')}\n`,
+  test('hands on whether copies or old backups were kept, and no other word of the run', () => {
+    const outputs = ['copies', 'old'].map(
+      (name) => `      ${name}: ${expression(`steps.backup.outputs.${name}`)}\n`,
     );
+    expect(backup).toContain(`\n    outputs:\n${outputs.join('')}    permissions:\n`);
+    expect(weekly).toContain(`OLD: ${expression('needs.backup.outputs.old')}`);
     expect(backup).toMatch(/^ {8}id: backup\n {8}run: node scripts\/weekly-backup\.ts$/m);
     expect(weekly).toContain(`COPIES: ${expression('needs.backup.outputs.copies')}`);
   });

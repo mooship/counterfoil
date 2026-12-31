@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { openLocalDatabases } from '../local-d1.ts';
 import { readMigrations } from '../migrations/history.ts';
 import { applySql, searchProblems } from '../migrations/library.ts';
@@ -17,14 +17,14 @@ import {
   tablesPresent,
   writeBackup,
 } from './backup.ts';
-import type { Query, Storage } from './cloudflare.ts';
+import { createCloudflare, type Query, type Storage } from './cloudflare.ts';
 import { openRehearsal, secrets } from './rehearsal.ts';
 import { restore } from './restore.ts';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 const migrations = readMigrations('migrations');
-const names = ['LIBRARY', 'EMPTY', 'STEPS', 'RESTORED', 'IN_USE'] as const;
+const names = ['LIBRARY', 'EMPTY', 'STEPS', 'RESTORED', 'IN_USE', 'ASKED'] as const;
 let opened: Awaited<ReturnType<typeof openLocalDatabases<(typeof names)[number]>>>;
 const databases = () => opened.databases;
 const waits: number[] = [];
@@ -224,6 +224,7 @@ test('the owner restores a backup into a new database, and never into one in use
       fetch: world.fetch,
       run: world.run,
       wait,
+      ask: async () => 'counterfoil-practice',
       print: (line) => printed.push(line),
     });
 
@@ -241,4 +242,86 @@ test('the owner restores a backup into a new database, and never into one in use
   expect(await target.query("SELECT * FROM d1_migrations WHERE name LIKE '9001%'")).toEqual([]);
   source.close();
   target.close();
+});
+
+describe('before anything is written', () => {
+  let target: ReturnType<typeof openRehearsal>;
+  let name: string;
+  const printed: string[] = [];
+  const questions: string[] = [];
+
+  beforeAll(async () => {
+    target = openRehearsal(databases().ASKED);
+    const storage = createCloudflare(
+      { accountId: secrets.CLOUDFLARE_ACCOUNT_ID, token: secrets.CLOUDFLARE_API_TOKEN },
+      { fetch: target.fetch, wait },
+    ).storage(secrets.BACKUPS_KV_ID);
+    const line = '["tags",{"id":"1","name":"Invented","created_at":1,"updated_at":1}]';
+    name = await writeBackup(storage, [line], about(1));
+  });
+  afterAll(() => target.close());
+  beforeEach(() => {
+    printed.length = 0;
+    questions.length = 0;
+    target.events.length = 0;
+  });
+
+  const restoreAnswering = (answer: (() => Promise<string>) | undefined) =>
+    restore({
+      environment: { ...secrets, NEW_DATABASE_ID: secrets.D1_DATABASE_ID },
+      plainEnvironment: {},
+      name,
+      repository: target.folder,
+      fetch: target.fetch,
+      run: target.run,
+      wait,
+      ask:
+        answer &&
+        (async (question) => {
+          questions.push(question);
+          return answer();
+        }),
+      print: (line) => printed.push(line),
+    });
+  const tables = () => tablesPresent(target.query);
+
+  test.for(['', 'counterfoil', 'COUNTERFOIL-PRACTICE', 'counterfoil-practice ', 'yes'])(
+    'the answer "%s" writes nothing',
+    async (answer) => {
+      await expect(restoreAnswering(async () => answer)).rejects.toThrow('nothing was written');
+
+      expect(printed).toEqual(['The target database is counterfoil-practice, with 0 tables.']);
+      expect(questions).toEqual([expect.stringContaining('Type counterfoil-practice')]);
+      expect(target.events).toEqual([]);
+      expect(await tables()).toEqual([]);
+    },
+  );
+
+  test('without a terminal it refuses, and asks Cloudflare for nothing', async () => {
+    const asked = target.requests.length;
+
+    await expect(restoreAnswering(undefined)).rejects.toThrow('in a terminal');
+
+    expect(target.requests).toHaveLength(asked);
+    expect(target.events).toEqual([]);
+  });
+
+  test('a database that is filled while the question waits is left as it is', async () => {
+    const answer = async () => {
+      await target.query('CREATE TABLE elsewhere (id text)');
+      return 'counterfoil-practice';
+    };
+
+    await expect(restoreAnswering(answer)).rejects.toThrow('not empty');
+
+    expect(target.events).toEqual([]);
+    expect(await tables()).toEqual(['elsewhere']);
+  });
+
+  test('a database in use is named with its tables, and nothing is asked', async () => {
+    await expect(restoreAnswering(async () => 'counterfoil-practice')).rejects.toThrow('not empty');
+
+    expect(printed).toEqual(['The target database is counterfoil-practice, with 1 table.']);
+    expect(questions).toEqual([]);
+  });
 });

@@ -141,6 +141,7 @@ GitHub can stop a run for reasons of its own, even just after the new version we
 Every Sunday night a run copies your library to `counterfoil-backups`, without anybody doing anything. It reads the copy back, loads it into an empty database and compares every row. Only then does it remove the oldest, so that the last 12 good ones are kept. It only reads your library, and after you have [deleted everything](#deleting-everything) it also removes the copies from before that. The one thing it writes to your database is when the good copy was taken, which Settings shows under **Backups**. Settings warns there if that is 14 days ago or more, or if none is recorded, as after a restore until the next run.
 
 - **To see them**, open **Actions** → **Weekly backup**. A green run means that there is a new backup. If it warns that the time could not be recorded, the backup is still good, and only Settings does not show it. The next run tries again. The first run after the update that adds **Backups** fills it in.
+- **If the oldest cannot be removed**, the run is still green, as its backup is good. It opens an issue called "Old weekly backups could not be removed", adds a comment to it for each further such run, and closes it once a run removes them. The next run tries again. If it keeps failing, compare the API token with the setup issue, and see [What it costs](#what-it-costs), as they take up storage.
 - **To make one now**, choose **Run workflow** there. It counts as one of the 12, so 12 in a day would push out all the earlier ones.
 - **To use one**, see [Restore a backup](#restore-a-backup).
 
@@ -262,7 +263,7 @@ Backups last longer than bookmarks. There are two kinds, and neither removes the
 
 You need the tools from [Doing it by hand](#doing-it-by-hand), and an up-to-date copy of the code, but no sign-in with `cf`.
 
-A backup goes into a new database, so nothing is overwritten. The command refuses a database that has tables, so it does not write into the one that the app uses. It does not know which other database you meant, so check the ID that you give it.
+A backup goes into a new database, so nothing is overwritten. The command refuses a database that has tables, so it does not write into the one that the app uses. Before it writes, it prints the name of the database and how many tables it has, and asks you to type that name. Anything else stops it with nothing written. So it runs only in a terminal where you can answer.
 
 If an issue about a rollback is open, deal with it first. While it is open step 7 is held back, and the app would stay on the old database.
 
@@ -286,6 +287,8 @@ If an issue about a rollback is open, deal with it first. While it is open step 
    pnpm backup:restore
    pnpm backup:restore <name of the backup>
    ```
+
+   The second command prints `The target database is <name>, with 0 tables.` Check that this is the name you gave the database in step 1. Then type it, exactly, and press Enter.
 
    The weekly ones come first and then those of deployments, each with the oldest first. After `weekly/` or `backup/`, each name has the date and time in UTC. Take the newest from before what went wrong, and copy the whole name. A weekly one that did not pass its checks is not in the list. A deployment's may be, so choose a weekly one if both would do.
 
@@ -320,6 +323,8 @@ The command says why in one line. Unless the table says otherwise, delete the ne
 | `Cloudflare refused to …` with 404                            | One of the IDs is wrong. Correct it, and run again                                                           |
 | `A part of the backup is not there.`                          | The name is probably mistyped. It takes two minutes to say so. Run it again with the whole name              |
 | `That database is not empty. …`                               | It is in use, or an earlier try got part of the way. Check the ID                                            |
+| `That is not the name of the database, …`                     | Nothing was written. Keep the database, check the ID, and run again                                          |
+| `Run this in a terminal, …`                                   | Run it yourself in a terminal, without piping anything into it or out of it. Keep the database               |
 | `Update this copy of the repository. …`                       | Download the code again. Keep the database                                                                   |
 | `The tables could not be made. …`                             | Read the reason below it                                                                                     |
 | `Cloudflare refused to read the database` with another number | It says this also when writing fails. If the reason is a daily limit, wait until after midnight UTC          |
