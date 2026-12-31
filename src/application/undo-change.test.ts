@@ -173,6 +173,25 @@ test('a change to a stub that has changed since is refused, and names the newer 
   expect(await stub()).toBeNull();
 });
 
+test('a refusal does not name a change older than the one to undo, however it looks now', async () => {
+  await library.update([{ titleId, status: 'want' }]);
+  await library.update([{ titleId, rating: 7 }]);
+  const rated = await lastChange();
+  await library.update([{ titleId, rating: 9 }], owner);
+  const changed = await lastChange();
+  await library.undo(changed);
+  const changeGone = await lastChange();
+  await library.undo(rated);
+  const ratingGone = await lastChange();
+
+  // The stub is now as when the title joined, and that would take it from the library.
+  const refused = refusedIn(await library.undo(changeGone));
+
+  expect(refused.blockedBy?.changeId).toBe(ratingGone);
+  expect(codesIn(await library.undo(ratingGone))).toEqual(['saved']);
+  expect(codesIn(await library.undo(changeGone))).toEqual(['saved']);
+});
+
 test('a new title is not taken away while something hangs on it', async () => {
   const id = await lastChange();
   await library.log([{ titleId }]);

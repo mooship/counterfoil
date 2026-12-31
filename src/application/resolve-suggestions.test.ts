@@ -228,7 +228,8 @@ test.each(['answering', 'undoing'])(
     expect(refusedIn(await library.undo(acceptance))).toMatchObject({
       code: 'newer_change',
       current: [{ entity: 'suggestion', record: { id: second, outcome: 'open' } }],
-      blockedBy: { changeId: creation },
+      // It is older than the acceptance, so no change is named, and the next step says what helps.
+      blockedBy: null,
     });
     expect(refusals.newer_change.nextStep).toContain('answer the open suggestion');
     library.wait(1);

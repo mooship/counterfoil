@@ -131,19 +131,22 @@ function obstaclesTo(
 }
 
 /**
- * The change that made the record what it is now. If newer ones were undone, the undo
- * left the same record, so the oldest that did is the one to undo next.
+ * The change that made the record what it is now, of those made after the write to be undone.
+ * An older one is never named, so the names lead to newer and newer changes and cannot go round.
+ * If later ones were undone, the undo left the same record, so the oldest that did is the one to
+ * undo next.
  */
 async function changeBehind(
   { id, now }: Obstacle,
   changeLog: ChangeLog,
+  after: string,
 ): Promise<{ changeId: string; operation: string } | null> {
   const { items } = await changeLog.listChanges({ recordId: id }, { limit: MAX_PAGE_SIZE });
-  const open = items.filter(({ undoneAt }) => undoneAt === null);
+  const open = items.filter((change) => change.id > after && change.undoneAt === null);
   const record = now?.record ?? null;
   // The one that left the record in this very place, and failing that one that did not move it.
   const found =
-    open.findLast(({ after }) => isSame(after, record, true)) ??
+    open.findLast((change) => isSame(change.after, record, true)) ??
     open.findLast((change) => !isMove(change) && isSame(change.after, record, false));
   return found ? { changeId: found.id, operation: found.operation } : null;
 }
@@ -213,6 +216,8 @@ export function undoChange(ports: UndoPorts, input: Undo, sender: Sender): Promi
     const found =
       'changeId' in input ? changes.find(({ id }) => id === input.changeId) : changes[0];
     if (!found) return [{ reply: refuse('change_not_found') }];
+    // The changes of a write are in the order they were made.
+    const last = changes.at(-1)?.id ?? found.id;
 
     const titleIds = [...new Set(changes.flatMap(titleIdOf))];
     const entries = (await ports.library.findEntries(titleIds)).flatMap((entry) => entry ?? []);
@@ -229,14 +234,12 @@ export function undoChange(ports: UndoPorts, input: Undo, sender: Sender): Promi
       const id = recordIdOf(found);
       const now = current.get(id) ?? null;
       const isBack = isSame(found.after, now?.record ?? null, isMove(found));
-      const blockedBy = isBack ? await changeBehind({ id, now }, changeLog) : null;
+      const blockedBy = isBack ? await changeBehind({ id, now }, changeLog, last) : null;
       return [{ reply: refuse('already_undone', now ? [now] : [], blockedBy) }];
     }
 
     // A change of order is worked out from the order before it, so the newest goes first.
-    const order = changes.some(isReorder)
-      ? await newerOrder(changes.at(-1)?.id ?? found.id, changeLog)
-      : undefined;
+    const order = changes.some(isReorder) ? await newerOrder(last, changeLog) : undefined;
     if (order?.standing) {
       const { id: changeId, operation } = order.standing;
       return [{ reply: refuse('newer_change', [], { changeId, operation }) }];
@@ -246,7 +249,7 @@ export function undoChange(ports: UndoPorts, input: Undo, sender: Sender): Promi
     const [first] = obstacles;
     if (first) {
       const records = obstacles.flatMap(({ now }) => now ?? []);
-      const blockedBy = await changeBehind(first, changeLog);
+      const blockedBy = await changeBehind(first, changeLog, last);
       return [{ reply: refuse('newer_change', someOf(records), blockedBy) }];
     }
 
