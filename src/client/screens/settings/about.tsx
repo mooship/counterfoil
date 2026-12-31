@@ -13,6 +13,8 @@ const ours = {
   code: '/source',
   licence: '/source/licence',
   fontLicence: 'https://openfontlicense.org',
+  // The build writes it, from what it put into the app and the Worker.
+  notices: '/third-party-notices.txt',
 };
 
 function LicenceLink({ licence, href }: { licence: string; href: string }) {
@@ -68,6 +70,9 @@ export function AboutScreen() {
               <LicenceLink licence="AGPL-3.0-only" href={ours.licence} />
               <a className={styles.standingLink} href={ours.fontLicence}>
                 {m.about_font_licence({ licence: 'OFL-1.1' })}
+              </a>
+              <a className={styles.standingLink} href={ours.notices}>
+                {m.about_notices()}
               </a>
             </div>
           </Row>
