@@ -18,11 +18,11 @@ const output = z.object({
     z.object({
       changeId: z.string(),
       writeId: z.string().nullable().describe('Shared by the changes of one write.'),
-      actor: z
-        .enum([...actorSchema.options, 'counterfoil'])
-        .describe('Who made it. Counterfoil is the app itself, without being asked.'),
+      actor: actorSchema,
       clientName: z.string().nullable().describe('The app that wrote it, as it names itself.'),
-      operation: z.string(),
+      operation: z
+        .string()
+        .describe(`${FIND_RECORD}: Counterfoil did this by itself, and not the owner.`),
       entity: z.enum(['title', 'stub', 'viewing', 'suggestion', 'taste_rule']),
       action: z.enum(['created', 'changed', 'deleted']),
       createdAt: z.iso.datetime(),
@@ -94,8 +94,10 @@ function ruleOf(change: Change) {
 }
 
 function shown(change: Awaited<ReturnType<typeof listChanges>>['items'][number]) {
-  const { id: changeId, writeId, clientName, operation, entity, title } = change;
-  const actor = operation === FIND_RECORD ? ('counterfoil' as const) : change.actor;
+  const { id: changeId, writeId, actor, operation, entity, title } = change;
+  // Not an actor of its own: an assistant checks answers against the schema that it read when it
+  // connected, and refuses all of an answer with a value that is not in there.
+  const clientName = operation === FIND_RECORD ? 'Counterfoil' : change.clientName;
   return {
     ...{ changeId, writeId, actor, clientName, operation, entity },
     action: actionOf(change),
