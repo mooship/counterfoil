@@ -1,4 +1,5 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { PassThrough } from 'node:stream';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 type Ask = ((question: string) => Promise<string>) | undefined;
 
@@ -57,4 +58,29 @@ test.for([
 
   expect(answers).toEqual([expected]);
   expect(close).toHaveBeenCalled();
+});
+
+test('input that ends at the question answers it with nothing', async () => {
+  // The real question, asked of a stream that stands in for the keyboard.
+  const keyboard = Object.assign(new PassThrough(), { isTTY: true });
+  const screen = Object.assign(new PassThrough(), { isTTY: true });
+  const stdin = vi.spyOn(process, 'stdin', 'get').mockReturnValue(keyboard as never);
+  const stdout = vi.spyOn(process, 'stdout', 'get').mockReturnValue(screen as never);
+  onTestFinished(() => {
+    stdin.mockRestore();
+    stdout.mockRestore();
+  });
+  const answers: (string | undefined)[] = [];
+  vi.resetModules();
+  vi.doMock('./deploy/restore.ts', () => ({
+    restore: async ({ ask }: { ask: Ask }) => {
+      const answer = ask?.('Type it: ');
+      keyboard.end();
+      answers.push(await answer);
+    },
+  }));
+
+  await import('./restore-backup.ts');
+
+  expect(answers).toEqual(['']);
 });
