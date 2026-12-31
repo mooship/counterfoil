@@ -202,13 +202,13 @@ A 200 writes no log line. A 503 writes one, with `database_unavailable` or `misc
 
 You need this only if a run says so, or if your data is wrong. Only you do this: an agent never does.
 
-**Pause first**, unless you only [practise a restore](#practise-a-restore). On this repository's page in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment or weekly backup starts its work while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI** and **Actions** → **Weekly backup**, and wait until no run on `main` is in progress in either before you change anything.
+**Pause first**, unless you only [practise a restore](#practise-a-restore). On the page of your own copy in GitHub, open **Settings** → **Secrets and variables** → **Actions** → **Variables**, and set `AGENT_PAUSED` to `true`. If it is not there, choose **New repository variable**. No new deployment or weekly backup starts its work while it is on. **A run reads it only once, at its start.** Look under **Actions** → **CI** and **Actions** → **Weekly backup**, and wait until no run on `main` is in progress in either before you change anything.
 
 **Then get the tools**, once for each computer:
 
 1. Install [Node.js](https://nodejs.org), version 24 or 26.
 2. Install [pnpm](https://pnpm.io/installation), which fetches the other tools.
-3. On this repository's page, choose **Code** → **Download ZIP**, and unpack it.
+3. On the page of your own copy in GitHub, choose **Code** → **Download ZIP**, and unpack it.
 4. Open a terminal. On a Mac that is the Terminal app. Type `cd` and a space, drag the unpacked folder onto the window, and press Enter.
 5. Enter these lines, one at a time. The first is needed only for a download, because the tools expect a folder that Git knows. The last opens Cloudflare in your browser, where you sign in and allow it. To [restore a backup](#restore-a-backup), leave the last out: that uses a token of its own.
 

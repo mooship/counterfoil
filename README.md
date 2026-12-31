@@ -57,8 +57,8 @@ Put what the last command prints in `.dev.vars`, in place of `replace-me`. That 
 pnpm dev            # http://localhost:5173
 ```
 
-1. Open <http://localhost:5173/setup>, enter the token and add a passkey.
-2. To fill it with invented sample data, open **Settings**, then **Import**, and choose [`docs/sample-library.json`](docs/sample-library.json). Import works only while the library is empty.
+1. Open <http://localhost:5173/setup>, enter the token and add a passkey. Then go to sign in, and use it.
+2. To fill it with invented sample data, open **Settings**, then **Import**, and choose [`docs/sample-library.json`](docs/sample-library.json). Then choose **Import library** and confirm with your passkey. Import works only while the library is empty.
 
 The database and everything else is simulated on your computer. Searching the online catalogues needs a real `CONTACT_URL` in `.dev.vars`, because Wikidata refuses the example one.
 
