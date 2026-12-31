@@ -131,7 +131,7 @@ The merge deploys by itself. If the update changes the database, it is backed up
 
 ## Backups and going back
 
-[The weekly backup](deploying.md#the-weekly-backup) runs on Sundays. GitHub [switches the schedule off](deploying.md#when-it-stops-without-failing) after 60 days without activity in your fork, so look now and then. [Settings](export-format.md) can also export your library to a file that you keep.
+[The weekly backup](deploying.md#the-weekly-backup) runs on Sundays. GitHub [switches the schedule off](deploying.md#when-it-stops-without-failing) after 60 days without activity in your fork, so look now and then. **Settings** can also [export your library](export-format.md) to a file that you keep.
 
 - [Restore a backup](deploying.md#restore-a-backup), or first [practise](deploying.md#practise-a-restore).
 - [Bring back an older version](deploying.md#bring-back-an-older-version).
