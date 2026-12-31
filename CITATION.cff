@@ -6,4 +6,4 @@ abstract: A single-user record of what you watched, what you thought of it and w
 authors:
   - name: mooship
 repository-code: https://github.com/mooship/counterfoil
-license: Apache-2.0
+license: AGPL-3.0-only

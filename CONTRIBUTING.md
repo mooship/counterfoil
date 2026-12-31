@@ -39,6 +39,6 @@ Changes to workflows, deployment and migration scripts and the other files in [`
 
 ## Your contribution
 
-Contributions are accepted under [Apache-2.0](LICENSE). There is no contributor agreement. You may use AI tools, and you are responsible for understanding and testing what you send.
+Contributions are accepted under [AGPL-3.0-only](LICENSE). There is no contributor agreement. You may use AI tools, and you are responsible for understanding and testing what you send.
 
 A security problem is never an issue or a pull request: see [SECURITY.md](SECURITY.md).

@@ -78,4 +78,4 @@ The database and everything else is simulated on your computer. Searching the on
 
 ## Licence
 
-The code is under [Apache-2.0](LICENSE). Data from film and television catalogues has its own licences, and Apache-2.0 does not cover it: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing)'s is under CC0 1.0, and [TVmaze](https://www.tvmaze.com/api)'s is under CC BY-SA 4.0. See [NOTICE](NOTICE) and [data sources](docs/data-sources.md).
+The code is under [AGPL-3.0-only](LICENSE). Data from film and television catalogues has its own licences, and AGPL-3.0-only does not cover it: [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing)'s is under CC0 1.0, and [TVmaze](https://www.tvmaze.com/api)'s is under CC BY-SA 4.0. See [NOTICE](NOTICE) and [data sources](docs/data-sources.md).
