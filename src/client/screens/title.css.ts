@@ -3,7 +3,6 @@ import { recipe } from '@vanilla-extract/recipes';
 import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
-import { closeOverlap } from '../frame/frame.css.ts';
 
 const { color, font, size, space, text } = tokens;
 
@@ -20,16 +19,13 @@ export const link = style({
   fontWeight: font.weightStrong,
 });
 
-/** Over the ticket of a pane, in the room above the line of the list's heading. */
+/** A row of its own at the top of a pane, level with the heading of the list. */
 export const close = style([
   link,
   {
     justifySelf: 'end',
-    marginBlockEnd: closeOverlap,
-    // Its foot lies on the edge of the ticket, which comes after it.
-    position: 'relative',
-    zIndex: 1,
-    // The pane scrolls, and would cut a ring outside at its top.
+    // The ring is inside, as the pane scrolls and would cut it at the top, and clear of the word.
+    paddingInline: space.xs,
     selectors: { '&:focus-visible': { outlineOffset: `calc(-1 * ${size.focus})` } },
   },
 ]);
