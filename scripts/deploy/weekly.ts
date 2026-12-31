@@ -80,8 +80,8 @@ async function removeDeleted(
 }
 
 /** For the job that keeps the issue, which holds none of the secrets. Only a fixed word. */
-export const weeklyOutputs = ({ copiesKept }: Outcome): string =>
-  copiesKept ? 'copies=kept\n' : '';
+export const weeklyOutputs = ({ copiesKept, oldKept }: Outcome): string =>
+  `${copiesKept ? 'copies=kept\n' : ''}${oldKept ? 'old=kept\n' : ''}`;
 
 /**
  * Copies the library to the owner's own storage, checks the copy, records when it was taken,
@@ -130,10 +130,14 @@ export function backUpWeekly(world: Surroundings): Promise<Outcome> {
       )(error);
       return true;
     });
-    await removeOldWeekly(storage).catch(() =>
-      say('Old backups could not be removed. The next weekly backup tries again.'),
+    const oldKept = await removeOldWeekly(storage).then(
+      () => false,
+      () => {
+        say('::warning::Old backups could not be removed. The next weekly backup tries again.');
+        return true;
+      },
     );
-    return { ok: true, ...(copiesKept && { copiesKept }) };
+    return { ok: true, ...(copiesKept && { copiesKept }), ...(oldKept && { oldKept }) };
   });
 }
 

@@ -39,6 +39,7 @@ function report(changes: Record<string, string>, from = job): string {
     REPOSITORY: 'https://github.example/a/b',
     OPEN: '',
     COPIES: '',
+    OLD: '',
     COPIES_GUIDE: 'docs/deploying.md#deleting-everything',
   };
   execFileSync('bash', ['-e', '-c', scriptOf(from)], {
@@ -164,4 +165,29 @@ test('a backup that works closes the issue about backups, while the copies are s
   const asked = report({ ...kept, OPEN }, weeklyJob);
   expect(asked).toContain('issue close 7 ');
   expect(asked).toContain(`issue create --title ${copies}`);
+});
+
+const old = 'Old weekly backups could not be removed';
+const oldKept = { RESULT: 'success', OLD: 'kept' };
+
+test('old backups that could not be removed open one issue, and each further failure adds to it', () => {
+  const asked = report(oldKept, weeklyJob);
+  expect(asked).toContain(`issue create --title ${old} --body`);
+  expect(asked).toContain('https://run.example/1');
+  expect(asked).toContain('[What to do](docs/deploying.md');
+  expect(asked).toContain('--label bug --label infra');
+  expect(asked).not.toContain('does not work');
+  // The issue is public.
+  expect(asked).not.toMatch(/weekly\/|backup\/|KV|namespace|counterfoil-backups/);
+
+  writeFileSync(join(folder, 'asked'), '');
+  const again = report({ ...oldKept, OPEN: `9 ${old}\n` }, weeklyJob);
+  expect(again).toMatch(/^issue comment 9 --body .+https:\/\/run\.example\/1.+\n$/s);
+});
+
+test('a run that removed the old ones closes that issue, and one that made no backup does not', () => {
+  const OPEN = `9 ${old}\n`;
+  expect(report({ RESULT: 'success', OPEN }, weeklyJob)).toMatch(/^issue close 9 --comment .+\n$/s);
+  writeFileSync(join(folder, 'asked'), '');
+  expect(report({ RESULT: 'failure', OPEN }, weeklyJob)).not.toContain('issue close 9');
 });
