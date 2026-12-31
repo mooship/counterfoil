@@ -3,6 +3,9 @@ description: Something you cannot use, or can only use with difficulty
 title: "fix: "
 labels: [accessibility]
 body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Say only as much about yourself as you want everyone to read. Use invented titles, and leave out tokens, IDs and anything from your library.
   - type: textarea
     attributes:
       label: What happened
