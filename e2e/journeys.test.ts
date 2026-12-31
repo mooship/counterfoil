@@ -351,3 +351,43 @@ test('keeps the browser off the network', async ({ page, watched }) => {
   watched.outside.length = 0;
   watched.problems.length = 0;
 });
+
+// In Chromium alone, where a page that a service worker answers can be taken offline and opened.
+test.describe('without a connection', () => {
+  test.use({ serviceWorkers: 'allow' });
+
+  test('search finds a title that was never opened', async ({
+    page,
+    context,
+    instance,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium opens a kept page while offline');
+    await seedSession(context, instance);
+    await instance.library.add({ kind: 'film', name: FILM, status: 'watched' }, owner);
+    // Saved for later, so that the library's own screen does not list it.
+    await instance.library.add({ kind: 'film', name: 'Invented Ferry', status: 'want' }, owner);
+    await page.goto('/');
+    // As text, which runs in the page: these tests are not typed for one.
+    await page.evaluate('navigator.serviceWorker.ready');
+    await expect(page.getByRole('link', { name: FILM })).toBeVisible();
+    const isKept = `new Promise((resolve) => {
+      const opened = indexedDB.open('counterfoil');
+      opened.onsuccess = () => {
+        const all = opened.result.transaction('library').objectStore('library').getAllKeys();
+        all.onsuccess = () => {
+          opened.result.close();
+          resolve(all.result.includes('["stubs","whole"]'));
+        };
+      };
+    })`;
+    await expect.poll(() => page.evaluate(isKept)).toBe(true);
+
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByRole('searchbox').fill('ferry');
+
+    await expect(page.getByRole('link', { name: 'Invented Ferry' })).toBeVisible();
+    await expect(page.getByRole('link', { name: FILM })).toBeHidden();
+  });
+});
