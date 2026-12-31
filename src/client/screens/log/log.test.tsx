@@ -886,7 +886,8 @@ test('what was seen is what the form was opened with, and a conflict keeps what 
 
   await dialog.getByRole('button', { name: 'Save changes' }).click();
 
-  expect(sent[0]?.body).toMatchObject({ seen: { version: 3 } });
+  // Sent once it is noted on the device.
+  await expect.poll(() => sent[0]?.body).toMatchObject({ seen: { version: 3 } });
   await expect.element(dialog.getByRole('alert')).toMatchTextContent(/library has changed/);
   await expect
     .element(dialog.getByRole('textbox', { name: 'What you thought' }))
