@@ -3,6 +3,7 @@ import { recipe } from '@vanilla-extract/recipes';
 import { sectionHeading } from '../design/headings.ts';
 import { media } from '../design/media.ts';
 import { tokens } from '../design/tokens.css.ts';
+import { closeOverlap } from '../frame/frame.css.ts';
 
 const { color, font, size, space, text } = tokens;
 
@@ -19,8 +20,19 @@ export const link = style({
   fontWeight: font.weightStrong,
 });
 
-/** Under the ticket of a pane, so that the ticket starts on the line of the list's heading. */
-export const close = style([link, { justifySelf: 'end', marginBlock: `calc(-1 * ${space.xs})` }]);
+/** Over the ticket of a pane, in the room above the line of the list's heading. */
+export const close = style([
+  link,
+  {
+    justifySelf: 'end',
+    marginBlockEnd: closeOverlap,
+    // Its foot lies on the edge of the ticket, which comes after it.
+    position: 'relative',
+    zIndex: 1,
+    // The pane scrolls, and would cut a ring outside at its top.
+    selectors: { '&:focus-visible': { outlineOffset: `calc(-1 * ${size.focus})` } },
+  },
+]);
 
 export const actions = style({ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' });
 

@@ -290,14 +290,12 @@ function Page({
   );
 
   // A page with its own heading then draws a link and a part, so its blanks are there already.
-  // Beside a list the link comes under what it closes, which so starts where the page does.
   const room = <div className={styles.linkRoom[isBeside ? 'beside' : 'alone']} />;
   const waiting = ownHeading ? (
     <>
       {heading}
-      {!isBeside && room}
+      {room}
       <Waiting drawn="part" />
-      {isBeside && room}
     </>
   ) : (
     <Waiting drawn={path === '/' ? 'library' : 'page'} />

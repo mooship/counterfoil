@@ -489,6 +489,60 @@ test('opened at its address on a wide screen, the blank stands where the ticket 
   expect(whileLoading).toBe(ticket);
 });
 
+test.for([
+  [1279, 'short', 'Lantern Bay'],
+  [1279, 'very long', LONG],
+  [1440, 'short', 'Lantern Bay'],
+  [1440, 'very long', LONG],
+] as const)(
+  'at %ipx Close can be used while a %s title loads, and stays where it is',
+  async ([width, , name]) => {
+    await page.viewport(width, 800);
+    const opened = entry(1, { name });
+    let answer: (response: Response) => void = () => {};
+    serve([], () => new Promise<Response>((resolve) => (answer = resolve)));
+    const { screen } = await open(`/titles/${opened.title.id}`);
+    const close = screen.getByRole('link', { name: 'Close' });
+    await expect.element(close).toBeVisible();
+    await document.fonts.ready;
+    await drawn();
+    const place = () => {
+      const { top, left, width: wide, height } = close.element().getBoundingClientRect();
+      return { top, left, width: wide, height };
+    };
+    const loading = place();
+    // Nothing lies over the middle of it, or a press would miss.
+    expect(
+      document.elementFromPoint(loading.left + loading.width / 2, loading.top + loading.height / 2),
+    ).toBe(close.element());
+    expect(loading.height).toBeGreaterThanOrEqual(44);
+
+    answer(Response.json(opened));
+    await expect.element(screen.getByRole('heading', { level: 1, name })).toBeVisible();
+    await drawn();
+
+    expect(place()).toEqual(loading);
+  },
+);
+
+test.for([
+  ['narrower', 1200, 800, 'Close', 'Back'],
+  ['wider', 800, 1200, 'Back', 'Close'],
+] as const)(
+  'the way back keeps focus as the window gets %s than two panes need',
+  async ([, from, to, way, becomes]) => {
+    await page.viewport(from, 800);
+    serve([entry(1)]);
+    const { screen } = await open(`/titles/${id(1)}`);
+    await expect.element(screen.getByRole('region', { name: 'Sources' })).toBeInTheDocument();
+    (screen.getByRole('link', { name: way }).element() as HTMLElement).focus();
+
+    await page.viewport(to, 800);
+
+    await expect.element(screen.getByRole('link', { name: becomes })).toHaveFocus();
+  },
+);
+
 /** The names given to elements for the browser to carry from one view to the next. */
 function watchTransitions() {
   const named: string[][] = [];

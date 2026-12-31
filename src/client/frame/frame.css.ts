@@ -160,6 +160,7 @@ export const split = style([
     alignItems: 'start',
     columnGap: space.xl,
     maxWidth: `calc(${size.content} + ${size.measure})`,
+    paddingTop: `calc(env(safe-area-inset-top) + ${space.lg})`,
     paddingBottom: 0,
   },
 ]);
@@ -182,13 +183,18 @@ export const aside = style({
   gridRow: 2,
   gridColumn: 2,
   position: 'sticky',
-  top: 0,
+  top: 'env(safe-area-inset-top)',
+  // Into the room above the list's heading, where the link that closes it goes.
+  marginTop: `calc(-1 * (${space.lg} + ${space.md}))`,
   maxHeight: size.screen,
   overflowY: 'auto',
   overscrollBehavior: 'contain',
   // Room for focus rings, which the scrolling edge would cut.
   padding: `0 ${space.xs} ${space.xl}`,
 });
+
+// What is said while offline takes that room.
+globalStyle(`${split} > [role="status"]:not(:empty) ~ ${aside}`, { marginTop: 0 });
 
 /** Heard and reached by keyboard, and drawn only while it has focus. */
 export const skip = style({
@@ -223,10 +229,13 @@ export const heading = style({
 /** A ticket is no wider than it reads well. */
 export const ticket = style({ maxWidth: size.measure });
 
+/** Leaves what comes under the link that closes a pane on the line of the list's heading. */
+export const closeOverlap = `calc(-1 * (${space.md} + ${space.xxs}))`;
+
 /** The room of the link that a page with its own heading has above it, until that is there. */
 export const linkRoom = styleVariants({
   alone: { minHeight: size.target, marginBlockEnd: `calc(-1 * ${space.sm})` },
-  beside: { minHeight: size.target, marginBlock: `calc(-1 * ${space.xs})` },
+  beside: { minHeight: size.target, marginBlockEnd: closeOverlap },
 });
 
 /** The way back from a page that belongs to a tab, as an installed app has no button for it. */
