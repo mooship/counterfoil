@@ -41,7 +41,7 @@ In the [Cloudflare dashboard](https://dash.cloudflare.com):
 3. **Manage account** → **Settings** → **Access management** → **Account API tokens** → **Create token**, with a custom token for this account and your one domain, and an end date that you will remember, such as in two years:
    - Account: **Workers Scripts Edit**, **D1 Edit**, **Workers KV Storage Edit**
    - Domain: **Workers Routes Edit**
-4. Note the token, the Account ID (**Workers & Pages** → **Account Details**), the database's ID and the IDs of both namespaces.
+4. Note the token now, because Cloudflare shows it only once. Note the Account ID (**Workers & Pages** → **Account Details**), the database's ID, which is on its own page, and the ID of each namespace, which is beside its name under **Workers KV**.
 
 Keep these out of issues, pull requests and chats.
 
@@ -99,7 +99,7 @@ Every merge goes live, so nothing should reach `main` unchecked. In **Settings**
 ## 7. Deploy
 
 1. Merge the pull request.
-2. Open **Actions** → **CI**, and the run on `main`. Its **Deploy** job says in plain words what it did. A new hostname needs a certificate, so the first checks can go on for 15 minutes.
+2. Open **Actions** → **CI**, and the run on `main`. Its **Deploy** job says in plain words what it did, and is green when your app is live. A new hostname needs a certificate, so the first checks can go on for 15 minutes.
 
 If the job says that there is nowhere to deploy to, the environment is empty. Fill it in, then choose **Re-run all jobs**. For any other message, see [When a run fails](deploying.md#when-a-run-fails). If the first run fails after the app went live, there is no older version to go back to: put right what it names, then re-run it, or merge a fix. Either is put live without waiting for the failure's issue to be closed.
 
@@ -115,7 +115,7 @@ The **Catalogues** workflow can be enabled in the same way. It only tells you if
 
 ## Connect an assistant
 
-In the app, **Settings** → **Claude and other apps** shows the address and the steps. In short, for Claude: in claude.ai's settings, find **Connectors**, add a custom connector with the address `https://<your hostname>/mcp`, then choose on your app's page what Claude may do and confirm with your passkey.
+In the app, **Settings** → **Claude and other apps** shows the address and the steps. In short, for Claude: in claude.ai's settings, find **Connectors**, add a custom connector with the address `https://<your hostname>/mcp`, then choose on your app's page what Claude may do and confirm with your passkey. To see that it works, ask Claude to search your library. The app then lists Claude under **Claude and other apps**.
 
 Claude, and programs on your own computer, need nothing else. Another service that returns to a web address of its own needs that exact `https://` address in the secret `EXTRA_REDIRECT_URIS`, with a space between two. Then re-run the latest run on `main`.
 

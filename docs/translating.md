@@ -8,10 +8,10 @@ such as why a passkey was refused, and what an AI assistant reads, stay in Engli
 
 1. Find the short code of the language, such as `fr` for French, `de` for German or
    `pt-BR` for Brazilian Portuguese.
-2. On the [repository's page](https://github.com/mooship/counterfoil), open `messages/en.json`
-   and choose the button that copies the file. Go back to the `messages` folder, choose
-   **Add file** → **Create new file**, name it after the code, for example `fr.json`, and paste.
-   GitHub asks you to fork first, which makes your own copy to work in.
+2. On the [repository's page](https://github.com/mooship/counterfoil), choose **Fork**. That makes
+   your own copy, and everything below happens there. Open `messages/en.json` and choose
+   **Copy raw file**. Go back to the `messages` folder, choose **Add file** →
+   **Create new file**, name it after the code, for example `fr.json`, and paste.
 3. Translate the words in your file. Save it with **Commit changes**, on a new branch.
 4. Stay in your own copy, and choose your new branch in the list of branches above the files.
    There, open `project.inlang/settings.json`, choose the pencil, and add the code to the list
@@ -81,6 +81,9 @@ says which ones yours uses. Add a line for each of them, and keep the `countPlur
 last, for every other number. Polish, for example, has `one`, `few` and `many`.
 
 ## Check how it looks
+
+You can't see your words in the app without running it, and you don't have to. If a check on your
+pull request fails and you don't know why, say so there.
 
 Words in many languages are longer than in English. The app is made to wrap them, and a test
 tries this with every message made longer. If something of yours does not fit on a phone,
