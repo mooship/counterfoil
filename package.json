@@ -1,6 +1,6 @@
 {
   "name": "counterfoil",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A single-user record of what you watched, what you thought of it and why",
   "license": "AGPL-3.0-only",

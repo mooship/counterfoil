@@ -24,7 +24,7 @@ pnpm e2e            # the journeys on the built app
 
 Issues and pull requests are titled like [conventional commits](https://www.conventionalcommits.org), such as `fix: keep the page when the width changes`, in at most 100 characters. A check holds pull requests to this, because the title becomes the commit on `main`. The types are `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style` and `test` ([`scripts/commit-message.ts`](scripts/commit-message.ts)). Commit messages follow the same form.
 
-There is no changelog to edit. release-please writes `CHANGELOG.md` from these titles when a version is prepared.
+You don't need to edit `CHANGELOG.md`. release-please writes it from these titles when a version is prepared, so a title should make sense to someone who runs a copy. If they have to do something when they update, mark the change as breaking, with `!` after the type, and say what in the description.
 
 ## What will not be accepted
 

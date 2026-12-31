@@ -920,7 +920,7 @@ One package, not a monorepo. Counterfoil is an application and is never publishe
 - The licence notices of other people's code and fonts that ship are not kept in the repository. The build writes them from what it put into the client and the Worker, and stops at a package with no text or with a licence that is not on its list (`scripts/notices/`).
 - Contributions are accepted under AGPL-3.0-only. There is no CLA.
 - `docs/self-hosting.md` takes someone who runs their own copy from a fork to the first passkey, then through connecting an assistant, updating and backups.
-- release-please writes `CHANGELOG.md` with each version (17.2). Nobody writes it by hand.
+- The entry of 1.0.0 in `CHANGELOG.md` is a short summary written by hand. release-please writes the later ones (17.2).
 - A new contributor must be able to clone, install, run with sample data and pass the tests without a Cloudflare account or API key.
 
 ### 16.3 Working with coding agents
