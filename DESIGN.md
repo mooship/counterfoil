@@ -166,6 +166,21 @@ The tear is the one flourish. It plays once, when `torn` becomes true, and never
 
 A ticket that moves is painted over everything that is not named to the browser. What lies over the page, such as the tab bar, the strip behind the clock, a notice that sticks and the saved message, takes `aboveTickets`, which keeps it on top and still. A sheet that opens ends the move.
 
+## Pictures of /design
+
+`visual/snapshots/` holds a picture of each part of `/design`, and of its open sheet, in the light and dark themes, 390 pixels wide. `pnpm visual` takes them again and compares: not one pixel may differ. The test theme has none, as it is never shipped.
+
+They are taken in one container, the official Playwright image named in `visual/image.ts`, always as `linux/amd64`, so it needs Docker (OrbStack or Docker Desktop). `pnpm check` does not run it, as not every computer has that: without Docker, `pnpm visual` says so and CI is where the comparison happens. A first run downloads the image, of about 1 GB to fetch, and the dependencies; after that it takes under a minute.
+
+To change how something looks:
+
+1. Run `pnpm visual`. It fails, and `visual/results/report/index.html` shows each picture as it was, as it is and what differs. In CI the log of the job names each picture that differs, and `pnpm visual` here makes the report.
+2. Look at every difference. One that the change did not mean is a bug.
+3. Run `pnpm visual --update` and commit the pictures with the change. A part that was added gets its pictures, and one that was removed loses them.
+4. In the pull request, look at each changed picture with GitHub's side-by-side or swipe view, on a phone's width, in both themes.
+
+A new version of Playwright needs the image's tag and digest changed together, which a test asks for, and then the pictures taken again. `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<version>-noble` gives the digest.
+
 ## Adding a component
 
 Follow the `add-component` skill in `.claude/skills/`.

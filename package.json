@@ -30,6 +30,7 @@
     "check:unused": "knip",
     "catalogue:live": "node scripts/check-live-catalogue.ts",
     "e2e": "playwright test",
+    "visual": "node visual/run.ts",
     "perf": "node scripts/performance/measure.ts",
     "e2e:install": "playwright install --only-shell chromium firefox webkit",
     "fix": "biome check --write",

@@ -11,6 +11,7 @@
     "coverage-policy.ts",
     "scripts",
     "e2e",
+    "visual",
     ".claude/hooks",
     "src/client/pwa/shell-paths.ts",
     "src/client/design/themes/light.ts",
