@@ -1,6 +1,6 @@
 # Data sources
 
-Terms read on 24 December 2026. Check them again before each major release
+Terms read on 24 December 2026, and again on 31 December. Check them before each major release
 ([SPEC.md 6.2](../SPEC.md#62-sources)). TMDB is not used, neither directly nor through
 another source: Wikidata holds TMDB identifiers, and Counterfoil never asks for them.
 
@@ -43,6 +43,7 @@ development with the example's `CONTACT_URL` gets nothing from Wikidata.
 - [Query service](https://www.mediawiki.org/wiki/Wikidata_Query_Service/User_Manual): 60
   seconds of processing in each 60 seconds, five queries at once, 30 failed queries a minute,
   and a query stops after 60 seconds. A client that carries on after a 429 may be banned.
+  These are the rules of version 1, which stops at the end of June 2027 (#188).
 - A 429 or 503 says how long to wait in `Retry-After`, which Counterfoil respects. If the
   wait would outlast the time allowed for the call, the call fails instead. Without the header,
   Wikimedia asks for five seconds or a wait that grows each time, and Counterfoil's grows.

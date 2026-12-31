@@ -73,7 +73,6 @@ test.for([
   '/api/missing',
   '/mcp',
   '/health',
-  '/healthz',
   '/setup',
 ])('%s never allows the script of Web Analytics', async (path) => {
   const { api } = exampleApi();
@@ -99,9 +98,11 @@ test.for([
 test('logs each request by its route', async () => {
   const { api, logs } = exampleApi();
 
-  await api.request('/healthz?private=yes');
+  await api.request('/manifest.webmanifest?private=yes');
 
-  expect(logs).toEqual([{ requestId: 'request-1', route: '/healthz', status: 200, durationMs: 5 }]);
+  expect(logs).toEqual([
+    { requestId: 'request-1', route: '/manifest.webmanifest', status: 200, durationMs: 5 },
+  ]);
 });
 
 test('logs a route that answers every method', async () => {

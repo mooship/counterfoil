@@ -196,8 +196,6 @@ export function createApi({ instance, log, now, newRequestId }: ApiOptions) {
     api.get('/source/licence', (context) => context.redirect(licenceAddress(instance.sourceUrl)));
   }
 
-  api.get('/healthz', (context) => context.json({ status: 'ok' }));
-
   api.notFound((context) => failure(context, 'not_found'));
   api.onError((error, context) => {
     context.set('bug', describeBug(error));

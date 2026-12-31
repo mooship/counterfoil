@@ -164,7 +164,6 @@ export function testTheInstalledApp(
       '/authorize?client_id=example',
       '/setup',
       '/health',
-      '/healthz',
       '/.well-known/oauth-authorization-server',
       '/cdn-cgi/trace',
       '/token',

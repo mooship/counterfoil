@@ -42,7 +42,6 @@ export default defineConfig({
         '/register/*',
         '/.well-known/*',
         '/health',
-        '/healthz',
         '/manifest.webmanifest',
         '/source',
         '/source/*',

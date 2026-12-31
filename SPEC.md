@@ -191,7 +191,6 @@ How this is kept true:
 | `/authorize` | Hono consent page | Session cookie, prompts sign-in |
 | `/token`, `/register`, `/.well-known/*` | OAuth provider | Per OAuth specification |
 | `/health` | Hono | Public, returns status only, after the database has answered |
-| `/healthz` | Hono | Public, returns status only. Kept for a rollback and for apps still open |
 
 Dynamic paths must run the Worker before static assets, so the SPA fallback can never answer an OAuth or MCP request with HTML.
 
@@ -1167,7 +1166,7 @@ If outside contributors or several agents join later, move Claude to its own Git
 |---|---|---|---|
 | W01 | Repository scaffold: pnpm, TypeScript, React with Compiler, Biome with layer rules, Lefthook, Vitest, `pnpm check`, `AGENTS.md`, `CLAUDE.md`, review agents, first two skills, first ADRs | 2, 3.1, 3.2, 16 | none |
 | W02 | CI: all checks, pinned actions, CodeQL, secret and dependency scanning, required checks | 14.3, 14.4, 16.6 | W01 |
-| W03 | Worker shell: route order, configuration validation, security headers, `/healthz` | 3.2 to 3.4, 14.2 | W01 |
+| W03 | Worker shell: route order, configuration validation, security headers, `/health` | 3.2 to 3.4, 14.2 | W01 |
 | W04 | Domain rules: status, ratings, dates, viewings, repeat detection | 4.1 to 4.4, 5.2 | W01 |
 | W05 | D1 schema, migrations and repositories, including audit rows and FTS5 | 4.5 | W03, W04 |
 | W06 | Owner sign-in: setup, passkeys, sessions, recovery | 7.1 | W05 |

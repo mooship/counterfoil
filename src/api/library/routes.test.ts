@@ -233,7 +233,6 @@ const testedElsewhere =
 /** What anyone may ask for. A route that is not here must be under /api, and so private. */
 const publicRoutes = [
   'GET /health',
-  'GET /healthz',
   'GET /manifest.webmanifest',
   'GET /source',
   'GET /source/licence',

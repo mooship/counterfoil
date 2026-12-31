@@ -30,7 +30,7 @@ The titles in the pictures are invented.
 
 It is not meant to have several users, social features, episode-by-episode tracking, automatic tracking of what you play, notifications, or a list of where to stream.
 
-Nobody has yet tested it on a real iPhone or with a screen reader. See [Accessibility](ACCESSIBILITY.md) and [Browser support](docs/browser-support.md).
+The full set of checks on a real iPhone, and with a screen reader, is still to be done ([#31](https://github.com/mooship/counterfoil/issues/31)). See [Accessibility](ACCESSIBILITY.md) and [Browser support](docs/browser-support.md).
 
 ## Run your own copy
 
