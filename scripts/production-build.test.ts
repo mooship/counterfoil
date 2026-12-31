@@ -407,6 +407,57 @@ test('llms.txt says what this is, and where its source is', () => {
   expect(text).toContain('https://github.com/mooship/counterfoil');
 });
 
+describe('the notices of what ships', () => {
+  const path = '/third-party-notices.txt';
+  const notices = () => files.get('third-party-notices.txt') ?? '';
+  const named = () => [...notices().matchAll(/^(\S+) \S+\nLicence: /gm)].map(([, name]) => name);
+
+  test('name what the app and the Worker are built from', () => {
+    const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    // It writes the style sheets while building, and none of its code ships.
+    const { '@vanilla-extract/css': _, ...shipped } = dependencies;
+
+    expect(named()).toEqual(expect.arrayContaining(Object.keys(shipped)));
+  });
+
+  test('name what is inside another package, and what the build tools put in', () => {
+    expect(named()).toEqual(
+      expect.arrayContaining([
+        '@cfworker/json-schema',
+        'content-type',
+        '@inlang/paraglide-js',
+        'rolldown',
+        'vite',
+      ]),
+    );
+    expect(named()).not.toContain('vitest');
+  });
+
+  test('hold the licence of the typeface', () => {
+    expect(notices()).toContain('SIL OPEN FONT LICENSE Version 1.1');
+  });
+
+  // Signed in or not, as the licences go to whoever is given the code.
+  test('are plain text that anyone can read, with the security headers', async () => {
+    const response = await server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(Object.fromEntries(response.headers)).toMatchObject(
+      Object.fromEntries(
+        Object.entries(securityHeaders).map(([name, value]) => [name.toLowerCase(), value]),
+      ),
+    );
+    expect(await response.text()).toBe(notices());
+  });
+
+  test('are not kept by the service worker', () => {
+    expect(files.get('sw.js')).not.toContain(path);
+  });
+});
+
 test('the page describes itself, and sets the theme before it paints', () => {
   const html = files.get('index.html') ?? '';
 

@@ -133,6 +133,8 @@ Each copy links to its source from the sign-in page and from **Settings** → **
 
 For an address of the form `https://github.com/<name>/<repository>`, the licence link on the About page leads to `LICENSE` on its `main` branch, and otherwise to the licence on gnu.org. An address that is not `https://`, or that holds a name or password, stops the app from starting.
 
+The notices of other people's code and fonts are at `/third-party-notices.txt`, which **Settings** → **About** links to. The build writes them from what it ships. If you add a package, the build stops when it has no licence file, or a licence that is not known to go with AGPL-3.0, and says which: see [`scripts/notices/`](../scripts/notices/).
+
 ## Update your copy
 
 1. Open `https://github.com/<your name>/counterfoil/compare/main...mooship:counterfoil:main`, with your GitHub name in place of `<your name>`.

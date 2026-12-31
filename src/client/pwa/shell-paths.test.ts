@@ -29,6 +29,7 @@ test.for([
   '/sw.js',
   '/robots.txt',
   '/llms.txt',
+  '/third-party-notices.txt',
   '/source',
   '/source/licence',
   '/titles/a/b',

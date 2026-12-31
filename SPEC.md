@@ -183,6 +183,7 @@ How this is kept true:
 | `/*` | Static assets, falling back to the SPA | Public shell, no data |
 | `/manifest.webmanifest` | Hono, which knows the instance's name | Public |
 | `/source`, `/source/licence` | Hono, which sends the browser to the source of the running copy, or to its licence | Public |
+| `/third-party-notices.txt` | Static assets: the notices of other people's code and fonts, which the build writes | Public |
 | `/api/*` | Hono | Session cookie |
 | `/api/auth/*` | Hono | Public, rate limited |
 | `/api/image/:id` | Hono image proxy | Session cookie |
@@ -917,6 +918,7 @@ One package, not a monorepo. Counterfoil is an application and is never publishe
 
 - The README is for people: what it is, a screenshot, how to run it, how to host it. Agent instructions do not belong there.
 - `NOTICE` and the README state that catalogue data has its own licences and is not covered by AGPL-3.0-only.
+- The licence notices of other people's code and fonts that ship are not kept in the repository. The build writes them from what it put into the client and the Worker, and stops at a package with no text or with a licence that is not on its list (`scripts/notices/`).
 - Contributions are accepted under AGPL-3.0-only. There is no CLA.
 - `docs/self-hosting.md` takes someone who runs their own copy from a fork to the first passkey, then through connecting an assistant, updating and backups.
 - release-please writes `CHANGELOG.md` with each version (17.2). Nobody writes it by hand.
