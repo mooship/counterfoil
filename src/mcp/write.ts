@@ -6,7 +6,7 @@ import { idempotencyKeySchema } from '#domain/idempotency-key.ts';
 import { type ItemReply, itemReplySchema, refusalCodeSchema } from '#domain/item-reply.ts';
 import type { LibraryRecord } from '#domain/library-record.ts';
 import { titleRefFields } from './fields.ts';
-import { wordsFor } from './refusal-words.ts';
+import { wordsForReply } from './refusal-words.ts';
 import { shortName, shownRecord, shownRecordSchema } from './shown-record.ts';
 import { dataText, defineTool, type McpPorts, type ToolAnswer, withinSize } from './tool.ts';
 
@@ -226,8 +226,10 @@ async function answered(
   sent: readonly string[],
 ): Promise<ToolAnswer<Structured>> {
   const titles = await titlesOf(ports, items, sent);
-  const codes = [...new Set(items.flatMap((item) => (item.ok ? [] : item.code)))];
-  const refusals = codes.map((code) => ({ code, ...wordsFor(code) }));
+  // One entry for each code. Only an undo, which is of one item, has words that vary within one.
+  const refused = items.flatMap((item) => (item.ok ? [] : [item]));
+  const byCode = new Map(refused.map((item) => [item.code, item]));
+  const refusals = [...byCode].map(([code, item]) => ({ code, ...wordsForReply(item) }));
   const read = (length: number) => {
     const results = items.map((item, place) => resultOf(item, titles[place] ?? null, length));
     const structured = { isRepeat, results, refusals };

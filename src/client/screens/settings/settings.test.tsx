@@ -711,6 +711,29 @@ test('what has changed since is said, and nothing is changed', async () => {
   expect(screen.getByText('Undone', { exact: true }).elements()).toEqual([]);
 });
 
+test('an open suggestion in the way is said, with what to do, and nothing newer is claimed', async () => {
+  const { instead } = serve({ changes: [changed('older', 30, byOwner)] });
+  instead.set('POST /api/changes/undo', () =>
+    refuse(409, {
+      code: 'newer_change',
+      message: 'No.',
+      current: [{ entity: 'suggestion', record: { id: 'other', outcome: 'open' } }],
+      blockedBy: null,
+    }),
+  );
+  const { screen } = await open('/settings/activity');
+
+  await button(screen, /^Undo this change/).click();
+
+  const alert = screen.getByRole('alert').filter({ hasText: 'Nothing was undone' });
+  await expect
+    .element(alert)
+    .toHaveTextContent(
+      'Nothing was undone. Answer the open suggestion for this title first, under Suggested by Claude in Up next.',
+    );
+  expect(screen.getByText(/something newer/).elements()).toEqual([]);
+});
+
 test('a refusal goes away once another change is undone', async () => {
   const { instead } = serve({ changes: [changed('newer', 1), changed('older', 30, byOwner)] });
   instead.set('POST /api/changes/undo', () =>

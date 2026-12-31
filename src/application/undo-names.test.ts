@@ -110,8 +110,16 @@ function createHistory(seen: Set<string>) {
       }
       expect(item.code).toBe(wasUndone && asked === writeId ? 'already_undone' : 'newer_change');
       if (!item.blockedBy) {
-        expect(item.code).toBe('already_undone');
-        return;
+        if (item.code === 'already_undone') return;
+        // Nothing newer: an older suggestion is open, and answering it is what helps.
+        const [other] = item.current.flatMap((each) =>
+          each.entity === 'suggestion' && each.record.outcome === 'open' ? [each.record] : [],
+        );
+        expect(other).toBeDefined();
+        wait();
+        await library.resolve([{ suggestionId: other?.id, outcome: 'dismissed' }], owner);
+        seen.add('an open suggestion is in the way');
+        continue;
       }
       const { changeId } = item.blockedBy;
       const named = before.find(({ id }) => id === changeId);
@@ -126,7 +134,19 @@ function createHistory(seen: Set<string>) {
     throw new Error('The names go round in a circle');
   }
 
-  return { add, take, follow, writeIds };
+  /** What two requests at the same moment can leave: two open suggestions of the first title. */
+  async function suggestTwiceAtOnce() {
+    const item = { titleId: titleIds[0] as string, reason: 'You liked slow films' };
+    const { save } = ports.library;
+    ports.library.save = async (...writes) => {
+      ports.library.save = save;
+      await library.suggest([item], owner);
+      return save(...writes);
+    };
+    await library.suggest([item], owner);
+  }
+
+  return { add, take, follow, writeIds, suggestTwiceAtOnce };
 }
 
 test('following the names always ends at an undo that is accepted', async () => {
@@ -156,3 +176,16 @@ test('following the names always ends at an undo that is accepted', async () => 
     'newer_change',
   ]);
 }, 30_000);
+
+test('an older open suggestion is answered first, and then the undo is accepted', async () => {
+  const seen = new Set<string>();
+  const history = createHistory(seen);
+  await history.add();
+  await history.suggestTwiceAtOnce();
+  await history.take({ do: 'answer', which: 0 });
+  const [answer] = await history.writeIds();
+
+  await history.follow(answer as string);
+
+  expect([...seen]).toEqual(['an open suggestion is in the way']);
+});

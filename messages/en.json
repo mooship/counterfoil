@@ -387,6 +387,7 @@
   "refused_change_not_found": "This change is not there any more.",
   "refused_already_undone": "This was undone already, so nothing was changed.",
   "refused_newer_change": "Nothing was undone, because something newer depends on it.",
+  "refused_open_suggestion": "Nothing was undone. Answer the open suggestion for this title first, under Suggested by Claude in Up next.",
 
   "back_to": "Back to {page}",
   "show_earlier": "Show more",

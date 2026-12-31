@@ -1,4 +1,4 @@
-import type { RefusalCode } from '#domain/item-reply.ts';
+import type { ItemReply, RefusalCode } from '#domain/item-reply.ts';
 
 /**
  * What each refusal means and what to do next, shared by the API and MCP. Like the
@@ -130,3 +130,20 @@ export const refusals: Record<RefusalCode, { message: string; nextStep: string }
     nextStep: 'Look for another record.',
   },
 };
+
+type Refused = Extract<ItemReply, { ok: false }>;
+
+/** A refusal of an undo where no newer change is in the way, but a suggestion that is older. */
+export const isHeldBySuggestion = ({ code, blockedBy, current }: Refused) =>
+  code === 'newer_change' &&
+  blockedBy === null &&
+  current.some((each) => each.entity === 'suggestion' && each.record.outcome === 'open');
+
+/** The words for one refusal, which for most is by its code alone. */
+export const wordsOf = (reply: Refused) =>
+  isHeldBySuggestion(reply)
+    ? {
+        message: 'Nothing was undone, because another suggestion of this title is still open.',
+        nextStep: 'Answer the open suggestion for this title first, then undo this again.',
+      }
+    : refusals[reply.code];

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { resolveSuggestionsSchema } from '#domain/resolve-suggestions.ts';
 import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
-import { refusals } from './refusals.ts';
+import { wordsOf } from './refusals.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
 let titleId: string;
@@ -231,7 +231,9 @@ test.each(['answering', 'undoing'])(
       // It is older than the acceptance, so no change is named, and the next step says what helps.
       blockedBy: null,
     });
-    expect(refusals.newer_change.nextStep).toContain('answer the open suggestion');
+    expect(wordsOf(refusedIn(await library.undo(acceptance))).nextStep).toContain(
+      'Answer the open suggestion for this title first',
+    );
     library.wait(1);
     if (way === 'answering') {
       await library.resolve([{ suggestionId: second, outcome: 'dismissed' }]);
