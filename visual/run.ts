@@ -56,11 +56,16 @@ const tar = spawn('tar', ['--no-xattrs', '-cf', '-', '--null', '-T', '-'], {
 });
 tar.stdin.end(files.join('\0'));
 
+/** Of this run alone, so that it is never another's that is removed. */
+const name = `counterfoil-visual-${process.pid}-${Date.now()}`;
+const removeContainer = () => spawnSync('docker', ['rm', '--force', name], { stdio: 'ignore' });
+
 const container = spawn(
   'docker',
   [
     'run',
     '--rm',
+    `--name=${name}`,
     '--init',
     '--interactive',
     // The same machine everywhere. On Apple silicon it is emulated.
@@ -78,10 +83,34 @@ const container = spawn(
   ],
   { stdio: ['pipe', 'inherit', 'inherit'] },
 );
+// A container that has gone takes no more, which is not worth a failure of its own.
+container.stdin.on('error', () => {});
 tar.stdout.pipe(container.stdin);
 
+/**
+ * Ctrl-C ends the docker command and not the container, which would go on, and could write into
+ * the results of a later run.
+ */
+let stoppedWith: number | undefined;
+for (const [signal, code] of [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+] as const) {
+  process.on(signal, () => {
+    stoppedWith = code;
+    // The command first, or it could still be asking for the container after it was removed.
+    container.kill('SIGKILL');
+    tar.kill();
+    removeContainer();
+  });
+}
+
 container.on('close', (status) => {
-  if (status !== 0) {
+  if (stoppedWith) {
+    // Again, for one that was only then being made.
+    removeContainer();
+    process.exitCode = stoppedWith;
+  } else if (status !== 0) {
     process.stderr.write(
       'The pictures were not as they are committed, or could not be taken. What differs is in ' +
         'visual/results/report/index.html. If the change is meant, run `pnpm visual --update`.\n',
@@ -91,5 +120,5 @@ container.on('close', (status) => {
     rmSync(snapshots, { recursive: true, force: true });
     cpSync(join(results, 'snapshots'), snapshots, { recursive: true });
   }
-  process.exitCode = status ?? 1;
+  if (!stoppedWith) process.exitCode = status ?? 1;
 });
