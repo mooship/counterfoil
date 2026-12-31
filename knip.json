@@ -4,8 +4,10 @@
   "entry": [
     ".claude/hooks/check-command.ts",
     "project.inlang/paraglide.config.js",
+    "playwright.visual.config.ts",
     "public/theme.js",
-    "src/client/pwa/service-worker.js"
+    "src/client/pwa/service-worker.js",
+    "vite.visual.config.ts"
   ],
   "ignoreDependencies": ["@inlang/plugin-message-format"]
 }

@@ -12,6 +12,7 @@ Thank you for helping. Counterfoil is maintained by one person in their own time
 pnpm check          # lint, types, unused code, migrations, tests and coverage
 pnpm e2e:install    # once: downloads three browsers
 pnpm e2e            # the journeys on the built app
+pnpm visual         # pictures of /design, which needs Docker (DESIGN.md)
 ```
 
 `pnpm test <path> --run` runs the tests of one file once. `pnpm fix` formats the code. CI runs `pnpm check` on two versions of Node, and `pnpm e2e`. It also checks the workflows, looks for secrets and reviews new dependencies.

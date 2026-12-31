@@ -1,12 +1,20 @@
-import { type ReactNode, useId, useRef, useState } from 'react';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { StubColour } from '#domain/stub-colour.ts';
+import { Breakable } from '../components/breakable.tsx';
 import { Button } from '../components/button.tsx';
 import { CheckGroup } from '../components/check-group.tsx';
 import { Chips } from '../components/chips.tsx';
 import { Choice } from '../components/choice.tsx';
 import { Pills } from '../components/pills.tsx';
 import { RatingInput } from '../components/rating-input.tsx';
-import { Detail, Row, Rows } from '../components/rows.tsx';
+import { Detail, Row, RowLinkWords, Rows, rowLink } from '../components/rows.tsx';
 import { Segmented } from '../components/segmented.tsx';
 import { SelectField } from '../components/select-field.tsx';
 import { Sheet } from '../components/sheet.tsx';
@@ -15,7 +23,19 @@ import { BlankStub, Stub } from '../components/stub.tsx';
 import { StubRow } from '../components/stub-row.tsx';
 import { TextArea } from '../components/text-area.tsx';
 import { TextField } from '../components/text-field.tsx';
-import { EmptyState, Problem, StaleNotice, Waiting } from '../states/states.tsx';
+import { SavedMessage } from '../frame/saved.tsx';
+import { useSheet } from '../frame/use-sheet.ts';
+import { ActionLabel } from '../screens/settings/action-label.tsx';
+import { ConfirmSheet } from '../screens/settings/confirm-sheet.tsx';
+import { FailureNotice } from '../screens/settings/failure-notice.tsx';
+import {
+  EmptyState,
+  OfflineNotice,
+  Problem,
+  StaleNotice,
+  useIsOnline,
+  Waiting,
+} from '../states/states.tsx';
 import * as styles from './gallery.css.ts';
 
 const colours = [1, 2, 3, 4, 5, 6] as const satisfies StubColour[];
@@ -105,6 +125,85 @@ function MoreRows() {
       />
     </>
   );
+}
+
+/** What is said without a connection. The button makes the app believe that there is none. */
+function Offline() {
+  const isOnline = useIsOnline();
+  // The rest of the app is not to be left believing it.
+  useEffect(() => () => onlineManager.setOnline(true), []);
+
+  return (
+    <>
+      <div className={styles.row}>
+        <Button kind="quiet" onClick={() => onlineManager.setOnline(!isOnline)}>
+          {isOnline ? 'Go offline' : 'Go online'}
+        </Button>
+      </div>
+      <OfflineNotice />
+      <Waiting />
+    </>
+  );
+}
+
+/** The message after a save, which goes by itself, so it is asked for. */
+function SavedStrip() {
+  const [client] = useState(() => new QueryClient());
+  const [number, setNumber] = useState(0);
+  const [isSaid, setIsSaid] = useState(false);
+  function say() {
+    setNumber(number + 1);
+    setIsSaid(true);
+  }
+
+  return (
+    <QueryClientProvider client={client}>
+      <div className={styles.row}>
+        <Button kind="quiet" onClick={say}>
+          Show saved message
+        </Button>
+      </div>
+      <SavedMessage
+        saved={isSaid ? { number, message: 'Viewing logged.', writeIds: ['invented'] } : null}
+        onDone={() => setIsSaid(false)}
+      />
+    </QueryClientProvider>
+  );
+}
+
+function AskFirst() {
+  const sheet = useSheet('invented-removal');
+
+  return (
+    <>
+      <div className={styles.row}>
+        <Button kind="quiet" onClick={() => sheet.onOpenChange(true)}>
+          <ActionLabel short="Remove" full="Remove the laptop" />
+        </Button>
+      </div>
+      <ConfirmSheet
+        name="invented-removal"
+        title="Remove the laptop?"
+        action="Remove"
+        pending="Removing."
+        onConfirm={async () => {}}
+      >
+        <p>It will have to sign in again.</p>
+      </ConfirmSheet>
+      <FailureNotice>The file could not be made.</FailureNotice>
+    </>
+  );
+}
+
+/** Its sheet is kept in the history, so it is given one of its own, away from the address bar. */
+function Asking() {
+  const [router] = useState(() =>
+    createRouter({
+      routeTree: createRootRoute({ component: AskFirst }),
+      history: createMemoryHistory(),
+    }),
+  );
+  return <RouterProvider router={router} />;
 }
 
 /** A part of the gallery, named by its heading. */
@@ -268,6 +367,22 @@ export function Gallery() {
         <StaleNotice isStale onRetry={nothingToFetch} />
       </Part>
 
+      <Part name="Offline" narrow>
+        <Offline />
+      </Part>
+
+      <Part name="Saved" narrow>
+        <SavedStrip />
+      </Part>
+
+      <Part name="Words that break" narrow>
+        <p>
+          <Breakable>
+            https://stubs.example/a/very/long/address.that/breaks_after/its.separators
+          </Breakable>
+        </p>
+      </Part>
+
       <Part name="Show more" narrow>
         <MoreRows />
       </Part>
@@ -325,6 +440,11 @@ export function Gallery() {
           <Row name="Laptop" headingLevel={3}>
             <Detail>Not used yet.</Detail>
           </Row>
+          <li>
+            <a href="#connections" className={rowLink}>
+              <RowLinkWords name="Connections" detail="What may read your library." />
+            </a>
+          </li>
         </Rows>
       </section>
 
@@ -435,6 +555,11 @@ export function Gallery() {
           <Button>Log viewing</Button>
         </Sheet>
       </section>
+
+      {/* Last, so that adding it moved no picture. */}
+      <Part name="Asking first" narrow>
+        <Asking />
+      </Part>
     </main>
   );
 }

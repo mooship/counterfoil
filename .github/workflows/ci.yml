@@ -164,6 +164,35 @@ jobs:
           RUNS: 3
           ONLY: sizes,lighthouse
 
+  # The pictures of /design (SPEC.md 8.5), taken in the pinned container by the command that is run
+  # at home (DESIGN.md). The log names each picture that differs. No job needs it, so it holds up no
+  # deployment. Only for pull requests, as on main a run waits for the one before it.
+  visual:
+    name: Pictures of /design
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Nothing is installed here: pnpm and the dependencies are the container's.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: node visual/run.ts
+      - name: Keep what differs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: visual/results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Puts the merged commit live, database changes included, once everything above has passed on
   # it. docs/deploying.md says what each failure means. A pull request may run a changed copy of
   # this file, so what keeps it out is the environment, which only main can use.

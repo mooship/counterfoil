@@ -113,3 +113,44 @@ test('the next page of a list can be asked for, is waited for, and can fail', as
 
   await expect.element(more.getByRole('heading', { name: 'Second row' })).toHaveFocus();
 });
+
+test('shows what is said offline, and takes it back', async () => {
+  const screen = await render(<Gallery />);
+  const offline = screen.getByRole('region', { name: 'Offline' });
+
+  await offline.getByRole('button', { name: 'Go offline' }).click();
+
+  await expect.element(offline.getByText(/You are offline/).first()).toBeVisible();
+  await offline.getByRole('button', { name: 'Go online' }).click();
+  await expect.element(offline.getByText('Loading.')).toBeInTheDocument();
+});
+
+test.for([320, 900])('shows what is said after a save, on a screen %ipx wide', async (width) => {
+  await page.viewport(width, 844);
+  const screen = await render(<Gallery />);
+
+  await screen.getByRole('button', { name: 'Show saved message' }).click();
+
+  const saved = screen.getByRole('region', { name: 'Saved' }).last();
+  await expect.element(saved.getByRole('button', { name: 'Undo' })).toBeVisible();
+  const { violations } = await axe.run(screen.container);
+  expect(violations.map(({ id }) => id)).toEqual([]);
+  await saved.getByRole('button', { name: 'Close' }).click();
+  await expect.element(screen.getByText('Viewing logged.')).not.toBeInTheDocument();
+});
+
+// The tab bar is not in the gallery. It is part of `Frame`, which draws a `main` and a heading of
+// its own around the screens of a router, so it cannot stand inside this page as it is, and a copy
+// of its markup here would drift from it. The tests of the app and docs/screenshots show it.
+test('asks before something that cannot be undone, and says what failed', async () => {
+  const screen = await render(<Gallery />);
+  const asking = screen.getByRole('region', { name: 'Asking first' });
+  await expect.element(asking.getByText('The file could not be made.')).toBeVisible();
+
+  await asking.getByRole('button', { name: 'Remove the laptop' }).click();
+
+  const sheet = screen.getByRole('dialog', { name: 'Remove the laptop?' });
+  await expect.element(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Remove' }).click();
+  await expect.element(sheet).not.toBeInTheDocument();
+});
