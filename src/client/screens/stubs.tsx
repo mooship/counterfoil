@@ -26,7 +26,7 @@ import {
   WATCHLIST_KEY,
   WHOLE_KEY,
 } from '../server/queries.ts';
-import { StaleNotice } from '../states/states.tsx';
+import { StaleNotice, UpdatedNotice } from '../states/states.tsx';
 import { chipsOf, type Filters } from './filters.ts';
 import {
   keepLayout,
@@ -220,7 +220,12 @@ export function StubsScreen() {
   // The sort control is there only with something watched, and not beside a search.
   const isAtSort = used === 'order' && !found.isListNarrowed && library.sections.watched.length > 0;
 
-  const stale = <StaleNotice isStale={library.isStale} onRetry={library.refetch} />;
+  const stale = (
+    <>
+      <StaleNotice isStale={library.isStale} onRetry={library.refetch} />
+      <UpdatedNotice onShow={library.update} />
+    </>
+  );
 
   if (isEmpty) {
     return (

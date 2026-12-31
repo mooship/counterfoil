@@ -112,6 +112,22 @@ export function OfflineNotice({ aged }: { aged?: string | undefined }) {
 }
 
 /**
+ * Says quietly that there is something newer than what is shown, over the page, so that nothing
+ * moves for it. In the page before there is anything to say, so that it is announced.
+ */
+export function UpdatedNotice({ onShow }: { onShow: (() => void) | undefined }) {
+  return (
+    <p role="status" className={styles.updated}>
+      {onShow && (
+        <Button kind="quiet" onClick={onShow}>
+          {m.updated_show()}
+        </Button>
+      )}
+    </p>
+  );
+}
+
+/**
  * What is shown was loaded before, and could not be loaded again. It is in the page before there
  * is anything to say, so that what comes into it is announced, and stays in view.
  */

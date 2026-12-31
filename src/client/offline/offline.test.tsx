@@ -229,6 +229,29 @@ test('the library is shown from the device before the server answers, and then r
   await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
   expect(shown(screen, 'Ferry Lights').elements()).toEqual([]);
   release();
+  const update = screen.getByRole('button', { name: m.updated_show() });
+  await expect.element(update).toBeVisible();
+  // Nothing has moved: what is new waits to be asked for.
+  expect(shown(screen, 'Ferry Lights').elements()).toEqual([]);
+  await update.click();
+  await expect.element(shown(screen, 'Ferry Lights')).toBeVisible();
+  expect(update.elements()).toEqual([]);
+});
+
+test.for([
+  ['a scroll', () => dispatchEvent(new Event('scroll'))],
+  ['a write', (client: QueryClient) => refreshLibrary(client, null)],
+] as const)('what has arrived is drawn at %s', async ([, happens]) => {
+  const server = serve();
+  await visit();
+  const release = hold(server);
+  server.entries = [entry(1, 'The Lamp Room'), entry(3, 'Ferry Lights')];
+  const { screen, client } = await open();
+  release();
+  await expect.element(screen.getByRole('button', { name: m.updated_show() })).toBeVisible();
+
+  await happens(client);
+
   await expect.element(shown(screen, 'Ferry Lights')).toBeVisible();
 });
 

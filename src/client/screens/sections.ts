@@ -8,6 +8,7 @@ import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
 import { SLOW_AFTER } from '../frame/use-fetched.ts';
 import { useSettled } from '../frame/use-settled.ts';
+import { useStill } from '../frame/use-still.ts';
 import {
   activeQuery,
   gaveUpQuery,
@@ -92,7 +93,12 @@ export function useSections(wanted: View) {
   if (isWhole && (whole?.data !== active.data || whole?.kind !== shown.kind))
     setWhole({ kind: shown.kind, data: active.data });
   const held = !isWhole && whole && whole.kind === shown.kind ? whole.data : undefined;
-  const isDrawnWhole = isWhole || held !== undefined;
+  // What is drawn from the device as the app opens stays put until the owner moves.
+  const copy = useStill([active.data, watched.data], active.dataUpdatedAt === 0);
+  // One by one, or the sections would be made anew for every letter that is typed.
+  const activeData = copy.still?.[0] ?? held ?? active.data;
+  const watchedData = copy.still?.[1] ?? watched.data;
+  const isDrawnWhole = isWhole || held !== undefined || copy.still !== undefined;
   // Asked for once nothing is to come above it, so that nothing on the screen moves down.
   const gaveUp = useInfiniteQuery({
     ...gaveUpQuery(shown.kind),
@@ -103,8 +109,8 @@ export function useSections(wanted: View) {
 
   // Worked out here and not within the sections, or the compiler would make those anew whenever
   // anything about a query is, and a letter that is typed would draw all of a long library again.
-  const inProgress = itemsOf(held ?? active.data, stubId);
-  const seen = itemsOf(watched.data, stubId);
+  const inProgress = itemsOf(activeData, stubId);
+  const seen = itemsOf(watchedData, stubId);
   const leftOff = itemsOf(gaveUp.data, stubId);
   const isAllSeenThere = !watched.hasNextPage;
   // Only the first section is there until all that comes above the others is, so that none moves.
@@ -122,6 +128,8 @@ export function useSections(wanted: View) {
 
   return {
     shown,
+    /** Lets what has arrived be drawn, where it is being held back. */
+    update: copy.release,
     sections,
     items,
     /** All that is on the device to search, which includes what is not drawn yet. */

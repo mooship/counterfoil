@@ -145,6 +145,14 @@ export const notice = style({
   borderColor: color.line,
 });
 
+export const updated = style({
+  position: 'fixed',
+  insetBlockStart: `max(${space.xs}, env(safe-area-inset-top))`,
+  insetInlineEnd: space.sm,
+  ...aboveTickets('updated'),
+  zIndex: 1,
+});
+
 /** Takes no room until there is something to say. */
 export const unsaid = style({ position: 'absolute' });
 
