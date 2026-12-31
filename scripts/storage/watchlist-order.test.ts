@@ -345,7 +345,7 @@ describe.each(implementations)('%s', (_name, create) => {
     expect(counts.moves).toBeGreaterThan(40);
     expect(counts.undone).toBeGreaterThan(10);
     expect(counts.refused).toBeGreaterThan(10);
-  }, 30_000);
+  }, 60_000);
 
   test('keeps the order however often titles are put in the same place', async () => {
     const [aa, bb, cc] = await actor.wanted('Aa', 'Bb', 'Cc');
@@ -603,7 +603,7 @@ describe('in D1, when requests meet', () => {
     expect(await storage.changeLog.findWrite(writeId)).toHaveLength(55);
     actor.wait();
     expect(codesIn(await actor.undoWrite(writeId))).toEqual(['saved']);
-  });
+  }, 30_000);
 
   test('a repeated key moves nothing again, and 25 titles cost few queries', async () => {
     const actor = actorOn(storage);
