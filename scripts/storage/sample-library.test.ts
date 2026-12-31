@@ -24,6 +24,9 @@ test('the sample library can be imported into an empty one', async () => {
   const { titles, stubs, viewings, suggestions, tasteRules, changes, ...about } = file;
   const lists = { titles, stubs, viewings, suggestions, tasteRules, changes };
   const counts = Object.fromEntries(exportLists.map((list) => [list, lists[list].length]));
+  for (const list of ['titles', 'stubs', 'viewings'] as const) {
+    expect(counts[list], list).toBeGreaterThan(0);
+  }
 
   const now = () => new Date('2026-12-31T12:00:00.000Z');
   const imports = createD1LibraryImport(database.d1, createTestIds());

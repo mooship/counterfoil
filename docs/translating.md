@@ -13,9 +13,9 @@ such as why a passkey was refused, and what an AI assistant reads, stay in Engli
    **Add file** → **Create new file**, name it after the code, for example `fr.json`, and paste.
    GitHub asks you to fork first, which makes your own copy to work in.
 3. Translate the words in your file. Save it with **Commit changes**, on a new branch.
-4. On that same branch, open
-   [`project.inlang/settings.json`](../project.inlang/settings.json), choose the pencil, and add
-   the code to the list of languages. This is the only other line to change:
+4. Stay in your own copy, and choose your new branch in the list of branches above the files.
+   There, open `project.inlang/settings.json`, choose the pencil, and add the code to the list
+   of languages. Save it on the same branch. This is the only other line to change:
 
    ```json
    "locales": ["en", "fr"],
