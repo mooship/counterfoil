@@ -23,7 +23,6 @@ The titles in the pictures are invented.
 
 ## What does not exist yet
 
-- A release. It is in use, but there is no version 1.0.0, and things may still change.
 - Using your library without a connection.
 - A setup command, or a way to run a copy without a domain of your own ([issue #83](https://github.com/mooship/counterfoil/issues/83)).
 - Any language but English. [You can add one](docs/translating.md).

@@ -137,6 +137,8 @@ The notices of other people's code and fonts are at `/third-party-notices.txt`, 
 
 ## Update your copy
 
+[CHANGELOG.md](../CHANGELOG.md) says what changed in each version, and whether an update needs something from you. [Looking after the project](maintaining.md) lists what to keep an eye on.
+
 1. Open `https://github.com/<your name>/counterfoil/compare/main...mooship:counterfoil:main`, with your GitHub name in place of `<your name>`.
 2. Choose **Create pull request**, with the title `chore: update from upstream`.
 3. When the checks pass, choose **Create a merge commit**. Do not squash or rebase, or the next update will conflict.
