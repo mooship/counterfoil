@@ -39,7 +39,8 @@ export function addTitle(
   if (title.source === 'catalogue') {
     const { kind, records } = title.match;
     const json = { kind, records, ...different };
-    return write(json, (header) => api.titles['from-catalogues'].$post({ json, header }));
+    // A title with no stub is in no list.
+    return write(json, (header) => api.titles['from-catalogues'].$post({ json, header }), null);
   }
   const year = title.year.trim();
   const json = {
@@ -48,5 +49,5 @@ export function addTitle(
     ...(year !== '' && { year: Number(year) }),
     ...different,
   };
-  return write(json, (header) => api.titles.$post({ json, header }));
+  return write(json, (header) => api.titles.$post({ json, header }), null);
 }

@@ -195,6 +195,10 @@ export function createInMemoryStorage(newId: NewId): {
         page,
       );
     },
+    findListed: async (titleId, today) => {
+      const entry = entriesIn(state).find(({ title }) => title.id === titleId);
+      return (entry && listed(entry, isUpToDateIn(state, entry, today))[0]) ?? null;
+    },
     listWatchlist: async () =>
       watchlistOf(
         entriesIn(state).flatMap((entry) =>

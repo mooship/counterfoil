@@ -57,7 +57,7 @@ export function TitleActions({
 
   async function keep(status: Status, message: (inputs: { name: string }) => string) {
     const json = { stubs: [{ titleId, status }] };
-    const answer = await write(json, (header) => api.stubs.$patch({ json, header }));
+    const answer = await write(json, (header) => api.stubs.$patch({ json, header }), titleId);
     if (!answer.ok) throw refusalOf(answer.error);
     const writeId = answer.value.items[0]?.writeId;
     say({ message: message({ name }), writeIds: writeId ? [writeId] : [] });
@@ -69,8 +69,10 @@ export function TitleActions({
   async function finish(season: number) {
     const json = { titleId, seasonNumber: season };
     setUnanswered(season);
-    const answer = await write(json, (header) =>
-      api.viewings['finished-season'].$post({ json, header }),
+    const answer = await write(
+      json,
+      (header) => api.viewings['finished-season'].$post({ json, header }),
+      titleId,
     );
     if (answer.ok || !isUndecided(answer.error)) setUnanswered(null);
     if (!answer.ok) {

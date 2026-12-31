@@ -4,9 +4,24 @@
  */
 import { type Query, type QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { whenIdle } from '../frame/when-idle.ts';
-import { type ListedStub, pagesOf, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
-import { forgetRecords, type Held, transact } from './device.ts';
-import { isKept, KEPT_FORM, type Kept, OWNER_KEY, type ShownOwner, WRITTEN_KEY } from './kept.ts';
+import { api } from '../server/api.ts';
+import {
+  type ListedStub,
+  noteWrittenElsewhere,
+  pagesOf,
+  sessionQuery,
+  WHOLE_KEY,
+} from '../server/queries.ts';
+import { forgetRecords, type Held, transact, withoutTitle } from './device.ts';
+import {
+  isKept,
+  KEPT_FORM,
+  type Kept,
+  OWNER_KEY,
+  type ShownOwner,
+  WRITTEN_KEY,
+  type Written,
+} from './kept.ts';
 
 /** Together what is loaded in one go, so that a list and its pages are written once. */
 const WRITE_AFTER = 300;
@@ -29,6 +44,11 @@ const wholeQuery = queryOptions({
   },
 });
 
+const isWhole = ({ queryKey }: Query) => String(queryKey) === String(WHOLE_KEY);
+
+/** Apart from the one for signing out, whose every message signs the tabs out. */
+const CHANNEL = 'counterfoil-written';
+
 const watched = new WeakSet<QueryClient>();
 
 /** Once for each client, from then on. */
@@ -38,6 +58,16 @@ export function keepLibrary(client: QueryClient): void {
   const changed = new Map<string, QueryKey>();
   let isDue = false;
   let noted: ShownOwner | undefined;
+  // Its own, so that it hears every tab but this one.
+  const channel = new BroadcastChannel(CHANNEL);
+  /** How many writes this page has taken into account, since which clearing of the device. */
+  let seen = client.getQueryData<Written>(WRITTEN_KEY)?.count;
+  // Null until there is a count to be of any clearing, which a browser may never have had.
+  let seenLeft = seen === undefined ? null : client.getQueryData<ShownOwner>(OWNER_KEY)?.left;
+  /** Which write was the last to each title, and to more than one, by the order heard here. */
+  let turn = 0;
+  let allAt = 0;
+  const latest = new Map<string, number>();
 
   /** Who the server has said is signed in, while they still are. */
   const signedIn = () => {
@@ -79,8 +109,9 @@ export function keepLibrary(client: QueryClient): void {
     if (!owner) return;
     whileHeld((held, library) => {
       const kept = held?.owner;
-      if (held?.left !== owner.left || kept?.hasEnded || kept?.sessionId !== owner.sessionId)
-        return;
+      // Behind another tab's write, what is loaded here may still hold what that one deleted.
+      if (held?.left !== owner.left || (held?.written ?? 0) !== seen) return;
+      if (kept?.hasEnded || kept?.sessionId !== owner.sessionId) return;
       for (const [hash, key] of entries) {
         const state = client.getQueryState(key);
         // Gone, as a title that was deleted.
@@ -111,14 +142,39 @@ export function keepLibrary(client: QueryClient): void {
     if (navigator.onLine) whenIdle(() => signedIn() && client.prefetchQuery(wholeQuery));
   }
 
+  /** Puts one title back into the whole library, as it is now. */
+  async function readOne(titleId: string) {
+    const [mine, left] = [turn, signedIn()?.left];
+    // The read of everything, where that is still to come, has it.
+    if (client.getQueryData(WHOLE_KEY) === undefined) return;
+    const response = await api.titles[':id'].listed.$get({ param: { id: titleId } });
+    if (!response.ok) return;
+    const listed = await response.json();
+    const isOld = allAt > mine || (latest.get(titleId) ?? 0) > mine;
+    if (isOld || signedIn()?.left !== left) return;
+    client.setQueryData<{ items: ListedStub[] }>(
+      WHOLE_KEY,
+      (whole) => {
+        if (!whole) return whole;
+        const rest = withoutTitle(whole, titleId);
+        return listed ? { ...rest, items: [...rest.items, listed] } : rest;
+      },
+      { updatedAt: client.getQueryState(WHOLE_KEY)?.dataUpdatedAt ?? 0 },
+    );
+  }
+
   /**
-   * After a write, which has taken everything from the device: what is loaded and not on the
-   * screen is read again, or dropped, as is the whole library.
+   * After a write, which has taken the lists and pages from the device: what is loaded and not
+   * on the screen is read again, or dropped. Of the whole library only the title that was
+   * written to is read, or all of it where there was more than one.
    */
-  async function readAgain() {
+  async function readAgain(of: Written['of']) {
     // Where nothing is kept, what is loaded is left to the screens.
     if (!signedIn()) return;
-    const isList = ({ queryKey }: Query) => queryKey[0] === 'stubs' && isKept(queryKey);
+    // Without an answer the title is missing until the next read of everything.
+    if (of) readOne(of).catch(() => {});
+    const isList = (query: Query) =>
+      query.queryKey[0] === 'stubs' && isKept(query.queryKey) && !isWhole(query);
     // A title is asked for when it is opened, and there is no telling how many were.
     client.removeQueries({ type: 'inactive', queryKey: ['titles'] });
     // What was only restored has nothing to be asked again with.
@@ -141,7 +197,10 @@ export function keepLibrary(client: QueryClient): void {
     whileHeld((held, kept, changes) => {
       if (held?.left !== left || !signedIn()) return;
       if (held?.owner?.isRefused && held.owner.sessionId === sessionId) return;
-      changes.put({ left, owner: { library, sessionId, endsAt } } satisfies Held, 'held');
+      const written = held?.written ?? 0;
+      if (seenLeft !== left) [seen, seenLeft] = [written, left];
+      const record: Held = { left, written, owner: { library, sessionId, endsAt } };
+      changes.put(record, 'held');
       // Another library's, or of a form that this build no longer reads.
       const all = kept.openCursor();
       all.onsuccess = () => {
@@ -162,6 +221,18 @@ export function keepLibrary(client: QueryClient): void {
   // What could not be read while there was no connection.
   addEventListener('online', readWhole);
 
+  /** A write, here or in another tab: the count is noted, and the others are told of one here. */
+  function written({ of, count, isElsewhere }: Written) {
+    turn += 1;
+    if (of === undefined) allAt = turn;
+    else if (of) latest.set(of, turn);
+    if (count !== undefined) seen = Math.max(seen ?? 0, count);
+    if (!isElsewhere) channel.postMessage({ of, count } satisfies Written);
+    return readAgain(of);
+  }
+
+  channel.onmessage = ({ data }) => noteWrittenElsewhere(client, data);
+
   client.getQueryCache().subscribe((event) => {
     const { type, query } = event;
     if (
@@ -169,7 +240,7 @@ export function keepLibrary(client: QueryClient): void {
       query.queryKey[1] === WRITTEN_KEY[1] &&
       type === 'updated'
     )
-      return void readAgain();
+      return void written(query.state.data as Written).catch(() => {});
     if (query.queryKey[0] === sessionQuery.queryKey[0]) return note();
     if (!isKept(query.queryKey)) return;
     const isOutcome =

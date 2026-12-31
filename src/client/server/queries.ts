@@ -8,8 +8,21 @@ import {
 import type { SearchStubs, StubFilter } from '#domain/stub-filter.ts';
 import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
-import { forgetKept, forgetRecords, noteEnded, readHeld } from '../offline/device.ts';
-import { LEFT_KEY, OWNER_KEY, type ShownOwner, WRITTEN_KEY } from '../offline/kept.ts';
+import {
+  forgetKept,
+  forgetRecords,
+  forgetWritten,
+  noteEnded,
+  readHeld,
+  withoutTitle,
+} from '../offline/device.ts';
+import {
+  LEFT_KEY,
+  OWNER_KEY,
+  type ShownOwner,
+  WRITTEN_KEY,
+  type Written,
+} from '../offline/kept.ts';
 import { isSignedIn, type SessionAnswer } from '../sign-in/requests.ts';
 import { forgetAhead } from './ahead.ts';
 import { type Answer, api, ask } from './api.ts';
@@ -70,16 +83,45 @@ export function dropLibrary(client: QueryClient): void {
 }
 
 /**
- * After a write that can have changed anything. What it may have deleted goes from the device at
- * once, and what is on the screen is asked for again now. The rest is for offline/keep.ts.
+ * Makes what a write may have changed old, and asks again now for what is on the screen. Of the
+ * whole library only the title goes, if the write was to one.
  */
-export function refreshLibrary(client: QueryClient): Promise<void> {
+function outdate(client: QueryClient, of: Written['of']): Promise<void> {
+  if (of === undefined) client.removeQueries({ queryKey: WHOLE_KEY });
+  if (of) {
+    const drop = () =>
+      client.setQueryData<{ items: ListedStub[] }>(
+        WHOLE_KEY,
+        (whole) => whole && withoutTitle(whole, of),
+        // It is as old as it was, so that it is still read again once a day.
+        { updatedAt: client.getQueryState(WHOLE_KEY)?.dataUpdatedAt ?? 0 },
+      );
+    drop();
+    // A read of everything that is on its way may hold the title as it was.
+    client.cancelQueries({ queryKey: WHOLE_KEY }).then(drop);
+  }
+  return client.invalidateQueries({
+    predicate: (query) => isOfLibrary(query) && String(query.queryKey) !== String(WHOLE_KEY),
+  });
+}
+
+/**
+ * After a write. What it may have deleted goes from the device at once, and what is on the
+ * screen is asked for again now. The rest, and the word to other tabs, is for offline/keep.ts.
+ */
+export function refreshLibrary(client: QueryClient, of?: Written['of']): Promise<void> {
   // Without room, or in a browser that keeps nothing, there is nothing to take away.
-  forgetRecords().catch(() => {});
-  client.removeQueries({ queryKey: WHOLE_KEY });
-  const read = client.invalidateQueries({ predicate: isOfLibrary });
-  client.setQueryData<number>(WRITTEN_KEY, (writes = 0) => writes + 1);
-  return read;
+  forgetWritten(of)
+    .catch(() => forgetRecords().then(() => undefined))
+    .catch(() => undefined)
+    .then((count) => client.setQueryData<Written>(WRITTEN_KEY, { of, count }));
+  return outdate(client, of);
+}
+
+/** The same for a write of another tab, which has seen to the device. */
+export function noteWrittenElsewhere(client: QueryClient, { of, count }: Written): void {
+  outdate(client, of).catch(() => {});
+  client.setQueryData<Written>(WRITTEN_KEY, { of, count, isElsewhere: true });
 }
 
 /** Drops what is loaded of a library that was kept, and forgets whose it was. */

@@ -5,8 +5,8 @@ import { Sheet } from '../../components/sheet.tsx';
 import { useSaved } from '../../frame/page-context.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
-import { type TitleEntry, titleQuery } from '../../server/queries.ts';
-import { isUndecided, refreshLibrary, useWrite } from '../../server/write.ts';
+import { refreshLibrary, type TitleEntry, titleQuery } from '../../server/queries.ts';
+import { isUndecided, useWrite } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Ticket } from './fields.tsx';
 import { Foot, firstField, focusArrived, Unsaved } from './foot.tsx';
@@ -82,7 +82,7 @@ export function VerdictSheet({
   const guard = useGuard(sheet, isDirty, () => {
     if (isPending || !isUnanswered.current) return;
     say({ message: m.maybe_verdict({ name }), writeIds: [] });
-    void refreshLibrary(client);
+    void refreshLibrary(client, titleId);
   });
 
   /** After a change elsewhere: what is there now, under what was typed here. */
@@ -99,7 +99,7 @@ export function VerdictSheet({
     const changes = verdictChanges(initial, values);
     if (Object.keys(changes).length === 0 || !seen) return guard.leave();
     const json = { stubs: [{ titleId, seen, ...changes }] };
-    const answer = await write(json, (header) => api.stubs.$patch({ json, header }));
+    const answer = await write(json, (header) => api.stubs.$patch({ json, header }), titleId);
     isUnanswered.current = !answer.ok && isUndecided(answer.error);
     if (!answer.ok) {
       if ((answer.error as { code: string }).code === 'conflict') await reread();

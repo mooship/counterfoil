@@ -155,6 +155,8 @@ export type Library = {
     page: PageRequest & { order?: StubOrder | undefined },
     today: string,
   ): Promise<Page<ListedStub>>;
+  /** One title as `listStubs` gives it. Null if it has no stub, or there is no such title. */
+  findListed(titleId: string, today: string): Promise<ListedStub | null>;
   /** Every title that is wanted, in the order of the watchlist. */
   listWatchlist(): Promise<(Placed & { stubId: string })[]>;
   /** The most used first, then by name, and at most `MAX_LABELS` of each kind. */

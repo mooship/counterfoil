@@ -20,9 +20,18 @@ export type Owner = {
 
 /**
  * The one record of `changes`. `left` is new after every clearing, so that an answer which was
- * asked for before one cannot put anything back.
+ * asked for before one cannot put anything back. `written` counts the writes, so that a tab
+ * that has not yet heard of one cannot either.
  */
-export type Held = { left?: string | undefined; owner?: Owner };
+export type Held = { left?: string | undefined; written?: number; owner?: Owner };
+
+/** The record of the whole library, which a write to one title leaves but for that title. */
+type Whole = { items: { title: { id: string } }[] };
+
+export const withoutTitle = <Read extends Whole>(whole: Read, titleId: string): Read => ({
+  ...whole,
+  items: whole.items.filter(({ title }) => title.id !== titleId),
+});
 
 /**
  * Does one thing, whole or not at all, and gives what `work` hands to `keep` once it is safely
@@ -92,7 +101,10 @@ export const noteEnded = (sessionId: string | undefined, isRefused: boolean) =>
     };
   });
 
-/** For when it cannot be cleared: the database itself goes. */
+/**
+ * For a database that no transaction can clear, as one that is damaged or lacks its stores,
+ * or has no room to note the clearing. Trying again would fail the same way for ever.
+ */
 function removeDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
     const unanswered = () => reject(new Error('The browser did not remove the database'));
@@ -108,6 +120,29 @@ function removeDatabase(): Promise<void> {
 
 /** Takes away what was kept of the library, and leaves whose it is. */
 export const forgetRecords = () => transact('readwrite', (library) => void library.clear());
+
+/**
+ * Takes away what a write may have changed, and counts the write. Of the whole library only
+ * the title goes, if the write was to one (`null` where no list holds it). Returns the count.
+ */
+export const forgetWritten = (titleId: string | null | undefined) =>
+  transact<number>('readwrite', (library, changes, keep) => {
+    const held = changes.get('held');
+    held.onsuccess = () => {
+      const written = ((held.result as Held | undefined)?.written ?? 0) + 1;
+      changes.put({ ...held.result, written } satisfies Held, 'held');
+      keep(written);
+    };
+    const all = library.openCursor();
+    all.onsuccess = () => {
+      const cursor = all.result;
+      if (!cursor) return;
+      const { key, data } = cursor.value;
+      if (titleId === undefined || String(key) !== 'stubs,whole') cursor.delete();
+      else if (titleId) cursor.update({ ...cursor.value, data: withoutTitle(data, titleId) });
+      cursor.continue();
+    };
+  });
 
 /** Leaves nothing of the library on the device. Rejects if something was left. */
 export const forgetKept = (): Promise<unknown> =>

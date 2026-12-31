@@ -13,7 +13,8 @@ type SignInPageProps = {
   hasEnded?: boolean;
   /** When it has replaced what had focus. */
   takesFocus?: boolean;
-  onSignedIn: () => void;
+  /** The button stays busy until this is done. */
+  onSignedIn: () => void | Promise<void>;
   /** Offered where what the owner was using is still held, unseen, behind this page. */
   onClear?: (() => Promise<void>) | undefined;
   /** The browser would not clear its copy of the library. */
@@ -53,7 +54,7 @@ export function SignInPage({
                 attempt(async () => {
                   await signIn();
                   setIsUnfinished(false);
-                  onSignedIn();
+                  await onSignedIn();
                 })
               }
             >

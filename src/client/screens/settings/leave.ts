@@ -13,7 +13,9 @@ export function leaveHere(client: QueryClient): void {
 
 /** Whether it is not known if the server did what was asked. */
 const isLost = (error: unknown) =>
-  error instanceof RequestFailed && (error.mayPass || !error.failure.code);
+  error instanceof RequestFailed &&
+  // Turned away for asking too often: by what counts attempts, which may not be this server.
+  (error.mayPass || !error.failure.code || error.failure.code === 'too_many_attempts');
 
 /**
  * Has the server end this browser's session with `end`, and then leaves. `end` calls `sending`

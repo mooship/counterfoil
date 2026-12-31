@@ -104,7 +104,11 @@ function Order({ isOpen }: { isOpen: boolean }) {
     const json = { titleIds: [item.title.id], ...(after !== undefined && { after }) };
     setSaid('');
     setSent((count) => count + 1);
-    const answer = await write(json, (header) => api.watchlist.order.$post({ json, header }));
+    const answer = await write(
+      json,
+      (header) => api.watchlist.order.$post({ json, header }),
+      item.title.id,
+    );
     if (!answer.ok) throw refused(answer.error);
     // Said only of the list as it has been read again, which the notice covers if it was not.
     if (client.getQueryState(queryKey)?.status === 'error') {

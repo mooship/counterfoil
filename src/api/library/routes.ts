@@ -16,6 +16,7 @@ import { orderWatchlist } from '#application/order-watchlist.ts';
 import type { Page } from '#application/ports/page.ts';
 import type { Seasons } from '#application/ports/seasons.ts';
 import type { Taste } from '#application/ports/taste.ts';
+import { readListedStub } from '#application/read-listed-stub.ts';
 import { readTitle } from '#application/read-title.ts';
 import { resolveSuggestions } from '#application/resolve-suggestions.ts';
 import { setTasteRule } from '#application/set-taste-rule.ts';
@@ -118,6 +119,10 @@ export function libraryRoutes(ports: LibraryPorts) {
       const read = await readTitle(ports, context.req.param('id'));
       if (!read) return answerNoTitle(context);
       return context.json(withShownTitle(read), 200);
+    })
+    .get('/titles/:id/listed', noQuery, async (context) => {
+      const listed = await readListedStub(ports, context.req.param('id'));
+      return context.json(listed && withShownTitle(listed), 200);
     })
     .post('/viewings/finished-season', requestKey, body(finishSeasonSchema), async (context) => {
       const sender = ownerWith(context.req.valid('header'), context.var.begunAt);

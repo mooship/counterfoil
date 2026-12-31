@@ -383,10 +383,37 @@ async function wantedStubs(
     .limit(limit);
 }
 
+/** A row as the port has it, checked against what a title and a stub may be. */
+const listed = ({
+  title,
+  stub,
+  ...rest
+}: Awaited<ReturnType<typeof sortedStubs>>[number]): ListedStub => ({
+  title: titleSchema.parse(title),
+  stub: stubSchema.parse(stub),
+  ...rest,
+});
+
 export function createListings(
   db: DrizzleD1Database,
-): Pick<Library, 'listStubs' | 'listWatchlist' | 'listViewings' | 'countLabels'> {
+): Pick<Library, 'listStubs' | 'findListed' | 'listWatchlist' | 'listViewings' | 'countLabels'> {
   return {
+    async findListed(titleId, today) {
+      const [row] = await db
+        .select({
+          title: titleColumns,
+          stub: stubColumns,
+          lastWatchedOn: viewings.watchedOn,
+          lastWatchedPrecision: sql<DatePrecision>`coalesce(${viewings.datePrecision}, 'unknown')`,
+          isUpToDate: upToDate(today).mapWith(Boolean),
+        })
+        .from(stubs)
+        .crossJoin(titles)
+        .leftJoin(viewings, isNewestViewing)
+        .where(and(eq(stubs.titleId, titleId), eq(titles.id, stubs.titleId)));
+      return row ? listed(row) : null;
+    },
+
     async listWatchlist() {
       return db
         .select({ titleId: stubs.titleId, stubId: stubs.id, position })
@@ -403,13 +430,7 @@ export function createListings(
       if (order) rows = await sortedStubs(db, filter, today, order, after, size + 1);
       else if (isOwnOrder) rows = await wantedStubs(db, filter, today, after, size + 1);
       else rows = await stubsAsTheyStand(db, filter, today, after, size + 1);
-      const items = rows.map(
-        ({ title, stub, ...rest }): ListedStub => ({
-          title: titleSchema.parse(title),
-          stub: stubSchema.parse(stub),
-          ...rest,
-        }),
-      );
+      const items = rows.map(listed);
       return toPage(items, size, ({ stub, lastWatchedOn }) => {
         const { id, rating } = stub;
         if (isOwnOrder) return { sortedBy: positionOf(stub), id };

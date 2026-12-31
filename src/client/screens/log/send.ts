@@ -20,7 +20,9 @@ export type Outcome = { ok: true; saved: Saving } | { ok: false; error: unknown 
 export type Viewings = Parameters<typeof api.viewings.$post>[0]['json'];
 
 export async function sendViewing(write: Write, json: Viewings): Promise<Outcome> {
-  const answer = await write(json, (header) => api.viewings.$post({ json, header }));
+  const [first, ...others] = json.viewings;
+  const of = others.length === 0 ? first?.titleId : undefined;
+  const answer = await write(json, (header) => api.viewings.$post({ json, header }), of);
   if (!answer.ok) return { ok: false, error: answer.error };
   const [item] = answer.value.items;
   if (!item) throw new Error('A viewing has one reply');
@@ -46,8 +48,10 @@ export async function sendViewing(write: Write, json: Viewings): Promise<Outcome
 export type EverySeason = Parameters<(typeof api.viewings)['every-season']['$post']>[0]['json'];
 
 export async function sendEverySeason(write: Write, json: EverySeason): Promise<Outcome> {
-  const answer = await write(json, (header) =>
-    api.viewings['every-season'].$post({ json, header }),
+  const answer = await write(
+    json,
+    (header) => api.viewings['every-season'].$post({ json, header }),
+    json.titleId,
   );
   if (!answer.ok) return { ok: false, error: answer.error };
   const { records, writeId, outcome } = answer.value;

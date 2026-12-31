@@ -105,7 +105,11 @@ export function Suggested({ list }: { list: List<Item> }) {
     setGone((map) => withEntry(map, id, 'sending'));
     setFailures((map) => withEntry(map, id));
     const json = { suggestions: [{ suggestionId: id, ...given }] };
-    const result = await write(json, (header) => api.suggestions.$patch({ json, header }));
+    const result = await write(
+      json,
+      (header) => api.suggestions.$patch({ json, header }),
+      title.id,
+    );
     if (!result.ok) {
       setGone((map) => withEntry(map, id));
       setFailures((map) => withEntry(map, id, wordsFor(result.error, title.name)));

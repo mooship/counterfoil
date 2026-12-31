@@ -12,10 +12,11 @@ import { api } from '../../server/api.ts';
 import {
   type CatalogueMatch,
   catalogueQuery,
+  refreshLibrary,
   type TitleEntry,
   titleQuery,
 } from '../../server/queries.ts';
-import { isUndecided, refreshLibrary, useWrite } from '../../server/write.ts';
+import { isUndecided, useWrite } from '../../server/write.ts';
 import { RequestFailed } from '../../sign-in/requests.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { useIsOnline } from '../../states/states.tsx';
@@ -168,7 +169,11 @@ function Search({
         return setHolder({ id: other, name: read.title.name });
       }
       const json = { titleId, records: match.records };
-      const answered = await write(json, (header) => api.titles.link.$post({ json, header }));
+      const answered = await write(
+        json,
+        (header) => api.titles.link.$post({ json, header }),
+        titleId,
+      );
       if (!answered.ok) {
         const { code, current } = answered.error as Refusal;
         const held = current?.find((each) => each.entity === 'title')?.record;
@@ -176,7 +181,7 @@ function Search({
           return setHolder({ id: held.id, name: held.name });
         }
         // It may have been done, so the page is read again to show how it stands.
-        if (isUndecided(answered.error)) void refreshLibrary(client);
+        if (isUndecided(answered.error)) void refreshLibrary(client, titleId);
         const own = Object.hasOwn(refusals, code) ? refusals[code] : undefined;
         throw own ? new RequestFailed({ code, message: own() }) : refused(answered.error);
       }

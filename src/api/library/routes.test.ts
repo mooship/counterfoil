@@ -225,7 +225,12 @@ const bodies: Record<string, { body: () => object; keyed: boolean }> = {
 };
 
 const lists = ['GET /api/suggestions/open', 'GET /api/taste-rules', 'GET /api/changes'];
-const reads = [...lists, 'GET /api/stubs/labels', 'GET /api/titles/:id'];
+const reads = [
+  ...lists,
+  'GET /api/stubs/labels',
+  'GET /api/titles/:id',
+  'GET /api/titles/:id/listed',
+];
 const aboutTheInstance = ['GET /api/preferences', 'GET /api/about', 'GET /api/settings/backup'];
 /** Tested with signing in, connecting apps and images: scripts/sign-in, scripts/connect, ../image. */
 const testedElsewhere =
@@ -359,6 +364,32 @@ describe.each(Object.entries(bodies))('%s', (route, { body, keyed }) => {
       headers: { 'Idempotency-Key': 'one' },
     });
     expect([other.status, other.reply.error?.code]).toEqual([409, 'key_reused']);
+  });
+});
+
+describe('one title as the lists have it', () => {
+  const listed = (id: string) => example.send(`GET /api/titles/${id}/listed`);
+
+  test('is what a search of everything gives for it, with a dated viewing or none', async () => {
+    const undated = (await example.addTitle({ name: 'Salt Orchard' })).id;
+    await example.update([{ titleId: undated, status: 'want' }]);
+    const { items } = (await example.send('POST /api/stubs/search', { body: {} })).reply;
+    expect(items).toHaveLength(2);
+
+    for (const item of items as { title: { id: string } }[]) {
+      const { status, reply } = await listed(item.title.id);
+      expect(status).toBe(200);
+      expect(reply).toEqual(item);
+    }
+  });
+
+  test('is null for a title with no stub, and for one that there is not', async () => {
+    const bare = (await example.addTitle({ name: 'Salt Orchard' })).id;
+
+    for (const id of [bare, nobody]) {
+      const { status, text } = await listed(id);
+      expect([status, text]).toEqual([200, 'null']);
+    }
   });
 });
 

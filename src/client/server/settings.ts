@@ -69,8 +69,6 @@ export const changesQuery = infiniteQueryOptions({
   getNextPageParam: ({ next }) => next,
 });
 
-export { refreshLibrary };
-
 /** These say nothing of whether the write was done, so it may be sent again as the same one. */
 const undecided = new Set<string>(['unreachable', 'bad_answer', 'internal']);
 

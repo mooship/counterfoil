@@ -1,8 +1,8 @@
-import { onlineManager, type QueryClient } from '@tanstack/react-query';
+import { onlineManager, type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { cleanup, render } from 'vitest-browser-react';
+import { cleanup, render, renderHook } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
@@ -10,7 +10,8 @@ import { m } from '../paraglide/messages.js';
 import { openLibrary } from '../screens/open-library.ts';
 import { createQueryClient, refreshLibrary, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
 import { watchlistQuery } from '../server/up-next-queries.ts';
-import { forgetKept, type Held, transact } from './device.ts';
+import { useWrite } from '../server/write.ts';
+import { forgetKept, forgetWritten, type Held, transact } from './device.ts';
 import { keepLibrary } from './keep.ts';
 import { KEPT_FORM, type Kept, OWNER_KEY } from './kept.ts';
 
@@ -50,6 +51,11 @@ function serve() {
     isWholeDown: false,
     /** Held answers are given once this has settled. */
     gate: Promise.resolve() as Promise<unknown>,
+    /** The same for the session check, and for the read of one listed title. */
+    checkGate: Promise.resolve() as Promise<unknown>,
+    listedGate: Promise.resolve() as Promise<unknown>,
+    /** The reads of the library: `whole`, or `listed` and the title. */
+    reads: [] as string[],
   };
   const refused = () =>
     Response.json({ error: { code: 'not_signed_in', message: 'Sign in.' } }, { status: 401 });
@@ -64,6 +70,7 @@ function serve() {
       return new Response(null, { status: 204 });
     }
     if (path === '/api/auth/session') {
+      await state.checkGate;
       if (state.isCheckDown) throw new TypeError('Failed to fetch');
       if (state.isSignedIn && state.details) return Response.json(state.details);
       if (!state.isSignedIn) return new Response(null, { status: 204 });
@@ -80,14 +87,38 @@ function serve() {
     if (path === '/api/preferences') return Response.json({ timeZone: 'UTC' });
     if (path === '/api/stubs/search') {
       const { statuses } = JSON.parse(String(init?.body)) as { statuses?: string[] };
+      if (!statuses) state.reads.push('whole');
       if (!statuses && state.isWholeDown) throw new TypeError('Failed to fetch');
       const items = state.entries.filter(({ stub }) => statuses?.includes(stub.status) ?? true);
       return Response.json({ items, next: null });
+    }
+    const one = /^\/api\/titles\/([^/]+)\/listed$/.exec(path)?.[1];
+    if (one) {
+      state.reads.push(`listed ${one}`);
+      // As it stands when it is asked for, however late the answer is.
+      const listed = state.entries.find(({ title }) => title.id === one) ?? null;
+      await state.listedGate;
+      return Response.json(listed);
     }
     return Response.json({ items: [], next: null });
   });
   return state;
 }
+
+/**
+ * The channels of the pages that are open, which a closed one no longer hears on. For good, as a
+ * page that a test leaves may start its keeper late.
+ */
+const channels: BroadcastChannel[] = [];
+globalThis.BroadcastChannel = class extends BroadcastChannel {
+  constructor(name: string) {
+    super(name);
+    channels.push(this);
+  }
+};
+const closeTabs = () => {
+  for (const channel of channels.splice(0)) channel.close();
+};
 
 /** Holds every answer until the returned function is called. */
 function hold(server: ReturnType<typeof serve>) {
@@ -131,6 +162,7 @@ async function visit() {
   await expect.poll(keys, IDLE).toContain('["stubs","whole"]');
   await expect.poll(keys, IDLE).toContain('["stubs","watched","all","latest"]');
   await cleanup();
+  closeTabs();
 }
 
 const shown = (screen: Awaited<ReturnType<typeof open>>['screen'], name: string) =>
@@ -145,11 +177,13 @@ function goOffline() {
 
 beforeEach(async () => {
   await page.viewport(430, 900);
+  closeTabs();
   await forgetKept();
 });
 
 afterEach(async () => {
   await cleanup();
+  closeTabs();
   onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -307,6 +341,7 @@ test('what a slow tab writes after another has signed out keeps nothing', async 
   await expect.poll(keys, IDLE).toContain('["stubs","whole"]');
 
   // As another tab does, before this one has heard of it.
+  closeTabs();
   await forgetKept();
   client.setQueryData(['titles', id(1)], { late: true });
   await new Promise((resolve) => setTimeout(resolve, 600));
@@ -322,6 +357,7 @@ test('an answer about the session that comes after a sign-out elsewhere keeps no
   const { screen, client } = await open();
   await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
 
+  closeTabs();
   await forgetKept();
   release();
   await expect.poll(() => client.getQueryData(OWNER_KEY)).toMatchObject({ isConfirmed: true });
@@ -560,6 +596,199 @@ test('what a write deleted stays gone where the library cannot be read again', a
 
   expect(await kept()).not.toContain('Silt');
   expect(client.getQueryData(WHOLE_KEY)).toBeUndefined();
+});
+
+/** Opens the app with the library kept, and waits until the server has said whose it is. */
+async function openKeeping() {
+  const app = await open();
+  // Two may be open, in one document here.
+  await expect.element(shown(app.screen, 'The Lamp Room').first()).toBeVisible();
+  await expect
+    .poll(() => app.client.getQueryData(OWNER_KEY), IDLE)
+    .toMatchObject({ isConfirmed: true });
+  await expect.poll(keys, IDLE).toContain('["stubs","whole"]');
+  return app;
+}
+
+const wholeOf = (client: QueryClient) => JSON.stringify(client.getQueryData(WHOLE_KEY));
+const keptWhole = async () =>
+  JSON.stringify((await records()).find(({ key }) => String(key) === 'stubs,whole')?.data);
+const wait = () => new Promise((resolve) => setTimeout(resolve, 1500));
+
+test('a browser that has never been cleared keeps the library', async () => {
+  serve();
+  await new Promise((resolve) => {
+    indexedDB.deleteDatabase('counterfoil').onsuccess = resolve;
+  });
+
+  await visit();
+});
+
+test('after a write to one title, only that title is read again', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  server.entries = [entry(1, 'The Lamp Room'), entry(2, 'Silt, again', 'want')];
+  server.reads = [];
+
+  await refreshLibrary(client, id(2));
+
+  await expect.poll(keptWhole, IDLE).toContain('Silt, again');
+  expect(await keptWhole()).toContain('The Lamp Room');
+  await wait();
+  expect(new Set(server.reads)).toEqual(new Set([`listed ${id(2)}`]));
+});
+
+test('a title that a write deleted is read once, and stays gone', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  server.entries = [entry(1, 'The Lamp Room')];
+  server.reads = [];
+
+  await refreshLibrary(client, id(2));
+
+  expect(await keptWhole()).not.toContain('Silt');
+  await wait();
+  expect(server.reads).toEqual([`listed ${id(2)}`]);
+  expect(wholeOf(client)).not.toContain('Silt');
+  expect(await keptWhole()).toContain('The Lamp Room');
+});
+
+test('where the connection goes before the title is read, only it is missing', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  server.isDown = true;
+
+  await refreshLibrary(client, id(2)).catch(() => {});
+  await wait();
+
+  expect(await keptWhole()).toContain('The Lamp Room');
+  expect(await keptWhole()).not.toContain('Silt');
+});
+
+test('a write that lists nothing reads nothing of the whole library', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  server.reads = [];
+
+  await refreshLibrary(client, null);
+  await wait();
+
+  expect(server.reads).toEqual([]);
+  expect(await keptWhole()).toContain('Silt');
+});
+
+test('an answer for a title that was written to again since is not put back', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  server.reads = [];
+  let release = () => {};
+  server.listedGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await refreshLibrary(client, id(2));
+  await expect.poll(() => server.reads, IDLE).toEqual([`listed ${id(2)}`]);
+  server.entries = [entry(1, 'The Lamp Room')];
+  await refreshLibrary(client, id(2));
+  await expect.poll(() => server.reads.length, IDLE).toBe(2);
+
+  release();
+  await wait();
+
+  expect(wholeOf(client)).not.toContain('Silt');
+  expect(await keptWhole()).not.toContain('Silt');
+});
+
+test('a delete whose answer was lost takes the kept copy of that title', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  const { result } = await renderHook(useWrite, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  server.isDown = true;
+
+  await result.current({}, () => Promise.reject(new TypeError('Failed to fetch')), id(2), {
+    removes: true,
+  });
+
+  await expect.poll(keptWhole, IDLE).not.toContain('Silt');
+  expect(await keptWhole()).toContain('The Lamp Room');
+});
+
+test.for([
+  ['to one title', id(2)],
+  ['to more than one', undefined],
+] as const)('after a write %s in one tab, another drops it too', async ([, of]) => {
+  const server = serve();
+  await visit();
+  const first = await openKeeping();
+  const second = await openKeeping();
+  server.entries = [entry(1, 'The Lamp Room')];
+
+  await refreshLibrary(first.client, of);
+
+  await expect.poll(() => wholeOf(second.client), IDLE).not.toContain('Silt');
+  await wait();
+  expect(wholeOf(second.client)).not.toContain('Silt');
+  expect(await kept()).not.toContain('Silt');
+});
+
+test('a tab that has not yet heard of a write elsewhere puts nothing back', async () => {
+  serve();
+  await visit();
+  const { client } = await openKeeping();
+  // As another tab's write leaves the device, with its word to this one still on the way.
+  await forgetWritten(id(2));
+
+  client.setQueryData(['stubs', 'want'], { pages: [{ items: [entry(2, 'Silt', 'want')] }] });
+  await wait();
+
+  expect(await kept()).not.toContain('Silt');
+});
+
+test('while the check after signing in runs, the button is busy', async () => {
+  const server = serve();
+  usePasskey();
+  await visit();
+  const { screen } = await open();
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+  server.isSignedIn = false;
+  dispatchEvent(new Event('focus'));
+  await expect.element(signInButton(screen)).toBeVisible();
+  let release = () => {};
+  server.checkGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await signInButton(screen).click();
+
+  // Signed in, as far as the passkey goes, and not yet heard whose library it is.
+  await expect.poll(() => server.isSignedIn).toBe(true);
+  await wait();
+  await expect.element(signInButton(screen)).toHaveAttribute('aria-busy', 'true');
+  release();
+  await expect.element(shown(screen, 'The Lamp Room')).toBeVisible();
+});
+
+test('a sign-out that is turned away for asking too often is finished at the next start', async () => {
+  const server = serve();
+  await visit();
+  server.signOut = () =>
+    Response.json({ error: { code: 'too_many_attempts', message: 'No.' } }, { status: 429 });
+  const { screen } = await open('/settings');
+
+  await screen.getByRole('button', { name: 'Sign out' }).click();
+
+  await expect.element(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+  await wait();
+  expect(localStorage.getItem('counterfoil-leaving')).toBe('yes');
 });
 
 test('a list that is loaded and not on the screen is read again after a write', async () => {

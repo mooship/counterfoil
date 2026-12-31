@@ -16,6 +16,16 @@ export const OWNER_KEY = ['session', 'owner'] as const;
 export type ShownOwner = Owner & { left: string | undefined; isConfirmed: boolean };
 
 /** Counts the writes, after which what is kept is read again (keep.ts). */
+/**
+ * The last write: to one title by its ID, to none that a list holds (`null`), or to more than
+ * one. `count` is how many the device had seen with it.
+ */
+export type Written = {
+  of?: string | null | undefined;
+  count?: number | undefined;
+  isElsewhere?: boolean;
+};
+
 export const WRITTEN_KEY = ['session', 'written'] as const;
 
 /** Whether something of the library was left on the device, against what was asked. */
@@ -70,6 +80,8 @@ export async function restoreLibrary(client: QueryClient): Promise<boolean> {
     isAny = true;
   }
   if (isAny) {
+    // What is shown from here on has these writes in it.
+    client.setQueryData<Written>(WRITTEN_KEY, { count: held?.written ?? 0 });
     client.setQueryData<ShownOwner>(OWNER_KEY, { ...owner, left: held?.left, isConfirmed: false });
   }
   return isAny;

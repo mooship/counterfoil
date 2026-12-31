@@ -366,22 +366,33 @@ test.describe('without a connection', () => {
     await seedSession(context, instance);
     await instance.library.add({ kind: 'film', name: FILM, status: 'watched' }, owner);
     // Saved for later, so that the library's own screen does not list it.
-    await instance.library.add({ kind: 'film', name: 'Invented Ferry', status: 'want' }, owner);
+    await instance.library.add({ kind: 'series', name: 'Invented Ferry', status: 'want' }, owner);
     await page.goto('/');
     // As text, which runs in the page: these tests are not typed for one.
     await page.evaluate('navigator.serviceWorker.ready');
     await expect(page.getByRole('link', { name: FILM })).toBeVisible();
-    const isKept = `new Promise((resolve) => {
+    const isKept = (key: string) => `new Promise((resolve) => {
       const opened = indexedDB.open('counterfoil');
       opened.onsuccess = () => {
         const all = opened.result.transaction('library').objectStore('library').getAllKeys();
         all.onsuccess = () => {
           opened.result.close();
-          resolve(all.result.includes('["stubs","whole"]'));
+          resolve(all.result.some((key) => key.startsWith('["stubs","${key}"')));
         };
       };
     })`;
-    await expect.poll(() => page.evaluate(isKept)).toBe(true);
+    await expect.poll(() => page.evaluate(isKept('whole'))).toBe(true);
+
+    // A write in another tab is heard of here, with no reload.
+    const other = await context.newPage();
+    await other.goto('/');
+    await other.getByRole('searchbox').fill('ferry');
+    await other.getByRole('link', { name: 'Invented Ferry' }).click();
+    await other.getByRole('button', { name: 'Start watching' }).click();
+    await expect(page.getByRole('link', { name: 'Invented Ferry' })).toBeVisible();
+    await other.close();
+    // The write took the lists from the device, and this tab puts them back.
+    await expect.poll(() => page.evaluate(isKept('watched'))).toBe(true);
 
     await context.setOffline(true);
     await page.reload();

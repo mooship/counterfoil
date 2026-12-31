@@ -7,8 +7,8 @@ import { useSaved } from '../../frame/page-context.ts';
 import { formatNumber } from '../../i18n/locale.ts';
 import { m } from '../../paraglide/messages.js';
 import { api } from '../../server/api.ts';
-import { type TitleEntry, titleQuery } from '../../server/queries.ts';
-import { isUndecided, refreshLibrary, useWrite } from '../../server/write.ts';
+import { refreshLibrary, type TitleEntry, titleQuery } from '../../server/queries.ts';
+import { isUndecided, useWrite } from '../../server/write.ts';
 import { useAttempt } from '../../sign-in/use-attempt.ts';
 import { Foot, firstField, focusArrived, Unsaved } from './foot.tsx';
 import * as styles from './log.css.ts';
@@ -56,14 +56,14 @@ export function SeasonDateSheet({
   const guard = useGuard(sheet, date !== initial, () => {
     if (isPending || !isUnanswered.current) return;
     say({ message: m.maybe_season_date({ season: number, name }), writeIds: [] });
-    void refreshLibrary(client);
+    void refreshLibrary(client, titleId);
   });
 
   async function save(wanted: string | null) {
     if (!seen) return guard.leave();
     const localSeasonDate = { season, date: wanted };
     const json = { stubs: [{ titleId, seen, localSeasonDate }] };
-    const answer = await write(json, (header) => api.stubs.$patch({ json, header }));
+    const answer = await write(json, (header) => api.stubs.$patch({ json, header }), titleId);
     isUnanswered.current = !answer.ok && isUndecided(answer.error);
     if (!answer.ok) {
       // After a change elsewhere: what is there now, under what was typed here.
