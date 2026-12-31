@@ -36,6 +36,9 @@ function valuesOf(schema: Schema): unknown[] | null {
   return schema.enum ?? null;
 }
 
+/** What a limit is about: the number itself, or the length of a text. */
+const sizeOf = (value: unknown) => (typeof value === 'number' ? value : String(value).length);
+
 /**
  * What an answer that fits `now` can hold and a client that knows only `older` would refuse. An
  * assistant checks answers against the schemas that it read when it connected.
@@ -71,17 +74,17 @@ export function misfits(now: Schema, older: Schema, at = 'answer'): string[] {
   }
   if (older.format && now.format !== older.format)
     found.push(`${at}: is no longer ${older.format}`);
-  // Limits say nothing more of values that are listed.
-  if (!valuesOf(now)) {
-    for (const limit of LEAST) {
-      if (older[limit] !== undefined && (now[limit] ?? -Infinity) < older[limit]) {
-        found.push(`${at}: ${limit} is lower`);
-      }
-    }
-    for (const limit of MOST) {
-      if (older[limit] !== undefined && (now[limit] ?? Infinity) > older[limit]) {
-        found.push(`${at}: ${limit} is higher`);
-      }
+  const listed = valuesOf(now);
+  for (const limit of [...LEAST, ...MOST]) {
+    const known = older[limit];
+    if (known === undefined) continue;
+    const least = LEAST.some((name) => name === limit);
+    const isPast = (size: number) => (least ? size < known : size > known);
+    if (listed) {
+      const past = listed.filter((value) => isPast(sizeOf(value)));
+      found.push(...past.map((value) => `${at}: ${JSON.stringify(value)} is past ${limit}`));
+    } else if (isPast(now[limit] ?? (least ? -Infinity : Infinity))) {
+      found.push(`${at}: ${limit} is ${least ? 'lower' : 'higher'}`);
     }
   }
 
@@ -92,6 +95,12 @@ export function misfits(now: Schema, older: Schema, at = 'answer'): string[] {
     const known = older.properties?.[name] ?? older.additionalProperties ?? true;
     if (known === false) found.push(`${at}.${name}: is new, and no others were allowed`);
     else if (known !== true) found.push(...misfits(field, known, `${at}.${name}`));
+  }
+  const others = now.additionalProperties ?? true;
+  const known = older.additionalProperties ?? true;
+  if (others !== false && known !== true) {
+    if (known === false) found.push(`${at}: can have other fields`);
+    else found.push(...misfits(others === true ? {} : others, known, `${at}.*`));
   }
   if (older.items) found.push(...misfits(now.items ?? {}, older.items, `${at}[]`));
   return found;

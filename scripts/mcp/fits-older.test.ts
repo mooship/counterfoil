@@ -50,9 +50,33 @@ test('a field that can be left out does not fit', () => {
 test('a new field fits, but not where no others were allowed', () => {
   const now = change({ ...older.properties, more: { type: 'string' } });
   expect(misfits(now, older)).toEqual([]);
-  expect(misfits(now, { ...older, additionalProperties: false })).toEqual([
+  const strict = { additionalProperties: false };
+  expect(misfits({ ...now, ...strict }, { ...older, ...strict })).toEqual([
     'answer.more: is new, and no others were allowed',
   ]);
+});
+
+test('fields without a name fit only as far as the older schema allowed them', () => {
+  const others = (additionalProperties?: boolean | Schema): Schema =>
+    additionalProperties === undefined
+      ? { type: 'object' }
+      : { type: 'object', additionalProperties };
+  expect(misfits(others(false), others(false))).toEqual([]);
+  expect(misfits(others(), others(false))).toEqual(['answer: can have other fields']);
+  expect(misfits(others({}), others(false))).toEqual(['answer: can have other fields']);
+  expect(misfits(others({ type: 'null' }), others({ type: 'string' }))).toEqual([
+    'answer.*: can be null',
+  ]);
+});
+
+test('values that are listed are held to the older limits', () => {
+  expect(misfits({ type: 'string', const: 'abcdef' }, { type: 'string', maxLength: 5 })).toEqual([
+    'answer: "abcdef" is past maxLength',
+  ]);
+  expect(misfits({ type: 'number', enum: [5, 50] }, { type: 'number', maximum: 10 })).toEqual([
+    'answer: 50 is past maximum',
+  ]);
+  expect(misfits({ type: 'number', enum: [5] }, { type: 'number', minimum: 5 })).toEqual([]);
 });
 
 test('lists are looked into, and a choice fits if one of the older ones takes it', () => {
