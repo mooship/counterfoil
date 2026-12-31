@@ -131,7 +131,10 @@ function Search({
     : words === ''
       ? ''
       : !isOnline
-        ? m.link_offline()
+        ? // A press that failed for it has said so, and once is enough.
+          failure
+          ? ''
+          : m.link_offline()
         : isAsking
           ? m.catalogues_searching()
           : hasFailed || (failed > 0 && matches.length === 0)
@@ -144,7 +147,10 @@ function Search({
                   : m.link_no_series()
                 : '';
   const found = useSettled(
-    words && answer ? m.catalogues_found({ count: matches.length }) : '',
+    // None found is no count of what there is, while a catalogue has not answered.
+    words && answer && (matches.length > 0 || failed === 0)
+      ? m.catalogues_found({ count: matches.length })
+      : '',
     ASK_AFTER,
   );
 
@@ -218,8 +224,8 @@ function Search({
           {m.link_held_open({ name: holder.name })}
         </Link>
       )}
-      {hasFailed && (
-        <Button kind="quiet" onClick={() => catalogues.refetch()}>
+      {isOnline && (catalogues.isError || failed > 0) && (
+        <Button kind="quiet" pending={catalogues.isFetching} onClick={() => catalogues.refetch()}>
           {m.try_again()}
         </Button>
       )}

@@ -13,6 +13,7 @@ afterEach(async () => {
   await cleanup();
   document.documentElement.style.fontSize = '';
   onlineManager.setOnline(true);
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -174,7 +175,7 @@ test('a title typed by hand is matched in one write, which can be undone', async
   await expect.element(field).toHaveFocus();
   await result().click();
 
-  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
+  await expect.element(page.getByText('Details for Lantern Bay were added.')).toBeVisible();
   await expect.element(dialog()).not.toBeInTheDocument();
   await expect.element(opener()).not.toBeInTheDocument();
   // The button that opened the sheet is gone, so focus goes to the main action.
@@ -206,7 +207,7 @@ test('a match with a record at both catalogues is sent whole, as one write', asy
 
   await result().click();
 
-  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
+  await expect.element(page.getByText('Details for Lantern Bay were added.')).toBeVisible();
   expect(sent).toEqual([{ request: 'POST /api/titles/link', body: { titleId: TITLE, records } }]);
 });
 
@@ -305,7 +306,7 @@ test('a title that was matched meanwhile is not matched again', async () => {
   await expect
     .element(dialog().getByRole('alert'))
     .toHaveTextContent(
-      'This title has been matched to another record meanwhile. Nothing was changed.',
+      'Details were added to this title from another match meanwhile. Nothing was changed.',
     );
   await dialog().getByRole('button', { name: 'Close' }).click();
   await expect.element(dialog()).not.toBeInTheDocument();
@@ -321,7 +322,7 @@ test('a match that was there already is said, with nothing to undo', async () =>
 
   await result().click();
 
-  await expect.element(page.getByText('Lantern Bay was matched already.')).toBeVisible();
+  await expect.element(page.getByText('Lantern Bay had these details already.')).toBeVisible();
   await expect.element(page.getByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
 });
 
@@ -381,7 +382,9 @@ test('a second press while the first is out sends nothing more', async () => {
   await result().dblClick();
   await result().click();
 
-  await expect.element(dialog().getByRole('status').filter({ hasText: 'Matching' })).toBeVisible();
+  await expect
+    .element(dialog().getByRole('status').filter({ hasText: 'Adding details' }))
+    .toBeVisible();
   expect(sent).toHaveLength(1);
   answer(Response.json({ isRepeat: false, outcome: 'saved', records: [], writeId: id(900) }));
   await expect.element(dialog()).not.toBeInTheDocument();
@@ -432,7 +435,7 @@ test("a match that carries the title's own ID is not taken for another's", async
 
   await result().click();
 
-  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
+  await expect.element(page.getByText('Details for Lantern Bay were added.')).toBeVisible();
   expect(sent).toHaveLength(1);
 });
 
@@ -470,7 +473,7 @@ test('a lost answer and another press are one write', async () => {
   await expect.element(dialog().getByRole('alert')).toHaveTextContent(unreachable);
   await result().click();
 
-  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
+  await expect.element(page.getByText('Details for Lantern Bay were added.')).toBeVisible();
   expect(server.sent).toHaveLength(2);
   expect(written.size).toBe(1);
 });
@@ -485,7 +488,26 @@ test('offline, the title that holds a match cannot be read, and that is said', a
   await result().click();
 
   await expect.element(dialog().getByRole('alert')).toHaveTextContent(unreachable);
+  // One message about the connection is enough.
+  await expect
+    .element(dialog().getByText('The catalogues need a connection.'))
+    .not.toBeInTheDocument();
   expect(sent).toEqual([]);
+});
+
+test('offline, a press that cannot be sent is answered with one message', async () => {
+  serve({ write: () => Promise.reject(new TypeError('Failed to fetch')) });
+  await openSheet();
+  await expect.element(result()).toBeVisible();
+  onlineManager.setOnline(false);
+  await expect.element(dialog().getByText('The catalogues need a connection.')).toBeVisible();
+
+  await result().click();
+
+  await expect.element(dialog().getByRole('alert')).toHaveTextContent(unreachable);
+  await expect
+    .element(dialog().getByText('The catalogues need a connection.'))
+    .not.toBeInTheDocument();
 });
 
 test('what is said of one match goes with the next press, and with other words', async () => {
@@ -545,7 +567,60 @@ test('a late answer does not close the log form that was opened meanwhile', asyn
 
   answer(Response.json({ isRepeat: false, outcome: 'saved', records: [], writeId: id(900) }));
 
-  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeInTheDocument();
-  await new Promise((done) => setTimeout(done, 300));
+  await expect.element(page.getByText('Details for Lantern Bay were added.')).toBeInTheDocument();
+  // The close was in the same turn as the message, and the history of the test is at once.
   await expect.element(form).toBeVisible();
+});
+
+const failures = [{ provider: 'tvmaze', reason: 'unavailable' }];
+
+test.for([
+  ['all that there was to say', []],
+  ['some matches', [match()]],
+] as const)('with a catalogue that fails, and %s, it can be tried again', async ([, found]) => {
+  let isDown = true;
+  serve({
+    catalogue: () =>
+      Response.json(isDown ? { matches: found, failures } : { matches: [match()], failures: [] }),
+  });
+  await openSheet();
+  const again = () => dialog().getByRole('button', { name: 'Try again' });
+  await expect.element(again()).toBeVisible();
+  isDown = false;
+
+  await again().click();
+
+  await expect.element(result()).toBeVisible();
+  await expect.element(again()).not.toBeInTheDocument();
+});
+
+test('an answer with a failure is not kept, so that reopening searches again', async () => {
+  let isDown = true;
+  serve({
+    catalogue: () =>
+      Response.json(isDown ? { matches: [], failures } : { matches: [match()], failures: [] }),
+  });
+  await openSheet();
+  await expect.element(dialog().getByRole('button', { name: 'Try again' })).toBeVisible();
+  await dialog().getByRole('button', { name: 'Close' }).click();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  isDown = false;
+
+  await opener().click();
+
+  await expect.element(result()).toBeVisible();
+});
+
+test('during an outage it is not announced that nothing was found', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  serve({ catalogue: () => Response.json({ matches: [], failures }) });
+  await openSheet();
+  await expect
+    .element(dialog().getByRole('status').filter({ hasText: 'could not be reached' }))
+    .toBeVisible();
+
+  // Past the pause after which a count is announced.
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(dialog().element().textContent).not.toContain('found in the catalogues');
 });

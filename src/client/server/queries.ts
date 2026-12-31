@@ -196,7 +196,8 @@ export const catalogueQuery = (text: string, kind?: 'film' | 'series') =>
       const json = { text, ...(kind && { kind }) };
       return answered(ask(api.catalogue.search.$post({ json }, { init: { signal } })));
     },
-    staleTime: 5 * 60 * 1000,
+    // An answer that a catalogue is missing from is not kept, or it would outlast the failure.
+    staleTime: ({ state }) => (state.data?.failures.length ? 0 : 5 * 60 * 1000),
     gcTime: 5 * 60 * 1000,
   });
 

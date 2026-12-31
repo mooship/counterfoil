@@ -89,10 +89,18 @@ function titleWords({ before, after, operation }: ChangeTo<'title'>): string[] {
   if (operation === 'find_record') return [m.did_find_record()];
   if (!before) return [m.did_add_title()];
   if (!after) return [m.did_remove_title()];
-  return before.name === after.name
-    ? [m.did_change_title()]
-    : [m.did_rename_title({ before: isolated(before.name) })];
+  if (before.name !== after.name) return [m.did_rename_title({ before: isolated(before.name) })];
+  const [was, is] = [cataloguesIn(before.source), cataloguesIn(after.source)];
+  const added = is.filter((name) => !was.includes(name));
+  if (added.length > 0) {
+    const isWikidata = added.every((name) => name === 'wikidata');
+    return [isWikidata ? m.did_find_record() : m.did_add_details()];
+  }
+  return [was.some((name) => !is.includes(name)) ? m.did_remove_details() : m.did_change_title()];
 }
+
+/** Those that a title's `source` names, of which one typed by hand has none. */
+const cataloguesIn = (source = 'manual') => source.split('+').filter((name) => name !== 'manual');
 
 /** Of each season, if its date of the owner's was set, changed or cleared. */
 function seasonDateWords(before: Dates = [], after: Dates = []): string[] {
