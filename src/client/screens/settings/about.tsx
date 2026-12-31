@@ -71,7 +71,13 @@ export function AboutScreen() {
               <a className={styles.standingLink} href={ours.fontLicence}>
                 {m.about_font_licence({ licence: 'OFL-1.1' })}
               </a>
-              <a className={styles.standingLink} href={ours.notices}>
+              {/* A file of this site would take the place of an installed app, with no way back. */}
+              <a
+                className={styles.standingLink}
+                href={ours.notices}
+                target="_blank"
+                rel="noreferrer"
+              >
                 {m.about_notices()}
               </a>
             </div>

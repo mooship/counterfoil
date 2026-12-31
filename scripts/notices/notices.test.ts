@@ -49,6 +49,16 @@ test('gives the name, version, licence and every notice of each package that shi
   expect(text).not.toContain('left-out');
 });
 
+test('code that a package copied by hand from another is named too', () => {
+  install('@tanstack/router-core');
+  const copy = write('node_modules/@tanstack/router-core/dist/esm/qss.js', '');
+
+  const text = thirdPartyNotices(root, [copy]);
+
+  expect(text).toContain('@tanstack/router-core 1.0.0\n');
+  expect(text).toMatch(/qss in @tanstack\/router-core\nLicence: MIT\n\n[^=]*\(c\) Luke Edwards/);
+});
+
 test('has nothing of the app itself', () => {
   const own = [write('src/client/main.tsx', ''), write('package.json', '{}'), 'index.html'];
 

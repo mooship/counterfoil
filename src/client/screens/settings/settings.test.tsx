@@ -298,6 +298,10 @@ test('About leads to the notices of the code and fonts of others', async () => {
   await expect
     .element(screen.getByRole('link', { name: 'Third-party notices' }))
     .toHaveAttribute('href', '/third-party-notices.txt');
+  // In its own window, an installed app would show the file with no way back.
+  await expect
+    .element(screen.getByRole('link', { name: 'Third-party notices' }))
+    .toHaveAttribute('target', '_blank');
 });
 
 test.for(sections)('%s has a page of its own, and a way back', async ([name, address]) => {

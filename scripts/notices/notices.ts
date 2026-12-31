@@ -1,7 +1,12 @@
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { z } from 'zod';
-import { heldInside, standardTexts, withoutLicenceFile } from './without-licence-file.ts';
+import {
+  copiedByHand,
+  heldInside,
+  standardTexts,
+  withoutLicenceFile,
+} from './without-licence-file.ts';
 
 /** The licences that code under AGPL-3.0 may be shipped with. Anything else stops the build. */
 const compatible: ReadonlySet<string> = new Set([
@@ -97,9 +102,15 @@ export function thirdPartyNotices(root: string, shipped: Iterable<string>): stri
     const file = resolve(root, id.replace(/\?.*$/, ''));
     const at = file.lastIndexOf('/node_modules/');
     if (at >= 0) {
-      const [first, second] = file.slice(at + '/node_modules/'.length).split('/');
+      const inPackages = file.slice(at + '/node_modules/'.length);
+      const [first, second] = inPackages.split('/');
       const name = first?.startsWith('@') ? `${first}/${second}` : `${first}`;
       folders.add(join(file.slice(0, at), 'node_modules', name));
+      const copied = copiedByHand[inPackages];
+      if (copied) {
+        const { licence, text } = copied;
+        add({ name: copied.name, version: `in ${name}`, licence, texts: [text()] });
+      }
       if (/\.[cm]?js$/.test(file)) addHeldInside(readFileSync(file, 'utf8'));
       continue;
     }

@@ -31,3 +31,12 @@ export const heldInside: Record<string, { licence: string; text: () => string }>
   },
   'content-type@1.0.5': { licence: 'MIT', text: () => text('content-type') },
 };
+
+/** Files of a package that say in a comment, which the build drops, whose code they began as. */
+export const copiedByHand: Record<string, { name: string; licence: string; text: () => string }> = {
+  '@tanstack/router-core/dist/esm/qss.js': {
+    name: 'qss',
+    licence: 'MIT',
+    text: () => mit('Luke Edwards luke.edwards05@gmail.com'),
+  },
+};
