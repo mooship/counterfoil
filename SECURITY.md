@@ -16,7 +16,7 @@ Counterfoil is maintained by one person in their own time. Reports are read as s
 
 ## Supported versions
 
-Counterfoil has not been released yet. Until version 1.0.0, only the latest commit on `main` receives security fixes. After that, only the latest release does.
+Only the latest release and the latest commit on `main` receive security fixes.
 
 ## Scope
 
