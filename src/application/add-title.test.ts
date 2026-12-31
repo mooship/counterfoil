@@ -69,6 +69,16 @@ test.for(statusSchema.options.flatMap((status) => [['film', status] as const, ['
   },
 );
 
+test('a title added to the watchlist goes last on it, and one with another status has no place', async () => {
+  const placeOf = async (name: string, status: string) =>
+    acceptedIn(await library.add({ kind: 'film', name, status })).stub?.watchlistPosition;
+  const first = await placeOf('Lantern Bay', 'want');
+  library.wait(1);
+
+  expect(await placeOf('Paper Silo', 'want')).toBeGreaterThan(first ?? Number.POSITIVE_INFINITY);
+  expect(await placeOf('Tin Meadow', 'watched')).toBeNull();
+});
+
 test('a title and its status are one write, which one undo removes', async () => {
   const { title, writeId } = acceptedIn(
     await library.add({ kind: 'film', name: 'Lantern Bay', status: 'want' }),

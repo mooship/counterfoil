@@ -97,7 +97,7 @@ export function firstStub(title: Title, status: Status, make: Making) {
   const draft = draftOf({ title, stub: null, viewings: [], suggestions: [] }, make);
   draft.stub = { ...draft.stub, status };
   draft.hasStatus = true;
-  return finish(draft, make);
+  return finish(draft, make, 0);
 }
 
 /**

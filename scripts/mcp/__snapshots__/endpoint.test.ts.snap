@@ -5016,6 +5016,7 @@ Read the order first with search_library and the status want alone. To sort the 
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
