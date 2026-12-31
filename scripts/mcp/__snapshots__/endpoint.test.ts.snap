@@ -3043,6 +3043,7 @@ It is not a viewing history: use search_library or get_stub for what the owner w
         "readOnlyHint": false,
       },
       "description": "Records that the owner watched films or seasons, up to 25 in one call, with what they said of each. It takes a titleId: find it with find_title first, and ask the owner if more than one title could be meant.
+That they are watching, have paused, gave up or finished a series, with no season named, is how it stands and no viewing: use update_stubs. A film they gave up on is a viewing that was not finished: send completed as false, and resultingStatus as dropped.
 Leave out what they did not say, such as a date or a season, and never guess it.
 A viewing that is there already is not logged twice, and the answer says so. If its rating, reaction or reasons are empty and you send them, that is filled in, which the answer names as filled. One that is there is never replaced, and the answer names it as notSaved: edit_viewing replaces it, if the owner wants that. Logging moves the status: a finished film becomes watched, and a series watching, unless resultingStatus says otherwise. The answer has the status that was replaced as formerStatus.
 Then tell the owner what was logged, by the names in the answer.",
@@ -3363,6 +3364,7 @@ Then tell the owner what was logged, by the names in the answer.",
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
@@ -3854,7 +3856,7 @@ Then tell the owner what was logged, by the names in the answer.",
         "openWorldHint": false,
         "readOnlyHint": false,
       },
-      "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags or where they watched it. Use it to put a title on the watchlist too, with the status want. Use log_viewings when they watched something.
+      "description": "Changes the owner's record of up to 25 titles: the status, the overall rating, the reaction, the reasons, the tags or where they watched it. Use it to put a title on the watchlist too, with the status want. Use log_viewings for a film they saw, finished or not, or a season they watched, with what they thought of it.
 A field that is left out stays as it is, null clears it, and a value replaces what is there. So send only what the owner asked to change, and read the title with get_stub first if you replace or clear anything: without seen, that is refused.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4176,6 +4178,7 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
@@ -4667,7 +4670,8 @@ A field that is left out stays as it is, null clears it, and a value replaces wh
         "openWorldHint": true,
         "readOnlyHint": false,
       },
-      "description": "Puts a film or series into the library, so that it has a titleId and can be logged, updated or suggested. By itself this puts it on no list, and says nothing of whether the owner watched it.
+      "description": "Puts a film or series into the library, so that it has a titleId and can be logged, updated or suggested. Without a status this puts it on no list, and says nothing of whether the owner watched it.
+For a film they saw, finished or not, or a season they watched, add it without a status and use log_viewings, which takes what they thought of it too. Otherwise send status if the owner said how the title stands (want to watch, watching, paused, given up, or a whole series watched), and never guess one. What they thought of it then goes in update_stubs. A title that the library has keeps its status, which update_stubs changes.
 Look with find_title first. If a match there has a titleId, use that and add nothing. If it has none, send its kind and its records here. If it has a titleId and records too, the library has it without its Wikidata record: send them here to fill that in, which adds no second title. If several could be meant, ask the owner which.
 Only if no catalogue has it, send byHand with what the owner told you, and leave out what they did not. Send either records or byHand, and never both.
 With records it asks Wikidata and TVmaze on the internet for the rest.",
@@ -4830,6 +4834,17 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
             "maxItems": 2,
             "minItems": 1,
             "type": "array",
+          },
+          "status": {
+            "description": "How the owner said it stands. Leave it out if they did not say.",
+            "enum": [
+              "want",
+              "watching",
+              "watched",
+              "paused",
+              "dropped",
+            ],
+            "type": "string",
           },
         },
         "required": [
@@ -5003,6 +5018,7 @@ With records it asks Wikidata and TVmaze on the internet for the rest.",
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
@@ -5712,6 +5728,7 @@ A suggestion is not an answer. Save what the owner says to it with resolve_sugge
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
@@ -6424,6 +6441,7 @@ An answer that is there is not replaced. The suggestionId comes from record_sugg
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
@@ -7152,6 +7170,7 @@ To add one, send kind and text. To change one, send its id, the rule as you read
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
@@ -7950,6 +7969,7 @@ The overall rating of a film follows if it is the same as that of its only viewi
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
@@ -8654,6 +8674,7 @@ To take back what you have just logged, use undo_change with its writeId, which 
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",
@@ -9338,6 +9359,7 @@ Send the writeId that a tool gave you, or a changeId from list_changes, and not 
                       "reaction",
                       "reasons",
                       "resultingStatus",
+                      "status",
                       "reason",
                       "tvmaze",
                       "wikidata",

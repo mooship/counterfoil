@@ -33,6 +33,8 @@ Each write needs an `idempotencyKey`. It belongs to the app's client ID and last
 
 `add_title` also fills in the Wikidata record of a title that was saved without it, when it is sent the records of the same match and the two share an external ID. `find_title` gives those records beside the `titleId` (SPEC.md 6.3).
 
+`add_title` takes a `status`, any of the five (SPEC.md 4.2) for a film or a series, as `update_stubs` does. The title and its stub are one write with one undo, and no viewing is made. A title that the library has is not given the status, even if it has no stub: the refusal, `title_exists` or `held_by_another`, shows its stub if it has one, and where only its Wikidata record was filled in, `notSaved` names `status`. Only the tool takes it: the app's `POST /titles` refuses the field.
+
 ## The CPU time of a full batch
 
 Workers Free allows 10 ms of CPU time for a request. This is how long the Worker's own JavaScript ran, in the built Worker under `workerd`, with D1 on the same computer (Apple M4, 25 December 2026). Each is the median of 29 requests, after a first one that is slower.

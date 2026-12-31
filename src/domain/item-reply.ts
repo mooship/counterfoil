@@ -53,7 +53,7 @@ const acceptedSchema = z.object({
    */
   notSaved: z.array(
     z.enum([
-      ...['completed', 'rating', 'reaction', 'reasons', 'resultingStatus', 'reason'],
+      ...['completed', 'rating', 'reaction', 'reasons', 'resultingStatus', 'status', 'reason'],
       ...providerIdSchema.options,
     ] as const),
   ),

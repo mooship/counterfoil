@@ -25,9 +25,9 @@ const nextStepsHere: Partial<Record<Refusal, string>> = {
   date_in_future:
     'Ask the owner for the date, or leave it out if they do not know it, and send it as a new request.',
   status_needed:
-    'Send a status too if the owner said how it stands, and ask the owner if they did not. If they watched it, use log_viewings.',
+    'Send a status too if the owner said how it stands, and ask the owner if they did not. For a film they saw or a season they watched, use log_viewings.',
   title_exists:
-    'Use the titleId of a title given here if it is the one that is meant. If that is not certain, ask the owner. Send isDifferent in a new request only if it is another one.',
+    'Use the titleId of a title given here if it is the one that is meant. If that is not certain, ask the owner. Send isDifferent in a new request only if it is another one. No status was set or changed: if the owner gave one, see with get_stub how the title stands, tell them if it differs, and set it with update_stubs. A stub here is of the title before it.',
   dismissed_before:
     'Leave it out, or tell the owner what they said then. Send it as a new request with despiteHistory only if the owner wants it all the same.',
   seen_before:
@@ -47,7 +47,8 @@ const nextStepsHere: Partial<Record<Refusal, string>> = {
   record_not_found: 'Search again with find_title, and send the records of a match as they are.',
   catalogue_failed:
     'Tell the owner. Send it again in a few minutes as a new request, or add the title by hand if the owner does not want to wait.',
-  held_by_another: 'Use the titleId of the title given here.',
+  held_by_another:
+    'Use the titleId of the title given here. No status was set or changed: if the owner gave one, tell them how the title stands if that differs, and set it with update_stubs.',
 };
 
 /** What went wrong, where the words of the app would say something that may not be so here. */

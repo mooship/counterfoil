@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
-import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
+import { statusSchema } from '#domain/status.ts';
+import { acceptedIn, codesIn, createTestLibrary, owner, refusedIn } from './in-memory/use-cases.ts';
 
 let library: ReturnType<typeof createTestLibrary>;
 
@@ -53,4 +54,70 @@ test('only a few of the titles with the same name are given', async () => {
   for (let count = 0; count < 7; count += 1) await library.addTitle({ name: 'Dark' });
 
   expect(refusedIn(await library.add({ kind: 'film', name: 'Dark' })).current).toHaveLength(5);
+});
+
+test.for(statusSchema.options.flatMap((status) => [['film', status] as const, ['series', status]]))(
+  'a %s may be added as %s, with no viewing, rating or reaction made up',
+  async ([kind, status]) => {
+    const { title, stub, records } = acceptedIn(
+      await library.add({ kind, name: 'Lantern Bay', status }),
+    );
+
+    expect(records).toHaveLength(2);
+    expect(stub).toMatchObject({ titleId: title?.id, status, rating: null, reaction: null });
+    expect(await library.entry(title?.id ?? '')).toMatchObject({ stub, viewings: [] });
+  },
+);
+
+test('a title and its status are one write, which one undo removes', async () => {
+  const { title, writeId } = acceptedIn(
+    await library.add({ kind: 'film', name: 'Lantern Bay', status: 'want' }),
+  );
+
+  expect((await library.changes()).map(({ entity }) => entity).sort()).toEqual(['stub', 'title']);
+  expect(codesIn(await library.undoWrite(writeId))).toEqual(['saved']);
+  expect(await library.entry(title?.id ?? '')).toBeNull();
+});
+
+test('the same key with another status writes nothing', async () => {
+  const add = (status?: string) =>
+    library.add(
+      { kind: 'film', name: 'Lantern Bay', ...(status && { status }) },
+      { ...owner, key: 'one' },
+    );
+  await add('want');
+
+  expect(await add('watched')).toEqual({ ok: false, code: 'key_reused' });
+  expect(await add()).toEqual({ ok: false, code: 'key_reused' });
+  expect(await add('want')).toMatchObject({ isRepeat: true });
+  expect(await library.changes()).toHaveLength(2);
+});
+
+test('a title that is there keeps its status, and the refusal shows it', async () => {
+  const { id } = await library.addTitle({ name: 'Lantern Bay' });
+  acceptedIn(await library.update([{ titleId: id, status: 'dropped' }]));
+  const before = await library.entry(id);
+  const count = (await library.changes()).length;
+
+  const refused = refusedIn(
+    await library.add({ kind: 'film', name: 'Lantern Bay', status: 'want' }),
+  );
+
+  expect(refused).toMatchObject({
+    code: 'title_exists',
+    current: [{ record: before?.title }, { record: before?.stub }],
+  });
+  expect(await library.entry(id)).toEqual(before);
+  expect(await library.changes()).toHaveLength(count);
+});
+
+test('a title that is there with no stub is given none', async () => {
+  const { id } = await library.addTitle({ name: 'Lantern Bay' });
+
+  const refused = refusedIn(
+    await library.add({ kind: 'film', name: 'Lantern Bay', status: 'want' }),
+  );
+
+  expect(refused.current).toHaveLength(1);
+  expect((await library.entry(id))?.stub).toBeNull();
 });

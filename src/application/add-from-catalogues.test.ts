@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { type AddFromCatalogues, addFromCataloguesSchema } from '#domain/catalogue.ts';
+import type { Status } from '#domain/status.ts';
 import { addFromCatalogues } from './add-from-catalogues.ts';
 import { createInMemoryCatalogue } from './in-memory/catalogue.ts';
 import { acceptedIn, codesIn, createTestLibrary, refusedIn } from './in-memory/use-cases.ts';
@@ -72,10 +73,16 @@ function setUp({
     ...library.ports,
     catalogues: { wikidata: from('wikidata'), tvmaze: from('tvmaze') },
   };
-  const add = (input: Partial<AddFromCatalogues> = {}, key?: string) =>
+  const add = (
+    { status, ...input }: Partial<AddFromCatalogues> & { status?: Status } = {},
+    key?: string,
+  ) =>
     addFromCatalogues(
       ports,
-      addFromCataloguesSchema.parse({ kind: 'series', records: both, ...input }),
+      {
+        ...addFromCataloguesSchema.parse({ kind: 'series', records: both, ...input }),
+        ...(status && { status }),
+      },
       { ...owner, key },
       signal,
     );
@@ -87,6 +94,66 @@ function setUp({
   };
   return { ...library, add, answerAgain };
 }
+
+test('adds a title with its status in one write, which one undo removes', async () => {
+  const { add, changes, entry, undoWrite } = setUp();
+
+  const { title, stub, writeId } = acceptedIn(await add({ status: 'want' }));
+
+  expect(stub).toMatchObject({ titleId: title?.id, status: 'want' });
+  expect(await changes()).toHaveLength(2);
+  expect(codesIn(await undoWrite(writeId))).toEqual(['saved']);
+  expect(await entry(title?.id ?? '')).toBeNull();
+});
+
+test('a match that is there keeps its status, and the refusal shows it', async () => {
+  const { add, changes } = setUp();
+  const { stub } = acceptedIn(await add({ status: 'paused' }));
+  const count = (await changes()).length;
+
+  const refused = refusedIn(await add({ status: 'want' }));
+
+  expect(refused).toMatchObject({ code: 'held_by_another' });
+  expect(refused.current.at(-1)).toEqual({ entity: 'stub', record: stub });
+  expect(await changes()).toHaveLength(count);
+});
+
+test('a match with the name of a title that is there shows how that one stands', async () => {
+  const { add, addTitle, update, entry } = setUp();
+  const { id } = await addTitle({ kind: 'series', name: 'Lantern Bay' });
+  acceptedIn(await update([{ titleId: id, status: 'paused' }]));
+  const before = await entry(id);
+
+  const refused = refusedIn(await add({ status: 'want' }));
+
+  expect(refused).toMatchObject({
+    code: 'title_exists',
+    current: [{ record: before?.title }, { record: before?.stub }],
+  });
+  expect(await entry(id)).toEqual(before);
+});
+
+test.for([
+  { had: 'dropped', asked: 'want', notSaved: ['status'] },
+  { had: 'want', asked: 'want', notSaved: [] },
+  { had: null, asked: 'want', notSaved: ['status'] },
+] as const)(
+  'filling in Wikidata leaves a stub that is $had, though $asked was asked',
+  async ({ had, asked, notSaved }) => {
+    const down: Down = { wikidata: true };
+    const { add, answerAgain, entry, update } = setUp({ down });
+    const { title } = acceptedIn(await add({ records: [both[0]] }));
+    const id = title?.id ?? '';
+    if (had) acceptedIn(await update([{ titleId: id, status: had }]));
+    answerAgain();
+
+    const filled = acceptedIn(await add({ status: asked }));
+
+    expect(filled).toMatchObject({ outcome: 'saved', notSaved });
+    expect(filled.stub?.status).toBe(had ?? undefined);
+    expect((await entry(id))?.stub?.status).toBe(had ?? undefined);
+  },
+);
 
 test('adds one complete title in one write, which one undo removes', async () => {
   const { add, changes, entry, undoWrite } = setUp();

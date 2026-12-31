@@ -1,6 +1,6 @@
 import type { AddFromCatalogues } from '#domain/catalogue.ts';
 import { externalIdKey, type Title } from '#domain/title.ts';
-import { sameTitles } from './add-title.ts';
+import { heldRecords, newTitle, sameTitles, type WithStatus } from './add-title.ts';
 import {
   accept,
   answerRequest,
@@ -81,13 +81,15 @@ function withLaterRecord(
  */
 export function addFromCatalogues(
   ports: CataloguePorts,
-  input: AddFromCatalogues,
+  input: WithStatus<AddFromCatalogues>,
   sender: Sender,
   signal: AbortSignal,
 ): Promise<RequestResult> {
   const { library, catalogues } = ports;
+  const { status } = input;
   const request = { operation: 'add_from_catalogues', input, sender };
-  return answerRequest(ports, request, async ({ at, newId, change }) => {
+  return answerRequest(ports, request, async (make) => {
+    const { at, newId, change } = make;
     const answers = await Promise.all(
       input.records.map(({ provider, externalId }) =>
         askCatalogue(() => catalogues[provider].getTitle(externalId, signal)),
@@ -107,31 +109,32 @@ export function addFromCatalogues(
 
     const wikidata = group.find(({ record }) => record.source === 'wikidata')?.record;
     const ids = [...title.externalIds, ...(wikidata?.externalIds ?? [])];
-    const holders = (await library.findEntriesByExternalId(ids)).flatMap(
-      (entry) => entry?.title ?? [],
-    );
-    const [holder] = holders;
+    const held = (await library.findEntriesByExternalId(ids)).flatMap((entry) => entry ?? []);
+    const holders = held.map((entry) => entry.title);
+    const [holder] = held;
     if (holder) {
       const later = withLaterRecord(holders, wikidata, at);
       if (!later) {
-        return [{ reply: refuse('held_by_another', [{ entity: 'title', record: holder }]) }];
+        return [{ reply: refuse('held_by_another', heldRecords(holder, status)) }];
       }
       const has = new Set(later.after.externalIds.map(externalIdKey));
-      const notSaved = input.records.flatMap((record) =>
+      const missed = input.records.flatMap((record) =>
         has.has(externalIdKey(record)) ? [] : record.provider,
       );
-      const records = [{ entity: 'title' as const, record: later.after }];
+      // It is a title that was there, so its status stays as it is.
+      const isLeft = status !== undefined && status !== holder.stub?.status;
+      const notSaved = [...missed, ...(isLeft ? (['status'] as const) : [])];
+      const records = heldRecords({ title: later.after, stub: holder.stub }, status);
       const write = { changes: [change('title', later.before, later.after)] };
       return [{ reply: accept('saved', records, { notSaved }), write }];
     }
-    const same = input.isDifferent ? [] : await sameTitles(library, title);
+    const same = input.isDifferent ? [] : await sameTitles(library, title, status);
     if (same.length > 0) return [{ reply: refuse('title_exists', same) }];
 
     const used = group.map(({ record }) => record.source);
     const notSaved = input.records.flatMap(({ provider }) =>
       used.includes(provider) ? [] : provider,
     );
-    const write = { changes: [change('title', null, title)] };
-    return [{ reply: accept('saved', [{ entity: 'title', record: title }], { notSaved }), write }];
+    return [newTitle(title, status, make, { notSaved })];
   });
 }
