@@ -156,6 +156,12 @@ test.for([
   expect('scripts/pull-request-title.ts').not.toMatch(new RegExp(pattern));
 });
 
+test('the file of the first-load test has a code owner', () => {
+  expect(readFileSync('.github/CODEOWNERS', 'utf8')).toMatch(
+    /^\/scripts\/production-build\.test\.ts @mooship$/m,
+  );
+});
+
 test('compares a merge commit with the branch it would be merged into', () => {
   const folder = mkdtempSync(join(tmpdir(), 'counterfoil-labels-'));
   const commit = (message: string) => {
