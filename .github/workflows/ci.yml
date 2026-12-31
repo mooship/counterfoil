@@ -136,14 +136,15 @@ jobs:
         with:
           fail-on-severity: moderate
 
-  # Measures SPEC.md 12 on the built app and prints the figures. It gates nothing: no job needs
+  # A short measurement of SPEC.md 12 on the built app: the sizes and Lighthouse, in a table in
+  # the summary of the job. The full one is run by hand. It gates nothing: no job needs
   # it, and it must not be a required check. Only for pull requests, as on main a run waits for
   # the one before it, so this would hold up the next deployment.
   performance:
-    name: Performance
+    name: Performance (information only)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -156,8 +157,12 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm e2e:install --with-deps
+      - run: pnpm test:install --with-deps
+      # A figure over its budget does not fail this, but a measurement that cannot be made does.
       - run: pnpm perf
+        env:
+          RUNS: 3
+          ONLY: sizes,lighthouse
 
   # Puts the merged commit live, database changes included, once everything above has passed on
   # it. docs/deploying.md says what each failure means. A pull request may run a changed copy of

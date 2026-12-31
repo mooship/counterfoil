@@ -121,7 +121,7 @@ test.for([
   ['quoted', `${configured}{ 'test': {},`],
   ['short', `${configured}{ test,`],
   ['set later', `config.test = {};\n${configured}`],
-])('a test key in vite.config.ts, written as %s, needs the owner', ([, text]) => {
+] as const)('a test key in vite.config.ts, written as %s, needs the owner', ([, text]) => {
   const changed = viteConfig.replace(configured, text);
   expect(changed).not.toBe(viteConfig);
   const withKey = { ...before, viteConfig: changed };

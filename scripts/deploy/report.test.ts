@@ -196,12 +196,12 @@ test('a run that removed the old ones closes that issue, and one that made no ba
   expect(report({ RESULT: 'failure', OPEN }, weeklyJob)).not.toContain('issue close 9');
 });
 
-test.for([
+test.for<[string, Record<string, string>, string]>([
   ['the issue about backups cannot be opened', { RESULT: 'failure' }, 'does not work'],
   ['the issue about copies cannot be opened', kept, copies],
 ])('if %s, the one about old backups is still seen to', ([, changes, FAIL]) => {
   const OPEN = `9 ${old}\n`;
-  const environment = { ...oldKept, ...changes, OLD: 'kept', OPEN, FAIL: FAIL as string };
+  const environment = { ...oldKept, ...changes, OLD: 'kept', OPEN, FAIL };
 
   expect(() => report(environment, weeklyJob)).toThrow();
 
