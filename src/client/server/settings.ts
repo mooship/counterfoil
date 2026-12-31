@@ -93,6 +93,8 @@ export function useWrite() {
       last.current = null;
       await refreshLibrary(client);
     }
+    // An undo can delete, and may have been done.
+    else void refreshLibrary(client);
     return answer;
   };
 }

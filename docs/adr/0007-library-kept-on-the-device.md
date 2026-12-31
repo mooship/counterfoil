@@ -19,6 +19,7 @@ SPEC.md 10.1 asks that the library appears at once from the device, and can be r
 - A write to one title takes that title's page and takes the title out of every list, on the device at once and in memory at once or, for a list on the screen, when its reread fails, so that nothing blinks. So a connection lost before the reread leaves the library without that title, not without a library. `GET /api/titles/:id/listed` then gives the title as the lists have it, for the whole library, so that the listing rules stay on the server.
 - A write to more than one, or one that does not say which, such as an import or an undo, takes everything, and the whole library is read again when the app is idle. So it is once a day. A delete whose answer was lost counts as done.
 - A write is counted on the device, and told to the other open tabs, which do the same. A tab that has not yet heard of it can put nothing back.
+- In doubt, drop and read again: a gap in the count of writes, a word or a file that does not arrive, or a title or a refusal that cannot be read or noted is never carried past.
 - Without room, what was kept makes way and the write is tried once more. After that the app goes on as if nothing were kept.
 - Opening and restoring are part of the first load. Keeping is fetched with the service worker's code, after the library is drawn. What a write takes off the device is fetched when there is a write to see to.
 - The kept answers carry the number of their form, `KEPT_FORM`, which is raised when their shape changes. What has another is dropped.

@@ -95,7 +95,12 @@ export function SavedActions({
       let rest = left;
       for (const writeId of left) {
         const json = { writeId };
-        const answer = await write(json, (header) => api.changes.undo.$post({ json, header }));
+        const answer = await write(
+          json,
+          (header) => api.changes.undo.$post({ json, header }),
+          undefined,
+          { removes: true },
+        );
         if (!answer.ok) {
           onSaid(message);
           throw refusalOf(answer.error);

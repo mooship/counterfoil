@@ -79,7 +79,10 @@ export const readHeld = () =>
     request.onsuccess = () => keep(request.result);
   });
 
-/** Notes that a sign-in is over: run out by its own limits, or refused by the server. */
+/**
+ * Notes that a sign-in is over: run out by its own limits, or refused by the server. Where that
+ * cannot be noted, nothing is kept, as it would be shown again.
+ */
 export const noteEnded = (sessionId: string | undefined, isRefused: boolean) =>
   transact('readwrite', (_library, changes) => {
     const request = changes.get('held');
@@ -91,7 +94,7 @@ export const noteEnded = (sessionId: string | undefined, isRefused: boolean) =>
       const ended = { ...owner, hasEnded: true, isRefused: isRefused || owner.isRefused };
       changes.put({ ...held, owner: ended }, 'held');
     };
-  });
+  }).catch(() => forgetKept());
 
 /**
  * For a database that no transaction can clear, as one that is damaged or lacks its stores,

@@ -6,13 +6,15 @@ import { cleanup, render, renderHook } from 'vitest-browser-react';
 import { App } from '../app.tsx';
 import '../design/global.css.ts';
 import { createAppRouter } from '../frame/routes.tsx';
+import { SavedActions } from '../frame/saved-actions.tsx';
 import { m } from '../paraglide/messages.js';
 import { openLibrary } from '../screens/open-library.ts';
 import { forgetWritten, refreshLibrary } from '../server/after-write.ts';
 import { createQueryClient, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
+import { useWrite as useUndo } from '../server/settings.ts';
 import { watchlistQuery } from '../server/up-next-queries.ts';
 import { useWrite } from '../server/write.ts';
-import { forgetKept, type Held, transact } from './device.ts';
+import { forgetKept, type Held, noteEnded, transact } from './device.ts';
 import { keepLibrary } from './keep.ts';
 import { KEPT_FORM, type Kept, OWNER_KEY } from './kept.ts';
 
@@ -718,6 +720,116 @@ test('where the connection goes before the title is read, only it is missing', a
 
   expect(await keptWhole()).toContain('The Lamp Room');
   expect(await keptWhole()).not.toContain('Silt');
+  // And everything is read again, as soon as there is a connection.
+  server.isDown = false;
+  dispatchEvent(new Event('online'));
+  await expect.poll(keptWhole, IDLE).toContain('Silt');
+});
+
+/** Waits longer than the keeper gives the word of another tab to arrive. */
+const giveUp = () => new Promise((resolve) => setTimeout(resolve, 4000));
+
+test('a write elsewhere that was never heard of is not undone by the next one here', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  server.entries = [entry(2, 'Silt', 'want'), entry(3, 'Ferry Lights')];
+  // Another tab deletes the first title, and its word does not get here.
+  await forgetWritten(id(1));
+
+  await refreshLibrary(client, id(2));
+  await giveUp();
+
+  expect(await keptWhole()).toContain('Ferry Lights');
+  expect(await kept()).not.toContain('The Lamp Room');
+});
+
+test('a list loaded before a write elsewhere is not kept by a keeper that starts after it', async () => {
+  const server = serve();
+  const client = createQueryClient();
+  await client.fetchQuery(sessionQuery);
+  await expect.poll(() => client.getQueryData(OWNER_KEY), IDLE).toBeDefined();
+  await client.prefetchInfiniteQuery(watchlistQuery);
+  server.entries = [entry(1, 'The Lamp Room')];
+  await forgetWritten(id(2));
+
+  keepLibrary(client);
+
+  await expect.poll(keys, IDLE).toContain('["stubs","whole"]');
+  expect(await kept()).not.toContain('Silt');
+  expect(JSON.stringify(client.getQueryData(['stubs', 'want']) ?? null)).not.toContain('Silt');
+});
+
+test('a tab that finds itself behind when it keeps something drops it and reads again', async () => {
+  const server = serve();
+  await visit();
+  const { screen, client } = await openKeeping();
+  server.entries = [entry(3, 'Ferry Lights')];
+  await forgetWritten(id(1));
+
+  client.setQueryData(['preferences'], { timeZone: 'UTC' });
+
+  await expect.element(shown(screen, 'Ferry Lights'), IDLE).toBeVisible();
+  expect(shown(screen, 'The Lamp Room').elements()).toEqual([]);
+});
+
+test('where a refusal cannot be noted, what was kept is cleared', async () => {
+  serve();
+  await visit();
+  const put = IDBObjectStore.prototype.put;
+  let isFailing = true;
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    ...given
+  ) {
+    const request = put.apply(this, given);
+    // Given up by the browser, as where there is no room to write it.
+    if (this.name === 'changes' && isFailing) {
+      isFailing = false;
+      this.transaction.abort();
+    }
+    return request;
+  });
+
+  await noteEnded('first', true);
+
+  expect(await records()).toEqual([]);
+});
+
+test('an undo whose answer is lost is taken as a write to everything', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  const { result } = await renderHook(useUndo, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  server.isDown = true;
+
+  await result.current({}, () => Promise.reject(new TypeError('Failed to fetch')));
+
+  await expect.poll(kept, IDLE).not.toContain('Silt');
+});
+
+test('an undo from the message whose answer is lost does the same', async () => {
+  const server = serve();
+  await visit();
+  const { client } = await openKeeping();
+  const screen = await render(
+    <QueryClientProvider client={client}>
+      <SavedActions
+        saved={{ message: 'Saved.', writeIds: ['one'] }}
+        onSaid={() => {}}
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  server.isDown = true;
+
+  await screen.getByRole('button', { name: m.undo(), exact: true }).click();
+
+  await expect.poll(kept, IDLE).not.toContain('Silt');
 });
 
 test('a write that lists nothing reads nothing of the whole library', async () => {

@@ -3,8 +3,9 @@
  * that are fetched later and the keeper write, so that the first load has none of it.
  */
 import type { Query, QueryClient } from '@tanstack/react-query';
-import { forgetRecords, type Held, transact } from '../offline/device.ts';
+import { forgetKept, forgetRecords, type Held, transact } from '../offline/device.ts';
 import { WRITTEN_KEY, type Written } from '../offline/kept.ts';
+import { api } from './api.ts';
 import { isOfLibrary, WHOLE_KEY } from './queries.ts';
 
 /** A list of titles as it is kept: read whole, or page by page. */
@@ -85,10 +86,35 @@ function outdate(client: QueryClient, of: Written['of']): Promise<void> {
 export function refreshLibrary(client: QueryClient, of?: Written['of']): Promise<void> {
   // Without room, or in a browser that keeps nothing, there is nothing to take away.
   forgetWritten(of)
-    .catch(() => forgetRecords().then(() => undefined))
+    // Uncounted, so that whoever hears of it takes it as a write to everything.
+    .catch(() =>
+      forgetRecords().then(
+        () => undefined,
+        () => forgetKept().then(() => undefined),
+      ),
+    )
     .catch(() => undefined)
     .then((count) => client.setQueryData<Written>(WRITTEN_KEY, { of, count }));
   return outdate(client, of);
+}
+
+/** The one title as the lists have it now, put back into the whole library. */
+export async function readListed(client: QueryClient, titleId: string, isOld: () => boolean) {
+  // The read of everything, where that is still to come, has it.
+  if (client.getQueryData(WHOLE_KEY) === undefined) return;
+  const response = await api.titles[':id'].listed.$get({ param: { id: titleId } });
+  if (!response.ok) throw new Error('The title was not read');
+  const listed = await response.json();
+  if (isOld()) return;
+  client.setQueryData<{ items: unknown[] }>(
+    WHOLE_KEY,
+    (whole) => {
+      if (!whole) return whole;
+      const rest = withoutTitle(whole, titleId);
+      return listed ? { ...rest, items: [...rest.items, listed] } : rest;
+    },
+    { updatedAt: client.getQueryState(WHOLE_KEY)?.dataUpdatedAt ?? 0 },
+  );
 }
 
 /** The same for a write of another tab, which has seen to the device. */

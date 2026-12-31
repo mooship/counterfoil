@@ -13,7 +13,12 @@ export const KEPT_FORM = 1;
 
 /** Whose library the screens show, and whether the server has said so since the page opened. */
 export const OWNER_KEY = ['session', 'owner'] as const;
-export type ShownOwner = Owner & { left: string | undefined; isConfirmed: boolean };
+export type ShownOwner = Owner & {
+  left: string | undefined;
+  /** The writes that the device had counted when this page began to hold the library. */
+  written?: number;
+  isConfirmed: boolean;
+};
 
 /** Counts the writes, after which what is kept is read again (keep.ts). */
 /**
@@ -80,9 +85,8 @@ export async function restoreLibrary(client: QueryClient): Promise<boolean> {
     isAny = true;
   }
   if (isAny) {
-    // What is shown from here on has these writes in it.
-    client.setQueryData<Written>(WRITTEN_KEY, { count: held?.written ?? 0 });
-    client.setQueryData<ShownOwner>(OWNER_KEY, { ...owner, left: held?.left, isConfirmed: false });
+    const shown = { left: held?.left, written: held?.written ?? 0, isConfirmed: false };
+    client.setQueryData<ShownOwner>(OWNER_KEY, { ...owner, ...shown });
   }
   return isAny;
 }

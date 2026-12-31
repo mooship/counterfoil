@@ -8,7 +8,7 @@ import {
 import type { SearchStubs, StubFilter } from '#domain/stub-filter.ts';
 import type { StubOrder } from '#domain/stub-order.ts';
 import type { TitleKind } from '#domain/title.ts';
-import { forgetKept, noteEnded, readHeld } from '../offline/device.ts';
+import { forgetKept, type Held, noteEnded, readHeld } from '../offline/device.ts';
 import { LEFT_KEY, OWNER_KEY, type ShownOwner } from '../offline/kept.ts';
 import { inWords, isSignedIn, type SessionAnswer } from '../sign-in/requests.ts';
 import { forgetAhead } from './ahead.ts';
@@ -42,7 +42,7 @@ export const sessionQuery = queryOptions({
     if (isIn) {
       // Not waited for, as what was held is given as soon as this has answered.
       Promise.all([asked.then((answer) => answer?.details), before]).then(([details, held]) => {
-        if (details) noteSignedIn(client, details, held?.left);
+        if (details) noteSignedIn(client, details, held);
       });
       return 'in';
     }
@@ -79,7 +79,7 @@ function dropShown(client: QueryClient) {
  * Notes whose library this is, and drops what is loaded if it was another one's. Returns
  * whether the answer said so: without it, or until when, nothing is kept.
  */
-function noteSignedIn(client: QueryClient, answer: SessionAnswer, left: string | undefined) {
+function noteSignedIn(client: QueryClient, answer: SessionAnswer, held: Held | undefined) {
   const { sessionId, library, expiresAt = '', now = '' } = answer;
   // By the server's clock for how long there is, so that a wrong clock here changes nothing.
   const endsAt = Date.now() + Date.parse(expiresAt) - Date.parse(now);
@@ -90,7 +90,10 @@ function noteSignedIn(client: QueryClient, answer: SessionAnswer, left: string |
   }
   const before = client.getQueryData<ShownOwner>(OWNER_KEY);
   if (before && before.library !== library) client.resetQueries({ predicate: isOfLibrary });
-  const owner: ShownOwner = { library, sessionId, endsAt, left, isConfirmed: true };
+  const left = held?.left;
+  // As of when the page began to hold this library, and not as of this answer.
+  const written = (before?.left === left ? before?.written : undefined) ?? held?.written ?? 0;
+  const owner: ShownOwner = { library, sessionId, endsAt, left, written, isConfirmed: true };
   client.setQueryData(OWNER_KEY, owner);
   return true;
 }
@@ -118,7 +121,7 @@ export async function confirmSession(client: QueryClient): Promise<boolean> {
     if (owner && owner.endsAt <= Date.now()) endSession(client, false);
     return false;
   }
-  if (answer) return noteSignedIn(client, await answer.details, (await before)?.left);
+  if (answer) return noteSignedIn(client, await answer.details, await before);
   endSession(client, true);
   return false;
 }

@@ -4,9 +4,14 @@
  */
 import { type Query, type QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { whenIdle } from '../frame/when-idle.ts';
-import { api } from '../server/api.ts';
-import { type ListedStub, pagesOf, sessionQuery, WHOLE_KEY } from '../server/queries.ts';
-import { forgetRecords, type Held, transact } from './device.ts';
+import {
+  isOfLibrary,
+  type ListedStub,
+  pagesOf,
+  sessionQuery,
+  WHOLE_KEY,
+} from '../server/queries.ts';
+import { forgetRecords, type Held, readHeld, transact } from './device.ts';
 import {
   isKept,
   KEPT_FORM,
@@ -20,6 +25,8 @@ import {
 /** Together what is loaded in one go, so that a list and its pages are written once. */
 const WRITE_AFTER = 300;
 const DAY = 24 * 60 * 60 * 1000;
+/** Far longer than the word of another tab takes to arrive. */
+const WORD_WITHIN = 2000;
 
 /** The whole library, so that a search without a connection finds any title. */
 const wholeQuery = queryOptions({
@@ -58,9 +65,10 @@ export function keepLibrary(client: QueryClient): void {
   // Its own, so that it hears every tab but this one.
   const channel = new BroadcastChannel(CHANNEL);
   /** How many writes this page has taken into account, since which clearing of the device. */
-  let seen = client.getQueryData<Written>(WRITTEN_KEY)?.count;
+  const held = client.getQueryData<ShownOwner>(OWNER_KEY);
+  let seen = held?.written;
   // Null until there is a count to be of any clearing, which a browser may never have had.
-  let seenLeft = seen === undefined ? null : client.getQueryData<ShownOwner>(OWNER_KEY)?.left;
+  let seenLeft = seen === undefined ? null : held?.left;
   /** Which write was the last to each title, and to more than one, by the order heard here. */
   let turn = 0;
   let allAt = 0;
@@ -107,7 +115,11 @@ export function keepLibrary(client: QueryClient): void {
     whileHeld((held, library) => {
       const kept = held?.owner;
       // Behind another tab's write, what is loaded here may still hold what that one deleted.
-      if (held?.left !== owner.left || (held?.written ?? 0) !== seen) return;
+      // Its word is on the way, and if it does not come, the device is asked.
+      if (held?.left !== owner.left || (held?.written ?? 0) !== seen) {
+        setTimeout(lookForMissed, WORD_WITHIN);
+        return;
+      }
       if (kept?.hasEnded || kept?.sessionId !== owner.sessionId) return;
       for (const [hash, key] of entries) {
         const state = client.getQueryState(key);
@@ -139,27 +151,41 @@ export function keepLibrary(client: QueryClient): void {
     if (navigator.onLine) whenIdle(() => signedIn() && client.prefetchQuery(wholeQuery));
   }
 
-  /** Puts one title back into the whole library, as it is now. */
+  /** Puts one title back into the whole library. Failing that, all of it is read again. */
   async function readOne(titleId: string) {
     const [mine, left] = [turn, signedIn()?.left];
-    // The read of everything, where that is still to come, has it.
-    if (client.getQueryData(WHOLE_KEY) === undefined) return;
-    const response = await api.titles[':id'].listed.$get({ param: { id: titleId } });
-    if (!response.ok) return;
-    const listed = await response.json();
-    const { withoutTitle } = await afterWrite();
-    const isOld = allAt > mine || (latest.get(titleId) ?? 0) > mine;
-    if (isOld || signedIn()?.left !== left) return;
-    client.setQueryData<{ items: ListedStub[] }>(
-      WHOLE_KEY,
-      (whole) => {
-        if (!whole) return whole;
-        const rest = withoutTitle(whole, titleId);
-        return listed ? { ...rest, items: [...rest.items, listed] } : rest;
-      },
-      { updatedAt: client.getQueryState(WHOLE_KEY)?.dataUpdatedAt ?? 0 },
-    );
+    const isOld = () =>
+      allAt > mine || (latest.get(titleId) ?? 0) > mine || signedIn()?.left !== left;
+    try {
+      await (await afterWrite()).readListed(client, titleId, isOld);
+    } catch {
+      client.invalidateQueries({ queryKey: WHOLE_KEY, refetchType: 'none' });
+    }
   }
+
+  /*
+   * In doubt, drop and read again: what is loaded may hold what a write that this page never
+   * heard of took away.
+   */
+  function doubt() {
+    turn += 1;
+    allAt = turn;
+    client.resetQueries({ predicate: isOfLibrary }).then(readWhole);
+  }
+
+  /** Whether the device has counted more writes than this page, and then drops what is loaded. */
+  function catchUp(held: Held | undefined) {
+    const count = held?.written ?? 0;
+    if (seen === undefined || held?.left !== seenLeft || count <= seen) return;
+    seen = count;
+    doubt();
+  }
+
+  const lookForMissed = () => {
+    readHeld()
+      .then(catchUp)
+      .catch(() => {});
+  };
 
   /**
    * After a write: what is loaded and not on the screen is read again. Of the whole library only
@@ -170,8 +196,7 @@ export function keepLibrary(client: QueryClient): void {
   async function readAgain(of: Written['of']) {
     // Where nothing is kept, what is loaded is left to the screens.
     if (!signedIn()) return;
-    // Without an answer the title is missing until the next read of everything.
-    if (of) readOne(of).catch(() => {});
+    if (of) readOne(of);
     const isList = (query: Query) =>
       query.queryKey[0] === 'stubs' && isKept(query.queryKey) && !isWhole(query);
     const isAll = of === undefined;
@@ -203,7 +228,8 @@ export function keepLibrary(client: QueryClient): void {
       if (held?.left !== left || !signedIn()) return;
       if (held?.owner?.isRefused && held.owner.sessionId === sessionId) return;
       const written = held?.written ?? 0;
-      if (seenLeft !== left) [seen, seenLeft] = [written, left];
+      if (seenLeft !== left) [seen, seenLeft] = [owner.written ?? written, left];
+      catchUp(held);
       const record: Held = { left, written, owner: { library, sessionId, endsAt } };
       changes.put(record, 'held');
       // Another library's, or of a form that this build no longer reads.
@@ -225,22 +251,32 @@ export function keepLibrary(client: QueryClient): void {
 
   // What could not be read while there was no connection.
   addEventListener('online', readWhole);
+  // A page that was put aside may have missed what was said.
+  document.addEventListener('visibilitychange', lookForMissed);
 
   /** A write, here or in another tab: the count is noted, and the others are told of one here. */
   function written({ of, count, isElsewhere }: Written) {
+    if (!isElsewhere) channel.postMessage({ of, count } satisfies Written);
     turn += 1;
     if (of === undefined) allAt = turn;
     else if (of) latest.set(of, turn);
-    if (count !== undefined) seen = Math.max(seen ?? 0, count);
-    if (!isElsewhere) channel.postMessage({ of, count } satisfies Written);
+    // Only the next in line says that nothing was missed.
+    if (seen !== undefined) {
+      const isMissing = count === undefined || count > seen + 1;
+      seen = Math.max(seen, count ?? seen);
+      if (isMissing) {
+        doubt();
+        return readAgain(undefined);
+      }
+    }
     return readAgain(of);
   }
 
   channel.onmessage = ({ data }) => {
-    // Without the file, what is loaded stays as it was, and the count keeps it off the device.
     afterWrite()
       .then(({ noteWrittenElsewhere }) => noteWrittenElsewhere(client, data))
-      .catch(() => {});
+      // Without the file it cannot be told what went.
+      .catch(doubt);
   };
 
   client.getQueryCache().subscribe((event) => {
