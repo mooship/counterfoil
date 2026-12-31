@@ -1,22 +1,12 @@
 import * as fc from 'fast-check';
-import { afterAll, beforeAll, expect, test } from 'vitest';
-import { acceptedIn, createUseCases, owner } from '#application/in-memory/use-cases.ts';
-import type { RecordedChange } from '#application/ports/change-log.ts';
+import { expect, test } from 'vitest';
 import type { Cursor } from '#domain/page.ts';
-import { sha256 } from '#infrastructure/sha-256.ts';
-import { createD1Storage, createTestIds, openD1Storage } from './storage-under-test.ts';
+import { createTestLibrary, owner } from './in-memory/use-cases.ts';
+import type { RecordedChange } from './ports/change-log.ts';
 
-const HISTORIES = 25;
+const HISTORIES = 300;
 /** Far more than any history here needs, so that only a circle reaches it. */
 const MAX_UNDOS = 60;
-
-let local: Awaited<ReturnType<typeof openD1Storage>>;
-
-beforeAll(async () => {
-  local = await openD1Storage();
-}, 30_000);
-
-afterAll(() => local.close());
 
 const small = fc.nat(30);
 
@@ -49,22 +39,12 @@ const step = fc.oneof(
 );
 type Step = typeof step extends fc.Arbitrary<infer Value> ? Value : never;
 
-async function createHistory(seen: Set<string>) {
-  await local.empty();
-  let time = Date.UTC(2026, 11, 24, 10);
-  const ports = {
-    ...createD1Storage(local.d1),
-    newId: createTestIds(),
-    now: () => new Date(time),
-    hash: sha256,
-    configuredTimeZone: 'UTC',
-  };
-  const useCases = createUseCases(ports);
+function createHistory(seen: Set<string>) {
+  const library = createTestLibrary();
+  const { ports } = library;
   const titleIds: string[] = [];
-  const wait = () => {
-    time += 60_000;
-  };
-  const changes = async (): Promise<RecordedChange[]> => {
+  const wait = () => library.wait(1);
+  const changes = async () => {
     const all: RecordedChange[] = [];
     let after: Cursor | undefined;
     do {
@@ -77,37 +57,36 @@ async function createHistory(seen: Set<string>) {
   /** Newest first. */
   const writeIds = async () => [...new Set((await changes()).map(({ writeId }) => writeId))];
   const add = async () => {
-    const name = `Invented ${titleIds.length + 1}`;
-    const added = await useCases.add({ kind: 'film', name, isDifferent: true }, owner);
-    titleIds.push(acceptedIn(added).title?.id ?? '');
+    const { id } = await library.addTitle({ name: `Invented ${titleIds.length + 1}` });
+    titleIds.push(id);
   };
 
   /** What cannot be done as things are is refused and changes nothing. */
   async function take(wanted: Step) {
     wait();
     const titleId = titleIds[wanted.which % titleIds.length] as string;
-    if (wanted.do === 'status') await useCases.update([{ titleId, status: wanted.status }], owner);
-    if (wanted.do === 'rate') await useCases.update([{ titleId, rating: wanted.rating }], owner);
-    if (wanted.do === 'log') await useCases.log([{ titleId, isRewatch: true }], owner);
+    if (wanted.do === 'status') await library.update([{ titleId, status: wanted.status }], owner);
+    if (wanted.do === 'rate') await library.update([{ titleId, rating: wanted.rating }], owner);
+    if (wanted.do === 'log') await library.log([{ titleId, isRewatch: true }], owner);
     if (wanted.do === 'add') await add();
     if (wanted.do === 'suggest') {
       const reason = 'You liked slow films';
-      await useCases.suggest([{ titleId, reason, despiteHistory: true }], owner);
+      await library.suggest([{ titleId, reason, despiteHistory: true }], owner);
     }
-    if (wanted.do === 'move') await useCases.order({ titleIds: [titleId] }, owner);
+    if (wanted.do === 'move') await library.order({ titleIds: [titleId] }, owner);
     if (wanted.do === 'remove' || wanted.do === 'answer') {
       const [entry] = await ports.library.findEntries([titleId]);
       const viewingId = entry?.viewings[0]?.id;
       const suggestionId = entry?.suggestions.find(({ outcome }) => outcome === 'open')?.id;
-      if (wanted.do === 'remove' && viewingId) await useCases.remove({ viewingId }, owner);
+      if (wanted.do === 'remove' && viewingId) await library.remove({ viewingId }, owner);
       if (wanted.do === 'answer' && suggestionId) {
-        await useCases.resolve([{ suggestionId, outcome: 'dismissed' }], owner);
+        await library.resolve([{ suggestionId, outcome: 'dismissed' }], owner);
       }
     }
     if (wanted.do === 'undo') {
       const made = await writeIds();
       if (made.length === 0) return;
-      await useCases.undoWrite(made[wanted.which % made.length] as string, owner);
+      await library.undoWrite(made[wanted.which % made.length] as string, owner);
     }
   }
 
@@ -121,7 +100,7 @@ async function createHistory(seen: Set<string>) {
     for (let tries = 0; tries < MAX_UNDOS; tries += 1) {
       wait();
       const before = await changes();
-      const result = await useCases.undoWrite(asked, owner);
+      const result = await library.undoWrite(asked, owner);
       const item = result.ok ? result.items[0] : undefined;
       if (!item) throw new Error('There is no answer');
       if (item.ok) {
@@ -158,7 +137,7 @@ test('following the names always ends at an undo that is accepted', async () => 
       fc.array(step, { minLength: 4, maxLength: 16 }),
       fc.array(small, { minLength: 8, maxLength: 8 }),
       async (titles, steps, targets) => {
-        const history = await createHistory(seen);
+        const history = createHistory(seen);
         for (let made = 0; made < titles; made += 1) await history.add();
         for (const wanted of steps) await history.take(wanted);
         for (const target of targets) {
@@ -176,4 +155,4 @@ test('following the names always ends at an undo that is accepted', async () => 
     'an undo is named',
     'newer_change',
   ]);
-}, 120_000);
+}, 30_000);
