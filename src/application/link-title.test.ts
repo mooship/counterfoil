@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { LinkTitle } from '#domain/catalogue.ts';
+import { type LinkTitle, linkTitleSchema, type ProviderId } from '#domain/catalogue.ts';
 import type { Change } from '#domain/change.ts';
 import type { Title } from '#domain/title.ts';
 import type { Sender } from './answer-request.ts';
@@ -95,13 +95,10 @@ async function setUp({ isDown = false, records = [record] } = {}) {
     now: () => now,
     hash: async (text: string) => text,
   };
-  const link = (values: Pick<LinkTitle, 'titleId'> & Partial<LinkTitle>, sender = owner) =>
-    linkTitle(
-      deps,
-      { provider: 'wikidata', externalId: record.externalId, ...values },
-      sender,
-      signal,
-    );
+  const link = (
+    { titleId, externalId = record.externalId }: { titleId: string; externalId?: string },
+    sender = owner,
+  ) => linkTitle(deps, request(titleId, externalId, 'wikidata'), sender, signal);
   const stored = async (id: string) => (await library.findEntries([id]))[0]?.title;
   return { library, changeLog, add, link, stored, deps };
 }
@@ -314,8 +311,126 @@ test('a bug in a provider is not passed off as the provider failing', async () =
 const request = (
   titleId: string,
   externalId: string,
-  provider: LinkTitle['provider'] = 'tvmaze',
-): LinkTitle => ({ titleId, provider, externalId });
+  provider: ProviderId = 'tvmaze',
+): LinkTitle => ({ titleId, records: [{ provider, externalId }] });
+
+describe('a match with a record at both catalogues', () => {
+  const imdb = { provider: 'imdb', externalId: 'tt9900001' };
+  const fromWikidata: CatalogueTitle = {
+    ...record,
+    kind: 'series',
+    externalIds: [{ provider: 'wikidata', externalId: 'Q900001' }, imdb],
+    // As Wikidata gives none.
+    overview: null,
+  };
+  const show: CatalogueTitle = {
+    ...fromWikidata,
+    externalId: '900001',
+    name: 'Paper Lighthouse',
+    overview: 'A street by the sea.',
+    runtimeMinutes: 45,
+    externalIds: [{ provider: 'tvmaze', externalId: '900001' }, imdb],
+    source: 'tvmaze',
+    sourceLicence: 'CC-BY-SA-4.0',
+  };
+
+  async function both({
+    first = fromWikidata,
+    second = show,
+    isSecondDown = false,
+    typed = {} as Partial<Title>,
+  } = {}) {
+    const { add, deps, stored, changeLog } = await setUp({ records: [first] });
+    const tvmaze = createInMemoryCatalogue([second], { id: 'tvmaze', isDown: isSecondDown });
+    const ports = { ...deps, catalogues: { ...deps.catalogues, tvmaze } };
+    const title = await add({ kind: 'series', ...typed });
+    // In the order that is not the one of precedence, which must not matter.
+    const input: LinkTitle = {
+      titleId: title.id,
+      records: [
+        { provider: 'tvmaze', externalId: '900001' },
+        { provider: 'wikidata', externalId: 'Q900001' },
+      ],
+    };
+    const link = () => linkTitle(ports, input, owner, signal);
+    const written = async () =>
+      (await changeLog.listChanges({ recordId: title.id }, { limit: 10 })).items.length - 1;
+    return { add, title, link, ports, written, stored: () => stored(title.id) };
+  }
+
+  test('is filled from both in one write', async () => {
+    const { link, written, stored } = await both();
+
+    expect(codesIn(await link())).toEqual(['saved']);
+
+    expect(await stored()).toMatchObject({
+      year: 1987,
+      overview: 'A street by the sea.',
+      // From Wikidata, which comes first.
+      runtimeMinutes: 91,
+      source: 'wikidata+tvmaze',
+      sourceLicence: 'CC0-1.0 AND CC-BY-SA-4.0',
+      externalIds: expect.arrayContaining([
+        imdb,
+        { provider: 'wikidata', externalId: 'Q900001' },
+        { provider: 'tvmaze', externalId: '900001' },
+      ]),
+    });
+    expect(await written()).toBe(1);
+  });
+
+  test("takes each catalogue's own ID, though the other one names another", async () => {
+    const stale = { provider: 'tvmaze', externalId: '1' };
+    const first = { ...fromWikidata, externalIds: [...fromWikidata.externalIds, stale] };
+    const { link, stored } = await both({ first });
+
+    await link();
+
+    expect((await stored())?.externalIds).toContainEqual({
+      provider: 'tvmaze',
+      externalId: '900001',
+    });
+    expect((await stored())?.externalIds).not.toContainEqual(stale);
+  });
+
+  test.for([
+    ['the other title holds the second record', 'held_by_another'],
+    ['the second catalogue is down', 'catalogue_failed'],
+    ['the second record is of the other kind', 'kind_differs'],
+    ['the two disagree about the IMDb ID', 'imdb_differs'],
+    ['the title has another record of the second catalogue', 'already_linked'],
+  ] as const)('writes nothing if %s', async ([reason, code]) => {
+    const other = { provider: 'imdb', externalId: 'tt9900002' };
+    const { add, link, written, title, stored } = await both({
+      isSecondDown: code === 'catalogue_failed',
+      ...(code === 'kind_differs' && { second: { ...show, kind: 'film' as const } }),
+      ...(code === 'imdb_differs' && {
+        second: { ...show, externalIds: [{ provider: 'tvmaze', externalId: '900001' }, other] },
+      }),
+      ...(code === 'already_linked' && {
+        typed: { externalIds: [{ provider: 'tvmaze', externalId: '9' }] },
+      }),
+    });
+    if (code === 'held_by_another') {
+      await add({ externalIds: [{ provider: 'tvmaze', externalId: '900001' }] });
+    }
+
+    expect([reason, codesIn(await link())]).toEqual([reason, [code]]);
+    expect(await stored()).toEqual(title);
+    expect(await written()).toBe(0);
+  });
+
+  test('is one of each catalogue at most, and one record alone is still understood', () => {
+    const titleId = '01900000-0000-7000-8000-000000000001';
+    const one = { provider: 'wikidata', externalId: 'Q900001' };
+
+    expect(linkTitleSchema.parse({ titleId, ...one })).toEqual({ titleId, ...one });
+    expect(linkTitleSchema.parse({ titleId, records: [one] })).toEqual({ titleId, records: [one] });
+    expect(linkTitleSchema.safeParse({ titleId, records: [one, one] }).success).toBe(false);
+    expect(linkTitleSchema.safeParse({ titleId, records: [] }).success).toBe(false);
+    expect(linkTitleSchema.safeParse({ titleId, records: [one], ...one }).success).toBe(false);
+  });
+});
 
 describe('a title with facts from two catalogues', () => {
   const show: CatalogueTitle = {
@@ -437,4 +552,12 @@ test.each([
 
   expect(codesIn(await link({ titleId: title.id }))).toEqual(['imdb_differs']);
   expect(await stored(title.id)).toEqual(title);
+});
+
+test('takes one record by itself, as an app that is still open sends it', async () => {
+  const { add, deps } = await setUp();
+  const { id: titleId } = await add();
+  const input = { titleId, provider: 'wikidata', externalId: record.externalId } as const;
+
+  expect(codesIn(await linkTitle(deps, input, owner, signal))).toEqual(['saved']);
 });

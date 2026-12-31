@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { MAX_SEARCH_LENGTH } from '#domain/bounds.ts';
 import { Button } from '../../components/button.tsx';
 import { Sheet } from '../../components/sheet.tsx';
@@ -43,13 +43,6 @@ type Refusal = {
   code: string;
   current?: { entity: string; record: { id: string; name: string } }[];
 };
-
-/**
- * One record is matched, in one write. TVmaze's where there is one, as the seasons of a
- * series come from there.
- */
-const recordOf = ({ records }: CatalogueMatch) =>
-  records.find(({ provider }) => provider === 'tvmaze') ?? records[0];
 
 /** Finds the catalogue record of a title that was typed by hand. */
 export function LinkSheet({
@@ -97,7 +90,17 @@ function Search({
   isOpen: boolean;
   onDone: () => void;
 }) {
-  const [text, setText] = useState(name);
+  // A name can be longer than a search, and is then cut, between two characters.
+  const [text, setText] = useState(() =>
+    name.slice(0, MAX_SEARCH_LENGTH).replace(/[\uD800-\uDBFF]$/, ''),
+  );
+  const isShowing = useRef(true);
+  useEffect(() => {
+    isShowing.current = true;
+    return () => {
+      isShowing.current = false;
+    };
+  }, []);
   const words = text.trim();
   const asked = useSettled(words, ASK_AFTER);
   /** The other title in the library that the chosen match belongs to. */
@@ -151,12 +154,15 @@ function Search({
       const other = match.held?.titleId;
       if (other && other !== titleId) {
         // Offline it fails and is said, where it would otherwise wait.
-        const read = await client.fetchQuery({ ...titleQuery(other), networkMode: 'always' });
+        const read = await client
+          .fetchQuery({ ...titleQuery(other), networkMode: 'always' })
+          // In the words that the read failed with, where anything else is only "went wrong".
+          .catch(({ message }: Error) => {
+            throw new RequestFailed({ message });
+          });
         return setHolder({ id: other, name: read.title.name });
       }
-      const record = recordOf(match);
-      if (!record) return;
-      const json = { titleId, ...record };
+      const json = { titleId, records: match.records };
       const answered = await write(json, (header) => api.titles.link.$post({ json, header }));
       if (!answered.ok) {
         const { code, current } = answered.error as Refusal;
@@ -173,7 +179,8 @@ function Search({
       const message = outcome === 'unchanged' ? m.link_unchanged : m.link_done;
       say({ message: message({ name }), writeIds: writeId ? [writeId] : [] });
       setDone(true);
-      onDone();
+      // Another sheet may have taken this one's place, and would be the one to close.
+      if (isShowing.current) onDone();
     });
   }
 

@@ -18,6 +18,7 @@ afterEach(async () => {
 
 const id = (end: number) => `01a2a558-f400-7001-8000-${String(end).padStart(12, '0')}`;
 const TITLE = id(1);
+const unreachable = 'The server could not be reached. Check your connection, then try again.';
 const HOLDER = id(2);
 
 type Kind = 'film' | 'series';
@@ -87,6 +88,9 @@ type Sent = { request: string; body: Record<string, unknown> };
 
 type Server = {
   kind?: Kind;
+  name?: string;
+  /** The other title cannot be read, as with no connection. */
+  isHolderLost?: boolean;
   matches?: ReturnType<typeof match>[];
   catalogue?: () => Response | Promise<Response>;
   write?: (sent: Sent) => Response | Promise<Response> | undefined;
@@ -95,11 +99,19 @@ type Server = {
 const refusal = (code: string, status: number, current: object[] = []) =>
   Response.json({ error: { code, message: code, current, blockedBy: null } }, { status });
 
-function serve({ kind = 'film', matches = [match()], catalogue, write }: Server = {}) {
-  const manual = entry({ kind });
+function serve({
+  kind = 'film',
+  name = 'Lantern Bay',
+  isHolderLost,
+  matches = [match()],
+  catalogue,
+  write,
+}: Server = {}) {
+  const manual = entry({ kind, name });
   const state = { entry: manual };
   const sent: Sent[] = [];
   const searches: unknown[] = [];
+  const keys: (string | null)[] = [];
   const link = () => {
     state.entry = {
       ...manual,
@@ -116,12 +128,14 @@ function serve({ kind = 'film', matches = [match()], catalogue, write }: Server 
       return catalogue?.() ?? Response.json({ matches, failures: [] });
     }
     if (path === `/api/titles/${HOLDER}`) {
+      if (isHolderLost) throw new TypeError('Failed to fetch');
       return Response.json(entry({ titleId: HOLDER, name: 'Lantern Bay Nights' }));
     }
     if (method === 'GET') return Response.json(state.entry);
     const body = JSON.parse(String(init?.body));
     const request = `${method} ${path}`;
     sent.push({ request, body });
+    keys.push(new Headers(init?.headers).get('Idempotency-Key'));
     const instead = await write?.({ request, body });
     if (instead) return instead;
     if (request === 'POST /api/changes/undo') state.entry = manual;
@@ -129,7 +143,7 @@ function serve({ kind = 'film', matches = [match()], catalogue, write }: Server 
     const writeId = id(900 + sent.length);
     return Response.json({ isRepeat: false, outcome: 'saved', records: [], writeId });
   });
-  return { sent, searches, link };
+  return { sent, keys, searches, link };
 }
 
 async function open() {
@@ -172,7 +186,7 @@ test('a title typed by hand is matched in one write, which can be undone', async
   expect(sent).toEqual([
     {
       request: 'POST /api/titles/link',
-      body: { titleId: TITLE, provider: 'wikidata', externalId: 'Q900001' },
+      body: { titleId: TITLE, records: [{ provider: 'wikidata', externalId: 'Q900001' }] },
     },
   ]);
 
@@ -182,7 +196,7 @@ test('a title typed by hand is matched in one write, which can be undone', async
   expect(sent.at(-1)).toEqual({ request: 'POST /api/changes/undo', body: { writeId: id(901) } });
 });
 
-test('a series is matched to its TVmaze record, which has its seasons', async () => {
+test('a match with a record at both catalogues is sent whole, as one write', async () => {
   const records = [
     { provider: 'wikidata', externalId: 'Q900001' },
     { provider: 'tvmaze', externalId: '900001' },
@@ -193,12 +207,7 @@ test('a series is matched to its TVmaze record, which has its seasons', async ()
   await result().click();
 
   await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
-  expect(sent).toEqual([
-    {
-      request: 'POST /api/titles/link',
-      body: { titleId: TITLE, provider: 'tvmaze', externalId: '900001' },
-    },
-  ]);
+  expect(sent).toEqual([{ request: 'POST /api/titles/link', body: { titleId: TITLE, records } }]);
 });
 
 test('only matches of the same kind are offered, and the name can be changed', async () => {
@@ -414,4 +423,129 @@ test('a title with a catalogue record is not offered a match', async () => {
 
   await expect.element(page.getByRole('button', { name: 'Watched it again' })).toBeVisible();
   await expect.element(opener()).not.toBeInTheDocument();
+});
+
+test("a match that carries the title's own ID is not taken for another's", async () => {
+  const held = { titleId: TITLE, status: 'watched' };
+  const { sent } = serve({ matches: [match({ held })] });
+  await openSheet();
+
+  await result().click();
+
+  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
+  expect(sent).toHaveLength(1);
+});
+
+test('after an answer that says nothing of the write, the page is read again', async () => {
+  const server = serve({
+    write: () => {
+      server.link();
+      return Promise.reject(new TypeError('Failed to fetch'));
+    },
+  });
+  await openSheet();
+
+  await result().click();
+  await expect.element(dialog().getByRole('alert')).toHaveTextContent(unreachable);
+  await dialog().getByRole('button', { name: 'Close' }).click();
+
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await expect.element(opener()).not.toBeInTheDocument();
+});
+
+test('a lost answer and another press are one write', async () => {
+  const written = new Map<string, unknown>();
+  let isLost = true;
+  const server = serve({
+    write: ({ body }) => {
+      written.set(server.keys.at(-1) ?? '', body);
+      if (!isLost) return undefined;
+      isLost = false;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    },
+  });
+  await openSheet();
+
+  await result().click();
+  await expect.element(dialog().getByRole('alert')).toHaveTextContent(unreachable);
+  await result().click();
+
+  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeVisible();
+  expect(server.sent).toHaveLength(2);
+  expect(written.size).toBe(1);
+});
+
+test('offline, the title that holds a match cannot be read, and that is said', async () => {
+  const held = { titleId: HOLDER, status: 'watched' };
+  const { sent } = serve({ matches: [match({ held })], isHolderLost: true });
+  await openSheet();
+  await expect.element(result()).toBeVisible();
+  onlineManager.setOnline(false);
+
+  await result().click();
+
+  await expect.element(dialog().getByRole('alert')).toHaveTextContent(unreachable);
+  expect(sent).toEqual([]);
+});
+
+test('what is said of one match goes with the next press, and with other words', async () => {
+  const held = match({
+    name: 'Lantern Bay Nights',
+    held: { titleId: HOLDER, status: 'watched' },
+    records: [{ provider: 'wikidata', externalId: 'Q900003' }],
+  });
+  serve({ matches: [match(), held], write: () => refusal('catalogue_failed', 502) });
+  await openSheet();
+  const other = () => dialog().getByRole('link', { name: 'Go to Lantern Bay Nights' });
+
+  await result(/Nights/).click();
+  await expect.element(other()).toBeVisible();
+  await result(/^Lantern Bay Film/).click();
+
+  await expect
+    .element(dialog().getByRole('alert'))
+    .toHaveTextContent('The catalogue did not answer, so nothing was changed. Try again.');
+  await expect.element(other()).not.toBeInTheDocument();
+
+  await result(/Nights/).click();
+  await expect.element(other()).toBeVisible();
+  await dialog().getByRole('textbox', { name: 'Title' }).fill('Lantern Ba');
+
+  await expect.element(other()).not.toBeInTheDocument();
+  await expect.element(dialog().getByRole('alert')).toHaveTextContent('');
+});
+
+test('a name too long to search for is cut to the limit', async () => {
+  // A character of two units, which the limit would otherwise cut in half.
+  const name = `${'x'.repeat(199)}\u{1F3EE} and more`;
+  const { searches } = serve({ name });
+  await openSheet();
+
+  await expect
+    .element(dialog().getByRole('textbox', { name: 'Title' }))
+    .toHaveValue('x'.repeat(199));
+  await expect.poll(() => searches.at(-1)).toEqual({ text: 'x'.repeat(199), kind: 'film' });
+});
+
+test('a late answer does not close the log form that was opened meanwhile', async () => {
+  let answer: (response: Response) => void = () => {};
+  serve({
+    write: () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      }),
+  });
+  await openSheet();
+  await result().click();
+  await dialog().getByRole('button', { name: 'Close' }).click();
+  await expect.element(dialog()).not.toBeInTheDocument();
+  await page.getByRole('button', { name: 'Watched it again' }).click();
+  const form = page.getByRole('dialog', { name: 'Log a viewing' });
+  await expect.element(form).toBeVisible();
+
+  answer(Response.json({ isRepeat: false, outcome: 'saved', records: [], writeId: id(900) }));
+
+  await expect.element(page.getByText('Lantern Bay is now matched.')).toBeInTheDocument();
+  await new Promise((done) => setTimeout(done, 300));
+  await expect.element(form).toBeVisible();
 });

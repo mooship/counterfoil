@@ -621,7 +621,7 @@ After a lost answer, pressing again sends the same season, never the next. Where
 
 Seasons appear as rows with their own ratings and dates. A date from the catalogue reads as the first airing anywhere. Where the title has a stub, a numbered season that is not finished, or that has a date of the owner's own, offers to set, change and clear that date in a sheet, with Undo. The owner's date is shown first and said to be theirs. Any season can be dated through an assistant. The overall rating, reasons and note are set and changed in a sheet of their own, with Undo, which one button opens: none on a title only saved for later, unless it has a rating, reasons or a note. Each viewing shows its reasons. Once a season after the one that the verdict covers (4.3) is out, the page says "after season N".
 
-A title that was typed by hand has "Find in catalogues". It opens a sheet that searches the catalogues for the title's name, which can be changed, and lists the matches of its kind. Choosing one matches the title to one record, TVmaze's where the match has one, as one write with Undo. It keeps the stub, the viewings and all that was typed. A match that another title holds is named, with a link to that title, and nothing is changed. It needs a connection.
+A title that was typed by hand has "Find in catalogues". It opens a sheet that searches the catalogues for the title's name, which can be changed, and lists the matches of its kind. Choosing one matches the title to every record that the match has, as one write with Undo, or to none if one cannot be taken. It keeps the stub, the viewings and all that was typed. A match that another title holds is named, with a link to that title, and nothing is changed. It needs a connection.
 
 ### 9.4 Log a viewing
 

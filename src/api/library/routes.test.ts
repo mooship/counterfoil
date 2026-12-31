@@ -770,6 +770,14 @@ describe('writing', () => {
     expect((await example.entry(titleId))?.viewings).toEqual(before?.viewings);
   });
 
+  test('linking takes the records of a match, as the screen sends them', async () => {
+    const records = [{ provider: 'wikidata', externalId: 'Q900001' }];
+
+    const { status } = await example.send('POST /api/titles/link', { body: { titleId, records } });
+
+    expect(status).toBe(200);
+  });
+
   test('linking says what is in the way', async () => {
     const link = (body: object) =>
       example.send('POST /api/titles/link', {
