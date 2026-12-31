@@ -52,7 +52,8 @@ A search makes two requests, one after the other, and a lookup makes one. The sc
 looks for the records of titles saved without one makes two as well, for three titles at most: one
 query for the items that hold their IDs (`P345` for IMDb, `P8600` for TVmaze) and one for the facts
 about those. It runs at most once in ten minutes, only when no season is due, and not through the
-cache. Workers share
+cache. After six tries in a row that got nowhere, and at once after a 401 or 403, it runs at most
+once an hour. Workers share
 outbound addresses, so a limit can be reached through no fault of this app.
 
 ### What goes wrong
