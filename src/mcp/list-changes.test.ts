@@ -35,6 +35,9 @@ test('a record that the scheduled job found is said to be its own, and not the o
   );
 
   expect(answer.structuredContent).toMatchObject({
-    items: [{ operation: FIND_RECORD, actor: 'counterfoil', clientName: null }],
+    items: [{ operation: FIND_RECORD, clientName: 'Counterfoil' }],
   });
+  // As version 1.0.0 published it. Assistants that connected then still hold answers to this.
+  const { items } = answer.structuredContent as { items: { actor: string }[] };
+  expect(items.map(({ actor }) => actor)).toEqual(['owner']);
 });
